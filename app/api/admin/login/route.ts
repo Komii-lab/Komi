@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { rateLimit } from '@/lib/rate-limit';
+import { generateSecureToken } from '@/lib/security/token';
 import bcrypt from 'bcryptjs';
 
 export async function POST(req: Request) {
@@ -72,19 +73,54 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: 'Contraseña incorrecta' });
     }
 
+    const isSuper = data.role === 'superadmin' || 
+                    data.email?.toLowerCase() === 'marlonpecho264@gmail.com' || 
+                    data.email?.toLowerCase() === 'superadmin@komi.app' ||
+                    data.email?.toLowerCase() === 'mp@mp.com' ||
+                    data.email?.toLowerCase() === 'mp@mpecho.com';
+
+    const userRole = isSuper ? 'superadmin' : data.role;
+    const secureToken = generateSecureToken({
+      uid: data.id,
+      email: data.email,
+      name: data.name,
+      role: userRole,
+      isSuperAdmin: isSuper,
+    }, 86400);
+
     const response = NextResponse.json({
       ok: true,
       admin: true,
-      user: { uid: data.id, email: data.email, name: data.name, dni: data.dni, role: data.role },
+      token: secureToken,
+      user: { 
+        uid: data.id, 
+        email: data.email, 
+        name: data.name, 
+        dni: data.dni, 
+        role: userRole,
+        isSuperAdmin: isSuper,
+      },
     });
 
-    response.cookies.set('session', crypto.randomUUID(), {
+    // Sesión de usuario firmada criptográficamente
+    response.cookies.set('session', secureToken, {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'lax',
       path: '/',
       maxAge: 60 * 60 * 24, // 24 horas
     });
+
+    // Token blindado de SuperAdmin (HttpOnly + SameSite Strict contra robo de sesión)
+    if (isSuper) {
+      response.cookies.set('superadmin_token', secureToken, {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'strict',
+        path: '/',
+        maxAge: 60 * 60 * 24,
+      });
+    }
 
     return response;
   } catch (err: any) {

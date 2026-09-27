@@ -1,32 +1,47 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const key = searchParams.get('key');
-    const supabase = createAdminClient();
 
-    if (key) {
-      const { data, error } = await supabase
-        .from('site_settings')
-        .select('value')
-        .eq('key', key)
-        .single();
+    const cacheKey = `settings:${key || 'all'}`;
+    const result = await memoryCache.getOrSet(
+      cacheKey,
+      async () => {
+        const supabase = createAdminClient();
 
-      if (error && error.code !== 'PGRST116') {
-        return NextResponse.json({ error: error.message }, { status: 500 });
-      }
-      return NextResponse.json({ value: data?.value ?? null });
-    }
+        if (key) {
+          const { data, error } = await supabase
+            .from('site_settings')
+            .select('value')
+            .eq('key', key)
+            .single();
 
-    const { data, error } = await supabase
-      .from('site_settings')
-      .select('*')
-      .order('key');
+          if (error && error.code !== 'PGRST116') {
+            throw new Error(error.message);
+          }
+          return { value: data?.value ?? null };
+        }
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ data });
+        const { data, error } = await supabase
+          .from('site_settings')
+          .select('*')
+          .order('key');
+
+        if (error) throw new Error(error.message);
+        return { data };
+      },
+      600 // 10 minutos de TTL en memoria
+    );
+
+    return NextResponse.json(result, {
+      headers: {
+        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=600',
+      },
+    });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });
   }
@@ -50,6 +65,14 @@ export async function PUT(req: Request) {
       .single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    // Invalidar caché de configuraciones de forma reactiva
+    memoryCache.invalidate('settings:*');
+    if (key.includes('category') || key.includes('kitchen') || key.includes('restaurant')) {
+      memoryCache.invalidate('products:*');
+      memoryCache.invalidate('categories:*');
+    }
+
     return NextResponse.json({ data });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });

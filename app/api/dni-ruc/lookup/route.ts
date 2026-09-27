@@ -38,7 +38,9 @@ export async function GET(req: NextRequest) {
       {
         headers: {
           'X-RateLimit-Remaining': String(remaining),
-          'Cache-Control': 'public, max-age=86400, s-maxage=86400',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          'Pragma': 'no-cache',
+          'Expires': '0',
         },
       }
     );

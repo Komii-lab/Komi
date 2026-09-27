@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Inter, Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { LayoutWrapper } from "@/components/shared/LayoutWrapper";
+import CookieConsentBanner from "@/components/legal/CookieConsentBanner";
 
 const fontSans = Inter({
   variable: "--font-sans",
@@ -34,6 +35,7 @@ export default function RootLayout({
         className={`${fontSans.variable} ${fontHeading.variable} antialiased bg-gray-50`}
       >
         <LayoutWrapper>{children}</LayoutWrapper>
+        <CookieConsentBanner />
       </body>
     </html>
   );

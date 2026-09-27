@@ -1,0 +1,307 @@
+"use client";
+
+import { useEffect, useState, Suspense } from "react";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
+import Image from "next/image";
+import Link from "next/link";
+import { useAuthStore } from "@/lib/stores/auth";
+import {
+  LayoutDashboard,
+  Building2,
+  Users,
+  TrendingUp,
+  CreditCard,
+  FileCheck2,
+  Layers,
+  FileText,
+  BarChart3,
+  ShieldCheck,
+  LogOut,
+  ChevronDown,
+  Menu,
+  X,
+  ArrowLeft,
+  Sparkles,
+  ExternalLink
+} from "lucide-react";
+
+function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const { user, isLoggedIn, isHydrated, logout } = useAuthStore();
+
+  const [isCollapsed, setIsCollapsed] = useState(false);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  const currentTab = searchParams?.get("tab") || "overview";
+
+  useEffect(() => {
+    const saved = localStorage.getItem("superadmin_sidebar_collapsed");
+    if (saved !== null) setIsCollapsed(saved === "true");
+  }, []);
+
+  const toggleCollapsed = () => {
+    setIsCollapsed((prev) => {
+      const next = !prev;
+      localStorage.setItem("superadmin_sidebar_collapsed", String(next));
+      return next;
+    });
+  };
+
+  const navItems = [
+    { id: "overview", label: "Panel General", icon: LayoutDashboard, tag: "360°" },
+    { id: "accounts", label: "Cuentas / Tiendas", icon: Building2 },
+    { id: "users", label: "Usuarios Globales", icon: Users },
+    { id: "user-profits", label: "Ganancias & Ranking", icon: TrendingUp, tag: "🥽" },
+    { id: "subscriptions", label: "Suscripciones SaaS", icon: CreditCard },
+    { id: "subscription-payments", label: "Pagos Pendientes", icon: FileCheck2 },
+    { id: "plans", label: "Gestión de Planes", icon: Layers },
+    { id: "payments", label: "Historial de Pagos", icon: FileText },
+    { id: "analytics", label: "Analítica Avanzada", icon: BarChart3 },
+  ];
+
+  return (
+    <div className="fixed inset-0 h-screen h-[100dvh] w-screen bg-stone-950 flex overflow-hidden select-none z-30">
+      {/* Overlay Móvil */}
+      {sidebarOpen && (
+        <div
+          className="fixed inset-0 bg-black/70 z-40 md:hidden"
+          onClick={() => setSidebarOpen(false)}
+        />
+      )}
+
+      {/* SIDEBAR FIJO (Expandible w-64 / Mini-Rail w-20) */}
+      <aside
+        className={`
+          flex flex-col bg-stone-900 border-r border-stone-800 flex-shrink-0 h-screen z-40 transition-all duration-300 ease-in-out
+          max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:w-64 max-md:shadow-2xl
+          ${sidebarOpen ? "max-md:translate-x-0" : "max-md:-translate-x-full"}
+          md:relative md:translate-x-0
+          ${isCollapsed ? "md:w-20" : "md:w-64"}
+        `}
+      >
+        {/* Cabecera Sidebar (Logo + Nombre + Botón Colapsar) */}
+        <div className="p-4 border-b border-stone-800/80 flex-shrink-0">
+          {!isCollapsed ? (
+            <div className="space-y-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="relative w-9 h-9 rounded-2xl overflow-hidden bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-stone-950 font-black shadow-md shadow-amber-500/20 shrink-0">
+                  <ShieldCheck size={22} />
+                </div>
+                <div className="flex flex-col min-w-0">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] uppercase font-black tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">
+                      SUPER ADMIN 360°
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-stone-400 font-medium truncate mt-0.5">
+                    Komi SaaS Central
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/25 text-[10px] text-cyan-400 font-bold">
+                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+                  Mando 360 Activo
+                </span>
+
+                <button
+                  type="button"
+                  onClick={toggleCollapsed}
+                  title="Colapsar menú lateral"
+                  className="p-1.5 rounded-xl border border-stone-700/80 hover:bg-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
+                >
+                  <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect width="18" height="18" x="3" y="3" rx="3" />
+                    <path d="M9 3v18" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col items-center gap-3 py-1">
+              <div className="w-9 h-9 rounded-2xl bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-stone-950 font-black shadow-md shadow-amber-500/20 shrink-0">
+                <ShieldCheck size={20} />
+              </div>
+
+              <button
+                type="button"
+                onClick={toggleCollapsed}
+                title="Expandir menú lateral"
+                className="p-2 rounded-xl border-2 border-amber-500/70 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-all cursor-pointer shadow-sm shadow-amber-500/20"
+              >
+                <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect width="18" height="18" x="3" y="3" rx="3" />
+                  <path d="M9 3v18" />
+                </svg>
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* 9 Secciones de Navegación del Super Admin */}
+        <nav className={`flex-1 py-3 space-y-1.5 overflow-y-auto overflow-x-hidden no-scrollbar ${isCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = currentTab === item.id;
+
+            return (
+              <Link
+                key={item.id}
+                href={`/super-admin?tab=${item.id}`}
+                onClick={() => setSidebarOpen(false)}
+                title={item.label}
+                className={`flex items-center gap-3 rounded-2xl text-xs font-semibold transition-all group ${
+                  isActive
+                    ? "bg-amber-500/15 text-amber-300 font-bold border border-amber-500/30 shadow-sm"
+                    : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+              >
+                <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                  isActive ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"
+                }`}>
+                  <Icon size={17} />
+                </div>
+
+                {!isCollapsed && (
+                  <div className="flex-1 flex items-center justify-between min-w-0">
+                    <span className="truncate">{item.label}</span>
+                    {item.tag && (
+                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
+                        {item.tag}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </Link>
+            );
+          })}
+
+          <div className="pt-3 border-t border-stone-800/80">
+            <Link
+              href="/admin"
+              title="Volver a Restaurante Regular"
+              className={`flex items-center gap-3 rounded-2xl text-xs font-medium text-stone-400 hover:text-white hover:bg-stone-800/40 transition-colors ${
+                isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2 w-full"
+              }`}
+            >
+              <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-stone-400">
+                <ArrowLeft size={16} />
+              </div>
+              {!isCollapsed && <span>Panel Local Restaurante</span>}
+            </Link>
+          </div>
+        </nav>
+
+        {/* Sección Inferior del Sidebar (Perfil y Logout) */}
+        <div className={`border-t border-stone-800/80 flex-shrink-0 bg-stone-950/70 ${isCollapsed ? "p-2 flex flex-col items-center gap-2" : "p-3.5 space-y-2.5"}`}>
+          <div
+            className={`rounded-2xl bg-stone-900/90 border border-stone-800 flex items-center gap-2.5 ${
+              isCollapsed ? "w-11 h-11 justify-center p-0" : "p-2.5 w-full"
+            }`}
+          >
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center text-stone-950 shrink-0 font-bold text-xs shadow-md shadow-amber-500/20">
+              ⚡
+            </div>
+
+            {!isCollapsed && (
+              <div className="flex-1 min-w-0">
+                <p className="text-xs text-white font-semibold truncate leading-tight">
+                  {user?.name || "Super Admin"}
+                </p>
+                <p className="text-[10px] text-amber-400 font-bold truncate mt-0.5 uppercase tracking-wide">
+                  Master Architect
+                </p>
+              </div>
+            )}
+
+            {!isCollapsed && (
+              <button
+                type="button"
+                onClick={() => { logout(); router.push("/login"); }}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+                title="Cerrar sesión"
+              >
+                <LogOut size={15} />
+              </button>
+            )}
+          </div>
+
+          {isCollapsed && (
+            <button
+              type="button"
+              onClick={() => { logout(); router.push("/login"); }}
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-stone-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+              title="Cerrar sesión"
+            >
+              <LogOut size={16} />
+            </button>
+          )}
+        </div>
+      </aside>
+
+      {/* Contenedor Principal */}
+      <div className="flex-1 flex flex-col h-screen h-[100dvh] max-w-full overflow-hidden">
+        {/* Barra Superior */}
+        <header className="h-14 lg:h-16 flex items-center gap-3 px-4 lg:px-6 border-b border-stone-800/80 bg-stone-950/80 backdrop-blur-md flex-shrink-0 shadow-sm z-30">
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(!sidebarOpen)}
+            className="p-2 -ml-1 rounded-lg text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors md:hidden cursor-pointer"
+            aria-label={sidebarOpen ? 'Cerrar menú' : 'Abrir menú'}
+          >
+            {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
+
+          <div className="flex items-center gap-2.5">
+            <span className="text-sm font-bold text-white tracking-tight">
+              Komi Multi-Tenant SaaS
+            </span>
+            <span className="text-stone-600 hidden sm:inline">•</span>
+            <span className="text-xs text-amber-400 font-semibold hidden sm:inline">
+              Centro de Mando 360°
+            </span>
+          </div>
+
+          <div className="flex-1" />
+
+          {/* Estado de Seguridad */}
+          <div className="flex items-center gap-3">
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-400 font-semibold">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              Cifrado Criptográfico Activo
+            </span>
+
+            <Link
+              href="/t/quebravazo"
+              target="_blank"
+              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold border border-stone-800 transition-colors"
+            >
+              <ExternalLink size={13} />
+              <span>Ver Tienda Demo</span>
+            </Link>
+          </div>
+        </header>
+
+        {/* Área Scrolleable del Contenido Principal */}
+        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pb-20 md:pb-8">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+export default function SuperAdminLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={
+      <div className="min-h-screen bg-stone-950 flex items-center justify-center">
+        <div className="w-10 h-10 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
+      </div>
+    }>
+      <SuperAdminLayoutContent>{children}</SuperAdminLayoutContent>
+    </Suspense>
+  );
+}

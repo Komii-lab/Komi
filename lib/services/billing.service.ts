@@ -166,10 +166,16 @@ export async function issueInvoice(input: IssueInvoiceInput): Promise<IssuedInvo
     hash,
   });
 
-  // 6. Verificar si existe integración activa con un PSE (Vía A)
+  // 6. Verificar si existe integración activa con un PSE (Vía A: NubeFact / APIsPerú / PSE)
   const isProduction = savedSettings?.billingMode === 'production';
-  const pseUrl = (isProduction && savedSettings?.pseApiUrl) || process.env.PSE_API_URL;
-  const pseToken = (isProduction && savedSettings?.pseApiToken) || process.env.PSE_API_TOKEN;
+  const pseUrl =
+    (isProduction && savedSettings?.pseApiUrl) ||
+    process.env.INVOICING_API_URL ||
+    process.env.PSE_API_URL;
+  const pseToken =
+    (isProduction && savedSettings?.pseApiToken) ||
+    process.env.INVOICING_API_TOKEN ||
+    process.env.PSE_API_TOKEN;
 
   let sunatStatus: 'ACEPTADO' | 'LOCAL' | 'RECHAZADO' = input.docType === 'NTV' ? 'LOCAL' : 'ACEPTADO';
   let sunatDescription =

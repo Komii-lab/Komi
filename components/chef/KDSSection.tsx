@@ -83,6 +83,22 @@ export default function KDSSection() {
     return () => clearInterval(interval);
   }, [fetchOrders]);
 
+  const [clearing, setClearing] = useState(false);
+
+  const handleClearOrders = async () => {
+    if (!confirm("¿Deseas limpiar y despachar todas las comandas activas de la pantalla de cocina?")) return;
+    setClearing(true);
+    try {
+      const res = await fetch("/api/chef/clear-orders", { method: "POST" });
+      if (!res.ok) throw new Error();
+      await fetchOrders();
+    } catch {
+      alert("Error al limpiar las comandas");
+    } finally {
+      setClearing(false);
+    }
+  };
+
   async function handleStatus(orderId: string, status: string) {
     try {
       const res = await fetch(`/api/waiter/orders/${orderId}`, {
@@ -115,7 +131,41 @@ export default function KDSSection() {
   const activeSection = sections.find((s) => s.key === activeTab) || sections[0];
 
   return (
-    <div className="max-w-7xl mx-auto p-4 w-full">
+    <div className="w-full px-4 sm:px-6 lg:px-8 py-5">
+      {/* Cabecera KDS */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
+            <CookingPot className="text-orange-400 w-6 h-6" />
+            <span>Comandas de Cocina (KDS)</span>
+          </h1>
+          <p className="text-xs sm:text-sm text-stone-400 mt-0.5">
+            Gestión en tiempo real de comandas de salón y para llevar.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={fetchOrders}
+            disabled={loading}
+            className="px-3.5 py-2 bg-stone-900 hover:bg-stone-800 text-stone-300 border border-stone-800 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+          >
+            <Clock size={14} className={loading ? "animate-spin" : ""} />
+            <span>Actualizar</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleClearOrders}
+            disabled={clearing || orders.length === 0}
+            className="px-3.5 py-2 bg-stone-900 hover:bg-rose-950/40 text-stone-300 hover:text-rose-400 border border-stone-800 hover:border-rose-500/30 rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <span>{clearing ? "Limpiando..." : "🧹 Limpiar pantalla KDS"}</span>
+          </button>
+        </div>
+      </div>
+
       {/* Section tabs */}
       <div className="flex gap-2 mb-5 -mx-4 px-4 overflow-x-auto no-scrollbar">
         {sections.map((s) => (

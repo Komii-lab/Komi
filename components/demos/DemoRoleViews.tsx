@@ -211,7 +211,7 @@ export function AdminDemoView({ isCompact = false }: { isCompact?: boolean }) {
 // =========================================================================
 // 2. MESERO / COMANDERO DEMO VIEW
 // =========================================================================
-export function WaiterDemoView() {
+export function WaiterDemoView({ isCompact = false }: { isCompact?: boolean } = {}) {
   const [selectedTable, setSelectedTable] = useState<number>(3);
   const [cart, setCart] = useState<{ id: string; name: string; price: number; qty: number }[]>([
     { id: "1", name: "Ceviche Mixto", price: 38, qty: 1 },
@@ -418,7 +418,7 @@ export function WaiterDemoView() {
 // =========================================================================
 // 3. CAJERO / PUNTO DE VENTA (POS) DEMO VIEW
 // =========================================================================
-export function CashierDemoView() {
+export function CashierDemoView({ isCompact = false }: { isCompact?: boolean } = {}) {
   const [method, setMethod] = useState<"yape" | "plin" | "efectivo" | "tarjeta">("yape");
   const [amountPaid, setAmountPaid] = useState<number>(100);
   const [paidSuccess, setPaidSuccess] = useState(false);
@@ -623,7 +623,7 @@ export function CashierDemoView() {
 // =========================================================================
 // 4. COCINERO / COCINA KDS DEMO VIEW
 // =========================================================================
-export function ChefDemoView() {
+export function ChefDemoView({ isCompact = false }: { isCompact?: boolean } = {}) {
   const [orders, setOrders] = useState([
     {
       id: "#K-401",
@@ -813,7 +813,7 @@ export function ChefDemoView() {
 // =========================================================================
 // 5. CARTA DIGITAL QR & TIENDA ONLINE DEMO VIEW
 // =========================================================================
-export function StorefrontDemoView() {
+export function StorefrontDemoView({ isCompact = false }: { isCompact?: boolean } = {}) {
   const [cartItems, setCartItems] = useState<{ id: string; name: string; price: number; taper: number; qty: number }[]>([
     { id: "1", name: "Ceviche Carretillero", price: 36, taper: 1, qty: 1 }
   ]);

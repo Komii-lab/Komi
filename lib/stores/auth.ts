@@ -8,7 +8,10 @@ export interface UserProfile {
   name: string;
   phone?: string;
   dni?: string;
-  role: 'client' | 'staff' | 'admin' | 'chef' | 'owner' | 'cashier';
+  role: 'client' | 'staff' | 'admin' | 'chef' | 'owner' | 'cashier' | 'superadmin';
+  isSuperAdmin?: boolean;
+  tenantId?: string;
+  storeSlug?: string;
 }
 
 interface AuthState {
@@ -31,6 +34,8 @@ interface AuthState {
   isStaff: () => boolean;
   isAdmin: () => boolean;
   isClient: () => boolean;
+  isOwner: () => boolean;
+  isSuperAdminUser: () => boolean;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -62,7 +67,7 @@ export const useAuthStore = create<AuthState>()(
         set({ 
           user: null, 
           firebaseUser: null, 
-          isLoggedIn: false,
+          isLoggedIn: false, 
           isLoading: false 
         });
       },
@@ -75,7 +80,17 @@ export const useAuthStore = create<AuthState>()(
       
       isAdmin: () => {
         const { user } = get();
-        return user?.role === 'admin';
+        return user?.role === 'admin' || user?.role === 'owner' || user?.role === 'superadmin';
+      },
+      
+      isOwner: () => {
+        const { user } = get();
+        return user?.role === 'owner' || user?.role === 'superadmin';
+      },
+
+      isSuperAdminUser: () => {
+        const { user } = get();
+        return !!user?.isSuperAdmin || user?.role === 'superadmin' || user?.email === 'superadmin@komi.app';
       },
       
       isClient: () => {

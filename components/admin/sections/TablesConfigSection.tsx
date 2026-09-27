@@ -270,7 +270,7 @@ export default function TablesConfigSection() {
   }
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 pb-12">
+    <div className="w-full space-y-6 pb-12">
       {/* 1. Header principal con Estadísticas y Guardar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-stone-900 border border-stone-800 rounded-3xl p-5 sm:p-6 shadow-xl">
         <div className="space-y-1">

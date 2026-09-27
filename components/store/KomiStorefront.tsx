@@ -275,13 +275,17 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     };
   }, [cartItems, categoriesMap, products]);
 
-  // Extracción de categorías ordenadas
+  // Extracción de categorías ordenadas (de último al primero / orden invertido)
   const categories = useMemo(() => {
-    const set = new Set<string>();
+    const list: string[] = [];
     products.forEach((p) => {
-      if (p.category) set.add(p.category);
+      if (p.category && !list.includes(p.category)) {
+        list.push(p.category);
+      }
     });
-    return ["TODOS", ...Array.from(set)];
+    // Invertir el orden: de último a primero
+    list.reverse();
+    return ["TODOS", ...list];
   }, [products]);
 
   // Filtrado de productos
@@ -301,19 +305,41 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     });
   }, [products, selectedCategory, searchQuery]);
 
-  // Agrupación por categorías cuando se selecciona TODOS
+  // Agrupación por categorías cuando se selecciona TODOS (respetando el orden invertido)
   const groupedProducts = useMemo(() => {
     if (selectedCategory !== "TODOS" || searchQuery.trim()) {
       return null;
     }
+    const catList = categories.filter((c) => c !== "TODOS");
     const groups: Record<string, Product[]> = {};
+
+    catList.forEach((c) => {
+      groups[c] = [];
+    });
+
     products.forEach((p) => {
       const cat = p.category || "Otros";
       if (!groups[cat]) groups[cat] = [];
       groups[cat].push(p);
     });
-    return groups;
-  }, [products, selectedCategory, searchQuery]);
+
+    // Devolver en el orden exacto de las categorías invertidas
+    const orderedGroups: Record<string, Product[]> = {};
+    catList.forEach((c) => {
+      if (groups[c] && groups[c].length > 0) {
+        orderedGroups[c] = groups[c];
+      }
+    });
+
+    // Añadir cualquier categoría que no estuviera en la lista
+    Object.keys(groups).forEach((c) => {
+      if (!orderedGroups[c] && groups[c].length > 0) {
+        orderedGroups[c] = groups[c];
+      }
+    });
+
+    return orderedGroups;
+  }, [products, selectedCategory, searchQuery, categories]);
 
   // Totales
   const subtotal = getTotal();
@@ -477,7 +503,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     <div className="min-h-screen bg-stone-950 text-stone-100 flex flex-col font-sans selection:bg-amber-500 selection:text-black antialiased">
       {/* 1. TOP BAR ULTRA LIMPIA (Branding Tienda + Compartir + Carrito Rápido) */}
       <header className="sticky top-0 z-40 bg-stone-950/85 backdrop-blur-xl border-b border-stone-800/80 px-4 py-3">
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-7xl xl:max-w-[1440px] mx-auto px-2 sm:px-4 lg:px-6 flex items-center justify-between gap-3">
           {/* Logo y Nombre Tienda */}
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl overflow-hidden bg-stone-900 border border-stone-800 flex items-center justify-center shrink-0 relative shadow-sm">
@@ -550,7 +576,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       {/* 2. COVER / BRAND HERO HEADER (Estilo Uber Eats / PedidosYa) */}
       <section className="relative bg-gradient-to-b from-stone-900 to-stone-950 border-b border-stone-800/80">
         {/* Banner de Fondo con Imagen de Portada */}
-        <div className="relative h-36 sm:h-52 w-full overflow-hidden bg-stone-900">
+        <div className="relative h-40 sm:h-56 lg:h-64 xl:h-72 w-full overflow-hidden bg-stone-900">
           <Image
             src={storeConfig.banner_url || "/Fondo restaurante.png"}
             alt="Cover"
@@ -564,16 +590,16 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         </div>
 
         {/* Tarjeta de Información Comercial */}
-        <div className="max-w-4xl mx-auto px-4 -mt-14 relative z-10 pb-5">
+        <div className="max-w-7xl xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 -mt-14 sm:-mt-16 relative z-10 pb-6">
           <div className="flex flex-col sm:flex-row items-center sm:items-end gap-4 text-center sm:text-left">
             {/* Avatar / Logo Grande */}
-            <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl bg-stone-900 overflow-hidden flex items-center justify-center shadow-2xl border-4 border-stone-950 shrink-0 relative">
+            <div className="w-20 h-20 sm:w-28 sm:h-28 rounded-3xl bg-stone-900 overflow-hidden flex items-center justify-center shadow-2xl border-4 border-stone-950 shrink-0 relative">
               {storeConfig.logo_url ? (
                 <Image
                   src={storeConfig.logo_url}
                   alt={storeConfig.name}
                   fill
-                  sizes="(max-width: 640px) 80px, 96px"
+                  sizes="(max-width: 640px) 80px, 112px"
                   className="object-contain p-1.5 bg-black/40"
                   priority
                   unoptimized
@@ -587,39 +613,39 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
             {/* Textos y Badges */}
             <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+              <div className="flex items-center justify-center sm:justify-start gap-2.5 flex-wrap">
+                <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-white tracking-tight">
                   {storeConfig.name}
                 </h1>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                   <BadgeCheck size={13} />
                   Verificado
                 </span>
               </div>
 
-              <p className="text-xs text-stone-400 mt-1 max-w-xl line-clamp-2">
+              <p className="text-xs sm:text-sm text-stone-400 mt-1 max-w-2xl line-clamp-2">
                 {storeConfig.description}
               </p>
 
               {/* Métricas / Badges Rápidos */}
-              <div className="flex items-center justify-center sm:justify-start gap-3 sm:gap-4 mt-2.5 text-xs text-stone-300 flex-wrap">
-                <span className="inline-flex items-center gap-1 bg-stone-900/80 px-2.5 py-1 rounded-lg border border-stone-800 text-[11px]">
-                  <Star size={12} className="text-amber-400 fill-amber-400" />
+              <div className="flex items-center justify-center sm:justify-start gap-2.5 sm:gap-3.5 mt-3 text-xs text-stone-300 flex-wrap">
+                <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs">
+                  <Star size={13} className="text-amber-400 fill-amber-400" />
                   <span className="font-bold text-white">4.9</span> (120+ pedidos)
                 </span>
 
-                <span className="inline-flex items-center gap-1 bg-stone-900/80 px-2.5 py-1 rounded-lg border border-stone-800 text-[11px]">
-                  <Bike size={13} className="text-amber-400" />
+                <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs">
+                  <Bike size={14} className="text-amber-400" />
                   Delivery S/ {storeConfig.deliveryCost.toFixed(2)}
                 </span>
 
-                <span className="inline-flex items-center gap-1 bg-stone-900/80 px-2.5 py-1 rounded-lg border border-stone-800 text-[11px]">
-                  <Clock size={12} className="text-stone-400" />
+                <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs">
+                  <Clock size={13} className="text-stone-400" />
                   25 - 40 min
                 </span>
 
-                <span className="inline-flex items-center gap-1 bg-stone-900/80 px-2.5 py-1 rounded-lg border border-stone-800 text-[11px] text-stone-400">
-                  <MapPin size={12} className="text-amber-400" />
+                <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs text-stone-400">
+                  <MapPin size={13} className="text-amber-400" />
                   {storeConfig.address}
                 </span>
               </div>
@@ -630,7 +656,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
       {/* 3. BUSCADOR & FILTROS DE CATEGORÍAS (Sticky) */}
       <section className="sticky top-[57px] z-30 bg-stone-950/95 backdrop-blur-md border-b border-stone-800/80 py-3 shadow-md">
-        <div className="max-w-4xl mx-auto px-4 space-y-2.5">
+        <div className="max-w-7xl xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-2.5">
           {/* Input Buscador */}
           <div className="relative">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" size={16} />
@@ -688,7 +714,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       </section>
 
       {/* 4. CATÁLOGO DE PRODUCTOS (Grid Ultra Visual & Clean) */}
-      <main className="flex-1 max-w-4xl mx-auto w-full px-3 sm:px-4 py-6 pb-32">
+      <main className="flex-1 max-w-7xl xl:max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 pb-32">
         {loadingProducts ? (
           <div className="flex flex-col items-center justify-center py-20 gap-3">
             <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
@@ -715,9 +741,9 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             {/* Si no hay búsqueda y está en "TODOS", agrupamos por categoría con encabezados elegantes */}
             {groupedProducts ? (
               Object.entries(groupedProducts).map(([categoryName, catProducts]) => (
-                <div key={categoryName} className="space-y-3">
-                  <div className="flex items-center gap-2 border-b border-stone-800/80 pb-2">
-                    <h3 className="text-base sm:text-lg font-black text-white tracking-tight">
+                <div key={categoryName} className="space-y-3.5">
+                  <div className="flex items-center gap-2 border-b border-stone-800/80 pb-2.5">
+                    <h3 className="text-base sm:text-xl font-black text-white tracking-tight">
                       {categoryName}
                     </h3>
                     <span className="text-xs font-semibold text-stone-400">
@@ -725,13 +751,13 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-4">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4 lg:gap-5">
                     {catProducts.map((product) => renderProductCard(product))}
                   </div>
                 </div>
               ))
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5 sm:gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4 lg:gap-5">
                 {filteredProducts.map((product) => renderProductCard(product))}
               </div>
             )}
@@ -1266,7 +1292,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             src={product.image || "/menú.webp"}
             alt={product.title}
             fill
-            sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, 25vw"
+            sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
             className="object-cover group-hover:scale-105 transition-transform duration-300"
             unoptimized
           />
@@ -1291,7 +1317,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         </div>
 
         {/* Info y Botones */}
-        <div className="p-3 flex-1 flex flex-col justify-between">
+        <div className="p-3 sm:p-3.5 flex-1 flex flex-col justify-between">
           <div onClick={() => setSelectedProductDetail(product)} className="cursor-pointer">
             <div className="flex items-center justify-between gap-1">
               <span className="text-[10px] text-amber-400 font-bold uppercase tracking-wider line-clamp-1">
@@ -1310,7 +1336,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
               {product.title}
             </h4>
             {product.description && (
-              <p className="text-[11px] text-stone-400 line-clamp-1 mt-1 leading-tight hidden sm:block">
+              <p className="text-[11px] text-stone-400 line-clamp-2 mt-1 leading-tight hidden sm:block">
                 {product.description}
               </p>
             )}

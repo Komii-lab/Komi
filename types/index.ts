@@ -93,4 +93,101 @@ export interface TablesConfig {
   default_capacity: number;
   tables: RestaurantTable[];
 }
+
+export interface PaymentMethodConfig {
+  id: string;
+  name: string;
+  type: "efectivo" | "digital" | "terminal_pos" | "mixto" | "creditos";
+  enabled: boolean;
+  commission: number;
+  commissionRule: "negocio" | "cliente";
+  reportCategory: "efectivo" | "digital" | "tarjeta" | "creditos";
+  provider?: string;
+  terminalName?: string;
+  phoneOrHolder?: string;
+  qrUrl?: string;
+}
+
+export interface PaymentGlobalSettings {
+  allowMixed: boolean;
+  allowFastSale: boolean;
+  defaultMethod: string;
+  methods: PaymentMethodConfig[];
+}
+
+export const DEFAULT_PAYMENT_CONFIG: PaymentGlobalSettings = {
+  allowMixed: true,
+  allowFastSale: true,
+  defaultMethod: "Efectivo",
+  methods: [
+    {
+      id: "efectivo",
+      name: "Efectivo",
+      type: "efectivo",
+      enabled: true,
+      commission: 0,
+      commissionRule: "negocio",
+      reportCategory: "efectivo",
+    },
+    {
+      id: "yape",
+      name: "Yape",
+      type: "digital",
+      enabled: true,
+      commission: 0,
+      commissionRule: "negocio",
+      reportCategory: "digital",
+      phoneOrHolder: "946826535",
+    },
+    {
+      id: "plin",
+      name: "Plin",
+      type: "digital",
+      enabled: true,
+      commission: 0,
+      commissionRule: "negocio",
+      reportCategory: "digital",
+      phoneOrHolder: "946826535",
+    },
+    {
+      id: "transferencia",
+      name: "Transferencia",
+      type: "digital",
+      enabled: true,
+      commission: 0,
+      commissionRule: "negocio",
+      reportCategory: "digital",
+      phoneOrHolder: "BCP / Interbank",
+    },
+    {
+      id: "tarjeta",
+      name: "Tarjeta / CULQI",
+      type: "terminal_pos",
+      enabled: true,
+      commission: 4,
+      commissionRule: "negocio",
+      reportCategory: "tarjeta",
+      provider: "Culqi",
+      terminalName: "CULQI",
+    },
+    {
+      id: "mixto",
+      name: "Mixto",
+      type: "mixto",
+      enabled: true,
+      commission: 0,
+      commissionRule: "negocio",
+      reportCategory: "tarjeta",
+    },
+    {
+      id: "creditos",
+      name: "Créditos",
+      type: "creditos",
+      enabled: false,
+      commission: 0,
+      commissionRule: "negocio",
+      reportCategory: "creditos",
+    },
+  ],
+};
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -24,6 +25,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     if (!data) return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
+
+    // Invalidar caché de superadmin para reflejar ventas y GMV inmediatamente
+    memoryCache.invalidate('superadmin:*');
+
     return NextResponse.json({ data });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });

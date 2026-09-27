@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -67,6 +68,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       }
     }
 
+    // Invalidar caché reactivamente
+    memoryCache.invalidate('categories:*');
+    memoryCache.invalidate('products:*');
+
     return NextResponse.json({
       data: {
         ...data,
@@ -90,6 +95,9 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       .eq('id', id);
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    // Invalidar caché reactivamente
+    memoryCache.invalidate('categories:*');
+    memoryCache.invalidate('products:*');
     return NextResponse.json({ success: true });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });

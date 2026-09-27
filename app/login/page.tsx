@@ -51,11 +51,20 @@ export default function LoginPage() {
       }
 
       login(data.user);
-      if (data.user.role === "staff") router.push("/waiter");
-      else if (data.user.role === "chef") router.push("/chef");
-      else if (data.user.role === "owner") router.push("/owner");
-      else if (data.user.role === "cashier") router.push("/cashier");
-      else router.push("/admin");
+
+      if (data.user.role === "superadmin" || data.user.isSuperAdmin) {
+        router.push("/super-admin");
+      } else if (data.user.role === "staff") {
+        router.push("/waiter");
+      } else if (data.user.role === "chef") {
+        router.push("/chef");
+      } else if (data.user.role === "owner") {
+        router.push("/owner");
+      } else if (data.user.role === "cashier") {
+        router.push("/cashier");
+      } else {
+        router.push("/admin");
+      }
     } catch {
       setError("Error de conexión. Verifica tu internet.");
     } finally {
@@ -287,6 +296,22 @@ export default function LoginPage() {
                 </>
               )}
             </button>
+
+            {/* Aviso Legal Vinculante */}
+            <p className="text-[11px] text-stone-500 text-center leading-relaxed pt-1">
+              Al iniciar sesión, aceptas nuestros{" "}
+              <Link href="/terminos-y-condiciones" className="text-stone-400 hover:text-amber-400 underline underline-offset-2 transition-colors">
+                Términos y Condiciones
+              </Link>
+              ,{" "}
+              <Link href="/politicas-de-privacidad" className="text-stone-400 hover:text-amber-400 underline underline-offset-2 transition-colors">
+                Políticas de Privacidad
+              </Link>{" "}
+              y uso de{" "}
+              <Link href="/politicas-de-cookies" className="text-stone-400 hover:text-amber-400 underline underline-offset-2 transition-colors">
+                Cookies
+              </Link>.
+            </p>
           </form>
 
           {/* Enlace de Registro */}

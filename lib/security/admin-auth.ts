@@ -1,0 +1,135 @@
+// lib/security/admin-auth.ts
+import crypto from 'crypto';
+import { NextRequest, NextResponse } from 'next/server';
+import { verifySecureToken } from '@/lib/security/token';
+
+export interface AdminAuthResult {
+  authorized: boolean;
+  user?: {
+    uid: string;
+    email: string;
+    name: string;
+    role: string;
+    isSuperAdmin?: boolean;
+  };
+  error?: string;
+}
+
+// Debe configurarse via entorno. Si no existe, el bypass por header queda deshabilitado.
+const SUPERADMIN_SECRET_KEY = process.env.SUPERADMIN_SECRET_KEY || '';
+
+/**
+ * Verifica si el usuario que realiza la petición cuenta con rol administrativo
+ * ('owner', 'admin' o 'superadmin').
+ *
+ * Rechaza categóricamente a usuarios con rol 'waiter' (mesero), 'cashier' (cajero)
+ * o sin sesión válida para impedir cambios no autorizados en precios, productos y cartas.
+ */
+export async function verifyAdminAuth(req: Request | NextRequest): Promise<AdminAuthResult> {
+  try {
+    const headers = req.headers;
+    const authHeader = headers.get('authorization') || '';
+    const superAdminHeader = headers.get('x-superadmin-key') || headers.get('x-superadmin-token') || '';
+
+    // 1. Bypass por Master Key de SuperAdmin (DevOps / Server to Server)
+    if (SUPERADMIN_SECRET_KEY && superAdminHeader) {
+      const provided = Buffer.from(superAdminHeader);
+      const expected = Buffer.from(SUPERADMIN_SECRET_KEY);
+      const matches = provided.length === expected.length && crypto.timingSafeEqual(provided, expected);
+
+      if (matches) {
+        return {
+          authorized: true,
+          user: {
+            uid: 'superadmin_master',
+            email: 'superadmin@komi.app',
+            name: 'Super Administrador',
+            role: 'superadmin',
+            isSuperAdmin: true,
+          },
+        };
+      }
+    }
+
+    // 2. Token Bearer en encabezado Authorization
+    let token: string | null = null;
+    if (authHeader.startsWith('Bearer ')) {
+      token = authHeader.substring(7).trim();
+    }
+
+    // 3. Cookie de sesión ('session' o 'superadmin_token')
+    if (!token) {
+      if ('cookies' in req && typeof (req as any).cookies?.get === 'function') {
+        token = (req as any).cookies.get('session')?.value || (req as any).cookies.get('superadmin_token')?.value || null;
+      } else {
+        const cookieHeader = headers.get('cookie') || '';
+        const sessionMatch = cookieHeader.match(/session=([^;]+)/);
+        const superMatch = cookieHeader.match(/superadmin_token=([^;]+)/);
+        if (sessionMatch) {
+          token = decodeURIComponent(sessionMatch[1]);
+        } else if (superMatch) {
+          token = decodeURIComponent(superMatch[1]);
+        }
+      }
+    }
+
+    if (!token) {
+      return {
+        authorized: false,
+        error: 'No autenticado: Se requiere inicio de sesión.',
+      };
+    }
+
+    // 4. Verificación Criptográfica de la firma del Token (HMAC-SHA256)
+    const payload = verifySecureToken(token);
+    if (!payload) {
+      return {
+        authorized: false,
+        error: 'Token inválido o expirado. Por favor inicie sesión nuevamente.',
+      };
+    }
+
+    const role = (payload.role || '').toLowerCase();
+    const isSuper = Boolean(payload.isSuperAdmin || role === 'superadmin');
+
+    // 5. Verificación estricta de Roles Administrativos
+    const hasAdminRole = isSuper || role === 'owner' || role === 'admin';
+
+    if (!hasAdminRole) {
+      return {
+        authorized: false,
+        error: `Acceso Denegado: Tu rol actual (${role || 'usuario'}) no tiene permisos para modificar precios, productos o configuraciones. Esta acción es exclusiva para el Dueño o Administrador.`,
+      };
+    }
+
+    return {
+      authorized: true,
+      user: {
+        uid: payload.uid || '',
+        email: payload.email || '',
+        name: payload.name || '',
+        role: role || (isSuper ? 'superadmin' : 'admin'),
+        isSuperAdmin: isSuper,
+      },
+    };
+  } catch (err: any) {
+    return {
+      authorized: false,
+      error: err?.message || 'Error validando credenciales de autorización administrativa',
+    };
+  }
+}
+
+/**
+ * Respuesta JSON estándar 403 Forbidden cuando falla la autorización
+ */
+export function unauthorizedAdminResponse(errorMsg?: string) {
+  return NextResponse.json(
+    {
+      ok: false,
+      error: errorMsg || 'Acceso Denegado: Se requieren privilegios de Administrador o Dueño.',
+      code: 'ADMIN_FORBIDDEN_403',
+    },
+    { status: 403 }
+  );
+}

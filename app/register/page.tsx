@@ -57,7 +57,7 @@ export default function RegisterPage() {
     setDocType(type);
     const res = await lookup(type, cleanDoc);
     if (res && res.name) {
-      const bName = res.nombre_comercial || res.razon_social || res.name;
+      const bName = res.name;
       const cleanSlug = bName
         .toLowerCase()
         .trim()
@@ -70,7 +70,7 @@ export default function RegisterPage() {
         ...prev,
         name: res.name,
         businessName: prev.businessName || bName,
-        address: prev.address || res.direccion || "",
+        address: prev.address || res.address || "",
         slug: prev.slug || cleanSlug,
       }));
     }
@@ -171,7 +171,7 @@ export default function RegisterPage() {
       // c) Facturación Electrónica SUNAT
       const sunatPayload = {
         ruc: formData.dni.trim(),
-        razonSocial: lookupData?.razon_social || finalBusinessName,
+        razonSocial: lookupData?.name || finalBusinessName,
         nombreComercial: finalBusinessName,
         direccion: finalAddress,
         serieBoleta: "B001",
@@ -744,6 +744,22 @@ export default function RegisterPage() {
                     )}
                   </button>
                 </div>
+
+                {/* Aviso Legal Vinculante */}
+                <p className="text-[11px] text-stone-500 text-center leading-relaxed pt-1">
+                  Al registrarte, aceptas nuestros{" "}
+                  <Link href="/terminos-y-condiciones" className="text-stone-400 hover:text-amber-400 underline underline-offset-2 transition-colors">
+                    Términos y Condiciones
+                  </Link>
+                  ,{" "}
+                  <Link href="/politicas-de-privacidad" className="text-stone-400 hover:text-amber-400 underline underline-offset-2 transition-colors">
+                    Políticas de Privacidad
+                  </Link>{" "}
+                  y uso de{" "}
+                  <Link href="/politicas-de-cookies" className="text-stone-400 hover:text-amber-400 underline underline-offset-2 transition-colors">
+                    Cookies
+                  </Link>.
+                </p>
               </>
             )}
           </form>

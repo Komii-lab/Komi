@@ -29,9 +29,10 @@ import {
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
 import ReceiptPrintModal from "@/components/pos/ReceiptPrintModal";
 import type { IssuedInvoice } from "@/lib/services/billing.service";
+import { PaymentGlobalSettings, DEFAULT_PAYMENT_CONFIG } from "@/types";
 
-export type PaymentMethodType = "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Mixto";
-export type SinglePaymentMethod = "Efectivo" | "Yape" | "Plin" | "Tarjeta";
+export type PaymentMethodType = "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Transferencia" | "Mixto" | (string & {});
+export type SinglePaymentMethod = "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Transferencia";
 export type DocumentType = "NTV" | "BOLETA" | "FACTURA" | "COTIZACIÓN";
 
 export interface ProcessPaymentModalProps {
@@ -116,6 +117,37 @@ export default function ProcessPaymentModal({
     name: "Juliana Pecho",
   });
 
+  // Configuración de métodos de pago
+  const [paymentConfig, setPaymentConfig] = useState<PaymentGlobalSettings>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const stored = localStorage.getItem("komi_payment_methods_settings");
+        if (stored) return JSON.parse(stored);
+      } catch {}
+    }
+    return DEFAULT_PAYMENT_CONFIG;
+  });
+
+  useEffect(() => {
+    const handleUpdate = () => {
+      try {
+        const stored = localStorage.getItem("komi_payment_methods_settings");
+        if (stored) setPaymentConfig(JSON.parse(stored));
+      } catch {}
+    };
+    window.addEventListener("komi_payment_methods_updated", handleUpdate);
+    fetch("/api/admin/settings?key=komi_payment_methods_settings")
+      .then((r) => r.json())
+      .then((res) => {
+        if (res?.value) {
+          setPaymentConfig(res.value);
+          localStorage.setItem("komi_payment_methods_settings", JSON.stringify(res.value));
+        }
+      })
+      .catch(() => {});
+    return () => window.removeEventListener("komi_payment_methods_updated", handleUpdate);
+  }, []);
+
   useEffect(() => {
     if (isOpen) {
       setSelectedMethod(initialPaymentMethod);
@@ -170,7 +202,7 @@ export default function ProcessPaymentModal({
 
   if (!isOpen) return null;
 
-  const cashNum = parseFloat(cashReceived) || 0;
+  const cashNum = cashReceived === "" ? total : (parseFloat(cashReceived) || 0);
   const vuelto = selectedMethod === "Efectivo" ? Math.max(0, cashNum - total) : 0;
   const isCashInsufficient = selectedMethod === "Efectivo" && cashNum < total;
 
@@ -579,126 +611,136 @@ export default function ProcessPaymentModal({
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 {/* 1. YAPE (Logo Oficial) */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedMethod("Yape")}
-                  className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
-                    selectedMethod === "Yape"
-                      ? "bg-purple-950/40 border-purple-500 text-white shadow-lg shadow-purple-500/15 ring-1 ring-purple-500/50"
-                      : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl overflow-hidden bg-[#742284] flex items-center justify-center p-1 shrink-0 shadow-md shadow-purple-950/50">
-                    <Image
-                      src="/icono-yape.png"
-                      alt="Logo Oficial Yape"
-                      width={36}
-                      height={36}
-                      className="object-contain"
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs font-black tracking-tight text-white flex items-center gap-1.5">
-                      <span>Yape</span>
-                      {selectedMethod === "Yape" && (
-                        <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse" />
-                      )}
-                    </h4>
-                    <p className="text-[10px] text-purple-300/80 font-medium truncate">QR Digital</p>
-                  </div>
-                </button>
+                {paymentConfig.methods.find((m) => m.id === "yape")?.enabled !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMethod("Yape")}
+                    className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
+                      selectedMethod === "Yape"
+                        ? "bg-purple-950/40 border-purple-500 text-white shadow-lg shadow-purple-500/15 ring-1 ring-purple-500/50"
+                        : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl overflow-hidden bg-[#742284] flex items-center justify-center p-1 shrink-0 shadow-md shadow-purple-950/50">
+                      <Image
+                        src="/icono-yape.png"
+                        alt="Logo Oficial Yape"
+                        width={36}
+                        height={36}
+                        className="object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-black tracking-tight text-white flex items-center gap-1.5">
+                        <span>Yape</span>
+                        {selectedMethod === "Yape" && (
+                          <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse" />
+                        )}
+                      </h4>
+                      <p className="text-[10px] text-purple-300/80 font-medium truncate">QR Digital</p>
+                    </div>
+                  </button>
+                )}
 
                 {/* 2. PLIN (Logo Oficial) */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedMethod("Plin")}
-                  className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
-                    selectedMethod === "Plin"
-                      ? "bg-cyan-950/40 border-cyan-500 text-white shadow-lg shadow-cyan-500/15 ring-1 ring-cyan-500/50"
-                      : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl overflow-hidden bg-[#00D0B7] flex items-center justify-center p-1 shrink-0 shadow-md shadow-cyan-950/50">
-                    <Image
-                      src="/icono-plin.png"
-                      alt="Logo Oficial Plin"
-                      width={36}
-                      height={36}
-                      className="object-contain"
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs font-black tracking-tight text-white flex items-center gap-1.5">
-                      <span>Plin</span>
-                      {selectedMethod === "Plin" && (
-                        <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-                      )}
-                    </h4>
-                    <p className="text-[10px] text-cyan-300/80 font-medium truncate">QR Digital</p>
-                  </div>
-                </button>
+                {paymentConfig.methods.find((m) => m.id === "plin")?.enabled !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMethod("Plin")}
+                    className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
+                      selectedMethod === "Plin"
+                        ? "bg-cyan-950/40 border-cyan-500 text-white shadow-lg shadow-cyan-500/15 ring-1 ring-cyan-500/50"
+                        : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl overflow-hidden bg-[#00D0B7] flex items-center justify-center p-1 shrink-0 shadow-md shadow-cyan-950/50">
+                      <Image
+                        src="/icono-plin.png"
+                        alt="Logo Oficial Plin"
+                        width={36}
+                        height={36}
+                        className="object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-black tracking-tight text-white flex items-center gap-1.5">
+                        <span>Plin</span>
+                        {selectedMethod === "Plin" && (
+                          <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
+                        )}
+                      </h4>
+                      <p className="text-[10px] text-cyan-300/80 font-medium truncate">QR Digital</p>
+                    </div>
+                  </button>
+                )}
 
                 {/* 3. EFECTIVO */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedMethod("Efectivo")}
-                  className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
-                    selectedMethod === "Efectivo"
-                      ? "bg-emerald-950/40 border-emerald-500 text-white shadow-lg shadow-emerald-500/15 ring-1 ring-emerald-500/50"
-                      : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
-                    <Banknote size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs font-black tracking-tight text-white flex items-center gap-1.5">
-                      <span>Efectivo</span>
-                      {selectedMethod === "Efectivo" && (
-                        <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                      )}
-                    </h4>
-                    <p className="text-[10px] text-emerald-300/80 font-medium truncate">Calcula vuelto</p>
-                  </div>
-                </button>
+                {paymentConfig.methods.find((m) => m.id === "efectivo")?.enabled !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMethod("Efectivo")}
+                    className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
+                      selectedMethod === "Efectivo"
+                        ? "bg-emerald-950/40 border-emerald-500 text-white shadow-lg shadow-emerald-500/15 ring-1 ring-emerald-500/50"
+                        : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+                      <Banknote size={20} />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-black tracking-tight text-white flex items-center gap-1.5">
+                        <span>Efectivo</span>
+                        {selectedMethod === "Efectivo" && (
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                        )}
+                      </h4>
+                      <p className="text-[10px] text-emerald-300/80 font-medium truncate">Calcula vuelto</p>
+                    </div>
+                  </button>
+                )}
 
                 {/* 4. TARJETA / POS */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedMethod("Tarjeta")}
-                  className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
-                    selectedMethod === "Tarjeta"
-                      ? "bg-blue-950/40 border-blue-500 text-white shadow-lg shadow-blue-500/15 ring-1 ring-blue-500/50"
-                      : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0">
-                    <CreditCard size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs font-black tracking-tight text-white">Tarjeta</h4>
-                    <p className="text-[10px] text-blue-300/80 font-medium truncate">POS Izipay / Niubiz</p>
-                  </div>
-                </button>
+                {paymentConfig.methods.find((m) => m.type === "terminal_pos" || m.id === "tarjeta")?.enabled !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMethod("Tarjeta")}
+                    className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
+                      selectedMethod === "Tarjeta"
+                        ? "bg-blue-950/40 border-blue-500 text-white shadow-lg shadow-blue-500/15 ring-1 ring-blue-500/50"
+                        : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0">
+                      <CreditCard size={20} />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-black tracking-tight text-white">Tarjeta</h4>
+                      <p className="text-[10px] text-blue-300/80 font-medium truncate">POS / CULQI</p>
+                    </div>
+                  </button>
+                )}
 
                 {/* 5. MIXTO */}
-                <button
-                  type="button"
-                  onClick={() => setSelectedMethod("Mixto")}
-                  className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group sm:col-span-2 ${
-                    selectedMethod === "Mixto"
-                      ? "bg-amber-950/40 border-amber-500 text-white shadow-lg shadow-amber-500/15 ring-1 ring-amber-500/50"
-                      : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
-                  }`}
-                >
-                  <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
-                    <Coins size={20} />
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs font-black tracking-tight text-white">Pago Mixto</h4>
-                    <p className="text-[10px] text-amber-300/80 font-medium truncate">Parte Efectivo + Digital</p>
-                  </div>
-                </button>
+                {paymentConfig.allowMixed && paymentConfig.methods.find((m) => m.id === "mixto")?.enabled !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMethod("Mixto")}
+                    className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group sm:col-span-2 ${
+                      selectedMethod === "Mixto"
+                        ? "bg-amber-950/40 border-amber-500 text-white shadow-lg shadow-amber-500/15 ring-1 ring-amber-500/50"
+                        : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+                      <Coins size={20} />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-black tracking-tight text-white">Pago Mixto</h4>
+                      <p className="text-[10px] text-amber-300/80 font-medium truncate">Parte Efectivo + Digital</p>
+                    </div>
+                  </button>
+                )}
               </div>
             </div>
 

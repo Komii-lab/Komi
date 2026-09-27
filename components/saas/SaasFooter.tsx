@@ -1,13 +1,13 @@
 "use client";
 import Link from "next/link";
 import Image from "next/image";
-import { UtensilsCrossed, ShieldCheck, Heart, Smartphone, ChefHat, Store, BarChart3 } from "lucide-react";
+import { UtensilsCrossed, ShieldCheck, Heart, Smartphone, ChefHat, Store, BarChart3, Scale, Lock, Cookie } from "lucide-react";
 
 export default function SaasFooter() {
   return (
     <footer className="bg-neutral-950 border-t border-neutral-900 text-neutral-400 text-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-10">
           {/* Logo & Marca */}
           <div className="lg:col-span-2 space-y-4">
             <Link href="/" className="flex items-center gap-3">
@@ -109,6 +109,38 @@ export default function SaasFooter() {
             </ul>
           </div>
 
+          {/* Legal y Cumplimiento */}
+          <div className="space-y-3">
+            <p className="font-bold text-xs uppercase tracking-wider text-neutral-200">
+              Legal & Privacidad
+            </p>
+            <ul className="space-y-2 text-xs">
+              <li>
+                <Link href="/terminos-y-condiciones" className="hover:text-amber-400 transition-colors flex items-center gap-1.5">
+                  <Scale className="w-3.5 h-3.5 text-neutral-500" />
+                  Términos y Condiciones
+                </Link>
+              </li>
+              <li>
+                <Link href="/politicas-de-privacidad" className="hover:text-emerald-400 transition-colors flex items-center gap-1.5">
+                  <Lock className="w-3.5 h-3.5 text-neutral-500" />
+                  Políticas de Privacidad
+                </Link>
+              </li>
+              <li>
+                <Link href="/politicas-de-cookies" className="hover:text-amber-400 transition-colors flex items-center gap-1.5">
+                  <Cookie className="w-3.5 h-3.5 text-neutral-500" />
+                  Política de Cookies
+                </Link>
+              </li>
+              <li>
+                <Link href="/politicas-de-privacidad#arco" className="hover:text-neutral-200 transition-colors">
+                  Derechos ARCO (Ley 29733)
+                </Link>
+              </li>
+            </ul>
+          </div>
+
           {/* Acceso & Soporte */}
           <div className="space-y-3">
             <p className="font-bold text-xs uppercase tracking-wider text-neutral-200">
@@ -145,10 +177,20 @@ export default function SaasFooter() {
         </div>
 
         {/* Barra inferior */}
-        <div className="border-t border-neutral-900 mt-12 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-neutral-500">
+        <div className="border-t border-neutral-900 mt-12 pt-6 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-neutral-500">
           <p>© {new Date().getFullYear()} Komi SaaS. Todos los derechos reservados.</p>
-          <div className="flex items-center gap-1">
-            <span>Potenciando la gastronomía inteligente</span>
+          <div className="flex flex-wrap items-center justify-center gap-5 text-neutral-400">
+            <Link href="/terminos-y-condiciones" className="hover:text-amber-400 transition-colors">
+              Términos de Servicio
+            </Link>
+            <span>·</span>
+            <Link href="/politicas-de-privacidad" className="hover:text-emerald-400 transition-colors">
+              Privacidad de Datos (Perú)
+            </Link>
+            <span>·</span>
+            <Link href="/politicas-de-cookies" className="hover:text-amber-400 transition-colors">
+              Cookies & Seguridad
+            </Link>
           </div>
         </div>
       </div>

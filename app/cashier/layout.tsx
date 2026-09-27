@@ -1,27 +1,40 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useRouter, usePathname } from "next/navigation";
+import { Suspense, useEffect, useState } from "react";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { useAuthStore } from "@/lib/stores/auth";
 import {
   ShoppingBag,
+  Receipt,
+  ClipboardList,
+  Wallet,
+  ArrowDownRight,
+  FileText,
+  Coins,
+  UtensilsCrossed,
   User,
   LogOut,
   ExternalLink,
+  ChevronDown,
   Menu,
-  X
+  X,
 } from "lucide-react";
 
-export default function CashierLayout({ children }: { children: React.ReactNode }) {
+function CashierLayoutInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { user, isLoggedIn, isHydrated, logout } = useAuthStore();
 
   // Estado de colapso de la barra lateral (Mini-rail vs Expandido)
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false); // Móvil drawer
+
+  // Acordeones abiertos por defecto
+  const [ventasOpen, setVentasOpen] = useState(true);
+  const [finanzasOpen, setFinanzasOpen] = useState(true);
 
   // Recordar preferencia de colapso en localStorage
   useEffect(() => {
@@ -65,10 +78,26 @@ export default function CashierLayout({ children }: { children: React.ReactNode 
   if (user?.role !== "cashier" && user?.role !== "admin" && user?.role !== "owner") return null;
 
   const isPosActive = pathname === "/cashier";
+  const isOrdersActive = pathname.startsWith("/cashier/pedidos");
+  const isVentasSection = isPosActive || isOrdersActive;
+
+  const currentTab = searchParams?.get("tab");
+  const isCajaMain = pathname.startsWith("/cashier/caja");
+  const isCajaActive = isCajaMain && (!currentTab || currentTab === "dashboard");
+  const isEgresosActive = isCajaMain && currentTab === "egresos";
+  const isCierresActive = isCajaMain && currentTab === "cierres";
+  const isFinanzasSection = isCajaMain;
+
+  const isMenuActive = pathname.startsWith("/cashier/menu");
   const isPerfilActive = pathname.startsWith("/cashier/perfil");
 
   const getPageTitle = () => {
-    if (isPosActive) return "Punto de Venta (Caja)";
+    if (isPosActive) return "Ventas / Punto de Venta (POS)";
+    if (isOrdersActive) return "Ventas / Historial de Pedidos";
+    if (isEgresosActive) return "Finanzas / Egresos de Caja";
+    if (isCierresActive) return "Finanzas / Informes y Cierres";
+    if (isCajaActive) return "Finanzas / Control de Caja";
+    if (isMenuActive) return "Carta & Menú / Consultar Productos";
     if (isPerfilActive) return "Mi Perfil";
     return "Panel Cajero";
   };
@@ -120,7 +149,7 @@ export default function CashierLayout({ children }: { children: React.ReactNode 
                       Caja
                     </span>
                   </div>
-                  <span className="text-[10px] text-stone-400 font-medium">Punto de Venta (POS)</span>
+                  <span className="text-[10px] text-stone-400 font-medium">Panel de Facturación & Cobro</span>
                 </div>
               </div>
 
@@ -172,26 +201,177 @@ export default function CashierLayout({ children }: { children: React.ReactNode 
           )}
         </div>
 
-        {/* Navegación Principal del Cajero */}
+        {/* Navegación Principal del Cajero Organizada por Secciones */}
         <nav className={`flex-1 py-3 space-y-1.5 overflow-y-auto overflow-x-hidden no-scrollbar ${isCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
-          {/* 1. Punto de Venta (Caja) */}
+          {/* 1. SECCIÓN VENTAS (POS + Historial de Pedidos) */}
+          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+            <button
+              type="button"
+              onClick={() => {
+                if (isCollapsed) {
+                  setIsCollapsed(false);
+                  setVentasOpen(true);
+                } else {
+                  setVentasOpen(!ventasOpen);
+                }
+              }}
+              title="Ventas (POS, Historial)"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                isVentasSection
+                  ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-bold"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                isVentasSection ? "bg-emerald-500/20 text-emerald-400" : "text-stone-400"
+              }`}>
+                <ShoppingBag size={19} />
+              </div>
+              {!isCollapsed && (
+                <>
+                  <span className="flex-1 text-left">Ventas</span>
+                  <ChevronDown
+                    size={15}
+                    className={`transition-transform duration-200 text-stone-400 ${
+                      ventasOpen ? "rotate-0" : "-rotate-90"
+                    }`}
+                  />
+                </>
+              )}
+            </button>
+
+            {/* Submenú de Ventas */}
+            {!isCollapsed && ventasOpen && (
+              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                <Link
+                  href="/cashier"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isPosActive
+                      ? "bg-emerald-500/15 text-emerald-400 font-bold border border-emerald-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <Receipt size={14} className={isPosActive ? "text-emerald-400" : "text-stone-500"} />
+                  <span>Punto de Venta (POS)</span>
+                </Link>
+
+                <Link
+                  href="/cashier/pedidos"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isOrdersActive
+                      ? "bg-emerald-500/15 text-emerald-400 font-bold border border-emerald-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <ClipboardList size={14} className={isOrdersActive ? "text-emerald-400" : "text-stone-500"} />
+                  <span>Historial de Pedidos</span>
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* 2. SECCIÓN FINANZAS (Caja, Egresos, Informes) */}
+          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+            <button
+              type="button"
+              onClick={() => {
+                if (isCollapsed) {
+                  setIsCollapsed(false);
+                  setFinanzasOpen(true);
+                } else {
+                  setFinanzasOpen(!finanzasOpen);
+                }
+              }}
+              title="Finanzas (Caja, Egresos, Informes)"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                isFinanzasSection
+                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/30 font-bold"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                isFinanzasSection ? "bg-blue-500/20 text-blue-400" : "text-stone-400"
+              }`}>
+                <Coins size={19} />
+              </div>
+              {!isCollapsed && (
+                <>
+                  <span className="flex-1 text-left">Finanzas</span>
+                  <ChevronDown
+                    size={15}
+                    className={`transition-transform duration-200 text-stone-400 ${
+                      finanzasOpen ? "rotate-0" : "-rotate-90"
+                    }`}
+                  />
+                </>
+              )}
+            </button>
+
+            {/* Submenú de Finanzas */}
+            {!isCollapsed && finanzasOpen && (
+              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                <Link
+                  href="/cashier/caja"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isCajaActive
+                      ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <Wallet size={14} className={isCajaActive ? "text-blue-400" : "text-stone-500"} />
+                  <span>Caja & Arqueo</span>
+                </Link>
+
+                <Link
+                  href="/cashier/caja?tab=egresos"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isEgresosActive
+                      ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <ArrowDownRight size={14} className={isEgresosActive ? "text-blue-400" : "text-stone-500"} />
+                  <span>Egresos & Adelantos</span>
+                </Link>
+
+                <Link
+                  href="/cashier/caja?tab=cierres"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isCierresActive
+                      ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <FileText size={14} className={isCierresActive ? "text-blue-400" : "text-stone-500"} />
+                  <span>Informes & Cierres</span>
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* 3. CARTA & MENÚ (Consulta de Productos) */}
           <Link
-            href="/cashier"
+            href="/cashier/menu"
             onClick={() => setSidebarOpen(false)}
-            title="Punto de Venta (Caja)"
+            title="Carta & Menú"
             className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
-              isPosActive
-                ? "bg-emerald-500/15 text-emerald-400 font-bold border border-emerald-500/30"
+              isMenuActive
+                ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
                 : "text-stone-400 hover:text-white hover:bg-stone-800/50"
             } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
           >
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isPosActive ? "text-emerald-400" : "text-stone-400 group-hover:text-emerald-400"}`}>
-              <ShoppingBag size={19} />
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isMenuActive ? "text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+              <UtensilsCrossed size={19} />
             </div>
-            {!isCollapsed && <span>Punto de Venta</span>}
+            {!isCollapsed && <span>Carta & Menú</span>}
           </Link>
 
-          {/* 2. Mi Perfil */}
+          {/* 4. Mi Perfil */}
           <Link
             href="/cashier/perfil"
             onClick={() => setSidebarOpen(false)}
@@ -208,12 +388,12 @@ export default function CashierLayout({ children }: { children: React.ReactNode 
             {!isCollapsed && <span>Mi Perfil</span>}
           </Link>
 
-          {/* Enlace rápido: Ver Carta Online */}
+          {/* 5. Enlace rápido: Ver Tienda Online */}
           <div className="pt-2">
             <Link
-              href="/delivery"
+              href="/t/quebravazo"
               target="_blank"
-              title="Ver Carta Online (Pestaña nueva)"
+              title="Ver Tienda Online (Pestaña nueva)"
               className={`flex items-center gap-3 rounded-2xl text-xs font-semibold text-stone-400 hover:text-emerald-400 hover:bg-stone-800/50 transition-all ${
                 isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2 w-full"
               }`}
@@ -221,7 +401,7 @@ export default function CashierLayout({ children }: { children: React.ReactNode 
               <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-stone-400 hover:text-emerald-400">
                 <ExternalLink size={17} />
               </div>
-              {!isCollapsed && <span>Ver Carta Online</span>}
+              {!isCollapsed && <span>Ver Carta Digital (QR)</span>}
             </Link>
           </div>
         </nav>
@@ -275,8 +455,8 @@ export default function CashierLayout({ children }: { children: React.ReactNode 
 
       {/* Contenedor Principal */}
       <div className="flex-1 flex flex-col h-screen h-[100dvh] max-w-full overflow-hidden">
-        {/* Barra Superior Fija */}
-        <header className="h-14 lg:h-16 flex items-center gap-3 px-4 lg:px-6 border-b border-stone-800/80 bg-stone-950/80 backdrop-blur-md flex-shrink-0 shadow-sm z-30">
+        {/* Barra Superior Fija (Oculta en desktop cuando está en POS para aprovechar pantalla completa) */}
+        <header className={`${isPosActive ? "flex md:hidden" : "flex"} h-14 lg:h-16 items-center gap-3 px-4 lg:px-6 border-b border-stone-800/80 bg-stone-950/80 backdrop-blur-md flex-shrink-0 shadow-sm z-30`}>
           <button
             type="button"
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -318,5 +498,13 @@ export default function CashierLayout({ children }: { children: React.ReactNode 
         </main>
       </div>
     </div>
+  );
+}
+
+export default function CashierLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-stone-950 flex items-center justify-center text-stone-400">Cargando...</div>}>
+      <CashierLayoutInner>{children}</CashierLayoutInner>
+    </Suspense>
   );
 }

@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { memoryCache } from '@/lib/cache/memory-cache';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
 export async function GET() {
   const supabase = createAdminClient();
@@ -176,6 +178,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const auth = await verifyAdminAuth(req);
+  if (!auth.authorized) {
+    return unauthorizedAdminResponse(auth.error);
+  }
   try {
     const body = await req.json();
     const supabase = createAdminClient();
@@ -251,9 +257,11 @@ export async function POST(req: Request) {
       if (fbError) {
         return NextResponse.json({ error: fbError.message }, { status: 500 });
       }
+      memoryCache.invalidate('products:*');
       return NextResponse.json({ success: true, data: Array.isArray(body) ? fbData : fbData[0] }, { status: 201 });
     }
 
+    memoryCache.invalidate('products:*');
     return NextResponse.json({
       success: true,
       data: Array.isArray(body) ? data : data[0],

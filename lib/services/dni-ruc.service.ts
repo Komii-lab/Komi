@@ -17,69 +17,9 @@ export interface DocumentResult {
   cached?: boolean;
 }
 
-// In-memory cache de respaldo (30 días de TTL)
+// Caché en memoria de consultas reales exitosas (30 días de TTL)
 const inMemoryCache = new Map<string, { result: DocumentResult; cachedAt: number }>();
 const CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000;
-
-// Lista de nombres y empresas realistas para el Simulador Mock
-const MOCK_DNI_FIRST_NAMES = ['CARLOS EDUARDO', 'MARIA ELENA', 'JORGE LUIS', 'ANA PATRICIA', 'LUIS ALBERTO', 'ROSA ISABEL', 'DIEGO ARMANDO', 'VALERIA SOFIA'];
-const MOCK_DNI_LAST_NAMES = ['QUISPE MAMANI', 'RODRIGUEZ FLORES', 'GARCIA MENDOZA', 'FLORES HUAMAN', 'SANCHEZ ROJAS', 'CHAVEZ CASTILLO', 'TORRES SILVA'];
-
-const MOCK_RUC_COMPANIES = [
-  'INVERSIONES Y SERVICIOS GASTRONOMICOS S.A.C.',
-  'CORPORACION ALIMENTARIA DEL PERU E.I.R.L.',
-  'DISTRIBUIDORA DE BEBIDAS Y ABARROTES LIMA S.A.C.',
-  'COMERCIALIZADORA EL BUEN SABOR S.R.L.',
-  'GRUPO EMPRESARIAL ANDINO S.A.C.',
-  'RESTAURANTES Y EVENTOS PREMIUM E.I.R.L.',
-];
-
-const MOCK_DISTRICTS = [
-  { distrito: 'MIRAFLORES', provincia: 'LIMA', departamento: 'LIMA', ubigeo: '150122' },
-  { distrito: 'SANTIAGO DE SURCO', provincia: 'LIMA', departamento: 'LIMA', ubigeo: '150140' },
-  { distrito: 'SAN ISIDRO', provincia: 'LIMA', departamento: 'LIMA', ubigeo: '150131' },
-  { distrito: 'MAGDALENA DEL MAR', provincia: 'LIMA', departamento: 'LIMA', ubigeo: '150120' },
-  { distrito: 'LOS OLIVOS', provincia: 'LIMA', departamento: 'LIMA', ubigeo: '150117' },
-];
-
-/**
- * Genera datos simulados congruentes con el número ingresado
- */
-function generateMockData(type: DocumentType, number: string): DocumentResult {
-  const seed = number.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
-  const loc = MOCK_DISTRICTS[seed % MOCK_DISTRICTS.length];
-
-  if (type === 'dni') {
-    const fn = MOCK_DNI_FIRST_NAMES[seed % MOCK_DNI_FIRST_NAMES.length];
-    const ln = MOCK_DNI_LAST_NAMES[seed % MOCK_DNI_LAST_NAMES.length];
-    return {
-      type: 'dni',
-      number,
-      name: `${fn} ${ln}`,
-      address: `AV. PRINCIPAL ${100 + (seed % 800)}, DPTO ${101 + (seed % 400)}`,
-      ubigeo: loc.ubigeo,
-      distrito: loc.distrito,
-      provincia: loc.provincia,
-      departamento: loc.departamento,
-      isMock: true,
-    };
-  } else {
-    const comp = MOCK_RUC_COMPANIES[seed % MOCK_RUC_COMPANIES.length];
-    return {
-      type: 'ruc',
-      number,
-      name: comp,
-      address: `CALLE LOS COMERCIANTES ${200 + (seed % 700)}, PISO ${1 + (seed % 8)}`,
-      ubigeo: loc.ubigeo,
-      distrito: loc.distrito,
-      provincia: loc.provincia,
-      departamento: loc.departamento,
-      estado: 'ACTIVO',
-      condicion: 'HABIDO',
-      isMock: true,
-    };
-  }
-}
 
 /**
  * Consulta un DNI (8 dígitos) o RUC (11 dígitos).
@@ -98,13 +38,13 @@ export async function queryDocument(type: DocumentType, number: string): Promise
 
   const cacheKey = `${type}:${cleanNumber}`;
 
-  // 2. Verificar caché en memoria
+  // 2. Verificar caché en memoria (descartar mocks anteriores)
   const memCached = inMemoryCache.get(cacheKey);
-  if (memCached && Date.now() - memCached.cachedAt < CACHE_TTL_MS) {
+  if (memCached && !memCached.result.isMock && Date.now() - memCached.cachedAt < CACHE_TTL_MS) {
     return { ...memCached.result, cached: true };
   }
 
-  // 3. Verificar caché en Supabase (si está configurado)
+  // 3. Verificar caché en Supabase (descartar mocks anteriores)
   try {
     const supabase = createAdminClient();
     const { data: dbCached } = await supabase
@@ -113,7 +53,7 @@ export async function queryDocument(type: DocumentType, number: string): Promise
       .eq('key', cacheKey)
       .maybeSingle();
 
-    if (dbCached && dbCached.result) {
+    if (dbCached && dbCached.result && !dbCached.result.isMock) {
       const age = Date.now() - new Date(dbCached.cached_at).getTime();
       if (age < CACHE_TTL_MS) {
         inMemoryCache.set(cacheKey, { result: dbCached.result, cachedAt: Date.now() });
@@ -124,47 +64,84 @@ export async function queryDocument(type: DocumentType, number: string): Promise
     // Si la tabla no existe o falla Supabase, continuamos sin romper el flujo
   }
 
-  // 4. ¿Hay Token de proveedor configurado?
+  // 4. Proveedor configurado o Proveedor Público Oficial de Perú (apis.net.pe)
   const apiToken = process.env.DNI_RUC_API_TOKEN;
   const apiBase = process.env.DNI_RUC_API_BASE || 'https://dniruc.apisperu.com/api/v1';
 
-  if (!apiToken) {
-    // MODO SIMULADOR ACTIVO
-    const mockResult = generateMockData(type, cleanNumber);
-    inMemoryCache.set(cacheKey, { result: mockResult, cachedAt: Date.now() });
-    return mockResult;
-  }
-
-  // 5. Llamada al proveedor real con timeout de 8 segundos
+  // Timeout controller
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  const timeoutId = setTimeout(() => controller.abort(), 9000);
 
   try {
-    const url = `${apiBase}/${type}/${cleanNumber}?token=${encodeURIComponent(apiToken)}`;
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: { Accept: 'application/json' },
-    });
+    let raw: any = null;
 
-    if (!res.ok) {
-      if (res.status === 404) {
-        throw new Error(`El ${type.toUpperCase()} no fue encontrado en el padrón oficial.`);
+    if (apiToken) {
+      // Usar proveedor privado con token (APIsPerú / Decolecta)
+      const url = `${apiBase}/${type}/${cleanNumber}?token=${encodeURIComponent(apiToken)}`;
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: 'application/json' },
+      });
+
+      if (res.ok) {
+        raw = await res.json();
+      } else if (res.status === 404) {
+        throw new Error(`El ${type.toUpperCase()} no fue encontrado en el padrón oficial (Perú).`);
       }
-      throw new Error(`El proveedor de identidad respondió con error (${res.status}).`);
     }
 
-    const raw = await res.json();
+    // Si no hay token o falló el proveedor privado, consultar endpoint directo de Perú (apis.net.pe)
+    if (!raw) {
+      const publicUrl = `https://api.apis.net.pe/v1/${type}?numero=${cleanNumber}`;
+      const res = await fetch(publicUrl, {
+        signal: controller.signal,
+        headers: { Accept: 'application/json' },
+      });
+
+      if (res.ok) {
+        const text = await res.text();
+        if (text && text.trim() !== 'Not Found') {
+          try {
+            raw = JSON.parse(text);
+          } catch {
+            raw = null;
+          }
+        }
+      }
+    }
+
+    // Si ambos proveedores fallaron o no lo encontraron
+    if (
+      !raw ||
+      raw.success === false ||
+      raw.message === 'Not Found' ||
+      raw === 'Not Found' ||
+      (typeof raw.message === 'string' && raw.message.toLowerCase().includes('no se encontraron'))
+    ) {
+      throw new Error(`El ${type.toUpperCase()} ${cleanNumber} no fue encontrado en el padrón oficial de ${type === 'dni' ? 'RENIEC' : 'SUNAT'} (Perú). Verifica los datos o regístralo manualmente.`);
+    }
+
     let result: DocumentResult;
 
     if (type === 'dni') {
-      const fullName =
-        raw.nombre_completo ||
-        raw.nombreCompleto ||
-        [raw.nombres, raw.apellidoPaterno || raw.apellido_paterno, raw.apellidoMaterno || raw.apellido_materno]
-          .filter(Boolean)
-          .join(' ');
+      const namesFirst = [raw.nombres, raw.apellidoPaterno || raw.apellido_paterno, raw.apellidoMaterno || raw.apellido_materno]
+        .filter(Boolean)
+        .join(' ')
+        .trim();
 
-      if (!fullName) throw new Error('No se encontraron nombres asociados al DNI.');
+      const fullName =
+        namesFirst ||
+        raw.nombreCompleto ||
+        raw.nombre_completo ||
+        raw.nombre ||
+        [raw.apellidoPaterno || raw.apellido_paterno, raw.apellidoMaterno || raw.apellido_materno, raw.nombres]
+          .filter(Boolean)
+          .join(' ')
+          .trim();
+
+      if (!fullName) {
+        throw new Error('No se encontraron nombres asociados al DNI en el padrón de RENIEC.');
+      }
 
       result = {
         type: 'dni',
@@ -178,8 +155,10 @@ export async function queryDocument(type: DocumentType, number: string): Promise
         isMock: false,
       };
     } else {
-      const razonSocial = raw.razonSocial || raw.razon_social || raw.nombre;
-      if (!razonSocial) throw new Error('No se encontró razón social asociada al RUC.');
+      const razonSocial = raw.nombre || raw.razonSocial || raw.razon_social;
+      if (!razonSocial) {
+        throw new Error('No se encontró razón social asociada al RUC en el padrón de SUNAT.');
+      }
 
       result = {
         type: 'ruc',
@@ -215,7 +194,7 @@ export async function queryDocument(type: DocumentType, number: string): Promise
     return result;
   } catch (err: unknown) {
     if (err instanceof Error && err.name === 'AbortError') {
-      throw new Error('Tiempo de espera agotado al consultar RENIEC/SUNAT (Timeout).');
+      throw new Error('Tiempo de espera agotado al consultar RENIEC/SUNAT (Timeout). Por favor intenta de nuevo.');
     }
     throw err;
   } finally {

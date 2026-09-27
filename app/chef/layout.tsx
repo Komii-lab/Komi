@@ -7,6 +7,9 @@ import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
 import {
   CookingPot,
+  ClipboardCheck,
+  BookOpen,
+  Calendar,
   User,
   LogOut,
   ExternalLink,
@@ -23,6 +26,14 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
   // Estado de colapso de la barra lateral (Mini-rail vs Expandido)
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false); // Móvil drawer
+
+  // Acordeón de Cocina (Comandas KDS, Historial de Despachos)
+  const isCocinaSection = pathname === "/chef" || pathname.startsWith("/chef/despachos");
+  const [cocinaOpen, setCocinaOpen] = useState(true);
+
+  // Acordeón de Carta & Cocina (Menú del Día, Disponibilidad / Carta)
+  const isMenuSection = pathname.startsWith("/chef/menu-dia") || pathname.startsWith("/chef/carta");
+  const [menuOpen, setMenuOpen] = useState(true);
 
   // Recordar preferencia de colapso en localStorage
   useEffect(() => {
@@ -66,10 +77,16 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
   if (user?.role !== "chef" && user?.role !== "admin" && user?.role !== "owner") return null;
 
   const isKdsActive = pathname === "/chef";
+  const isDespachosActive = pathname.startsWith("/chef/despachos");
+  const isDailyMenuActive = pathname.startsWith("/chef/menu-dia");
+  const isCartaActive = pathname === "/chef/carta";
   const isPerfilActive = pathname.startsWith("/chef/perfil");
 
   const getPageTitle = () => {
-    if (isKdsActive) return "Cocina / Pantalla KDS";
+    if (isKdsActive) return "Cocina / Comandas en Vivo (KDS)";
+    if (isDespachosActive) return "Cocina / Historial de Despachos";
+    if (isDailyMenuActive) return "Carta & Cocina / Menú del Día";
+    if (isCartaActive) return "Carta & Cocina / Disponibilidad & Carta";
     if (isPerfilActive) return "Mi Perfil";
     return "Panel Cocina";
   };
@@ -178,24 +195,145 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
 
         {/* Navegación Principal del Cocinero */}
         <nav className={`flex-1 py-3 space-y-1.5 overflow-y-auto overflow-x-hidden no-scrollbar ${isCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
-          {/* 1. Comandas Cocina KDS */}
-          <Link
-            href="/chef"
-            onClick={() => setSidebarOpen(false)}
-            title="Comandas Cocina (KDS)"
-            className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
-              isKdsActive
-                ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/30"
-                : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-            } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-          >
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isKdsActive ? "text-orange-400" : "text-stone-400 group-hover:text-orange-400"}`}>
-              <CookingPot size={19} />
-            </div>
-            {!isCollapsed && <span>Cocina (KDS)</span>}
-          </Link>
+          {/* 1. SECCIÓN COCINA (KDS + Historial de Despachos) */}
+          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+            <button
+              type="button"
+              onClick={() => {
+                if (isCollapsed) {
+                  setIsCollapsed(false);
+                  setCocinaOpen(true);
+                } else {
+                  setCocinaOpen(!cocinaOpen);
+                }
+              }}
+              title="Cocina (KDS, Despachos)"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                isCocinaSection
+                  ? "bg-orange-500/15 text-orange-400 border border-orange-500/30 font-bold"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                isCocinaSection ? "bg-orange-500/20 text-orange-400" : "text-stone-400"
+              }`}>
+                <CookingPot size={19} />
+              </div>
+              {!isCollapsed && (
+                <>
+                  <span className="flex-1 text-left">Cocina</span>
+                  <ChevronDown
+                    size={15}
+                    className={`transition-transform duration-200 text-stone-400 ${
+                      cocinaOpen ? "rotate-0" : "-rotate-90"
+                    }`}
+                  />
+                </>
+              )}
+            </button>
 
-          {/* 2. Mi Perfil */}
+            {/* Submenú de Cocina */}
+            {!isCollapsed && cocinaOpen && (
+              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                <Link
+                  href="/chef"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isKdsActive
+                      ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <CookingPot size={14} className={isKdsActive ? "text-orange-400" : "text-stone-500"} />
+                  <span>Comandas en Vivo (KDS)</span>
+                </Link>
+
+                <Link
+                  href="/chef/despachos"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isDespachosActive
+                      ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <ClipboardCheck size={14} className={isDespachosActive ? "text-orange-400" : "text-stone-500"} />
+                  <span>Historial de Despachos</span>
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* 2. SECCIÓN CARTA & COCINA (Menú del Día, Disponibilidad/Carta) */}
+          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+            <button
+              type="button"
+              onClick={() => {
+                if (isCollapsed) {
+                  setIsCollapsed(false);
+                  setMenuOpen(true);
+                } else {
+                  setMenuOpen(!menuOpen);
+                }
+              }}
+              title="Carta & Cocina"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                isMenuSection
+                  ? "bg-orange-500/15 text-orange-400 border border-orange-500/30 font-bold"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                isMenuSection ? "bg-orange-500/20 text-orange-400" : "text-stone-400"
+              }`}>
+                <BookOpen size={19} />
+              </div>
+              {!isCollapsed && (
+                <>
+                  <span className="flex-1 text-left">Carta & Cocina</span>
+                  <ChevronDown
+                    size={15}
+                    className={`transition-transform duration-200 text-stone-400 ${
+                      menuOpen ? "rotate-0" : "-rotate-90"
+                    }`}
+                  />
+                </>
+              )}
+            </button>
+
+            {/* Submenú de Carta & Cocina */}
+            {!isCollapsed && menuOpen && (
+              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                <Link
+                  href="/chef/menu-dia"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isDailyMenuActive
+                      ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <Calendar size={14} className={isDailyMenuActive ? "text-orange-400" : "text-stone-500"} />
+                  <span>Menú del Día (Porciones)</span>
+                </Link>
+
+                <Link
+                  href="/chef/carta"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isCartaActive
+                      ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <BookOpen size={14} className={isCartaActive ? "text-orange-400" : "text-stone-500"} />
+                  <span>Disponibilidad / Carta</span>
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* 3. Mi Perfil */}
           <Link
             href="/chef/perfil"
             onClick={() => setSidebarOpen(false)}
@@ -225,7 +363,7 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
               <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-stone-400 hover:text-orange-400">
                 <ExternalLink size={17} />
               </div>
-              {!isCollapsed && <span>Ver Carta Online</span>}
+              {!isCollapsed && <span>Ver Carta Digital (QR)</span>}
             </Link>
           </div>
         </nav>

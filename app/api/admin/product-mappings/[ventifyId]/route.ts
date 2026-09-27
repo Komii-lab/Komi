@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 export async function PUT(req: Request, { params }: { params: Promise<{ ventifyId: string }> }) {
   try {
@@ -95,9 +96,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
         console.error('Error upserting product_mapping:', insertError);
         return NextResponse.json({ error: insertError.message }, { status: 500 });
       }
+      memoryCache.invalidate('products:*');
       return NextResponse.json({ data: inserted });
     }
 
+    memoryCache.invalidate('products:*');
     return NextResponse.json({ data });
   } catch (err: any) {
     console.error('Server error in PUT product-mappings:', err);
@@ -121,6 +124,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ venti
     const { error } = await deleteQuery;
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    memoryCache.invalidate('products:*');
     return NextResponse.json({ success: true });
   } catch (err: any) {
     return NextResponse.json({ error: err.message }, { status: 500 });

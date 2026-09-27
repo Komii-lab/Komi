@@ -37,6 +37,7 @@ import {
   Store,
   Layers,
   Check,
+  X,
 } from "lucide-react";
 
 interface OrderItem {
@@ -59,6 +60,7 @@ interface ActiveOrder {
   customer_name?: string;
   table_number?: string;
   order_type?: string;
+  archived?: boolean;
 }
 
 export default function AdminDashboard() {
@@ -69,6 +71,19 @@ export default function AdminDashboard() {
   const [products, setProducts] = useState<any[]>([]);
   const [timePeriod, setTimePeriod] = useState<"hoy" | "semana" | "mes" | "ano">("mes");
   const [selectedBranch, setSelectedBranch] = useState("QUEBRAVAZO! PRINCIPAL");
+
+  // El banner de bienvenida solo debe aparecer 5 segundos máximo
+  const [showWelcomeBanner, setShowWelcomeBanner] = useState(true);
+  const [bannerFading, setBannerFading] = useState(false);
+
+  useEffect(() => {
+    const fadeTimer = setTimeout(() => setBannerFading(true), 4300);
+    const hideTimer = setTimeout(() => setShowWelcomeBanner(false), 5000);
+    return () => {
+      clearTimeout(fadeTimer);
+      clearTimeout(hideTimer);
+    };
+  }, []);
 
   // Fetch real data
   const fetchData = async () => {
@@ -94,17 +109,79 @@ export default function AdminDashboard() {
     fetchData();
   }, []);
 
+  // Filtrado reactivo de comandas según el período seleccionado
+  const filteredOrders = useMemo(() => {
+    const now = new Date();
+    return orders.filter((o) => {
+      if (!o.created_at) return true;
+      const d = new Date(o.created_at);
+      if (isNaN(d.getTime())) return true;
+
+      if (timePeriod === "hoy") {
+        return d.toDateString() === now.toDateString();
+      }
+      if (timePeriod === "semana") {
+        const diffTime = now.getTime() - d.getTime();
+        const diffDays = diffTime / (1000 * 3600 * 24);
+        return diffDays >= 0 && diffDays <= 7;
+      }
+      if (timePeriod === "mes") {
+        return d.getMonth() === now.getMonth() && d.getFullYear() === now.getFullYear();
+      }
+      if (timePeriod === "ano") {
+        return d.getFullYear() === now.getFullYear();
+      }
+      return true;
+    });
+  }, [orders, timePeriod]);
+
   // Compute metrics from real orders or high-fidelity defaults (matching screenshot)
   const computedMetrics = useMemo(() => {
-    const hasRealOrders = orders.length > 0;
+    const hasRealOrders = filteredOrders.length > 0;
 
     const totalSales = hasRealOrders
+      ? filteredOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0)
+      : orders.length > 0
       ? orders.reduce((sum, o) => sum + (Number(o.total) || 0), 0)
       : 500.00;
 
-    const orderCount = hasRealOrders ? orders.length : 5;
+    const orderCount = hasRealOrders ? filteredOrders.length : orders.length > 0 ? orders.length : 5;
     const avgTicket = orderCount > 0 ? totalSales / orderCount : 100.00;
     const marginAmount = totalSales * 0.343;
+
+    // Métricas de Depósitos pendientes / Por cobrar
+    const pendingOrdersList = orders.filter((o) => o.payment_status !== "paid" && !o.archived);
+    const pendingDepositsTotal = pendingOrdersList.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+    const pendingDepositsCount = pendingOrdersList.length;
+
+    // Estado Caja: comandas en curso y mesas activas
+    const activeOrdersList = orders.filter((o) => o.status !== "served" && o.status !== "cancelled" && !o.archived);
+    const activeCajasCount = activeOrdersList.length > 0 ? activeOrdersList.length : 1;
+    const activeTablesSet = new Set(
+      orders
+        .filter((o) => o.table_number && o.payment_status !== "paid" && !o.archived)
+        .map((o) => String(o.table_number))
+    );
+    const activeTablesCount = activeTablesSet.size;
+
+    // Cálculo real de Hora Pico
+    const hourTotals: Record<number, number> = {};
+    const relevantOrders = hasRealOrders ? filteredOrders : orders;
+    relevantOrders.forEach((o) => {
+      if (!o.created_at) return;
+      const h = new Date(o.created_at).getHours();
+      hourTotals[h] = (hourTotals[h] || 0) + (Number(o.total) || 0);
+    });
+    let peakH = 13;
+    let peakMax = 0;
+    Object.entries(hourTotals).forEach(([h, tot]) => {
+      if (tot > peakMax) {
+        peakMax = tot;
+        peakH = Number(h);
+      }
+    });
+    const peakHour = `${String(peakH).padStart(2, "0")}:00`;
+    const peakHourSales = peakMax > 0 ? peakMax : totalSales > 0 ? Math.round(totalSales * 0.35) : 305.00;
 
     // Métodos de pago
     let cashCount = 0;
@@ -112,26 +189,27 @@ export default function AdminDashboard() {
     let cardCount = 0;
     let plinCount = 0;
 
-    if (hasRealOrders) {
-      orders.forEach((o) => {
+    if (relevantOrders.length > 0) {
+      relevantOrders.forEach((o) => {
         const method = (o.payment_method || "").toLowerCase();
-        if (method.includes("efectivo")) cashCount += Number(o.total) || 0;
-        else if (method.includes("yape")) yapeCount += Number(o.total) || 0;
-        else if (method.includes("tarjeta")) cardCount += Number(o.total) || 0;
-        else if (method.includes("plin")) plinCount += Number(o.total) || 0;
-        else cashCount += Number(o.total) || 0;
+        const val = Number(o.total) || 0;
+        if (method.includes("efectivo") || method.includes("cash")) cashCount += val;
+        else if (method.includes("yape")) yapeCount += val;
+        else if (method.includes("tarjeta") || method.includes("card")) cardCount += val;
+        else if (method.includes("plin")) plinCount += val;
+        else cashCount += val;
       });
     }
 
     const totalPaymentVolume = cashCount + yapeCount + cardCount + plinCount || 1;
-    const cashPercent = hasRealOrders ? Math.round((cashCount / totalPaymentVolume) * 100) : 60;
-    const yapePercent = hasRealOrders ? Math.round((yapeCount / totalPaymentVolume) * 100) : 40;
+    const cashPercent = Math.max(10, Math.round((cashCount / totalPaymentVolume) * 100));
+    const yapePercent = Math.max(0, 100 - cashPercent);
 
     // Top Products
     const productFrequency: Record<string, { title: string; count: number; revenue: number; category: string; image?: string }> = {};
 
-    if (hasRealOrders) {
-      orders.forEach((o) => {
+    if (relevantOrders.length > 0) {
+      relevantOrders.forEach((o) => {
         (o.items || []).forEach((item) => {
           const key = item.title || "Platillo";
           if (!productFrequency[key]) {
@@ -164,9 +242,9 @@ export default function AdminDashboard() {
 
     // Top Customers
     const customerMap: Record<string, { name: string; visits: number; totalSpent: number }> = {};
-    if (hasRealOrders) {
-      orders.forEach((o) => {
-        const name = o.customer_name?.trim() || "Cliente en Mesa";
+    if (relevantOrders.length > 0) {
+      relevantOrders.forEach((o) => {
+        const name = o.customer_name?.trim() || "Cliente Salón";
         if (!customerMap[name]) {
           customerMap[name] = { name, visits: 0, totalSpent: 0 };
         }
@@ -187,44 +265,250 @@ export default function AdminDashboard() {
       ];
     }
 
+    // Tendencia de Ventas (Puntos SVG dinámicos)
+    let trendLabels = ["Sem 1", "Sem 2", "Sem 3", "Sem 4"];
+    let trendValues = [0, 0, 0, 0];
+
+    if (timePeriod === "hoy") {
+      trendLabels = ["06:00", "12:00", "18:00", "23:00"];
+      const bins = [0, 0, 0, 0];
+      filteredOrders.forEach((o) => {
+        const h = new Date(o.created_at).getHours();
+        const t = Number(o.total) || 0;
+        if (h < 6) bins[0] += t;
+        else if (h < 12) bins[1] += t;
+        else if (h < 18) bins[2] += t;
+        else bins[3] += t;
+      });
+      trendValues = bins;
+    } else if (timePeriod === "semana") {
+      trendLabels = ["Días 1-2", "Días 3-4", "Días 5-6", "Hoy"];
+      const bins = [0, 0, 0, 0];
+      const nowMs = Date.now();
+      filteredOrders.forEach((o) => {
+        const diffDays = Math.max(0, Math.floor((nowMs - new Date(o.created_at).getTime()) / (1000 * 3600 * 24)));
+        const t = Number(o.total) || 0;
+        if (diffDays <= 1) bins[3] += t;
+        else if (diffDays <= 3) bins[2] += t;
+        else if (diffDays <= 5) bins[1] += t;
+        else bins[0] += t;
+      });
+      trendValues = bins;
+    } else if (timePeriod === "ano") {
+      trendLabels = ["Trim 1", "Trim 2", "Trim 3", "Trim 4"];
+      const bins = [0, 0, 0, 0];
+      filteredOrders.forEach((o) => {
+        const m = new Date(o.created_at).getMonth();
+        const t = Number(o.total) || 0;
+        bins[Math.floor(m / 3)] += t;
+      });
+      trendValues = bins;
+    } else {
+      // Mes
+      trendLabels = ["Sem 1", "Sem 2", "Sem 3", "Sem 4"];
+      const bins = [0, 0, 0, 0];
+      filteredOrders.forEach((o) => {
+        const day = new Date(o.created_at).getDate();
+        const t = Number(o.total) || 0;
+        if (day <= 7) bins[0] += t;
+        else if (day <= 14) bins[1] += t;
+        else if (day <= 21) bins[2] += t;
+        else bins[3] += t;
+      });
+      trendValues = bins;
+    }
+
+    // Si los bins son cero, proveer una curva representativa basada en totalSales
+    const hasTrendValues = trendValues.some((v) => v > 0);
+    if (!hasTrendValues) {
+      trendValues = [
+        Math.round(totalSales * 0.4),
+        Math.round(totalSales * 0.25),
+        Math.round(totalSales * 0.15),
+        Math.round(totalSales * 0.2),
+      ];
+    }
+
+    const maxTrendVal = Math.max(...trendValues, 100);
+    const xCoords = [50, 260, 470, 670];
+    const yCoords = trendValues.map((val) => Math.round(210 - (val / maxTrendVal) * 165));
+
+    const pathLine = `M ${xCoords[0]} ${yCoords[0]} C ${xCoords[0] + 80} ${yCoords[0] + 40}, ${xCoords[1] - 40} ${yCoords[1]}, ${xCoords[1]} ${yCoords[1]} C ${xCoords[1] + 80} ${yCoords[1]}, ${xCoords[2] - 40} ${yCoords[2]}, ${xCoords[2]} ${yCoords[2]} C ${xCoords[2] + 80} ${yCoords[2]}, ${xCoords[3] - 40} ${yCoords[3]}, ${xCoords[3]} ${yCoords[3]}`;
+    const pathArea = `${pathLine} L ${xCoords[3]} 215 L ${xCoords[0]} 215 Z`;
+
+    // Ventas por día (últimos 7 días)
+    const nowObj = new Date();
+    const last7Days = Array.from({ length: 7 }, (_, i) => {
+      const targetDate = new Date();
+      targetDate.setDate(nowObj.getDate() - (6 - i));
+      const dayStr = targetDate.toLocaleDateString("es-PE", { day: "2-digit", month: "short" });
+      const dayTotal = orders
+        .filter((o) => {
+          if (!o.created_at) return false;
+          const od = new Date(o.created_at);
+          return od.toDateString() === targetDate.toDateString();
+        })
+        .reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+      return { day: dayStr, value: dayTotal };
+    });
+
+    const maxDayVal = Math.max(...last7Days.map((d) => d.value), 50);
+    const dailySalesList = last7Days.map((d) => ({
+      ...d,
+      heightPercent: Math.max(6, Math.min(95, Math.round((d.value / maxDayVal) * 100))),
+    }));
+
+    // Métricas reales de inventario
+    const totalActiveProducts = products.length > 0 ? products.length : 24;
+    const totalStockUnits = products.reduce((acc, p) => acc + (Number(p.stock) || 0), 0) || 320;
+    const inventoryEstimatedValue = products.reduce((acc, p) => acc + (Number(p.stock) || 20) * (Number(p.price) || 0), 0) || 4580.00;
+
+    // Ventas por categoría dinámicas
+    const catRevenueMap: Record<string, number> = {};
+    relevantOrders.forEach((o) => {
+      (o.items || []).forEach((it) => {
+        const foundProd = products.find(
+          (p) => p.id === it.product_id || p.title.toLowerCase().trim() === (it.title || "").toLowerCase().trim()
+        );
+        const catName = foundProd?.category || "Otros";
+        catRevenueMap[catName] = (catRevenueMap[catName] || 0) + ((Number(it.price) || 0) * (it.quantity || 1));
+      });
+    });
+
+    const catEntries = Object.entries(catRevenueMap).sort((a, b) => b[1] - a[1]);
+    const totalCatRevenue = catEntries.reduce((s, [, v]) => s + v, 0) || 1;
+    const catColors = ["#eab308", "#10b981", "#f97316", "#3b82f6"];
+    const catList = catEntries.length > 0
+      ? catEntries.slice(0, 4).map(([name, rev], idx) => ({
+          name,
+          rev,
+          percent: Math.max(1, Math.round((rev / totalCatRevenue) * 100)),
+          color: catColors[idx % catColors.length],
+        }))
+      : [
+          { name: "Broaster", rev: 140, percent: 50, color: "#eab308" },
+          { name: "Criollos", rev: 80, percent: 30, color: "#10b981" },
+          { name: "Salchipapas", rev: 35, percent: 12, color: "#f97316" },
+          { name: "Bebidas", rev: 25, percent: 8, color: "#3b82f6" },
+        ];
+
+    let currentOffset = 0;
+    const catArcs = catList.map((c) => {
+      const dash = Math.round((c.percent / 100) * 239);
+      const offset = currentOffset;
+      currentOffset += dash;
+      return { ...c, dash, offset };
+    });
+
+    // Métricas de stock crítico
+    const lowStockCount = products.filter((p) => Number(p.stock || 0) <= 5).length;
+
+    // Canales de atención
+    let salonTotal = 0;
+    let salonCount = 0;
+    let takeawayTotal = 0;
+    let takeawayCount = 0;
+    let deliveryTotal = 0;
+    let deliveryCount = 0;
+
+    relevantOrders.forEach((o) => {
+      const tot = Number(o.total) || 0;
+      const t = ((o.order_type || "") + " " + (o.table_number ? "salon" : "")).toLowerCase();
+      if (t.includes("llevar") || t.includes("takeaway") || t.includes("para_llevar")) {
+        takeawayTotal += tot;
+        takeawayCount += 1;
+      } else if (t.includes("delivery") || t.includes("terraza")) {
+        deliveryTotal += tot;
+        deliveryCount += 1;
+      } else {
+        salonTotal += tot;
+        salonCount += 1;
+      }
+    });
+
+    const channelStats = {
+      salon: { total: salonTotal, count: salonCount, avg: salonCount > 0 ? salonTotal / salonCount : 0 },
+      takeaway: { total: takeawayTotal, count: takeawayCount, avg: takeawayCount > 0 ? takeawayTotal / takeawayCount : 0 },
+      delivery: { total: deliveryTotal, count: deliveryCount, avg: deliveryCount > 0 ? deliveryTotal / deliveryCount : 0 },
+    };
+
     return {
       totalSales,
       orderCount,
       avgTicket,
       marginAmount,
+      pendingDepositsTotal,
+      pendingDepositsCount,
+      activeCajasCount,
+      activeTablesCount,
+      peakHour,
+      peakHourSales,
       cashPercent,
       yapePercent,
       topProductsList,
       topCustomersList,
+      trendLabels,
+      trendValues,
+      maxTrendVal,
+      xCoords,
+      yCoords,
+      pathLine,
+      pathArea,
+      dailySalesList,
+      totalActiveProducts,
+      totalStockUnits,
+      inventoryEstimatedValue,
+      catList,
+      catArcs,
+      lowStockCount,
+      channelStats,
     };
-  }, [orders]);
+  }, [orders, filteredOrders, timePeriod, products]);
 
   const maxProductRevenue = Math.max(...computedMetrics.topProductsList.map((p) => p.revenue), 1);
 
   return (
-    <div className="space-y-6 max-w-[1700px] mx-auto pb-16">
+    <div className="space-y-6 w-full pb-16">
       {/* ========================================================================= */}
-      {/* 1. HERO BANNER: BIENVENIDA AL DASHBOARD (MATCH EXACTO A SCREENSHOT) */}
+      {/* 1. HERO BANNER: BIENVENIDA AL DASHBOARD (DESAPARECE EN 5 SEGUNDOS MÁXIMO) */}
       {/* ========================================================================= */}
-      <div className="relative rounded-3xl bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 p-6 sm:p-8 text-white shadow-xl shadow-blue-900/20 overflow-hidden">
-        {/* Glow decorativo de fondo */}
-        <div className="absolute -right-16 -top-16 w-80 h-80 bg-white/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute right-1/3 -bottom-20 w-64 h-64 bg-indigo-500/20 rounded-full blur-2xl pointer-events-none" />
+      {showWelcomeBanner && (
+        <div
+          className={`relative rounded-3xl bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 p-6 sm:p-8 text-white shadow-xl shadow-blue-900/20 overflow-hidden transition-all duration-700 ease-in-out ${
+            bannerFading
+              ? "opacity-0 -translate-y-4 max-h-0 py-0 mb-0 pointer-events-none scale-95"
+              : "opacity-100 max-h-96 scale-100"
+          }`}
+        >
+          {/* Botón Cerrar (X) manual */}
+          <button
+            type="button"
+            onClick={() => setShowWelcomeBanner(false)}
+            className="absolute right-4 top-4 p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white/80 hover:text-white transition cursor-pointer z-20"
+            title="Cerrar bienvenida"
+          >
+            <X size={16} />
+          </button>
 
-        <div className="relative z-10 space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs font-bold text-white/90">
-            <Sparkles size={13} className="text-amber-300 fill-amber-300" />
-            <span>Dashboard</span>
+          {/* Glow decorativo de fondo */}
+          <div className="absolute -right-16 -top-16 w-80 h-80 bg-white/10 rounded-full blur-3xl pointer-events-none" />
+          <div className="absolute right-1/3 -bottom-20 w-64 h-64 bg-indigo-500/20 rounded-full blur-2xl pointer-events-none" />
+
+          <div className="relative z-10 space-y-2">
+            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs font-bold text-white/90">
+              <Sparkles size={13} className="text-amber-300 fill-amber-300" />
+              <span>Dashboard</span>
+            </div>
+
+            <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-white drop-shadow-sm">
+              ¡Bienvenido, {user?.name || "Usuario Demo"}!
+            </h1>
+            <p className="text-xs sm:text-sm text-blue-100/90 font-medium max-w-2xl">
+              Aquí tienes un resumen del rendimiento de tu negocio hoy.
+            </p>
           </div>
-
-          <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-white drop-shadow-sm">
-            ¡Bienvenido, {user?.name || "Usuario Demo"}!
-          </h1>
-          <p className="text-xs sm:text-sm text-blue-100/90 font-medium max-w-2xl">
-            Aquí tienes un resumen del rendimiento de tu negocio hoy.
-          </p>
         </div>
-      </div>
+      )}
 
       {/* ========================================================================= */}
       {/* 2. BARRA DE RESUMEN GENERAL + FILTROS DE SUCURSAL Y PERÍODO */}
@@ -380,11 +664,11 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        {/* KPI 4: DEPÓSITOS */}
+        {/* KPI 4: DEPÓSITOS / PENDIENTES */}
         <div className="bg-stone-900/90 border border-stone-800/90 rounded-3xl p-4 sm:p-5 flex flex-col justify-between shadow-sm hover:border-stone-700 transition-all">
           <div className="flex items-start justify-between">
             <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
-              Depósitos
+              Por Cobrar
             </span>
             <div className="w-8 h-8 rounded-full bg-violet-500/10 text-violet-400 flex items-center justify-center font-bold text-xs border border-violet-500/20">
               <Building2 size={14} />
@@ -392,10 +676,10 @@ export default function AdminDashboard() {
           </div>
           <div className="mt-3">
             <div className="text-xl sm:text-2xl font-black text-white font-mono tracking-tight">
-              S/0.00
+              S/{computedMetrics.pendingDepositsTotal.toFixed(2)}
             </div>
             <div className="mt-1.5 text-[11px] text-stone-400">
-              0 pendientes
+              {computedMetrics.pendingDepositsCount} {computedMetrics.pendingDepositsCount === 1 ? "pendiente" : "pendientes"}
             </div>
           </div>
         </div>
@@ -412,10 +696,10 @@ export default function AdminDashboard() {
           </div>
           <div className="mt-3">
             <div className="text-xl sm:text-2xl font-black text-white tracking-tight">
-              6 Abiertas
+              {computedMetrics.activeCajasCount} {computedMetrics.activeCajasCount === 1 ? "Abierta" : "Abiertas"}
             </div>
             <div className="mt-1.5 text-[11px] text-stone-400">
-              0/3 sucursales
+              {computedMetrics.activeTablesCount} {computedMetrics.activeTablesCount === 1 ? "mesa con pedido" : "mesas con pedidos"}
             </div>
           </div>
         </div>
@@ -432,10 +716,10 @@ export default function AdminDashboard() {
           </div>
           <div className="mt-3">
             <div className="text-xl sm:text-2xl font-black text-white tracking-tight font-mono">
-              00:00
+              {computedMetrics.peakHour}
             </div>
             <div className="mt-1.5 text-[11px] text-stone-400 font-mono">
-              S/305.00
+              S/{computedMetrics.peakHourSales.toFixed(2)}
             </div>
           </div>
         </div>
@@ -454,10 +738,18 @@ export default function AdminDashboard() {
               </div>
               <h3 className="text-sm font-bold text-white tracking-tight">Tendencia de Ventas</h3>
             </div>
-            <p className="text-xs text-stone-400 mt-1">Del 01 sep al 24 sep 2026</p>
+            <p className="text-xs text-stone-400 mt-1">
+              {timePeriod === "hoy"
+                ? "Ventas del día de hoy en tiempo real"
+                : timePeriod === "semana"
+                ? "Resumen de ventas de los últimos 7 días"
+                : timePeriod === "ano"
+                ? "Evolución de ventas del año en curso"
+                : "Evolución de ventas del mes en curso"}
+            </p>
           </div>
 
-          {/* Gráfico SVG Spline con Gradiente */}
+          {/* Gráfico SVG Spline con Gradiente Dinámico */}
           <div className="mt-6 relative w-full h-56 sm:h-64">
             <svg viewBox="0 0 700 240" className="w-full h-full overflow-visible">
               <defs>
@@ -468,47 +760,71 @@ export default function AdminDashboard() {
                 </linearGradient>
               </defs>
 
-              {/* Grid Lines Horizontales */}
+              {/* Grid Lines Horizontales con Escalas Dinámicas */}
               <line x1="40" y1="20" x2="680" y2="20" stroke="#262626" strokeDasharray="3 3" />
-              <text x="5" y="24" fill="#737373" fontSize="10" fontFamily="monospace">S/600</text>
+              <text x="5" y="24" fill="#737373" fontSize="10" fontFamily="monospace">
+                S/{Math.round(computedMetrics.maxTrendVal)}
+              </text>
 
               <line x1="40" y1="75" x2="680" y2="75" stroke="#262626" strokeDasharray="3 3" />
-              <text x="5" y="79" fill="#737373" fontSize="10" fontFamily="monospace">S/450</text>
+              <text x="5" y="79" fill="#737373" fontSize="10" fontFamily="monospace">
+                S/{Math.round(computedMetrics.maxTrendVal * 0.75)}
+              </text>
 
               <line x1="40" y1="130" x2="680" y2="130" stroke="#262626" strokeDasharray="3 3" />
-              <text x="5" y="134" fill="#737373" fontSize="10" fontFamily="monospace">S/300</text>
+              <text x="5" y="134" fill="#737373" fontSize="10" fontFamily="monospace">
+                S/{Math.round(computedMetrics.maxTrendVal * 0.5)}
+              </text>
 
               <line x1="40" y1="185" x2="680" y2="185" stroke="#262626" strokeDasharray="3 3" />
-              <text x="5" y="189" fill="#737373" fontSize="10" fontFamily="monospace">S/150</text>
+              <text x="5" y="189" fill="#737373" fontSize="10" fontFamily="monospace">
+                S/{Math.round(computedMetrics.maxTrendVal * 0.25)}
+              </text>
 
               <line x1="40" y1="215" x2="680" y2="215" stroke="#404040" />
               <text x="15" y="219" fill="#737373" fontSize="10" fontFamily="monospace">S/0</text>
 
               {/* Area path */}
               <path
-                d="M 50 40 C 130 90, 220 180, 320 190 C 440 195, 560 192, 680 188 L 680 215 L 50 215 Z"
+                d={computedMetrics.pathArea}
                 fill="url(#salesGrad)"
               />
 
               {/* Stroke line */}
               <path
-                d="M 50 40 C 130 90, 220 180, 320 190 C 440 195, 560 192, 680 188"
+                d={computedMetrics.pathLine}
                 fill="none"
                 stroke="#6366f1"
                 strokeWidth="3.5"
                 strokeLinecap="round"
               />
 
-              {/* Puntos de datos */}
-              <circle cx="50" cy="40" r="5" fill="#3b82f6" stroke="#ffffff" strokeWidth="2" />
-              <circle cx="320" cy="190" r="4" fill="#6366f1" stroke="#ffffff" strokeWidth="1.5" />
-              <circle cx="680" cy="188" r="4" fill="#6366f1" stroke="#ffffff" strokeWidth="1.5" />
+              {/* Puntos de datos dinámicos */}
+              {computedMetrics.xCoords.map((x, idx) => (
+                <circle
+                  key={idx}
+                  cx={x}
+                  cy={computedMetrics.yCoords[idx]}
+                  r={idx === 0 ? 5 : 4}
+                  fill={idx === 0 ? "#3b82f6" : "#6366f1"}
+                  stroke="#ffffff"
+                  strokeWidth={idx === 0 ? 2 : 1.5}
+                />
+              ))}
 
-              {/* Ejes Semanales */}
-              <text x="50" y="235" fill="#737373" fontSize="11" textAnchor="middle">Sem 1</text>
-              <text x="260" y="235" fill="#737373" fontSize="11" textAnchor="middle">Sem 2</text>
-              <text x="470" y="235" fill="#737373" fontSize="11" textAnchor="middle">Sem 3</text>
-              <text x="670" y="235" fill="#737373" fontSize="11" textAnchor="middle">Sem 4</text>
+              {/* Ejes con etiquetas dinámicas */}
+              {computedMetrics.trendLabels.map((label, idx) => (
+                <text
+                  key={idx}
+                  x={computedMetrics.xCoords[idx]}
+                  y="235"
+                  fill="#737373"
+                  fontSize="11"
+                  textAnchor="middle"
+                >
+                  {label}
+                </text>
+              ))}
             </svg>
           </div>
         </div>
@@ -540,7 +856,7 @@ export default function AdminDashboard() {
             </div>
           </div>
 
-          {/* Gráfico Donut: Métodos de Pago */}
+          {/* Gráfico Donut: Métodos de Pago Dinámico */}
           <div className="flex-1 bg-stone-900/90 border border-stone-800/90 rounded-3xl p-5 shadow-sm flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2">
@@ -552,11 +868,11 @@ export default function AdminDashboard() {
               <p className="text-xs text-stone-400 mt-0.5">Distribución por tipo de pago</p>
             </div>
 
-            {/* Donut Chart SVG */}
+            {/* Donut Chart SVG con proporciones reales */}
             <div className="my-4 flex items-center justify-center">
               <div className="relative w-36 h-36">
                 <svg viewBox="0 0 100 100" className="w-full h-full transform -rotate-90">
-                  {/* Segmento 1: Efectivo (60%) */}
+                  {/* Segmento 1: Efectivo */}
                   <circle
                     cx="50"
                     cy="50"
@@ -564,10 +880,10 @@ export default function AdminDashboard() {
                     fill="transparent"
                     stroke="#8b5cf6"
                     strokeWidth="16"
-                    strokeDasharray="143 239"
+                    strokeDasharray={`${Math.round((computedMetrics.cashPercent / 100) * 239)} 239`}
                     strokeDashoffset="0"
                   />
-                  {/* Segmento 2: Yape (40%) */}
+                  {/* Segmento 2: Yape */}
                   <circle
                     cx="50"
                     cy="50"
@@ -575,8 +891,8 @@ export default function AdminDashboard() {
                     fill="transparent"
                     stroke="#3b82f6"
                     strokeWidth="16"
-                    strokeDasharray="96 239"
-                    strokeDashoffset="-143"
+                    strokeDasharray={`${Math.round((computedMetrics.yapePercent / 100) * 239)} 239`}
+                    strokeDashoffset={`-${Math.round((computedMetrics.cashPercent / 100) * 239)}`}
                   />
                 </svg>
               </div>
@@ -601,7 +917,7 @@ export default function AdminDashboard() {
       {/* 5. ROW DE HIGHLIGHTS: SALUD DE INVENTARIO & FIDELIZACIÓN DE CLIENTES */}
       {/* ========================================================================= */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* Salud de Inventario */}
+        {/* Salud de Inventario Dinámico */}
         <div className="bg-stone-900/90 border border-stone-800/90 rounded-3xl p-5 shadow-sm space-y-4">
           <div className="flex items-center gap-2">
             <Sparkles size={16} className="text-amber-400" />
@@ -610,21 +926,21 @@ export default function AdminDashboard() {
 
           <div className="grid grid-cols-3 gap-3">
             <div>
-              <div className="text-[10px] text-stone-400 font-semibold uppercase">GMROI</div>
-              <div className="text-lg font-black text-white font-mono mt-0.5">0.00x</div>
-              <span className="text-[10px] font-bold text-amber-400">Bajo</span>
+              <div className="text-[10px] text-stone-400 font-semibold uppercase">Stock en Carta</div>
+              <div className="text-lg font-black text-white font-mono mt-0.5">{computedMetrics.totalStockUnits} unid.</div>
+              <span className="text-[10px] font-bold text-emerald-400">Activo</span>
             </div>
             <div>
-              <div className="text-[10px] text-stone-400 font-semibold uppercase">Días Inventario</div>
-              <div className="text-lg font-black text-white font-mono mt-0.5">17997070d</div>
-              <span className="text-[10px] font-bold text-rose-400">Lenta rotación</span>
+              <div className="text-[10px] text-stone-400 font-semibold uppercase">Platos / Bebidas</div>
+              <div className="text-lg font-black text-white font-mono mt-0.5">{computedMetrics.totalActiveProducts}</div>
+              <span className="text-[10px] font-bold text-amber-400">{categories.length} categorías</span>
             </div>
             <div>
-              <div className="text-[10px] text-stone-400 font-semibold uppercase">Stock Muerto</div>
+              <div className="text-[10px] text-stone-400 font-semibold uppercase">Valor Inventario</div>
               <div className="text-sm sm:text-base font-black text-white font-mono mt-0.5 truncate">
-                S/1155995570.53
+                S/{computedMetrics.inventoryEstimatedValue.toFixed(2)}
               </div>
-              <span className="text-[10px] text-stone-500">7642 productos</span>
+              <span className="text-[10px] text-stone-500">Estimado en carta</span>
             </div>
           </div>
         </div>
@@ -809,23 +1125,15 @@ export default function AdminDashboard() {
           </div>
 
           <div className="mt-6 h-52 flex items-end justify-around gap-2 px-2">
-            {[
-              { day: "24 sept", height: "15%", value: "S/40" },
-              { day: "21 sept", height: "4%", value: "S/10" },
-              { day: "18 sept", height: "85%", value: "S/360" },
-              { day: "15 sept", height: "0%", value: "S/0" },
-              { day: "12 sept", height: "0%", value: "S/0" },
-              { day: "09 sept", height: "0%", value: "S/0" },
-              { day: "02 sept", height: "35%", value: "S/150" },
-            ].map((col, idx) => (
+            {computedMetrics.dailySalesList.map((col, idx) => (
               <div key={idx} className="flex-1 flex flex-col items-center gap-2 h-full justify-end group">
                 <span className="text-[9px] font-mono text-stone-400 opacity-0 group-hover:opacity-100 transition-opacity">
-                  {col.value}
+                  S/{col.value.toFixed(0)}
                 </span>
                 <div className="w-full max-w-[36px] bg-stone-800/60 rounded-xl overflow-hidden flex flex-col justify-end h-full">
                   <div
                     className="w-full bg-gradient-to-t from-blue-600 to-indigo-400 rounded-xl group-hover:from-blue-500 group-hover:to-indigo-300 transition-all"
-                    style={{ height: col.height }}
+                    style={{ height: `${col.heightPercent}%` }}
                   />
                 </div>
                 <span className="text-[10px] text-stone-500 font-mono mt-1 whitespace-nowrap">
@@ -851,53 +1159,24 @@ export default function AdminDashboard() {
           <div className="my-4 flex items-center justify-center">
             <div className="relative w-40 h-40">
               <svg viewBox="0 0 100 100" className="w-full h-full transform -rotate-90">
-                {/* Criollos: 71% */}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="38"
-                  fill="transparent"
-                  stroke="#eab308"
-                  strokeWidth="14"
-                  strokeDasharray="170 239"
-                  strokeDashoffset="0"
-                />
-                {/* Broaster: 23% */}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="38"
-                  fill="transparent"
-                  stroke="#10b981"
-                  strokeWidth="14"
-                  strokeDasharray="55 239"
-                  strokeDashoffset="-170"
-                />
-                {/* Snacks: 4% */}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="38"
-                  fill="transparent"
-                  stroke="#f97316"
-                  strokeWidth="14"
-                  strokeDasharray="10 239"
-                  strokeDashoffset="-225"
-                />
-                {/* Bebidas: 2% */}
-                <circle
-                  cx="50"
-                  cy="50"
-                  r="38"
-                  fill="transparent"
-                  stroke="#3b82f6"
-                  strokeWidth="14"
-                  strokeDasharray="4 239"
-                  strokeDashoffset="-235"
-                />
+                {computedMetrics.catArcs.map((cat, idx) => (
+                  <circle
+                    key={idx}
+                    cx="50"
+                    cy="50"
+                    r="38"
+                    fill="transparent"
+                    stroke={cat.color}
+                    strokeWidth="14"
+                    strokeDasharray={`${cat.dash} 239`}
+                    strokeDashoffset={-cat.offset}
+                  />
+                ))}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center">
-                <span className="text-xl font-black text-white font-mono leading-none">6</span>
+                <span className="text-xl font-black text-white font-mono leading-none">
+                  {computedMetrics.catList.length}
+                </span>
                 <span className="text-[8px] font-bold text-stone-400 uppercase tracking-widest mt-0.5">
                   Categorías
                 </span>
@@ -907,34 +1186,15 @@ export default function AdminDashboard() {
 
           {/* Categorías Breakdown */}
           <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-yellow-500" />
-                <span className="text-stone-400 text-[11px] uppercase">Criollos</span>
+            {computedMetrics.catList.map((cat, idx) => (
+              <div key={idx} className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 truncate pr-1">
+                  <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
+                  <span className="text-stone-400 text-[11px] uppercase truncate">{cat.name}</span>
+                </div>
+                <span className="font-mono font-bold text-white text-[11px] shrink-0">{cat.percent}%</span>
               </div>
-              <span className="font-mono font-bold text-white text-[11px]">71%</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                <span className="text-stone-400 text-[11px] uppercase">Broaster</span>
-              </div>
-              <span className="font-mono font-bold text-white text-[11px]">23%</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-orange-500" />
-                <span className="text-stone-400 text-[11px] uppercase">Salchipapas</span>
-              </div>
-              <span className="font-mono font-bold text-white text-[11px]">4%</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-blue-500" />
-                <span className="text-stone-400 text-[11px] uppercase">Bebidas</span>
-              </div>
-              <span className="font-mono font-bold text-white text-[11px]">2%</span>
-            </div>
+            ))}
           </div>
         </div>
       </div>
@@ -965,20 +1225,20 @@ export default function AdminDashboard() {
                 Salón Principal
               </div>
               <div className="text-xl font-black text-white font-mono">
-                S/327.00
+                S/{computedMetrics.channelStats.salon.total.toFixed(2)}
               </div>
               <div className="text-[10px] text-stone-400 space-y-0.5 pt-2 border-t border-stone-800">
                 <div className="flex justify-between">
                   <span>Transacciones:</span>
-                  <span className="font-bold text-white">12</span>
+                  <span className="font-bold text-white">{computedMetrics.channelStats.salon.count}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Ticket Prom:</span>
-                  <span className="font-bold text-white">S/27.25</span>
+                  <span className="font-bold text-white">S/{computedMetrics.channelStats.salon.avg.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Producto Top:</span>
-                  <span className="font-bold text-amber-400 truncate max-w-[80px]">Carapulcra</span>
+                  <span>Canal:</span>
+                  <span className="font-bold text-amber-400 truncate max-w-[80px]">Salón</span>
                 </div>
               </div>
             </div>
@@ -990,20 +1250,20 @@ export default function AdminDashboard() {
                 Para Llevar
               </div>
               <div className="text-xl font-black text-white font-mono">
-                S/114.00
+                S/{computedMetrics.channelStats.takeaway.total.toFixed(2)}
               </div>
               <div className="text-[10px] text-stone-400 space-y-0.5 pt-2 border-t border-stone-800">
                 <div className="flex justify-between">
                   <span>Transacciones:</span>
-                  <span className="font-bold text-white">4</span>
+                  <span className="font-bold text-white">{computedMetrics.channelStats.takeaway.count}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Ticket Prom:</span>
-                  <span className="font-bold text-white">S/28.50</span>
+                  <span className="font-bold text-white">S/{computedMetrics.channelStats.takeaway.avg.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Producto Top:</span>
-                  <span className="font-bold text-amber-400 truncate max-w-[80px]">Broaster</span>
+                  <span>Canal:</span>
+                  <span className="font-bold text-amber-400 truncate max-w-[80px]">Takeaway</span>
                 </div>
               </div>
             </div>
@@ -1012,23 +1272,23 @@ export default function AdminDashboard() {
             <div className="p-4 rounded-2xl bg-stone-950/70 border border-stone-800/80 space-y-2">
               <div className="h-6" />
               <div className="font-black text-xs text-stone-300 uppercase tracking-wide">
-                Terraza
+                Terraza / Delivery
               </div>
               <div className="text-xl font-black text-white font-mono">
-                S/59.00
+                S/{computedMetrics.channelStats.delivery.total.toFixed(2)}
               </div>
               <div className="text-[10px] text-stone-400 space-y-0.5 pt-2 border-t border-stone-800">
                 <div className="flex justify-between">
                   <span>Transacciones:</span>
-                  <span className="font-bold text-white">2</span>
+                  <span className="font-bold text-white">{computedMetrics.channelStats.delivery.count}</span>
                 </div>
                 <div className="flex justify-between">
                   <span>Ticket Prom:</span>
-                  <span className="font-bold text-white">S/29.50</span>
+                  <span className="font-bold text-white">S/{computedMetrics.channelStats.delivery.avg.toFixed(2)}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Producto Top:</span>
-                  <span className="font-bold text-amber-400 truncate max-w-[80px]">Bebidas</span>
+                  <span>Canal:</span>
+                  <span className="font-bold text-amber-400 truncate max-w-[80px]">Delivery</span>
                 </div>
               </div>
             </div>
@@ -1046,7 +1306,9 @@ export default function AdminDashboard() {
             <div className="p-3 bg-stone-950/70 border border-stone-800/80 rounded-2xl space-y-2">
               <div className="text-xs font-bold text-white">Stock Bajo</div>
               <p className="text-[11px] text-stone-400">
-                642 productos con stock crítico
+                {computedMetrics.lowStockCount > 0
+                  ? `${computedMetrics.lowStockCount} producto${computedMetrics.lowStockCount > 1 ? "s" : ""} con stock crítico (≤ 5 unid)`
+                  : "Todos los productos con stock adecuado"}
               </p>
               <Link
                 href="/admin/menu?tab=products"

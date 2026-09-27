@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useProductStore } from "@/lib/stores/products";
-import { Product } from "@/types";
+import { Product, PaymentGlobalSettings, DEFAULT_PAYMENT_CONFIG } from "@/types";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import {
   Package,
@@ -26,6 +26,7 @@ import {
   Pause,
   Printer,
   ChevronDown,
+  ChevronUp,
   Gift,
   AlertCircle,
   FileText,
@@ -36,6 +37,11 @@ import {
   Coins,
   Loader2,
   User,
+  Clock,
+  Truck,
+  RefreshCw,
+  Grid2X2,
+  Save,
 } from "lucide-react";
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
 
@@ -190,7 +196,75 @@ export interface CartItem {
 }
 
 export type DocumentType = "NTV" | "BOLETA" | "FACTURA" | "COTIZACIÓN";
-export type PaymentMethod = "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Mixto";
+export type PaymentMethod = "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Transferencia" | "Mixto" | (string & {});
+
+export interface MixedPaymentLine {
+  id: string;
+  method: "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Transferencia";
+  amount: number;
+  amountRaw?: string;
+}
+
+const PAYMENT_OPTIONS: Array<{
+  id: PaymentMethod;
+  name: string;
+  renderIcon: () => React.ReactNode;
+}> = [
+  {
+    id: "Efectivo",
+    name: "Efectivo",
+    renderIcon: () => (
+      <div className="w-5 h-5 rounded-md bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+        <DollarSign size={13} strokeWidth={2.5} />
+      </div>
+    ),
+  },
+  {
+    id: "Yape",
+    name: "Yape",
+    renderIcon: () => (
+      <div className="w-5 h-5 rounded-md bg-[#742384] flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+        <Image src="/icono-yape.png" alt="Yape" width={16} height={16} className="object-contain" />
+      </div>
+    ),
+  },
+  {
+    id: "Plin",
+    name: "Plin",
+    renderIcon: () => (
+      <div className="w-5 h-5 rounded-md bg-[#00d4b8] flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+        <Image src="/icono-plin.png" alt="Plin" width={16} height={16} className="object-contain" />
+      </div>
+    ),
+  },
+  {
+    id: "Transferencia",
+    name: "Transferencia",
+    renderIcon: () => (
+      <div className="w-5 h-5 rounded-md bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
+        <CreditCard size={13} />
+      </div>
+    ),
+  },
+  {
+    id: "Tarjeta",
+    name: "Tarjeta / CULQI",
+    renderIcon: () => (
+      <div className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[8px] font-black tracking-wider border border-emerald-500/40">
+        CULQI
+      </div>
+    ),
+  },
+  {
+    id: "Mixto",
+    name: "Mixto",
+    renderIcon: () => (
+      <div className="w-5 h-5 rounded-md bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+        <Coins size={13} />
+      </div>
+    ),
+  },
+];
 
 export default function POSSection() {
   const router = useRouter();
@@ -217,19 +291,37 @@ export default function POSSection() {
 
   // Cart / Venta Actual State
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [orderType, setOrderType] = useState<"mesa" | "llevar">("mesa");
+  const [orderType, setOrderType] = useState<"mesa" | "llevar" | "delivery">("mesa");
   const [tableNumber, setTableNumber] = useState("1");
   const [customerName, setCustomerName] = useState("Cliente sin registrar");
   const [docType, setDocType] = useState<DocumentType>("NTV");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Efectivo");
   const [cashReceived, setCashReceived] = useState<string>("");
+  const [referenceCode, setReferenceCode] = useState<string>("");
   const [isStaffConsumption, setIsStaffConsumption] = useState(false);
   const [orderNotes, setOrderNotes] = useState("");
   const [showNotes, setShowNotes] = useState(false);
 
+  // Estado y líneas de Pago Mixto (Exacto a Imagen 2)
+  const [mixedLines, setMixedLines] = useState<MixedPaymentLine[]>([
+    { id: "1", method: "Efectivo", amount: 0 },
+    { id: "2", method: "Yape", amount: 0 },
+  ]);
+
   // Paused Orders memory (Mesa -> Cart)
   const [pausedOrders, setPausedOrders] = useState<Record<string, { cart: CartItem[]; customer: string; notes: string }>>({});
   const [isPausedOrdersModalOpen, setIsPausedOrdersModalOpen] = useState(false);
+
+  // Modalidad Selector dropdown
+  const [isOrderTypeDropdownOpen, setIsOrderTypeDropdownOpen] = useState(false);
+  const orderTypeDropdownRef = useRef<HTMLDivElement>(null);
+
+  // Mesas & Cuentas Pendientes por Cobrar
+  const [isPendingTablesModalOpen, setIsPendingTablesModalOpen] = useState(false);
+  const [pendingTablesTab, setPendingTablesTab] = useState<"cuentas" | "mesas">("cuentas");
+  const [pendingOrders, setPendingOrders] = useState<any[]>([]);
+  const [loadingPendingOrders, setLoadingPendingOrders] = useState(false);
+  const [assignedPendingOrderId, setAssignedPendingOrderId] = useState<string | null>(null);
 
   // UI Modals
   const [isAddClientModalOpen, setIsAddClientModalOpen] = useState(false);
@@ -241,11 +333,288 @@ export default function POSSection() {
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
-  // Hook DNI / RUC para el POS
-  const { lookup: lookupPosClient, loading: isLookingUpPosClient, data: lookupPosData, clear: clearLookupPosClient } = useDniRucLookup();
+  // Selector desplegable de método de pago (Dropup hacia arriba)
+  const [isPaymentDropdownOpen, setIsPaymentDropdownOpen] = useState(false);
+  const paymentDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Estados del Modal "Buscar Cliente" (RENIEC / SUNAT - Idéntico a imagen de referencia)
-  const [isSearchClientModalOpen, setIsSearchClientModalOpen] = useState(false);
+  // Fetch pending table orders
+  const fetchPendingOrders = async () => {
+    setLoadingPendingOrders(true);
+    try {
+      const res = await fetch("/api/admin/orders?paid=false&archived=false");
+      const json = await res.json();
+      if (json.data && Array.isArray(json.data)) {
+        const unpaid = json.data.filter((o: any) => o.payment_status !== "paid");
+        setPendingOrders(unpaid);
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoadingPendingOrders(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchPendingOrders();
+    const interval = setInterval(fetchPendingOrders, 15000);
+    return () => clearInterval(interval);
+  }, []);
+
+  // Click outside handlers
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (paymentDropdownRef.current && !paymentDropdownRef.current.contains(e.target as Node)) {
+        setIsPaymentDropdownOpen(false);
+      }
+      if (orderTypeDropdownRef.current && !orderTypeDropdownRef.current.contains(e.target as Node)) {
+        setIsOrderTypeDropdownOpen(false);
+      }
+    };
+    if (isPaymentDropdownOpen || isOrderTypeDropdownOpen) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [isPaymentDropdownOpen, isOrderTypeDropdownOpen]);
+
+  // AUTO-GUARDADO: Sincroniza la comanda actual en localStorage para que nunca se pierda por corte de luz o recarga
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (cart.length > 0) {
+      try {
+        const draft = {
+          cart,
+          tableNumber,
+          orderType,
+          customerName,
+          docType,
+          orderNotes,
+          assignedPendingOrderId,
+          savedAt: Date.now(),
+        };
+        localStorage.setItem("pos_current_cart_draft", JSON.stringify(draft));
+      } catch (e) {
+        console.warn("Error auto-saving POS draft:", e);
+      }
+    } else {
+      localStorage.removeItem("pos_current_cart_draft");
+    }
+  }, [cart, tableNumber, orderType, customerName, docType, orderNotes, assignedPendingOrderId]);
+
+  // AUTO-RECUPERACIÓN: Restaura comanda guardada automáticamente al montar el componente
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      const savedDraft = localStorage.getItem("pos_current_cart_draft");
+      if (savedDraft) {
+        const parsed = JSON.parse(savedDraft);
+        if (parsed.cart && Array.isArray(parsed.cart) && parsed.cart.length > 0) {
+          setCart(parsed.cart);
+          if (parsed.tableNumber) setTableNumber(parsed.tableNumber);
+          if (parsed.orderType) setOrderType(parsed.orderType);
+          if (parsed.customerName) setCustomerName(parsed.customerName);
+          if (parsed.docType) setDocType(parsed.docType);
+          if (parsed.orderNotes) setOrderNotes(parsed.orderNotes);
+          if (parsed.assignedPendingOrderId) setAssignedPendingOrderId(parsed.assignedPendingOrderId);
+
+          setFeedback({
+            type: "success",
+            message: "Comanda guardada en pausa restaurada automáticamente.",
+          });
+          setTimeout(() => setFeedback(null), 3500);
+        }
+      }
+
+      const savedPaused = localStorage.getItem("pos_paused_orders");
+      if (savedPaused) {
+        setPausedOrders(JSON.parse(savedPaused));
+      }
+    } catch (e) {
+      console.warn("Error restoring POS draft:", e);
+    }
+  }, []);
+
+  // Sincronizar comandas en pausa en localStorage
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    try {
+      localStorage.setItem("pos_paused_orders", JSON.stringify(pausedOrders));
+    } catch {}
+  }, [pausedOrders]);
+
+  // Configuración dinámica de Métodos de Pago
+  const [paymentConfig, setPaymentConfig] = useState<PaymentGlobalSettings>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const stored = localStorage.getItem("komi_payment_methods_settings");
+        if (stored) return JSON.parse(stored);
+      } catch {}
+    }
+    return DEFAULT_PAYMENT_CONFIG;
+  });
+
+  useEffect(() => {
+    const handleUpdate = () => {
+      try {
+        const stored = localStorage.getItem("komi_payment_methods_settings");
+        if (stored) {
+          setPaymentConfig(JSON.parse(stored));
+        }
+      } catch {}
+    };
+
+    window.addEventListener("komi_payment_methods_updated", handleUpdate);
+
+    fetch("/api/admin/settings?key=komi_payment_methods_settings")
+      .then((r) => r.json())
+      .then((res) => {
+        if (res?.value) {
+          setPaymentConfig(res.value);
+          localStorage.setItem("komi_payment_methods_settings", JSON.stringify(res.value));
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      window.removeEventListener("komi_payment_methods_updated", handleUpdate);
+    };
+  }, []);
+
+  // Lista dinámica de métodos disponibles para el selector desplegable (Dropup)
+  const availablePaymentOptions = useMemo(() => {
+    const list: Array<{
+      id: PaymentMethod;
+      name: string;
+      renderIcon: () => React.ReactNode;
+    }> = [];
+
+    paymentConfig.methods.forEach((m) => {
+      if (!m.enabled) return;
+
+      if (m.type === "efectivo") {
+        list.push({
+          id: "Efectivo",
+          name: m.name || "Efectivo",
+          renderIcon: () => (
+            <div className="w-5 h-5 rounded-md bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+              <DollarSign size={13} strokeWidth={2.5} />
+            </div>
+          ),
+        });
+      } else if (m.id === "yape" || m.name.toLowerCase().includes("yape")) {
+        list.push({
+          id: "Yape",
+          name: m.name || "Yape",
+          renderIcon: () => (
+            <div className="w-5 h-5 rounded-md bg-[#742384] flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+              <Image src="/icono-yape.png" alt="Yape" width={16} height={16} className="object-contain" />
+            </div>
+          ),
+        });
+      } else if (m.id === "plin" || m.name.toLowerCase().includes("plin")) {
+        list.push({
+          id: "Plin",
+          name: m.name || "Plin",
+          renderIcon: () => (
+            <div className="w-5 h-5 rounded-md bg-[#00d4b8] flex items-center justify-center shrink-0 overflow-hidden shadow-xs">
+              <Image src="/icono-plin.png" alt="Plin" width={16} height={16} className="object-contain" />
+            </div>
+          ),
+        });
+      } else if (m.type === "terminal_pos" || m.id === "tarjeta" || m.name.toLowerCase().includes("culqi") || m.name.toLowerCase().includes("tarjeta")) {
+        list.push({
+          id: "Tarjeta",
+          name: m.name || "Tarjeta / CULQI",
+          renderIcon: () => (
+            <div className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 text-[8px] font-black tracking-wider border border-emerald-500/40">
+              {m.provider || m.terminalName || "CULQI"}
+            </div>
+          ),
+        });
+      } else if (m.id === "transferencia" || m.name.toLowerCase().includes("transferencia")) {
+        list.push({
+          id: "Transferencia",
+          name: m.name || "Transferencia",
+          renderIcon: () => (
+            <div className="w-5 h-5 rounded-md bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
+              <CreditCard size={13} />
+            </div>
+          ),
+        });
+      } else if (m.type === "mixto") {
+        if (paymentConfig.allowMixed) {
+          list.push({
+            id: "Mixto",
+            name: m.name || "Mixto",
+            renderIcon: () => (
+              <div className="w-5 h-5 rounded-md bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                <Coins size={13} />
+              </div>
+            ),
+          });
+        }
+      } else if (m.type === "digital") {
+        list.push({
+          id: m.name as PaymentMethod,
+          name: m.name,
+          renderIcon: () => (
+            <div className="w-5 h-5 rounded-md bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
+              <CreditCard size={13} />
+            </div>
+          ),
+        });
+      } else if (m.type === "creditos") {
+        list.push({
+          id: m.name as PaymentMethod,
+          name: m.name || "Créditos",
+          renderIcon: () => (
+            <div className="w-5 h-5 rounded-md bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+              <Coins size={13} />
+            </div>
+          ),
+        });
+      }
+    });
+
+    if (list.length === 0) {
+      list.push({
+        id: "Efectivo",
+        name: "Efectivo",
+        renderIcon: () => (
+          <div className="w-5 h-5 rounded-md bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+            <DollarSign size={13} strokeWidth={2.5} />
+          </div>
+        ),
+      });
+    }
+
+    return list;
+  }, [paymentConfig]);
+
+  // Si el método actual fue desactivado en settings, cambiar al default o primer disponible
+  useEffect(() => {
+    if (availablePaymentOptions.length > 0) {
+      const isCurrentValid = availablePaymentOptions.some((o) => o.id === paymentMethod);
+      if (!isCurrentValid) {
+        const defaultMatch = availablePaymentOptions.find((o) => o.name === paymentConfig.defaultMethod || o.id === paymentConfig.defaultMethod);
+        setPaymentMethod(defaultMatch ? defaultMatch.id : availablePaymentOptions[0].id);
+      }
+    }
+  }, [availablePaymentOptions, paymentMethod, paymentConfig.defaultMethod]);
+
+
+  // Hook DNI / RUC para el POS
+  const {
+    lookup: lookupPosClient,
+    loading: isLookingUpPosClient,
+    error: lookupPosError,
+    data: lookupPosData,
+    clear: clearLookupPosClient,
+  } = useDniRucLookup();
+
+  // Estado de Búsqueda de Cliente INLINE (Dentro del panel de Venta Actual, idéntico a las capturas)
+  const [isSearchClientInline, setIsSearchClientInline] = useState(false);
   const [searchClientQuery, setSearchClientQuery] = useState("");
   const [assignedClientDoc, setAssignedClientDoc] = useState<{
     type: 'dni' | 'ruc' | 'ninguno';
@@ -254,7 +623,29 @@ export default function POSSection() {
     address?: string;
   } | null>(null);
 
-  // Lista local de clientes para autocompletado instantáneo por nombre o documento
+  // Validación estricta para comprobantes fiscales SUNAT
+  const isBoletaEnabled = Boolean(
+    assignedClientDoc &&
+    (assignedClientDoc.type === 'dni' || assignedClientDoc.number?.length === 8) &&
+    assignedClientDoc.number !== '00000000'
+  );
+
+  const isFacturaEnabled = Boolean(
+    assignedClientDoc &&
+    (assignedClientDoc.type === 'ruc' || assignedClientDoc.number?.length === 11) &&
+    (assignedClientDoc.number?.startsWith('10') || assignedClientDoc.number?.startsWith('20'))
+  );
+
+  // Auto-ajuste de tipo de comprobante según datos del cliente asignado
+  useEffect(() => {
+    if (docType === "BOLETA" && !isBoletaEnabled) {
+      setDocType("NTV");
+    } else if (docType === "FACTURA" && !isFacturaEnabled) {
+      setDocType("NTV");
+    }
+  }, [docType, isBoletaEnabled, isFacturaEnabled]);
+
+  // Lista local de clientes para autocompletado instantáneo
   const [registeredClients, setRegisteredClients] = useState<Array<{
     name: string;
     docNumber: string;
@@ -265,12 +656,19 @@ export default function POSSection() {
     if (typeof window !== "undefined") {
       try {
         const stored = localStorage.getItem("komi_pos_clients");
-        if (stored) return JSON.parse(stored);
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            return parsed;
+          }
+        }
       } catch {}
     }
     return [
-      { name: "CLIENTE GENERAL", docNumber: "00000000", docType: "dni" },
       { name: "PAREDES VERA NAYELI ALIDA", docNumber: "72512785", docType: "dni" },
+      { name: "GUZMAN MAMANI ANGELA KARLA", docNumber: "70783520", docType: "dni" },
+      { name: "IMPORTADORA Y DISTRIBUIDORA D'KAJON EMPRESA INDIVIDUAL DE RESPONSABILIDAD", docNumber: "20601234567", docType: "ruc" },
+      { name: "CLIENTE GENERAL", docNumber: "00000000", docType: "dni" },
     ];
   });
 
@@ -286,45 +684,77 @@ export default function POSSection() {
     }
   };
 
-  const handleAssignClient = (client: { name: string; number: string; type: 'dni' | 'ruc'; address?: string }) => {
+  const handleAssignClient = (client: {
+    name: string;
+    number?: string;
+    docNumber?: string;
+    type?: 'dni' | 'ruc';
+    docType?: 'dni' | 'ruc';
+    address?: string;
+  }) => {
+    const finalNumber = client.number || client.docNumber || "00000000";
+    const finalType = client.type || client.docType || (finalNumber.length === 11 ? "ruc" : "dni");
     setCustomerName(client.name);
     const docInfo = {
-      type: client.type,
-      number: client.number,
+      type: finalType,
+      number: finalNumber,
       name: client.name,
       address: client.address,
     };
     setAssignedClientDoc(docInfo);
-    setDocType(client.type === "ruc" ? "FACTURA" : "BOLETA");
 
-    // Guardar en clientes registrados si no existe
+    // Habilitar y auto-seleccionar el comprobante adecuado según el documento
+    if (finalType === "ruc" || finalNumber.length === 11) {
+      setDocType("FACTURA");
+    } else if (finalType === "dni" || finalNumber.length === 8) {
+      setDocType("BOLETA");
+    } else {
+      setDocType("NTV");
+    }
+
+    // Guardar en clientes registrados o actualizar si ya existía con otro nombre
     setRegisteredClients((prev) => {
-      const exists = prev.some((c) => c.docNumber === client.number);
-      const updated = exists
-        ? prev
-        : [
-            {
-              name: client.name,
-              docNumber: client.number,
-              docType: client.type,
-              address: client.address,
-            },
-            ...prev,
-          ];
+      const filtered = prev.filter((c) => c.docNumber !== finalNumber);
+      const updated = [
+        {
+          name: client.name,
+          docNumber: finalNumber,
+          docType: finalType,
+          address: client.address,
+        },
+        ...filtered,
+      ];
       if (typeof window !== "undefined") {
         localStorage.setItem("komi_pos_clients", JSON.stringify(updated));
       }
       return updated;
     });
 
-    setIsSearchClientModalOpen(false);
-    showToast("success", `Cliente "${client.name}" asignado.`);
+    setIsSearchClientInline(false);
+    clearLookupPosClient();
+    setSearchClientQuery("");
+    showToast("success", `Cliente creado y asignado - ${client.name}`);
   };
 
-  // Clientes locales filtrados por texto (si escribe nombres)
+  const handleRemoveAssignedClient = () => {
+    setAssignedClientDoc(null);
+    setCustomerName("Cliente sin registrar");
+    setDocType("NTV");
+    clearLookupPosClient();
+    setSearchClientQuery("");
+  };
+
+  // Clientes locales filtrados por texto (o todos los registrados si la consulta está vacía)
   const filteredLocalClients = useMemo(() => {
     const q = searchClientQuery.trim().toLowerCase();
-    if (!q || q.length < 2) return [];
+    const cleanDigits = q.replace(/\D/g, "");
+    // Si ya completó 8 u 11 dígitos, se debe priorizar la consulta en vivo de RENIEC/SUNAT
+    if (cleanDigits.length === 8 || cleanDigits.length === 11) {
+      return [];
+    }
+    if (!q) {
+      return registeredClients;
+    }
     return registeredClients.filter(
       (c) => c.name.toLowerCase().includes(q) || c.docNumber.includes(q)
     );
@@ -372,22 +802,148 @@ export default function POSSection() {
     return DEFAULT_RESTAURANT_PRODUCTS;
   }, [storeProducts]);
 
-  // Filtered products by search & category
-  const filteredProducts = useMemo(() => {
-    return allProducts.filter((p) => {
-      const matchSearch =
-        p.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (p.description && p.description.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (p.category && p.category.toLowerCase().includes(searchTerm.toLowerCase()));
+  // Helper to normalize strings for robust fuzzy comparison
+  const normalizeFilterText = (text: string) =>
+    (text || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .trim();
 
-      const matchCategory =
-        selectedCategory === "all" ||
-        p.category_slug === selectedCategory ||
-        (p.category && p.category.toLowerCase() === selectedCategory);
+  // Dynamic Categories from allProducts + Standard Base
+  const categories = useMemo(() => {
+    const baseList: Array<{ name: string; slug: string }> = [
+      { name: "Todos", slug: "all" },
+      { name: "Criollos", slug: "criollos" },
+      { name: "Hamburguesas", slug: "hamburguesas" },
+      { name: "Broaster", slug: "broaster" },
+      { name: "Salchipapas", slug: "salchipapas" },
+      { name: "Bebidas", slug: "bebidas" },
+    ];
+
+    const slugSet = new Set(baseList.map((c) => c.slug));
+
+    allProducts.forEach((p) => {
+      const rawCat = p.category?.trim();
+      if (rawCat) {
+        const slug = (p.category_slug || rawCat.toLowerCase().replace(/\s+/g, "-")).trim();
+        const normSlug = normalizeFilterText(slug);
+
+        // Don't duplicate aliases of existing base categories
+        const isBrosterAlias = normSlug.includes("brost") || normSlug.includes("broast");
+        const isHambAlias = normSlug.includes("hamburgue");
+        const isSalchiAlias = normSlug.includes("salchipapa");
+
+        if (!isBrosterAlias && !isHambAlias && !isSalchiAlias && !slugSet.has(slug)) {
+          slugSet.add(slug);
+          baseList.push({ name: rawCat, slug });
+        }
+      }
+    });
+
+    return baseList;
+  }, [allProducts]);
+
+  // Filtered products by search & category with intelligent normalization
+  const filteredProducts = useMemo(() => {
+    const q = normalizeFilterText(searchTerm);
+    const catQ = normalizeFilterText(selectedCategory);
+
+    return allProducts.filter((p) => {
+      const pTitle = normalizeFilterText(p.title);
+      const pDesc = normalizeFilterText(p.description || "");
+      const pCat = normalizeFilterText(p.category || "");
+      const pSlug = normalizeFilterText(p.category_slug || "");
+
+      const matchSearch =
+        !q ||
+        pTitle.includes(q) ||
+        pDesc.includes(q) ||
+        pCat.includes(q) ||
+        pSlug.includes(q);
+
+      let matchCategory = selectedCategory === "all";
+
+      if (!matchCategory) {
+        // Direct exact match
+        if (pSlug === catQ || pCat === catQ) {
+          matchCategory = true;
+        }
+        // Normalize "broaster" <-> "broster"
+        else if (catQ.includes("broast") || catQ.includes("brost")) {
+          matchCategory =
+            pSlug.includes("broast") ||
+            pSlug.includes("brost") ||
+            pCat.includes("broast") ||
+            pCat.includes("brost") ||
+            pTitle.includes("broast") ||
+            pTitle.includes("brost");
+        }
+        // Normalize "hamburguesa" <-> "hamburguesas"
+        else if (catQ.includes("hamburgue")) {
+          matchCategory =
+            pSlug.includes("hamburgue") ||
+            pCat.includes("hamburgue") ||
+            pTitle.includes("hamburgue");
+        }
+        // Normalize "salchipapa" <-> "salchipapas"
+        else if (catQ.includes("salchipapa")) {
+          matchCategory =
+            pSlug.includes("salchipapa") ||
+            pCat.includes("salchipapa") ||
+            pTitle.includes("salchipapa");
+        }
+        // Normalize "bebidas" / "gaseosas" / "cervezas"
+        else if (catQ === "bebidas") {
+          matchCategory =
+            pSlug.includes("bebid") ||
+            pSlug.includes("gaseos") ||
+            pSlug.includes("cervez") ||
+            pCat.includes("bebid") ||
+            pCat.includes("gaseos") ||
+            pCat.includes("cervez") ||
+            /bebida|gaseosa|cerveza|refresco|agua|mikes/i.test(pTitle);
+        } else {
+          matchCategory = pSlug.includes(catQ) || pCat.includes(catQ);
+        }
+      }
 
       return matchSearch && matchCategory;
     });
   }, [allProducts, searchTerm, selectedCategory]);
+
+  // Cargar una comanda pendiente a la venta actual
+  const handleLoadPendingOrder = (order: any) => {
+    const items: CartItem[] = (order.items || []).map((it: any) => {
+      const found = allProducts.find(
+        (p) =>
+          p.id === it.product_id ||
+          p.title.toLowerCase().trim() === (it.title || "").toLowerCase().trim()
+      );
+      return {
+        product: found || {
+          id: it.product_id || `prod_${Date.now()}_${Math.random()}`,
+          title: it.title,
+          price: Number(it.price || 0),
+          image: it.image || "/logo_que_bravazo.png",
+          category: "Platos",
+          stock: 99,
+          is_active: true,
+        },
+        quantity: it.quantity || 1,
+      };
+    });
+
+    setCart(items);
+    setTableNumber(String(order.table_number || "1"));
+    setOrderType(order.order_type === "llevar" ? "llevar" : order.order_type === "delivery" ? "delivery" : "mesa");
+    if (order.customer_name) {
+      setCustomerName(order.customer_name);
+    }
+    setAssignedPendingOrderId(order.id);
+    setIsPendingTablesModalOpen(false);
+    showToast("success", `Cuenta de Mesa ${order.table_number || "Actual"} (S/${Number(order.total).toFixed(2)}) cargada a Caja.`);
+  };
 
   const showToast = (type: "success" | "error", message: string) => {
     setFeedback({ type, message });
@@ -436,6 +992,10 @@ export default function POSSection() {
       setCart([]);
       setCashReceived("");
       setOrderNotes("");
+      setAssignedPendingOrderId(null);
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("pos_current_cart_draft");
+      }
       showToast("success", "Comanda vaciada.");
     }
   };
@@ -484,6 +1044,79 @@ export default function POSSection() {
     setCashReceived(total.toFixed(2));
   };
 
+  // Cálculos y acciones de Pago Mixto (Exacto a Imagen 2)
+  const mixedTotalEntered = useMemo(() => {
+    return mixedLines.reduce((acc, l) => acc + (Number(l.amount) || 0), 0);
+  }, [mixedLines]);
+
+  const mixedDifference = useMemo(() => {
+    return Math.round((total - mixedTotalEntered) * 100) / 100;
+  }, [total, mixedTotalEntered]);
+
+  const selectPaymentMethod = (method: PaymentMethod) => {
+    setPaymentMethod(method);
+    if (method === "Mixto" && mixedTotalEntered === 0 && total > 0) {
+      const half = Math.round((total / 2) * 100) / 100;
+      const remainder = Math.round((total - half) * 100) / 100;
+      setMixedLines([
+        { id: "1", method: "Efectivo", amount: half },
+        { id: "2", method: "Yape", amount: remainder },
+      ]);
+    }
+  };
+
+  const handleSetFiftyFifty = () => {
+    const half = Math.round((total / 2) * 100) / 100;
+    const remainder = Math.round((total - half) * 100) / 100;
+    setMixedLines([
+      { id: "1", method: "Efectivo", amount: half },
+      { id: "2", method: "Yape", amount: remainder },
+    ]);
+  };
+
+  const handleSetAllCash = () => {
+    setMixedLines([
+      { id: "1", method: "Efectivo", amount: total },
+      { id: "2", method: "Yape", amount: 0 },
+    ]);
+  };
+
+  const handleSetAllDigital = () => {
+    setMixedLines([
+      { id: "1", method: "Efectivo", amount: 0 },
+      { id: "2", method: "Yape", amount: total },
+    ]);
+  };
+
+  const addMixedLine = () => {
+    const availableMethods: Array<MixedPaymentLine["method"]> = ["Efectivo", "Yape", "Plin", "Tarjeta", "Transferencia"];
+    const used = mixedLines.map((l) => l.method);
+    const nextMethod = availableMethods.find((m) => !used.includes(m)) || "Tarjeta";
+    const remainingDiff = Math.max(0, mixedDifference);
+    setMixedLines((prev) => [
+      ...prev,
+      { id: String(Date.now()), method: nextMethod, amount: remainingDiff },
+    ]);
+  };
+
+  const removeMixedLine = (id: string) => {
+    if (mixedLines.length <= 1) return;
+    setMixedLines((prev) => prev.filter((l) => l.id !== id));
+  };
+
+  const updateMixedLineMethod = (id: string, method: MixedPaymentLine["method"]) => {
+    setMixedLines((prev) =>
+      prev.map((l) => (l.id === id ? { ...l, method } : l))
+    );
+  };
+
+  const updateMixedLineAmount = (id: string, val: string) => {
+    const num = parseFloat(val) || 0;
+    setMixedLines((prev) =>
+      prev.map((l) => (l.id === id ? { ...l, amount: num, amountRaw: val } : l))
+    );
+  };
+
   // Pause Order (switch between tables)
   const handlePauseOrder = () => {
     if (cart.length === 0) {
@@ -521,21 +1154,78 @@ export default function POSSection() {
   // Process / Submit Order
   const handleProcessOrder = async (
     isFastSale = false,
-    paymentOverride?: { paymentMethod: PaymentMethod; docType: DocumentType; cashReceived?: number }
+    paymentOverride?: {
+      paymentMethod: PaymentMethod;
+      docType: DocumentType;
+      cashReceived?: number;
+      customerName?: string;
+      customerDoc?: {
+        type: 'dni' | 'ruc' | 'ninguno';
+        number: string;
+        name: string;
+        address?: string;
+      };
+      referenceCode?: string;
+      issuedInvoice?: any;
+    }
   ) => {
     if (cart.length === 0) {
       showToast("error", "Agrega al menos un producto a la comanda.");
       return;
     }
 
-    setSubmitting(true);
     const finalMethod = paymentOverride?.paymentMethod || paymentMethod;
-    const finalDocType = paymentOverride?.docType || docType;
+    let finalDocType = paymentOverride?.docType || docType;
     const isPaid = isFastSale || !!paymentOverride;
 
+    const activeCustomerDoc = paymentOverride?.customerDoc || assignedClientDoc;
+    const hasValidDni = Boolean(
+      activeCustomerDoc &&
+      (activeCustomerDoc.type === 'dni' || activeCustomerDoc.number?.length === 8) &&
+      activeCustomerDoc.number !== '00000000'
+    );
+    const hasValidRuc = Boolean(
+      activeCustomerDoc &&
+      (activeCustomerDoc.type === 'ruc' || activeCustomerDoc.number?.length === 11) &&
+      (activeCustomerDoc.number?.startsWith('10') || activeCustomerDoc.number?.startsWith('20'))
+    );
+
+    if (isFastSale) {
+      // Si es Venta Rápida y el comprobante seleccionado requiere datos fiscales no ingresados,
+      // se ajusta automáticamente a NTV (Nota de Venta) para no bloquear la compra rápida.
+      if (finalDocType === "BOLETA" && !hasValidDni) {
+        finalDocType = "NTV";
+      } else if (finalDocType === "FACTURA" && !hasValidRuc) {
+        finalDocType = "NTV";
+      }
+    } else {
+      if (finalDocType === "BOLETA" && !hasValidDni) {
+        showToast("error", "Para emitir Boleta debes asignar un cliente con DNI válido (8 dígitos).");
+        return;
+      }
+      if (finalDocType === "FACTURA" && !hasValidRuc) {
+        showToast("error", "Para emitir Factura debes asignar una empresa con RUC válido (11 dígitos).");
+        return;
+      }
+    }
+
+    if (finalMethod === "Mixto" && isPaid && Math.abs(mixedDifference) > 0.01) {
+      showToast("error", `El total en pago mixto (S/${mixedTotalEntered.toFixed(2)}) no coincide con el total de la comanda (S/${total.toFixed(2)}).`);
+      return;
+    }
+
+    setSubmitting(true);
+
+    const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const validWaiterId = user?.uid && uuidRegex.test(user.uid) ? user.uid : undefined;
+
+    const resolvedCustomerName = paymentOverride?.customerName ||
+      (activeCustomerDoc?.name) ||
+      (customerName && customerName.trim() ? customerName.trim() : "Cliente General");
+
     const orderPayload = {
-      waiter_id: user?.uid || "usr_waiter",
-      waiter_name: user?.name || "Mesero",
+      waiter_id: validWaiterId,
+      waiter_name: user?.name || "Cajero Principal",
       table_number: orderType === "mesa" ? tableNumber : null,
       order_type: orderType,
       items: cart.map((c) => {
@@ -555,10 +1245,12 @@ export default function POSSection() {
       subtotal,
       takeaway_charge: takeawayCharge,
       total,
-      customer_name: customerName,
+      customer_name: resolvedCustomerName,
       payment_method: finalMethod.toLowerCase(),
       payment_status: isPaid ? "paid" : "pending",
       doc_type: finalDocType,
+      mixed_breakdown: finalMethod === "Mixto" ? mixedLines : undefined,
+      reference_code: paymentOverride?.referenceCode || referenceCode || undefined,
       created_at: new Date().toISOString(),
     };
 
@@ -570,10 +1262,28 @@ export default function POSSection() {
       });
 
       const json = await res.json();
-      const completedOrder = json.data || {
+      const completedOrder = (res.ok && json.data) ? json.data : {
         ...orderPayload,
         id: `ord_${Math.floor(100000 + Math.random() * 900000)}`,
       };
+
+      if (assignedPendingOrderId && isPaid) {
+        fetch("/api/admin/orders", {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: assignedPendingOrderId,
+            payment_status: "paid",
+            status: "served",
+            payment_method: finalMethod.toLowerCase(),
+          }),
+        }).catch(() => {});
+        setAssignedPendingOrderId(null);
+        fetchPendingOrders();
+      }
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("pos_current_cart_draft");
+      }
 
       setLastCompletedOrder(completedOrder);
       setIsReceiptModalOpen(true);
@@ -581,13 +1291,19 @@ export default function POSSection() {
       setCashReceived("");
       setOrderNotes("");
       setMobileCartOpen(false);
-      showToast("success", isFastSale ? "¡Venta rápida registrada y cobrada!" : "Comanda enviada a cocina.");
+      showToast("success", isFastSale ? "¡Venta rápida registrada y cobrada!" : "¡Venta cobrada exitosamente!");
     } catch {
       // Offline fallback: save locally and show receipt
       const fallbackOrder = {
         ...orderPayload,
         id: `ord_${Math.floor(100000 + Math.random() * 900000)}`,
       };
+      if (assignedPendingOrderId && isPaid) {
+        setAssignedPendingOrderId(null);
+      }
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("pos_current_cart_draft");
+      }
       setLastCompletedOrder(fallbackOrder);
       setIsReceiptModalOpen(true);
       setCart([]);
@@ -601,7 +1317,7 @@ export default function POSSection() {
   };
 
   return (
-    <div className="flex-1 flex flex-col lg:flex-row h-full min-h-0 bg-stone-950 text-white overflow-hidden select-none">
+    <div className="flex-1 flex flex-col lg:flex-row h-full min-h-0 bg-stone-950 text-white overflow-hidden select-none p-2 sm:p-3 gap-2.5 sm:gap-3">
       {/* Toast Alert */}
       {feedback && (
         <div
@@ -619,7 +1335,7 @@ export default function POSSection() {
       {/* ============================================================== */}
       {/* --- LEFT & CENTER: SELECCIONAR PRODUCTOS (CATÁLOGO POS) --- */}
       {/* ============================================================== */}
-      <div className="flex-1 flex flex-col min-w-0 border-r border-stone-800/80 overflow-y-auto">
+      <div className="w-full lg:w-1/2 flex-1 flex flex-col min-w-0 rounded-2xl border border-stone-800/80 bg-stone-900/60 overflow-hidden shadow-lg">
         {/* Top Header Bar */}
         <div className="p-4 bg-stone-900/60 border-b border-stone-800/80 sticky top-0 z-20 backdrop-blur-md space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -675,15 +1391,15 @@ export default function POSSection() {
 
           {/* Categories Pill Navigation */}
           <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs">
-            {DEFAULT_CATEGORIES.map((cat) => {
+            {categories.map((cat) => {
               const active = selectedCategory === cat.slug;
               return (
                 <button
                   key={cat.slug}
                   onClick={() => setSelectedCategory(cat.slug)}
-                  className={`px-3 py-1.5 rounded-xl font-semibold transition-all shrink-0 border ${
+                  className={`px-3 py-1.5 rounded-xl font-semibold transition-all shrink-0 border cursor-pointer ${
                     active
-                      ? "bg-amber-500 text-black border-amber-500 shadow-md shadow-amber-500/10"
+                      ? "bg-amber-500 text-black border-amber-500 shadow-md shadow-amber-500/10 font-bold"
                       : "bg-stone-950/80 text-stone-400 border-stone-800 hover:border-stone-700 hover:text-white"
                   }`}
                 >
@@ -694,8 +1410,8 @@ export default function POSSection() {
           </div>
         </div>
 
-        {/* Product Cards Grid */}
-        <div className="p-4 flex-1">
+        {/* Product Cards Grid - 4 Columns */}
+        <div className="p-3 sm:p-4 flex-1">
           {filteredProducts.length === 0 ? (
             <div className="py-24 text-center">
               <UtensilsCrossed size={36} className="mx-auto text-stone-600 mb-2" />
@@ -703,7 +1419,7 @@ export default function POSSection() {
               <p className="text-stone-500 text-xs mt-0.5">Prueba buscando con otro término.</p>
             </div>
           ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-3 2xl:grid-cols-4 gap-3.5">
+            <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-4 2xl:grid-cols-4 gap-2.5">
               {filteredProducts.map((p) => {
                 const isJustAdded = recentlyAddedId === p.id;
                 const inCartItem = cart.find((c) => c.product.id === p.id);
@@ -712,7 +1428,7 @@ export default function POSSection() {
                   <div
                     key={p.id}
                     onClick={() => handleAddToCart(p)}
-                    className={`relative bg-stone-900/90 border rounded-2xl p-3 flex flex-col justify-between cursor-pointer transition-all duration-200 group active:scale-[0.98] shadow-sm ${
+                    className={`relative bg-stone-900/90 border rounded-2xl p-2.5 flex flex-col justify-between cursor-pointer transition-all duration-200 group active:scale-[0.98] shadow-sm ${
                       isJustAdded
                         ? "border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-500/5"
                         : inCartItem
@@ -752,7 +1468,7 @@ export default function POSSection() {
 
                     {/* Dish Info */}
                     <div>
-                      <h3 className="font-bold text-white text-xs leading-snug line-clamp-2 group-hover:text-amber-400 transition-colors">
+                      <h3 className="font-bold text-white text-xs leading-snug line-clamp-1 group-hover:text-amber-400 transition-colors">
                         {p.title}
                       </h3>
                       <div className="mt-1.5 flex items-baseline justify-between">
@@ -777,8 +1493,8 @@ export default function POSSection() {
       {/* --- RIGHT: VENTA ACTUAL / COMANDA (POS CHECKOUT PANEL) --- */}
       {/* ============================================================== */}
       <div
-        className={`w-full lg:w-[480px] xl:w-[540px] 2xl:w-[600px] flex-shrink-0 bg-stone-900 flex flex-col h-full min-h-0 border-t lg:border-t-0 lg:border-l border-stone-800 ${
-          mobileCartOpen ? "fixed inset-0 z-50" : "hidden lg:flex"
+        className={`w-full lg:w-1/2 flex-1 min-w-0 bg-stone-900/90 rounded-2xl border border-stone-800/80 flex flex-col h-full overflow-hidden shadow-xl ${
+          mobileCartOpen ? "fixed inset-0 z-50 rounded-none bg-stone-900" : "hidden lg:flex"
         }`}
       >
         {/* Panel Header */}
@@ -795,36 +1511,120 @@ export default function POSSection() {
                 </span>
               </div>
               <span className="text-[10px] text-stone-400 block truncate">
-                • {orderType === "mesa" ? `Mesa ${tableNumber}` : "Para Llevar"} ({user?.name || "Mesero"})
+                • {orderType === "mesa" ? `Mesa ${tableNumber}` : orderType === "delivery" ? "Contraentrega" : "Para Llevar"} ({user?.name || "Mesero"})
               </span>
             </div>
           </div>
 
-          {/* Quick Header Actions */}
-          <div className="flex items-center gap-1">
-            {/* Mesa Selector button */}
-            <select
-              value={orderType === "llevar" ? "llevar" : tableNumber}
-              onChange={(e) => {
-                if (e.target.value === "llevar") {
-                  setOrderType("llevar");
-                } else {
-                  setOrderType("mesa");
-                  setTableNumber(e.target.value);
-                }
+          {/* Quick Header Actions: Modalidad + Mesas Pendientes */}
+          <div className="flex items-center gap-1.5">
+            {/* 1. Selector de Modalidad (Mesa / Llevar / Contraentrega) */}
+            <div className="relative" ref={orderTypeDropdownRef}>
+              <button
+                type="button"
+                onClick={() => setIsOrderTypeDropdownOpen((prev) => !prev)}
+                className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-sm ${
+                  orderType === "llevar"
+                    ? "bg-amber-500/15 border-amber-500/40 text-amber-400"
+                    : orderType === "delivery"
+                    ? "bg-purple-500/15 border-purple-500/40 text-purple-400"
+                    : "bg-stone-950 border-stone-800 text-stone-200 hover:border-stone-700"
+                }`}
+                title="Elegir si es para mesa, llevar o contraentrega"
+              >
+                {orderType === "mesa" ? (
+                  <>
+                    <UtensilsCrossed size={12} className="text-blue-400" />
+                    <span>Mesa</span>
+                  </>
+                ) : orderType === "llevar" ? (
+                  <>
+                    <ShoppingBag size={12} className="text-amber-400" />
+                    <span>Llevar</span>
+                  </>
+                ) : (
+                  <>
+                    <Truck size={12} className="text-purple-400" />
+                    <span>Contraentrega</span>
+                  </>
+                )}
+                <ChevronDown size={11} className="text-stone-400" />
+              </button>
+
+              {isOrderTypeDropdownOpen && (
+                <div className="absolute right-0 top-full mt-1.5 w-48 bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl py-1.5 z-40 text-xs font-semibold animate-in fade-in zoom-in-95">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderType("mesa");
+                      setIsOrderTypeDropdownOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-stone-800 transition cursor-pointer ${
+                      orderType === "mesa" ? "text-blue-400 bg-blue-500/10 font-bold" : "text-stone-200"
+                    }`}
+                  >
+                    <UtensilsCrossed size={14} className="text-blue-400" />
+                    <div>
+                      <div className="font-bold">Comer en Mesa</div>
+                      <div className="text-[10px] text-stone-400">Mesa {tableNumber}</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderType("llevar");
+                      setIsOrderTypeDropdownOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-stone-800 transition cursor-pointer ${
+                      orderType === "llevar" ? "text-amber-400 bg-amber-500/10 font-bold" : "text-stone-200"
+                    }`}
+                  >
+                    <ShoppingBag size={14} className="text-amber-400" />
+                    <div>
+                      <div className="font-bold">Para Llevar</div>
+                      <div className="text-[10px] text-stone-400">Retiro en barra</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOrderType("delivery");
+                      setIsOrderTypeDropdownOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-stone-800 transition cursor-pointer ${
+                      orderType === "delivery" ? "text-purple-400 bg-purple-500/10 font-bold" : "text-stone-200"
+                    }`}
+                  >
+                    <Truck size={14} className="text-purple-400" />
+                    <div>
+                      <div className="font-bold">Contraentrega</div>
+                      <div className="text-[10px] text-stone-400">Delivery / Cobro al recibir</div>
+                    </div>
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {/* 2. Botón Ver Mesas con Cuentas Pendientes por Cobrar */}
+            <button
+              type="button"
+              onClick={() => {
+                fetchPendingOrders();
+                setIsPendingTablesModalOpen(true);
               }}
-              className="bg-stone-950 border border-stone-800 rounded-xl px-2 py-1 text-xs font-semibold text-amber-400 focus:outline-none"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 bg-stone-950 border border-stone-800 hover:border-amber-500/50 rounded-xl text-xs font-bold text-stone-200 hover:text-white transition-all cursor-pointer shadow-sm group"
+              title="Ver mesas con pedidos pendientes por cobrar"
             >
-              <option value="1">Mesa 1</option>
-              <option value="2">Mesa 2</option>
-              <option value="3">Mesa 3</option>
-              <option value="4">Mesa 4</option>
-              <option value="5">Mesa 5</option>
-              <option value="6">Mesa 6</option>
-              <option value="7">Mesa 7</option>
-              <option value="8">Mesa 8</option>
-              <option value="llevar"> Llevar</option>
-            </select>
+              <Grid2X2 size={13} className="text-amber-400 group-hover:scale-110 transition-transform" />
+              <span>{orderType === "mesa" ? `Mesa ${tableNumber}` : "Mesas"}</span>
+              {pendingOrders.length > 0 && (
+                <span className="px-1.5 py-0.2 rounded-full bg-amber-500 text-black font-extrabold text-[10px] animate-pulse">
+                  {pendingOrders.length}
+                </span>
+              )}
+            </button>
 
             {/* Clear Cart Button */}
             <button
@@ -852,15 +1652,21 @@ export default function POSSection() {
         <div className="p-3 bg-stone-950/70 border-b border-stone-800 space-y-2">
           {/* Row: Buscar Cliente Input + Botón Plus + Pills de Comprobante */}
           <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap">
-            {/* Input Trigger para Modal Buscar Cliente */}
+            {/* Input Trigger para Búsqueda Inline */}
             <button
               type="button"
               onClick={() => {
-                setSearchClientQuery("");
-                clearLookupPosClient();
-                setIsSearchClientModalOpen(true);
+                if (!assignedClientDoc) {
+                  setIsSearchClientInline((prev) => !prev);
+                  if (!isSearchClientInline) {
+                    setSearchClientQuery("");
+                    clearLookupPosClient();
+                  }
+                }
               }}
-              className="flex-1 min-w-[140px] flex items-center justify-between px-3 py-1.5 bg-stone-950 border border-stone-800 hover:border-stone-700 rounded-xl text-xs transition text-left cursor-pointer group shadow-inner"
+              className={`w-full sm:w-[320px] max-w-[320px] shrink-0 flex items-center justify-between px-3 py-1.5 bg-stone-950 border rounded-xl text-xs transition text-left cursor-pointer group shadow-inner ${
+                isSearchClientInline ? "border-blue-500 ring-1 ring-blue-500/50" : "border-stone-800 hover:border-stone-700"
+              }`}
             >
               <div className="flex items-center gap-2 truncate">
                 <Search size={13} className="text-stone-500 shrink-0 group-hover:text-amber-400 transition-colors" />
@@ -880,9 +1686,7 @@ export default function POSSection() {
                 <span
                   onClick={(e) => {
                     e.stopPropagation();
-                    setAssignedClientDoc(null);
-                    setCustomerName("Cliente sin registrar");
-                    setDocType("NTV");
+                    handleRemoveAssignedClient();
                   }}
                   className="p-0.5 text-stone-500 hover:text-rose-400 rounded transition-colors ml-1"
                   title="Quitar cliente"
@@ -892,39 +1696,60 @@ export default function POSSection() {
               )}
             </button>
 
-            {/* Botón [+] para registrar / buscar */}
-            <button
-              type="button"
-              onClick={() => {
-                setSearchClientQuery("");
-                clearLookupPosClient();
-                setIsSearchClientModalOpen(true);
-              }}
-              className="w-7 h-7 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white border border-stone-700/60 flex items-center justify-center transition shrink-0 cursor-pointer"
-              title="Buscar o registrar cliente"
-            >
-              <Plus size={13} />
-            </button>
+            {/* Botón [+] para abrir búsqueda inline (solo si no hay cliente asignado) */}
+            {!assignedClientDoc && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSearchClientInline(true);
+                  setSearchClientQuery("");
+                  clearLookupPosClient();
+                }}
+                className="w-7 h-7 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white border border-stone-700/60 flex items-center justify-center transition shrink-0 cursor-pointer"
+                title="Buscar o registrar cliente"
+              >
+                <Plus size={13} />
+              </button>
+            )}
 
-            {/* Document Type Pills (BOLETA, FACTURA, NOTA DE VENTA, COTIZACIÓN) */}
+            {/* Document Type Pills con Validación Fiscal (BOLETA, FACTURA, NOTA DE VENTA, COTIZACIÓN) */}
             <div className="flex items-center gap-1 text-[10px] font-bold shrink-0">
               {(["BOLETA", "FACTURA", "NTV", "COTIZACIÓN"] as DocumentType[]).map((type) => {
                 const active = docType === type;
+                const isDocDisabled =
+                  (type === "BOLETA" && !isBoletaEnabled) ||
+                  (type === "FACTURA" && !isFacturaEnabled);
+
+                const disabledTitle =
+                  type === "BOLETA" && !isBoletaEnabled
+                    ? "Para emitir Boleta debes asignar un cliente con DNI (8 dígitos)"
+                    : type === "FACTURA" && !isFacturaEnabled
+                    ? "Para emitir Factura debes asignar una empresa con RUC (11 dígitos)"
+                    : `Emitir ${type === "NTV" ? "Nota de Venta" : type}`;
+
                 return (
                   <button
                     key={type}
                     type="button"
-                    onClick={() => setDocType(type)}
-                    className={`px-2 py-1 rounded-lg border transition-all text-center whitespace-nowrap cursor-pointer ${
-                      active
+                    disabled={isDocDisabled}
+                    onClick={() => {
+                      if (!isDocDisabled) {
+                        setDocType(type);
+                      }
+                    }}
+                    title={disabledTitle}
+                    className={`px-2 py-1 rounded-lg border transition-all text-center whitespace-nowrap ${
+                      isDocDisabled
+                        ? "opacity-30 cursor-not-allowed border-stone-800/80 bg-stone-900/40 text-stone-500"
+                        : active
                         ? type === "BOLETA"
-                          ? "bg-sky-500/20 text-sky-300 border-sky-400 font-black shadow-sm"
+                          ? "bg-sky-500/20 text-sky-300 border-sky-400 font-black shadow-sm cursor-pointer"
                           : type === "FACTURA"
-                          ? "bg-emerald-500/20 text-emerald-300 border-emerald-400 font-black shadow-sm"
+                          ? "bg-emerald-500/20 text-emerald-300 border-emerald-400 font-black shadow-sm cursor-pointer"
                           : type === "NTV"
-                          ? "bg-purple-600/30 text-purple-200 border-purple-400 font-black shadow-sm"
-                          : "bg-amber-500/20 text-amber-300 border-amber-400 font-black shadow-sm"
-                        : "bg-stone-900/80 text-stone-400 border-stone-800 hover:text-stone-200 hover:border-stone-700"
+                          ? "bg-purple-600/30 text-purple-200 border-purple-400 font-black shadow-sm cursor-pointer"
+                          : "bg-amber-500/20 text-amber-300 border-amber-400 font-black shadow-sm cursor-pointer"
+                        : "bg-stone-900/80 text-stone-400 border-stone-800 hover:text-stone-200 hover:border-stone-700 cursor-pointer"
                     }`}
                   >
                     {type === "NTV" ? "NOTA DE VENTA" : type}
@@ -935,8 +1760,207 @@ export default function POSSection() {
           </div>
         </div>
 
-        {/* Cart Items List (Scrollable) */}
-        <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
+        {/* ============================================================== */}
+        {/* --- INLINE BUSCAR CLIENTE (Imágenes 2 y 3) O COMANDA CART --- */}
+        {/* ============================================================== */}
+        {isSearchClientInline ? (
+          <div className="flex-1 overflow-y-auto p-3.5 animate-in fade-in duration-150 flex flex-col">
+            <div className="w-full sm:w-[320px] max-w-[320px] space-y-3 flex-1 flex flex-col">
+              <div className="flex items-center justify-between pb-1">
+                <h3 className="text-sm font-bold text-white tracking-tight flex items-center gap-2">
+                <Search size={15} className="text-blue-400" />
+                <span>Buscar Cliente</span>
+              </h3>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsSearchClientInline(false);
+                  clearLookupPosClient();
+                }}
+                className="p-1 text-stone-400 hover:text-white rounded-lg hover:bg-stone-800 transition cursor-pointer"
+                title="Cerrar búsqueda y volver a la comanda"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Input de Búsqueda principal */}
+            <div className="relative">
+              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500" />
+              <input
+                type="text"
+                autoFocus
+                value={searchClientQuery}
+                onChange={(e) => handleSearchClientInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    if (lookupPosData) {
+                      handleAssignClient({
+                        name: lookupPosData.name,
+                        number: lookupPosData.number,
+                        type: lookupPosData.type,
+                        address: lookupPosData.address,
+                      });
+                    } else if (filteredLocalClients.length > 0) {
+                      handleAssignClient(filteredLocalClients[0]);
+                    }
+                  }
+                }}
+                placeholder="Buscar por nombre, DNI, teléfono o email..."
+                className="w-full pl-10 pr-9 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-white text-xs placeholder-stone-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-mono"
+              />
+              {searchClientQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchClientQuery("");
+                    clearLookupPosClient();
+                  }}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-0.5 text-stone-500 hover:text-white cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
+            </div>
+
+            {/* Buscando en RENIEC o SUNAT (Exacto a Imagen 3) */}
+            {isLookingUpPosClient && (
+              <div className="flex items-center gap-2 text-xs text-stone-400 py-2.5 px-3 bg-stone-950/60 rounded-xl border border-stone-800/80 animate-pulse">
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
+                <span>
+                  Buscando <strong className="text-white font-mono">{searchClientQuery.replace(/\D/g, "")}</strong> en{" "}
+                  <strong className="text-blue-400">
+                    {searchClientQuery.replace(/\D/g, "").length === 11 ? "SUNAT" : "RENIEC"}
+                  </strong>...
+                </span>
+              </div>
+            )}
+
+            {/* Resultado Encontrado en Vivo de RENIEC/SUNAT (Exacto a Imagen 2 y 4) */}
+            {lookupPosData && !isLookingUpPosClient && (
+              <div className="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-between gap-3 animate-in fade-in duration-200">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-full bg-blue-600/20 border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0">
+                    {lookupPosData.type === "ruc" ? <Building2 size={16} /> : <User size={16} />}
+                  </div>
+                  <div className="min-w-0">
+                    <h4 className="text-xs font-extrabold text-white uppercase tracking-tight truncate">
+                      {lookupPosData.name}
+                    </h4>
+                    <p className="text-[10px] text-stone-400 font-medium">
+                      {lookupPosData.type === "ruc" ? "RUC" : "DNI"}: {lookupPosData.number} ·{" "}
+                      <span className="text-blue-300 font-bold">
+                        {lookupPosData.type === "ruc" ? "SUNAT" : "RENIEC"}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    handleAssignClient({
+                      name: lookupPosData.name,
+                      number: lookupPosData.number,
+                      type: lookupPosData.type,
+                      address: lookupPosData.address,
+                    });
+                  }}
+                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs shrink-0 transition cursor-pointer shadow-md shadow-blue-600/20"
+                >
+                  Crear y asignar
+                </button>
+              </div>
+            )}
+
+            {/* Error / No encontrado en RENIEC o SUNAT */}
+            {lookupPosError && !isLookingUpPosClient && (
+              <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-2 text-xs text-amber-300 animate-in fade-in duration-200">
+                <div className="flex items-center gap-2 min-w-0">
+                  <AlertCircle size={16} className="text-amber-400 shrink-0" />
+                  <span className="leading-tight text-[11px]">{lookupPosError}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsSearchClientInline(false);
+                    setClientForm({ name: "", docNumber: searchClientQuery.replace(/\D/g, ""), phone: "" });
+                    setIsAddClientModalOpen(true);
+                  }}
+                  className="px-2 py-1 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 font-bold rounded-lg shrink-0 text-[10px] cursor-pointer"
+                >
+                  Registrar
+                </button>
+              </div>
+            )}
+
+            {/* Clientes Locales Filtrados (Exacto a Imagen 2) */}
+            {!isLookingUpPosClient && !lookupPosData && filteredLocalClients.length > 0 && (
+              <div className="space-y-1.5 flex-1 overflow-y-auto pr-1">
+                <p className="text-[11px] text-stone-400 font-medium px-1">
+                  {filteredLocalClients.length} {filteredLocalClients.length === 1 ? "cliente encontrado" : "clientes encontrados"}
+                </p>
+                {filteredLocalClients.map((c) => (
+                  <div
+                    key={c.docNumber + c.name}
+                    onClick={() => handleAssignClient(c)}
+                    className="p-2.5 bg-stone-950 hover:bg-stone-800/80 border border-stone-800 hover:border-stone-700 rounded-xl flex items-center justify-between gap-2.5 cursor-pointer transition group"
+                  >
+                    <div className="flex items-center gap-2.5 truncate">
+                      <div className="w-8 h-8 rounded-full bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0 text-xs">
+                        {c.docType === "ruc" ? <Building2 size={14} /> : <User size={14} />}
+                      </div>
+                      <div className="truncate">
+                        <p className="text-xs font-bold text-white uppercase truncate group-hover:text-blue-300 transition-colors">
+                          {c.name}
+                        </p>
+                        <p className="text-[10px] text-stone-400 font-mono">
+                          {c.docType.toUpperCase()}: {c.docNumber}
+                        </p>
+                        <p className="text-[9px] text-stone-500">0 compras • S/0.00 gastado</p>
+                      </div>
+                    </div>
+                    <span className="text-[11px] font-bold text-blue-400 group-hover:text-blue-300 hover:underline shrink-0">
+                      Asignar
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Botón Principal: Crear Nuevo Cliente (Azul) */}
+            <button
+              type="button"
+              onClick={() => {
+                setIsSearchClientInline(false);
+                setClientForm({ name: "", docNumber: searchClientQuery.replace(/\D/g, ""), phone: "" });
+                setIsAddClientModalOpen(true);
+              }}
+              className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition shadow-md shadow-blue-600/20 active:scale-[0.99] cursor-pointer mt-auto"
+            >
+              <Plus size={15} />
+              <span>Crear Nuevo Cliente</span>
+            </button>
+
+            {/* Continuar sin cliente */}
+            <button
+              type="button"
+              onClick={() => {
+                setCustomerName("Cliente General");
+                setAssignedClientDoc(null);
+                setDocType("NTV");
+                setIsSearchClientInline(false);
+              }}
+              className="block w-full text-center text-xs text-stone-400 hover:text-stone-200 font-medium hover:underline cursor-pointer pt-0.5"
+            >
+              Continuar sin cliente
+            </button>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Cart Items List (Scrollable) */}
+            <div className="flex-1 overflow-y-auto p-3.5 space-y-2">
           {cart.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center text-center p-6 text-stone-500">
               <ShoppingBag size={40} className="stroke-1 mb-2 text-stone-700" />
@@ -1038,193 +2062,306 @@ export default function POSSection() {
             )}
           </div>
         )}
+      </>
+    )}
 
-        {/* Payment & Checkout Section (Bottom) */}
+        {/* Payment & Checkout Section (Bottom - Selector limpio sin botones redundantes) */}
         <div className="p-3.5 bg-stone-950 border-t border-stone-800 space-y-2.5">
-          {/* Método de pago selector con logos oficiales */}
-          <div className="space-y-1.5">
-            <span className="text-[10px] font-semibold text-stone-400 uppercase tracking-wider block">
-              Método de Pago
-            </span>
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("Efectivo")}
-                className={`py-1.5 px-2 rounded-xl text-[11px] font-bold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  paymentMethod === "Efectivo"
-                    ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/50 shadow-sm"
-                    : "bg-stone-900 border-stone-800 text-stone-400 hover:text-white"
-                }`}
-              >
-                <DollarSign size={13} />
-                <span>Efectivo</span>
-              </button>
+          {/* Grid de 2 Columnas: Detalle de Pago (Izquierda) + Total y Acciones (Derecha) */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-start">
+            {/* COLUMNA IZQUIERDA: Selector Dropdown + Inputs de Pago */}
+            <div className="space-y-2">
+              {/* Dropup de Método Activo (Se abre HACIA ARRIBA con logos PNG reales) */}
+              <div className="relative" ref={paymentDropdownRef}>
+                <button
+                  type="button"
+                  onClick={() => setIsPaymentDropdownOpen((prev) => !prev)}
+                  className={`w-full py-2 px-3 bg-stone-900 border rounded-xl text-xs font-bold text-white flex items-center justify-between cursor-pointer focus:outline-none transition-all shadow-inner ${
+                    isPaymentDropdownOpen
+                      ? "border-amber-500/80 ring-1 ring-amber-500/40"
+                      : paymentMethod === "Mixto"
+                      ? "border-blue-500 ring-1 ring-blue-500/50"
+                      : "border-stone-800 hover:border-stone-700"
+                  }`}
+                >
+                  <div className="flex items-center gap-2 truncate">
+                    {availablePaymentOptions.find((o) => o.id === paymentMethod)?.renderIcon() ||
+                      PAYMENT_OPTIONS.find((o) => o.id === paymentMethod)?.renderIcon()}
+                    <span className="truncate">
+                      {availablePaymentOptions.find((o) => o.id === paymentMethod)?.name || paymentMethod}
+                    </span>
+                  </div>
+                  {isPaymentDropdownOpen ? (
+                    <ChevronDown size={14} className="text-stone-400 shrink-0" />
+                  ) : (
+                    <ChevronUp size={14} className="text-stone-400 shrink-0" />
+                  )}
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("Yape")}
-                className={`py-1.5 px-2 rounded-xl text-[11px] font-bold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  paymentMethod === "Yape"
-                    ? "bg-purple-500/20 text-purple-300 border-purple-500/50 shadow-sm"
-                    : "bg-stone-900 border-stone-800 text-stone-400 hover:text-white"
-                }`}
-              >
-                <Image src="/icono-yape.png" alt="Yape" width={16} height={16} className="rounded object-contain" />
-                <span>Yape</span>
-              </button>
+                {/* Menú Flotante que se abre HACIA ARRIBA */}
+                {isPaymentDropdownOpen && (
+                  <div className="absolute bottom-full mb-1.5 left-0 w-full bg-stone-900/98 border border-stone-700 rounded-2xl shadow-2xl p-1.5 z-50 backdrop-blur-md space-y-0.5 animate-in fade-in zoom-in-95 duration-150">
+                    <p className="text-[10px] font-bold text-stone-500 uppercase px-2.5 py-1">
+                      Método de Pago
+                    </p>
+                    {availablePaymentOptions.map((option) => {
+                      const isSelected = paymentMethod === option.id;
+                      return (
+                        <div
+                          key={option.id}
+                          onClick={() => {
+                            selectPaymentMethod(option.id);
+                            setIsPaymentDropdownOpen(false);
+                          }}
+                          className={`w-full px-2.5 py-2 rounded-xl flex items-center justify-between cursor-pointer transition text-xs font-bold ${
+                            isSelected
+                              ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-xs"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2.5">
+                            {option.renderIcon()}
+                            <span>{option.name}</span>
+                          </div>
+                          {isSelected && <Check size={14} className="text-amber-400 shrink-0" />}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
 
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("Plin")}
-                className={`py-1.5 px-2 rounded-xl text-[11px] font-bold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  paymentMethod === "Plin"
-                    ? "bg-cyan-500/20 text-cyan-300 border-cyan-500/50 shadow-sm"
-                    : "bg-stone-900 border-stone-800 text-stone-400 hover:text-white"
-                }`}
-              >
-                <Image src="/icono-plin.png" alt="Plin" width={16} height={16} className="rounded object-contain" />
-                <span>Plin</span>
-              </button>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5 pt-0.5">
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("Tarjeta")}
-                className={`py-1.5 px-2 rounded-xl text-[11px] font-bold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  paymentMethod === "Tarjeta"
-                    ? "bg-blue-500/20 text-blue-300 border-blue-500/50 shadow-sm"
-                    : "bg-stone-900 border-stone-800 text-stone-400 hover:text-white"
-                }`}
-              >
-                <CreditCard size={13} />
-                <span>Tarjeta (POS)</span>
-              </button>
+              {/* Si es Efectivo: [ Monto ] [ Exacto ] Vuelto: S/0.00 */}
+              {paymentMethod === "Efectivo" && (
+                <div className="bg-stone-900/80 p-2.5 rounded-xl border border-stone-800/80 space-y-2">
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="number"
+                      step="0.10"
+                      min="0"
+                      value={cashReceived}
+                      onChange={(e) => setCashReceived(e.target.value)}
+                      placeholder="0.00"
+                      className="flex-1 min-w-0 px-2.5 py-1.5 bg-stone-950 border border-stone-800 rounded-lg text-white font-mono text-xs text-right focus:outline-none focus:border-amber-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleSetExactCash}
+                      className="px-2.5 py-1.5 bg-stone-800 hover:bg-stone-700 text-[10px] text-stone-200 font-bold rounded-lg border border-stone-700 shrink-0 cursor-pointer"
+                    >
+                      Exacto
+                    </button>
+                  </div>
+                  <div className="flex items-center justify-between text-xs px-1">
+                    <span className="text-stone-400">Vuelto:</span>
+                    <span className="font-mono font-bold text-emerald-400">S/{vuelto.toFixed(2)}</span>
+                  </div>
+                </div>
+              )}
 
-              <button
-                type="button"
-                onClick={() => setPaymentMethod("Mixto")}
-                className={`py-1.5 px-2 rounded-xl text-[11px] font-bold border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
-                  paymentMethod === "Mixto"
-                    ? "bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm"
-                    : "bg-stone-900 border-stone-800 text-stone-400 hover:text-white"
-                }`}
-              >
-                <Coins size={13} />
-                <span>Mixto</span>
-              </button>
-            </div>
-          </div>
+              {/* Si es Mixto: Exacto a Imagen 2 */}
+              {paymentMethod === "Mixto" && (
+                <div className="bg-stone-900/90 p-3 rounded-2xl border border-blue-500/30 space-y-2.5 shadow-lg">
+                  <div className="text-xs font-bold text-white flex items-center justify-between">
+                    <span>Distribución del pago (Total: S/{total.toFixed(2)})</span>
+                  </div>
 
-          {/* Cash Received & Change (only if cash or general) */}
-          {paymentMethod === "Efectivo" && (
-            <div className="bg-stone-900/60 p-2.5 rounded-xl border border-stone-800/80 space-y-1.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-stone-400 font-medium">Efectivo Recibido (S/):</span>
-                <div className="flex items-center gap-1.5">
-                  <input
-                    type="number"
-                    step="0.10"
-                    min="0"
-                    value={cashReceived}
-                    onChange={(e) => setCashReceived(e.target.value)}
-                    placeholder="0.00"
-                    className="w-20 px-2 py-1 bg-stone-950 border border-stone-800 rounded-lg text-white font-mono text-xs text-right focus:outline-none focus:border-amber-500/50"
-                  />
+                  {/* Filas de Pago Mixto */}
+                  <div className="space-y-1.5">
+                    {mixedLines.map((line) => (
+                      <div key={line.id} className="flex items-center gap-1.5">
+                        <select
+                          value={line.method}
+                          onChange={(e) => updateMixedLineMethod(line.id, e.target.value as any)}
+                          className="flex-1 min-w-0 bg-stone-950 border border-stone-800 rounded-xl px-2 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500 font-medium"
+                        >
+                          <option value="Efectivo">Efectivo</option>
+                          <option value="Yape">Yape</option>
+                          <option value="Plin">Plin</option>
+                          <option value="Tarjeta">Tarjeta (POS)</option>
+                          <option value="Transferencia">Transferencia</option>
+                        </select>
+
+                        <div className="relative w-24 shrink-0">
+                          <input
+                            type="number"
+                            step="0.10"
+                            min="0"
+                            value={line.amountRaw !== undefined ? line.amountRaw : line.amount === 0 ? "" : line.amount}
+                            onChange={(e) => updateMixedLineAmount(line.id, e.target.value)}
+                            placeholder="0.00"
+                            className="w-full px-2 py-1.5 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white font-mono text-right focus:outline-none focus:border-blue-500"
+                          />
+                        </div>
+
+                        {mixedLines.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() => removeMixedLine(line.id)}
+                            className="p-1.5 text-rose-500 hover:text-rose-400 hover:bg-rose-500/10 rounded-lg transition-colors cursor-pointer shrink-0"
+                            title="Eliminar fila"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* Botones de Reparto Rápido */}
+                  <div className="grid grid-cols-3 gap-1">
+                    <button
+                      type="button"
+                      onClick={handleSetAllCash}
+                      className="py-1 px-1 bg-stone-950 hover:bg-stone-800 border border-stone-800 rounded-xl text-[10px] font-bold text-stone-300 transition-colors text-center cursor-pointer"
+                    >
+                      Todo Efectivo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSetAllDigital}
+                      className="py-1 px-1 bg-stone-950 hover:bg-stone-800 border border-stone-800 rounded-xl text-[10px] font-bold text-stone-300 transition-colors text-center cursor-pointer"
+                    >
+                      Todo Digital
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleSetFiftyFifty}
+                      className="py-1 px-1 bg-stone-950 hover:bg-stone-800 border border-stone-800 rounded-xl text-[10px] font-bold text-stone-300 transition-colors text-center cursor-pointer"
+                    >
+                      50/50
+                    </button>
+                  </div>
+
+                  {/* Botón Agregar Fila */}
                   <button
                     type="button"
-                    onClick={handleSetExactCash}
-                    className="px-2 py-1 bg-stone-800 hover:bg-stone-700 text-[10px] text-stone-300 font-bold rounded-lg border border-stone-700"
+                    onClick={addMixedLine}
+                    className="w-full py-1.5 bg-stone-950 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-white text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
-                    Exacto
+                    <Plus size={13} />
+                    <span>Agregar</span>
                   </button>
+
+                  {/* Resumen y Diferencia */}
+                  <div className="pt-2 border-t border-stone-800/80 space-y-1 text-xs">
+                    <div className="flex justify-between text-stone-400">
+                      <span>Total a pagar:</span>
+                      <span className="font-mono font-bold text-white">S/{total.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-stone-400">
+                      <span>Total ingresado:</span>
+                      <span className="font-mono font-bold text-white">S/{mixedTotalEntered.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between font-bold text-rose-400">
+                      <span>Diferencia:</span>
+                      <span className="font-mono">S/{Math.abs(mixedDifference).toFixed(2)}</span>
+                    </div>
+                    {Math.abs(mixedDifference) > 0.01 && (
+                      <p className="text-[11px] text-rose-400 font-medium leading-tight pt-1">
+                        El total de los pagos ({mixedTotalEntered.toFixed(2)}) no coincide con el total de la venta ({total.toFixed(2)})
+                      </p>
+                    )}
+                  </div>
                 </div>
-              </div>
-              <div className="flex items-center justify-between text-xs pt-1 border-t border-stone-800/50">
-                <span className="text-stone-400">Total a pagar:</span>
-                <span className="font-mono font-bold text-white">S/{total.toFixed(2)}</span>
-              </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-stone-400">Vuelto:</span>
-                <span className="font-mono font-bold text-emerald-400">S/{vuelto.toFixed(2)}</span>
-              </div>
-            </div>
-          )}
+              )}
 
-          {/* Totals Breakdown */}
-          <div className="space-y-1 pt-1">
-            <div className="flex items-center justify-between text-xs text-stone-400">
-              <span>Subtotal</span>
-              <span className="font-mono">S/{subtotal.toFixed(2)}</span>
+              {/* Si es Yape / Plin / Tarjeta / Transferencia */}
+              {["Yape", "Plin", "Tarjeta", "Transferencia"].includes(paymentMethod) && (
+                <div className="bg-stone-900/80 p-2.5 rounded-xl border border-stone-800/80 space-y-1.5">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-stone-400 font-medium">Nro. de Operación:</span>
+                    <input
+                      type="text"
+                      value={referenceCode}
+                      onChange={(e) => setReferenceCode(e.target.value)}
+                      placeholder="Opcional"
+                      className="w-28 px-2 py-1 bg-stone-950 border border-stone-800 rounded-lg text-white font-mono text-xs text-right focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
+              )}
             </div>
-            {orderType === "llevar" && (
-              <div className="flex items-center justify-between text-xs text-stone-400">
-                <span>Cargo por empaque</span>
-                <span className="font-mono">S/2.00</span>
+
+            {/* COLUMNA DERECHA: Total + Consumo Personal + Acciones */}
+            <div className="space-y-2">
+              {/* Total display */}
+              <div className="flex items-baseline justify-between pt-0.5">
+                <span className="text-xs font-bold text-stone-400">Total</span>
+                <span className="text-lg font-black text-white font-mono tracking-tight">S/{total.toFixed(2)}</span>
               </div>
-            )}
-            <div className="flex items-center justify-between text-sm font-bold text-white">
-              <span>Total</span>
-              <span className="text-base text-amber-400 font-mono">S/{total.toFixed(2)}</span>
+
+              {/* Consumo de personal checkbox */}
+              <label className="flex items-center gap-2 cursor-pointer text-[11px] text-stone-400 pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={isStaffConsumption}
+                  onChange={(e) => setIsStaffConsumption(e.target.checked)}
+                  className="rounded bg-stone-900 border-stone-700 text-amber-500 focus:ring-0 cursor-pointer"
+                />
+                <span>Consumo de personal</span>
+              </label>
+
+              {/* Botones: Pausar y Enviar KDS / Reserva */}
+              <div className="grid grid-cols-2 gap-1.5 pt-1">
+                <button
+                  type="button"
+                  onClick={handlePauseOrder}
+                  disabled={cart.length === 0}
+                  className="py-2 px-2 bg-stone-900 hover:bg-stone-800 text-stone-300 disabled:opacity-50 border border-stone-800 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Pause size={12} className="text-amber-400" />
+                  <span>Pausar</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleProcessOrder(false)}
+                  disabled={cart.length === 0 || submitting}
+                  className="py-2 px-2 bg-stone-900 hover:bg-stone-800 text-stone-300 disabled:opacity-50 border border-stone-800 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                >
+                  <FileText size={12} className="text-sky-400" />
+                  <span>Enviar KDS</span>
+                </button>
+              </div>
+
+              {/* Botón Venta Rápida (1 Clic) - Visible solo si está habilitado en configuración */}
+              {paymentConfig.allowFastSale && (
+                <button
+                  type="button"
+                  onClick={() => handleProcessOrder(true)}
+                  disabled={cart.length === 0 || submitting || (paymentMethod === "Mixto" && Math.abs(mixedDifference) > 0.01)}
+                  className={`w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-md active:scale-[0.99] cursor-pointer ${
+                    paymentMethod === "Mixto" && Math.abs(mixedDifference) > 0.01
+                      ? "bg-stone-800 text-stone-500 border border-stone-700/60 cursor-not-allowed"
+                      : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20"
+                  }`}
+                >
+                  <Zap size={13} className="fill-current" />
+                  <span>Venta Rápida</span>
+                </button>
+              )}
+
+              {/* Botón Principal: Cobrar S/XX.XX • DocType */}
+              <button
+                type="button"
+                onClick={() => {
+                  if (paymentMethod === "Mixto" && Math.abs(mixedDifference) > 0.01) {
+                    showToast("error", `La distribución del pago mixto (S/${mixedTotalEntered.toFixed(2)}) no coincide con el total (S/${total.toFixed(2)}).`);
+                    return;
+                  }
+                  setIsPaymentModalOpen(true);
+                }}
+                disabled={cart.length === 0 || submitting}
+                className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-blue-600/20 active:scale-[0.99] cursor-pointer"
+              >
+                <Receipt size={14} />
+                <span>
+                  Cobrar S/{total.toFixed(2)} • {docType === "NTV" ? "NTV" : docType === "BOLETA" ? "BOL" : docType === "FACTURA" ? "FAC" : "COT"}
+                </span>
+              </button>
             </div>
           </div>
-
-          {/* Staff consumption checkbox */}
-          <label className="flex items-center gap-2 cursor-pointer text-[11px] text-stone-400">
-            <input
-              type="checkbox"
-              checked={isStaffConsumption}
-              onChange={(e) => setIsStaffConsumption(e.target.checked)}
-              className="rounded bg-stone-900 border-stone-700 text-amber-500 focus:ring-0"
-            />
-            <span>Consumo de personal</span>
-          </label>
-
-          {/* Action Buttons (Images 1, 2, 3 Match) */}
-          <div className="grid grid-cols-2 gap-2 pt-1">
-            {/* Pausar Button */}
-            <button
-              type="button"
-              onClick={handlePauseOrder}
-              disabled={cart.length === 0}
-              className="py-2.5 px-3 bg-stone-900 hover:bg-stone-800 text-stone-300 disabled:opacity-50 border border-stone-800 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <Pause size={13} className="text-amber-400" />
-              <span>Pausar</span>
-            </button>
-
-            {/* Enviar KDS / Reserva */}
-            <button
-              type="button"
-              onClick={() => handleProcessOrder(false)}
-              disabled={cart.length === 0 || submitting}
-              className="py-2.5 px-3 bg-stone-900 hover:bg-stone-800 text-stone-300 disabled:opacity-50 border border-stone-800 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
-            >
-              <FileText size={13} className="text-sky-400" />
-              <span>Enviar KDS</span>
-            </button>
-          </div>
-
-          {/* Venta Rápida (1 Clic) - Green Button */}
-          <button
-            type="button"
-            onClick={() => handleProcessOrder(true)}
-            disabled={cart.length === 0 || submitting}
-            className="w-full py-2.5 bg-emerald-600/90 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-md shadow-emerald-600/20 active:scale-[0.99]"
-          >
-            <Zap size={14} className="fill-current" />
-            <span>Venta Rápida (1 Clic)</span>
-          </button>
-
-          {/* Main Checkout Button (Blue / Amber with Total & DocType) */}
-          <button
-            type="button"
-            onClick={() => setIsPaymentModalOpen(true)}
-            disabled={cart.length === 0 || submitting}
-            className="w-full py-3 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-black font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-amber-500/10 active:scale-[0.99] cursor-pointer"
-          >
-            <Receipt size={15} />
-            <span>Cobrar S/{total.toFixed(2)} • {docType}</span>
-          </button>
         </div>
       </div>
 
@@ -1251,159 +2388,6 @@ export default function POSSection() {
         </div>
       )}
 
-      {/* ============================================================== */}
-      {/* --- MODAL: BUSCAR CLIENTE (RENIEC / SUNAT - Exacto a imagen) --- */}
-      {/* ============================================================== */}
-      {isSearchClientModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
-          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-lg p-6 sm:p-7 shadow-2xl space-y-4 animate-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between">
-              <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                Buscar Cliente
-              </h2>
-              <button
-                type="button"
-                onClick={() => setIsSearchClientModalOpen(false)}
-                className="p-1.5 text-stone-400 hover:text-white rounded-xl hover:bg-stone-800 transition cursor-pointer"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            {/* Input de Búsqueda */}
-            <div className="relative">
-              <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-stone-500" />
-              <input
-                type="text"
-                autoFocus
-                value={searchClientQuery}
-                onChange={(e) => handleSearchClientInput(e.target.value)}
-                placeholder="72512785"
-                className="w-full pl-12 pr-10 py-3.5 bg-stone-950 border border-stone-800 rounded-2xl text-white text-sm sm:text-base font-mono placeholder-stone-600 focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 transition-all shadow-inner"
-              />
-              {searchClientQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchClientQuery("");
-                    clearLookupPosClient();
-                  }}
-                  className="absolute right-3.5 top-1/2 -translate-y-1/2 p-1 text-stone-500 hover:text-white cursor-pointer"
-                >
-                  <X size={14} />
-                </button>
-              )}
-            </div>
-
-            {/* Buscando en RENIEC o SUNAT (Exacto a Imagen 1) */}
-            {isLookingUpPosClient && (
-              <div className="flex items-center gap-2.5 text-xs text-stone-300 py-3 px-3.5 bg-stone-950/60 rounded-xl border border-stone-800/80 animate-pulse">
-                <Loader2 className="w-4 h-4 animate-spin text-blue-400" />
-                <span>
-                  Buscando {searchClientQuery.replace(/\D/g, "")} en{" "}
-                  <strong className="text-blue-400">
-                    {searchClientQuery.replace(/\D/g, "").length === 11 ? "SUNAT" : "RENIEC"}
-                  </strong>...
-                </span>
-              </div>
-            )}
-
-            {/* Resultado Encontrado (Exacto a Imagen 2) */}
-            {lookupPosData && !isLookingUpPosClient && (
-              <div className="p-3.5 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-between gap-3 animate-in fade-in duration-200">
-                <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-10 h-10 rounded-full bg-blue-600/20 border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0">
-                    {lookupPosData.type === "ruc" ? <Building2 size={20} /> : <User size={20} />}
-                  </div>
-                  <div className="min-w-0">
-                    <h4 className="text-xs sm:text-sm font-extrabold text-white uppercase tracking-tight truncate">
-                      {lookupPosData.name}
-                    </h4>
-                    <p className="text-[11px] text-stone-400 font-medium">
-                      {lookupPosData.type === "ruc" ? "RUC" : "DNI"}: {lookupPosData.number} ·{" "}
-                      <span className="text-blue-300 font-bold">
-                        {lookupPosData.type === "ruc" ? "SUNAT" : "RENIEC"}
-                      </span>
-                      {lookupPosData.estado ? ` · ${lookupPosData.estado}` : ""}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleAssignClient({
-                      name: lookupPosData.name,
-                      number: lookupPosData.number,
-                      type: lookupPosData.type,
-                      address: lookupPosData.direccion,
-                    })
-                  }
-                  className="text-xs font-bold text-blue-400 hover:text-blue-300 hover:underline shrink-0 px-2 py-1 cursor-pointer"
-                >
-                  Crear y asignar
-                </button>
-              </div>
-            )}
-
-            {/* Clientes Locales Filtrados */}
-            {!isLookingUpPosClient && !lookupPosData && filteredLocalClients.length > 0 && (
-              <div className="space-y-1.5 max-h-48 overflow-y-auto">
-                <p className="text-[10px] font-bold text-stone-500 uppercase px-1">Clientes Registrados</p>
-                {filteredLocalClients.map((c) => (
-                  <div
-                    key={c.docNumber + c.name}
-                    onClick={() => handleAssignClient(c)}
-                    className="p-2.5 bg-stone-950 hover:bg-stone-800/80 border border-stone-800 rounded-xl flex items-center justify-between gap-2 cursor-pointer transition"
-                  >
-                    <div className="flex items-center gap-2.5 truncate">
-                      <div className="w-7 h-7 rounded-full bg-stone-800 text-stone-300 flex items-center justify-center shrink-0 text-xs">
-                        {c.docType === "ruc" ? <Building2 size={13} /> : <User size={13} />}
-                      </div>
-                      <div className="truncate">
-                        <p className="text-xs font-bold text-white uppercase truncate">{c.name}</p>
-                        <p className="text-[10px] text-stone-400 font-mono">
-                          {c.docType.toUpperCase()}: {c.docNumber}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="text-[11px] font-bold text-blue-400 hover:underline shrink-0">
-                      Asignar
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {/* Botón Principal: Crear Nuevo Cliente (Exacto a la imagen) */}
-            <button
-              type="button"
-              onClick={() => {
-                setIsSearchClientModalOpen(false);
-                setClientForm({ name: "", docNumber: searchClientQuery.replace(/\D/g, ""), phone: "" });
-                setIsAddClientModalOpen(true);
-              }}
-              className="w-full py-3.5 px-4 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs sm:text-sm rounded-2xl flex items-center justify-center gap-2 transition shadow-lg shadow-blue-600/20 active:scale-[0.99] cursor-pointer"
-            >
-              <Plus size={16} />
-              <span>Crear Nuevo Cliente</span>
-            </button>
-
-            {/* Botón Texto: Continuar sin cliente (Exacto a la imagen) */}
-            <button
-              type="button"
-              onClick={() => {
-                setCustomerName("Cliente General");
-                setAssignedClientDoc(null);
-                setDocType("BOLETA");
-                setIsSearchClientModalOpen(false);
-              }}
-              className="block w-full text-center text-xs text-stone-400 hover:text-stone-200 font-medium pt-1 hover:underline cursor-pointer"
-            >
-              Continuar sin cliente
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* ============================================================== */}
       {/* --- MODAL: AGREGAR CLIENTE --- */}
@@ -1567,6 +2551,241 @@ export default function POSSection() {
       )}
 
       {/* ============================================================== */}
+      {/* --- MODAL: MESAS & CUENTAS POR COBRAR --- */}
+      {/* ============================================================== */}
+      {isPendingTablesModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-2xl p-5 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between border-b border-stone-800 pb-3 shrink-0">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+                  <Grid2X2 size={17} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <span>Mesas y Cuentas por Cobrar</span>
+                    {pendingOrders.length > 0 && (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 text-[10px] font-extrabold">
+                        {pendingOrders.length} {pendingOrders.length === 1 ? "pendiente" : "pendientes"}
+                      </span>
+                    )}
+                  </h3>
+                  <p className="text-[11px] text-stone-400">
+                    Gestiona pedidos abiertos en salón o asigna mesa a la venta actual
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={fetchPendingOrders}
+                  disabled={loadingPendingOrders}
+                  className="p-2 text-stone-400 hover:text-white rounded-xl hover:bg-stone-800 transition"
+                  title="Actualizar cuentas"
+                >
+                  <RefreshCw size={15} className={loadingPendingOrders ? "animate-spin text-amber-400" : ""} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsPendingTablesModalOpen(false)}
+                  className="p-2 text-stone-400 hover:text-white rounded-xl hover:bg-stone-800 transition"
+                >
+                  <X size={17} />
+                </button>
+              </div>
+            </div>
+
+            {/* Modal Tabs */}
+            <div className="flex items-center gap-2 bg-stone-950 p-1 rounded-2xl border border-stone-800/80 shrink-0">
+              <button
+                type="button"
+                onClick={() => setPendingTablesTab("cuentas")}
+                className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                  pendingTablesTab === "cuentas"
+                    ? "bg-amber-500 text-black shadow-sm"
+                    : "text-stone-400 hover:text-stone-200"
+                }`}
+              >
+                <Zap size={13} className={pendingTablesTab === "cuentas" ? "fill-black" : ""} />
+                <span>Cuentas por Cobrar ({pendingOrders.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPendingTablesTab("mesas")}
+                className={`flex-1 py-1.5 px-3 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-2 ${
+                  pendingTablesTab === "mesas"
+                    ? "bg-amber-500 text-black shadow-sm"
+                    : "text-stone-400 hover:text-stone-200"
+                }`}
+              >
+                <UtensilsCrossed size={13} />
+                <span>Salón / Asignar Mesa</span>
+              </button>
+            </div>
+
+            {/* Modal Tab Content */}
+            <div className="flex-1 overflow-y-auto pr-1">
+              {pendingTablesTab === "cuentas" ? (
+                loadingPendingOrders ? (
+                  <div className="flex flex-col items-center justify-center py-12 text-stone-400 gap-2">
+                    <Loader2 size={24} className="animate-spin text-amber-400" />
+                    <span className="text-xs">Consultando cuentas de salón...</span>
+                  </div>
+                ) : pendingOrders.length === 0 ? (
+                  <div className="flex flex-col items-center justify-center py-12 text-center space-y-2">
+                    <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
+                      <Check size={24} strokeWidth={2.5} />
+                    </div>
+                    <div className="font-bold text-white text-sm">¡Todas las cuentas al día!</div>
+                    <p className="text-xs text-stone-400 max-w-sm">
+                      No hay pedidos con pago pendiente en salón. Puedes iniciar una nueva venta directa o seleccionar una mesa.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {pendingOrders.map((order) => {
+                      const isCurrent = assignedPendingOrderId === order.id;
+                      const orderMesa = order.table_number || "S/N";
+                      const totalFormatted = Number(order.total || 0).toFixed(2);
+                      const itemsList = order.items || [];
+
+                      return (
+                        <div
+                          key={order.id}
+                          className={`p-3.5 bg-stone-950 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                            isCurrent
+                              ? "border-amber-500/70 bg-amber-500/5 ring-1 ring-amber-500/30"
+                              : "border-stone-800/80 hover:border-stone-700"
+                          }`}
+                        >
+                          <div className="space-y-1.5 flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/20 text-amber-400 text-xs font-black border border-amber-500/30">
+                                {order.order_type === "llevar"
+                                  ? "🥡 Para Llevar"
+                                  : order.order_type === "delivery"
+                                  ? "🛵 Contraentrega"
+                                  : `Mesa ${orderMesa}`}
+                              </span>
+                              <span className="text-xs font-bold text-white truncate max-w-[200px]">
+                                {order.customer_name || "Cliente salón"}
+                              </span>
+                              {order.waiter_name && (
+                                <span className="text-[10px] text-stone-400 bg-stone-800/70 px-2 py-0.5 rounded-md">
+                                  Mozo: {order.waiter_name}
+                                </span>
+                              )}
+                              {isCurrent && (
+                                <span className="text-[10px] text-amber-400 font-bold bg-amber-500/10 px-2 py-0.5 rounded-md border border-amber-500/30">
+                                  ● En caja ahora
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="text-[11px] text-stone-400 flex flex-wrap gap-1 items-center">
+                              <span className="font-semibold text-stone-300">{itemsList.length} items:</span>
+                              {itemsList.slice(0, 3).map((it: any, idx: number) => (
+                                <span key={idx} className="text-stone-300">
+                                  {it.quantity}x {it.title}
+                                  {idx < Math.min(itemsList.length - 1, 2) ? "," : ""}
+                                </span>
+                              ))}
+                              {itemsList.length > 3 && (
+                                <span className="text-amber-400/90 font-medium">
+                                  +{itemsList.length - 3} más
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-stone-800">
+                            <div className="text-left sm:text-right">
+                              <div className="text-sm font-black text-white">
+                                S/ {totalFormatted}
+                              </div>
+                              <div className="text-[10px] text-amber-400 font-bold uppercase tracking-wider">
+                                {order.payment_status === "unpaid" ? "Por Cobrar" : order.payment_status}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleLoadPendingOrder(order)}
+                              className="px-3.5 py-2 bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs rounded-xl flex items-center gap-1.5 transition-all cursor-pointer shadow-sm active:scale-95"
+                            >
+                              <Zap size={14} className="fill-black" />
+                              <span>Cargar a Caja</span>
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )
+              ) : (
+                /* Tab 2: Matriz de Mesas */
+                <div className="space-y-3">
+                  <p className="text-xs text-stone-400">
+                    Selecciona una mesa para cambiar la asignación de la venta en curso o abrir una nueva comanda:
+                  </p>
+                  <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
+                    {Array.from({ length: 18 }, (_, i) => i + 1).map((mesaNum) => {
+                      const activeOrder = pendingOrders.find(
+                        (o) => String(o.table_number) === String(mesaNum)
+                      );
+                      const isSelected = orderType === "mesa" && String(tableNumber) === String(mesaNum);
+
+                      return (
+                        <button
+                          key={mesaNum}
+                          type="button"
+                          onClick={() => {
+                            if (activeOrder) {
+                              handleLoadPendingOrder(activeOrder);
+                            } else {
+                              setTableNumber(String(mesaNum));
+                              setOrderType("mesa");
+                              setIsPendingTablesModalOpen(false);
+                              showToast("success", `Mesa ${mesaNum} seleccionada.`);
+                            }
+                          }}
+                          className={`p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-between gap-1 min-h-[82px] ${
+                            isSelected
+                              ? "bg-amber-500/20 border-amber-500 text-white ring-2 ring-amber-500/40"
+                              : activeOrder
+                              ? "bg-amber-950/20 border-amber-600/50 hover:border-amber-500 text-white"
+                              : "bg-stone-950 border-stone-800 hover:border-stone-700 text-stone-300"
+                          }`}
+                        >
+                          <div className="font-black text-sm">Mesa {mesaNum}</div>
+                          {activeOrder ? (
+                            <div className="space-y-0.5">
+                              <span className="inline-block px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-400 text-[9px] font-bold">
+                                Ocupada
+                              </span>
+                              <div className="text-[10px] font-extrabold text-white">
+                                S/ {Number(activeOrder.total || 0).toFixed(2)}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="inline-block px-1.5 py-0.2 rounded-md bg-emerald-500/20 text-emerald-400 text-[10px] font-bold">
+                              Libre
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ============================================================== */}
       {/* --- MODAL: PROCESAR VENTA / COBRO DE CAJA --- */}
       {/* ============================================================== */}
       <ProcessPaymentModal
@@ -1587,9 +2806,13 @@ export default function POSSection() {
         isSubmitting={submitting}
         onConfirm={async (data) => {
           await handleProcessOrder(false, {
-            paymentMethod: data.paymentMethod,
+            paymentMethod: data.paymentMethod as PaymentMethod,
             docType: data.docType,
             cashReceived: data.cashReceived,
+            customerName: data.customerDoc?.name,
+            customerDoc: data.customerDoc,
+            referenceCode: data.referenceCode,
+            issuedInvoice: data.issuedInvoice,
           });
           setIsPaymentModalOpen(false);
         }}

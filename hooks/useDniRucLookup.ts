@@ -26,7 +26,9 @@ export function useDniRucLookup() {
     setError(null);
 
     try {
-      const res = await fetch(`/api/dni-ruc/lookup?type=${type}&number=${cleanNumber}`);
+      const res = await fetch(`/api/dni-ruc/lookup?type=${type}&number=${cleanNumber}&_t=${Date.now()}`, {
+        cache: 'no-store',
+      });
       const json = await res.json();
 
       if (!res.ok || !json.success) {

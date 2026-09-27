@@ -27,6 +27,11 @@ import {
   Receipt,
   Store,
   Building2,
+  Wallet,
+  Coins,
+  ArrowDownRight,
+  FileText,
+  ShieldAlert,
 } from "lucide-react";
 
 function AdminLayoutInner({ children }: { children: React.ReactNode }) {
@@ -50,7 +55,13 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/admin/orders") ||
     pathname.startsWith("/admin/kds") ||
     pathname.startsWith("/chef");
-  const [ventasOpen, setVentasOpen] = useState(true);
+  const [ventasOpen, setVentasOpen] = useState(isVentasSection);
+
+  // Acordeón de Finanzas (Caja, Egresos, Informes, Facturación)
+  const isFinanzasSection =
+    pathname.startsWith("/admin/caja") ||
+    (pathname.startsWith("/admin/settings/store") && searchParams?.get("tab") === "billing");
+  const [finanzasOpen, setFinanzasOpen] = useState(true);
 
   // Acordeón de Carta / Menú
   const isMenuSection = pathname.startsWith("/admin/menu");
@@ -116,7 +127,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
       router.replace("/login");
       return;
     }
-    if (user.role !== "admin") {
+    if (user.role !== "admin" && user.role !== "owner" && user.role !== "superadmin") {
       router.replace("/");
       return;
     }
@@ -180,6 +191,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const isStaffActive = pathname.startsWith("/admin/staff");
   const isMediaActive = pathname.startsWith("/admin/media");
   const isPosActive = pathname.startsWith("/admin/pos");
+  const isCajaActive = pathname.startsWith("/admin/caja");
   const isKdsActive = pathname.startsWith("/admin/kds") || pathname.startsWith("/chef");
   const isStoreSettingsActive = pathname.startsWith("/admin/settings/store");
 
@@ -190,13 +202,14 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
   const getPageTitle = () => {
     if (isDashboardActive) return "Dashboard";
+    if (isCajaActive) return "Finanzas / Control de Caja";
     if (isMenuSection) {
       if (isCategoriasActive) return "Carta & Menú / Categorías";
       if (isMenuTabActive) return "Carta & Menú / Menú del Día & Horarios";
       return "Carta & Menú / Productos";
     }
     if (isMesasActive) return "Ventas / Tomar Pedido (Mesas)";
-    if (isPosActive) return "Ventas / Punto de Venta (Caja)";
+    if (isPosActive) return "Ventas / Punto de Venta (POS)";
     if (isOrdersActive) return "Ventas / Historial de Pedidos";
     if (isKdsActive) return "Ventas / Cocina (KDS)";
     if (isStaffActive) return "Configuración / Personal";
@@ -379,7 +392,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                   }`}
                 >
                   <Receipt size={14} className={isPosActive ? "text-emerald-400" : "text-stone-500"} />
-                  <span>Punto de Venta (Caja)</span>
+                  <span>Punto de Venta (POS)</span>
                 </Link>
 
                 <Link
@@ -488,7 +501,100 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          {/* 4. TIENDA ONLINE (Sección Dedicada: Ver Tienda, Configuración y Multimedia) */}
+          {/* 4. FINANZAS (Acordeón Dedicado: Caja, Egresos, Informes, Facturación) */}
+          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+            <button
+              type="button"
+              onClick={() => {
+                if (isCollapsed) {
+                  setIsCollapsed(false);
+                  setFinanzasOpen(true);
+                } else {
+                  setFinanzasOpen(!finanzasOpen);
+                }
+              }}
+              title="Finanzas (Caja, Egresos, Informes, Facturación)"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                isFinanzasSection
+                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/30 font-bold"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div
+                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  isFinanzasSection ? "bg-blue-500/20 text-blue-400" : "text-stone-400"
+                }`}
+              >
+                <Coins size={19} />
+              </div>
+              {!isCollapsed && (
+                <>
+                  <span className="flex-1 text-left">Finanzas</span>
+                  <ChevronDown
+                    size={15}
+                    className={`transition-transform duration-200 text-stone-400 ${
+                      finanzasOpen ? "rotate-0" : "-rotate-90"
+                    }`}
+                  />
+                </>
+              )}
+            </button>
+
+            {/* Submenú de Finanzas */}
+            {!isCollapsed && finanzasOpen && (
+              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                <Link
+                  href="/admin/caja"
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isCajaActive && (!searchParams?.get("tab") || searchParams?.get("tab") === "dashboard")
+                      ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <Wallet size={14} className={isCajaActive && (!searchParams?.get("tab") || searchParams?.get("tab") === "dashboard") ? "text-blue-400" : "text-stone-500"} />
+                  <span>Caja</span>
+                </Link>
+
+                <Link
+                  href="/admin/caja?tab=egresos"
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isCajaActive && searchParams?.get("tab") === "egresos"
+                      ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <ArrowDownRight size={14} className={isCajaActive && searchParams?.get("tab") === "egresos" ? "text-blue-400" : "text-stone-500"} />
+                  <span>Egresos</span>
+                </Link>
+
+                <Link
+                  href="/admin/caja?tab=cierres"
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isCajaActive && searchParams?.get("tab") === "cierres"
+                      ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <FileText size={14} className={isCajaActive && searchParams?.get("tab") === "cierres" ? "text-blue-400" : "text-stone-500"} />
+                  <span>Informes</span>
+                </Link>
+
+                <Link
+                  href="/admin/settings/store?tab=billing"
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    pathname.startsWith("/admin/settings/store") && searchParams?.get("tab") === "billing"
+                      ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <Receipt size={14} className={pathname.startsWith("/admin/settings/store") && searchParams?.get("tab") === "billing" ? "text-blue-400" : "text-stone-500"} />
+                  <span>Facturación</span>
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* 5. TIENDA ONLINE (Sección Dedicada: Ver Tienda, Configuración y Multimedia) */}
           <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
             <button
               type="button"
@@ -648,6 +754,29 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 </Link>
               </div>
             )}
+          </div>
+
+          {/* Enlace Rápido al Centro Super Admin 360° */}
+          <div className="pt-2">
+            <Link
+              href="/super-admin"
+              title="Centro Super Admin 360°"
+              className={`flex items-center gap-3 rounded-2xl text-xs font-bold bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-amber-500/15 border border-amber-500/30 text-amber-300 hover:from-amber-500/25 hover:to-orange-500/25 hover:text-white transition-all shadow-sm ${
+                isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"
+              }`}
+            >
+              <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                <ShieldAlert size={16} />
+              </div>
+              {!isCollapsed && (
+                <div className="flex-1 flex items-center justify-between min-w-0">
+                  <span className="truncate">Super Admin 360°</span>
+                  <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-amber-500/30 text-amber-200 font-extrabold shrink-0">
+                    SaaS
+                  </span>
+                </div>
+              )}
+            </Link>
           </div>
         </nav>
 

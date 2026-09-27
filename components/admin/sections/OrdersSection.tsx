@@ -31,6 +31,8 @@ import {
   Clock,
   ChevronDown
 } from "lucide-react";
+import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
+import { useAuthStore } from "@/lib/stores/auth";
 
 interface OrderItem {
   product_id?: string;
@@ -167,7 +169,34 @@ const DEMO_ORDERS: Order[] = [
   }
 ];
 
-export default function AdminOrdersSection({ onOpenYape }: { onOpenYape?: () => void }) {
+export interface AdminOrdersSectionProps {
+  onOpenYape?: () => void;
+  showNavButtons?: boolean;
+  title?: string;
+  subtitle?: string;
+  onlyCurrentUser?: boolean;
+}
+
+export default function AdminOrdersSection({
+  onOpenYape,
+  showNavButtons = false,
+  title,
+  subtitle,
+  onlyCurrentUser,
+}: AdminOrdersSectionProps) {
+  const { user } = useAuthStore();
+  const isAdmin = user?.role === "admin" || user?.role === "owner";
+  // Si onlyCurrentUser no fue especificado, es true para meseros/cajeros/personal y false solo para admin/dueño
+  const filterByCurrentUser = onlyCurrentUser !== undefined ? onlyCurrentUser : !isAdmin;
+
+  const defaultTitle = filterByCurrentUser ? "Historial de Mis Ventas" : "Historial de Transacciones";
+  const defaultSubtitle = filterByCurrentUser
+    ? "Visualiza y gestiona únicamente las ventas y pedidos realizados en tu turno."
+    : "Gestiona todas las ventas realizadas: busca, filtra, ve detalles y procesa devoluciones.";
+
+  const effectiveTitle = title || defaultTitle;
+  const effectiveSubtitle = subtitle || defaultSubtitle;
+
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -183,6 +212,7 @@ export default function AdminOrdersSection({ onOpenYape }: { onOpenYape?: () => 
   const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
   const [receiptOrder, setReceiptOrder] = useState<Order | null>(null);
   const [refundOrder, setRefundOrder] = useState<Order | null>(null);
+  const [payingOrder, setPayingOrder] = useState<Order | null>(null);
   const [refundReason, setRefundReason] = useState("Cliente solicitó cancelación");
   const [processingRefund, setProcessingRefund] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -225,24 +255,48 @@ export default function AdminOrdersSection({ onOpenYape }: { onOpenYape?: () => 
       .catch(() => {});
   }, []);
 
-  // Carga de órdenes
+  // Carga de órdenes con filtrado estricto por usuario para mesero/cajero
   const fetchOrders = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/orders");
-      const json = await res.json();
-      const list = json.data || [];
-      if (list.length > 0) {
-        setOrders(list);
-      } else {
-        setOrders(DEMO_ORDERS);
+      let url = "/api/admin/orders";
+      if (filterByCurrentUser && user) {
+        const params = new URLSearchParams();
+        if (user.uid) params.set("waiter_id", user.uid);
+        if (user.name) params.set("waiter_name", user.name);
+        url += `?${params.toString()}`;
       }
+
+      const res = await fetch(url);
+      const json = await res.json();
+      const list: Order[] = json.data || [];
+
+      let finalOrders: Order[] = [];
+
+      if (filterByCurrentUser && user) {
+        // Filtrar exclusivamente los pedidos creados por este usuario
+        finalOrders = list.filter((order: Order) => {
+          const matchId = order.waiter_id && (order.waiter_id === user.uid || order.waiter_id === (user as any).id);
+          const matchName = user.name && order.waiter_name && order.waiter_name.toLowerCase().trim() === user.name.toLowerCase().trim();
+          const matchEmail = user.email && order.waiter_name && order.waiter_name.toLowerCase().trim() === user.email.toLowerCase().trim();
+          return Boolean(matchId || matchName || matchEmail);
+        });
+      } else {
+        // Modo Admin / Dueño: ve todos los pedidos del negocio
+        if (list.length > 0) {
+          finalOrders = list;
+        } else {
+          finalOrders = DEMO_ORDERS;
+        }
+      }
+
+      setOrders(finalOrders);
     } catch {
-      setOrders(DEMO_ORDERS);
+      setOrders([]);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [filterByCurrentUser, user]);
 
   const handlePrintTicket = () => {
     const el = document.getElementById("ticket-pos-print");
@@ -412,44 +466,48 @@ export default function AdminOrdersSection({ onOpenYape }: { onOpenYape?: () => 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-            <History className="w-7 h-7 text-amber-400" />
-            Historial de Transacciones
+            <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+              <History className="w-5 h-5 text-amber-400" />
+            </div>
+            <span>{effectiveTitle}</span>
           </h1>
-          <p className="text-stone-400 text-sm mt-1">
-            Gestiona todas las ventas realizadas: busca, filtra, ve detalles y procesa devoluciones.
+          <p className="text-stone-400 text-xs sm:text-sm mt-1">
+            {effectiveSubtitle}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-          <Link
-            href="/waiter"
-            className="flex items-center gap-2 px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-emerald-600/20 active:scale-95"
-            title="Abrir Comandero / Punto de Venta"
-          >
-            <ShoppingBag size={16} />
-            <span>Punto de Venta (POS)</span>
-          </Link>
-
-          <Link
-            href="/chef"
-            className="flex items-center gap-2 px-3.5 py-2.5 bg-orange-600/90 hover:bg-orange-500 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-orange-600/20 active:scale-95"
-            title="Abrir Pantalla KDS de Cocina"
-          >
-            <CookingPot size={16} />
-            <span>Cocina (KDS)</span>
-          </Link>
-
-          {onOpenYape && (
-            <button
-              type="button"
-              onClick={onOpenYape}
-              className="flex items-center gap-2 px-3.5 py-2.5 bg-stone-900 hover:bg-stone-800 text-stone-200 border border-stone-800 rounded-xl text-xs sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer"
+        {showNavButtons && (
+          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
+            <Link
+              href="/waiter"
+              className="flex items-center gap-2 px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-emerald-600/20 active:scale-95"
+              title="Abrir Comandero / Punto de Venta"
             >
-              <Smartphone size={16} className="text-sky-400" />
-              <span>Configurar Yape</span>
-            </button>
-          )}
-        </div>
+              <ShoppingBag size={16} />
+              <span>Punto de Venta (POS)</span>
+            </Link>
+
+            <Link
+              href="/chef"
+              className="flex items-center gap-2 px-3.5 py-2.5 bg-orange-600/90 hover:bg-orange-500 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-orange-600/20 active:scale-95"
+              title="Abrir Pantalla KDS de Cocina"
+            >
+              <CookingPot size={16} />
+              <span>Cocina (KDS)</span>
+            </Link>
+
+            {onOpenYape && (
+              <button
+                type="button"
+                onClick={onOpenYape}
+                className="flex items-center gap-2 px-3.5 py-2.5 bg-stone-900 hover:bg-stone-800 text-stone-200 border border-stone-800 rounded-xl text-xs sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer"
+              >
+                <Smartphone size={16} className="text-sky-400" />
+                <span>Configurar Yape</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* 2. Filtros y Búsqueda (Estilo idéntico a la referencia en Dark Mode) */}
@@ -758,6 +816,19 @@ export default function AdminOrdersSection({ onOpenYape }: { onOpenYape?: () => 
                             )}
                           </button>
 
+                          {/* Cobrar (si está pendiente) */}
+                          {!isPaid && !isRefunded && (
+                            <button
+                              type="button"
+                              onClick={() => setPayingOrder(order)}
+                              title="Cobrar pedido pendiente"
+                              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1 transition-colors shadow-sm shadow-emerald-600/30 cursor-pointer"
+                            >
+                              <DollarSign size={13} />
+                              <span>Cobrar</span>
+                            </button>
+                          )}
+
                           {/* Devolución */}
                           {!isRefunded ? (
                             <button
@@ -890,6 +961,20 @@ export default function AdminOrdersSection({ onOpenYape }: { onOpenYape?: () => 
               </div>
 
               <div className="flex items-center gap-2.5 pt-3">
+                {viewingOrder.payment_status !== "paid" && viewingOrder.status !== "refunded" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const o = viewingOrder;
+                      setViewingOrder(null);
+                      setPayingOrder(o);
+                    }}
+                    className="flex-1 py-2.5 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shadow-md shadow-emerald-600/25"
+                  >
+                    <DollarSign size={14} />
+                    Cobrar S/{viewingOrder.total.toFixed(2)}
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => {
@@ -1127,6 +1212,34 @@ export default function AdminOrdersSection({ onOpenYape }: { onOpenYape?: () => 
             </div>
           </div>
         </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 4: COBRO DE PEDIDO PENDIENTE */}
+      {/* ========================================================================= */}
+      {payingOrder && (
+        <ProcessPaymentModal
+          isOpen={!!payingOrder}
+          onClose={() => setPayingOrder(null)}
+          total={payingOrder.total}
+          subtotal={payingOrder.subtotal}
+          orderTitle={payingOrder.order_type === "mesa" ? `Mesa ${payingOrder.table_number || "?"}` : "Para Llevar"}
+          customerName={payingOrder.customer_name}
+          onConfirm={async (data) => {
+            try {
+              const res = await fetch(`/api/waiter/orders/${payingOrder.id}/payment`, {
+                method: "PUT",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ payment_method: data.paymentMethod.toLowerCase() }),
+              });
+              if (!res.ok) throw new Error();
+              setPayingOrder(null);
+              fetchOrders();
+            } catch {
+              alert("Error al registrar el cobro");
+            }
+          }}
+        />
       )}
     </div>
   );

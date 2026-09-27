@@ -1,0 +1,71 @@
+import { NextResponse } from 'next/server';
+import { superAdminService } from '@/lib/services/superadmin.service';
+import { verifySuperAdminAuth, unauthorizedResponse } from '@/lib/services/superadmin-auth';
+
+export async function GET(req: Request) {
+  try {
+    const auth = await verifySuperAdminAuth(req);
+    if (!auth.authorized) return unauthorizedResponse(auth.error);
+
+    const accounts = await superAdminService.getAccounts();
+    return NextResponse.json({ ok: true, data: accounts });
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
+  }
+}
+
+export async function POST(req: Request) {
+  try {
+    const auth = await verifySuperAdminAuth(req);
+    if (!auth.authorized) return unauthorizedResponse(auth.error);
+
+    const body = await req.json();
+    if (!body.name || !body.slug || !body.ownerEmail || !body.ownerName) {
+      return NextResponse.json({ ok: false, error: 'Nombre, slug, nombre del dueño y email son requeridos' }, { status: 400 });
+    }
+
+    const account = await superAdminService.createAccount(body);
+    return NextResponse.json({ ok: true, data: account });
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
+  }
+}
+
+export async function PUT(req: Request) {
+  try {
+    const auth = await verifySuperAdminAuth(req);
+    if (!auth.authorized) return unauthorizedResponse(auth.error);
+
+    const body = await req.json();
+    if (!body.id) {
+      return NextResponse.json({ ok: false, error: 'ID de cuenta requerido' }, { status: 400 });
+    }
+
+    const updated = await superAdminService.updateAccount(body.id, body);
+    if (!updated) {
+      return NextResponse.json({ ok: false, error: 'Cuenta no encontrada' }, { status: 404 });
+    }
+
+    return NextResponse.json({ ok: true, data: updated });
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: Request) {
+  try {
+    const auth = await verifySuperAdminAuth(req);
+    if (!auth.authorized) return unauthorizedResponse(auth.error);
+
+    const { searchParams } = new URL(req.url);
+    const id = searchParams.get('id');
+    if (!id) {
+      return NextResponse.json({ ok: false, error: 'ID de cuenta requerido' }, { status: 400 });
+    }
+
+    const ok = await superAdminService.deleteAccount(id);
+    return NextResponse.json({ ok });
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
+  }
+}

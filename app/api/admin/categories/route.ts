@@ -1,58 +1,69 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 const DEFAULT_NON_FOOD_PATTERNS = [
   'bebida', 'gaseosa', 'refresco', 'cerveza', 'trago', 'coctel', 'jugo', 'agua', 'vino', 'snack', 'postre', 'empaquetado'
 ];
 
 export async function GET() {
-  const supabase = createAdminClient();
+  try {
+    const enrichedData = await memoryCache.getOrSet(
+      'categories:admin_all',
+      async () => {
+        const supabase = createAdminClient();
 
-  const [catRes, settingsRes] = await Promise.all([
-    supabase
-      .from('categories')
-      .select('*')
-      .order('display_order', { ascending: true })
-      .order('name', { ascending: true }),
-    supabase
-      .from('site_settings')
-      .select('value')
-      .eq('key', 'category_kitchen_settings')
-      .single(),
-  ]);
+        const [catRes, settingsRes] = await Promise.all([
+          supabase
+            .from('categories')
+            .select('*')
+            .order('display_order', { ascending: true })
+            .order('name', { ascending: true }),
+          supabase
+            .from('site_settings')
+            .select('value')
+            .eq('key', 'category_kitchen_settings')
+            .single(),
+        ]);
 
-  if (catRes.error) return NextResponse.json({ error: catRes.error.message }, { status: 500 });
+        if (catRes.error) throw new Error(catRes.error.message);
 
-  const savedOverrides = (settingsRes.data?.value as Record<string, { charges_taper?: boolean; send_to_kitchen?: boolean }>) || {};
+        const savedOverrides = (settingsRes.data?.value as Record<string, { charges_taper?: boolean; send_to_kitchen?: boolean }>) || {};
 
-  const enrichedData = (catRes.data || []).map((cat: any) => {
-    const isBeverage = DEFAULT_NON_FOOD_PATTERNS.some(
-      (pat) => cat.name?.toLowerCase().includes(pat) || cat.slug?.toLowerCase().includes(pat)
+        return (catRes.data || []).map((cat: any) => {
+          const isBeverage = DEFAULT_NON_FOOD_PATTERNS.some(
+            (pat) => cat.name?.toLowerCase().includes(pat) || cat.slug?.toLowerCase().includes(pat)
+          );
+          const override = savedOverrides[cat.id] || savedOverrides[cat.slug] || {};
+
+          const charges_taper =
+            cat.charges_taper !== undefined && cat.charges_taper !== null
+              ? Boolean(cat.charges_taper)
+              : override.charges_taper !== undefined
+              ? Boolean(override.charges_taper)
+              : !isBeverage;
+
+          const send_to_kitchen =
+            cat.send_to_kitchen !== undefined && cat.send_to_kitchen !== null
+              ? Boolean(cat.send_to_kitchen)
+              : override.send_to_kitchen !== undefined
+              ? Boolean(override.send_to_kitchen)
+              : !isBeverage;
+
+          return {
+            ...cat,
+            charges_taper,
+            send_to_kitchen,
+          };
+        });
+      },
+      600 // 10 minutos
     );
-    const override = savedOverrides[cat.id] || savedOverrides[cat.slug] || {};
 
-    const charges_taper =
-      cat.charges_taper !== undefined && cat.charges_taper !== null
-        ? Boolean(cat.charges_taper)
-        : override.charges_taper !== undefined
-        ? Boolean(override.charges_taper)
-        : !isBeverage;
-
-    const send_to_kitchen =
-      cat.send_to_kitchen !== undefined && cat.send_to_kitchen !== null
-        ? Boolean(cat.send_to_kitchen)
-        : override.send_to_kitchen !== undefined
-        ? Boolean(override.send_to_kitchen)
-        : !isBeverage;
-
-    return {
-      ...cat,
-      charges_taper,
-      send_to_kitchen,
-    };
-  });
-
-  return NextResponse.json({ data: enrichedData });
+    return NextResponse.json({ data: enrichedData });
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message }, { status: 500 });
+  }
 }
 
 export async function POST(req: Request) {
@@ -118,6 +129,10 @@ export async function POST(req: Request) {
         console.warn('Error saving category override settings', saveErr);
       }
     }
+
+    // Invalidar caché de categorías y catálogo de productos
+    memoryCache.invalidate('categories:*');
+    memoryCache.invalidate('products:*');
 
     return NextResponse.json(
       {

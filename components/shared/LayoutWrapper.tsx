@@ -14,15 +14,19 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
   
   const isHome = pathname === '/';
   const isKomiStore = pathname?.startsWith('/t') || pathname?.startsWith('/tienda') || pathname?.startsWith('/delivery');
+  const isInternalApp = pathname?.startsWith('/super-admin') ||
+                        pathname?.startsWith('/cashier') ||
+                        pathname?.startsWith('/waiter') || 
+                        pathname?.startsWith('/chef') || 
+                        pathname?.startsWith('/admin') ||
+                        pathname?.startsWith('/owner');
+
   const noNavbar = isHome ||
                    isKomiStore ||
-                   pathname?.startsWith('/waiter') || 
-                   pathname?.startsWith('/chef') || 
+                   isInternalApp ||
                    pathname === '/login' || 
                    pathname === '/register' ||
                    pathname?.startsWith('/delivery/checkout') ||
-                   pathname?.startsWith('/admin') ||
-                   pathname?.startsWith('/owner') ||
                    pathname?.startsWith('/demos');
 
   const isMenu = pathname === '/menu';
@@ -34,7 +38,7 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
         {children}
       </main>
       <Toast />
-      {!isHome && !isKomiStore && <GlobalCartDrawer />}
+      {!isHome && !isKomiStore && !isInternalApp && <GlobalCartDrawer />}
     </>
   );
 }

@@ -426,9 +426,9 @@ function DeviceModal({
 }
 
 // ---------------------------------------------------------------------------
-// Main Page
+// Main Page Content
 // ---------------------------------------------------------------------------
-export default function DemosPage() {
+function DemosPageContent() {
   const searchParams = useSearchParams();
   const roleParam = searchParams.get("role") as RoleKey | null;
 
@@ -670,5 +670,13 @@ export default function DemosPage() {
         role={activeRole}
       />
     </div>
+  );
+}
+
+export default function DemosPage() {
+  return (
+    <React.Suspense fallback={<div className="min-h-screen bg-stone-950 flex items-center justify-center text-stone-400">Cargando demos...</div>}>
+      <DemosPageContent />
+    </React.Suspense>
   );
 }
