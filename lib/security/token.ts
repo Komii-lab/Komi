@@ -18,14 +18,17 @@ interface StoredTokenData extends TokenPayload {
 }
 
 // Master Secret para firma HMAC-SHA256
-// Debe configurarse via entorno. Sin ella la firma falla y no se emiten tokens validos.
-const JWT_SECRET = process.env.SUPERADMIN_JWT_SECRET || process.env.AUTH_SECRET || '';
+const DEFAULT_DEV_SECRET = 'komi-superadmin-jwt-secret-dev-360-security-key';
 
 function getJwtSecret(): string {
-  if (!JWT_SECRET) {
-    throw new Error('CRITICAL: SUPERADMIN_JWT_SECRET o AUTH_SECRET no esta definida. Configura la variable de entorno antes de firmar tokens.');
+  const secret = process.env.SUPERADMIN_JWT_SECRET || process.env.AUTH_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('CRITICAL: SUPERADMIN_JWT_SECRET o AUTH_SECRET no esta definida. Configura la variable de entorno antes de firmar tokens.');
+    }
+    return DEFAULT_DEV_SECRET;
   }
-  return JWT_SECRET;
+  return secret;
 }
 
 /**
