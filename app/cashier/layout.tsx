@@ -119,8 +119,8 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
       {/* SIDEBAR FIJO (Expandible w-64 / Mini-Rail w-20) */}
       <aside
         className={`
-          flex flex-col bg-stone-900 border-r border-stone-800 flex-shrink-0 h-screen z-40 transition-all duration-300 ease-in-out
-          max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:w-64 max-md:shadow-2xl
+          flex flex-col bg-stone-900 border-r border-stone-800 flex-shrink-0 h-[100dvh] max-h-[100dvh] z-50 transition-all duration-300 ease-in-out
+          max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:w-72 max-md:shadow-2xl
           ${sidebarOpen ? 'max-md:translate-x-0' : 'max-md:-translate-x-full'}
           md:relative md:translate-x-0
           ${isCollapsed ? 'md:w-20' : 'md:w-64'}
@@ -131,24 +131,36 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
           {!isCollapsed ? (
             <div className="space-y-3">
               {/* Fila 1: Logo + Nombre */}
-              <div className="flex items-center gap-3 min-w-0">
-                <div className="relative w-9 h-9 rounded-full overflow-hidden bg-white shadow-md border border-emerald-500/30 shrink-0">
-                  <Image
-                    src="/logokomi.png"
-                    alt="Komi"
-                    fill
-                    className="object-cover scale-[1.2] object-center"
-                    unoptimized
-                  />
-                </div>
-                <div className="flex flex-col min-w-0">
-                  <div className="flex items-center gap-1.5">
-                    <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                      Caja
-                    </span>
+              <div className="flex items-center justify-between gap-2 min-w-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="relative w-9 h-9 rounded-full overflow-hidden bg-white shadow-md border border-emerald-500/30 shrink-0">
+                    <Image
+                      src="/logokomi.png"
+                      alt="Komi"
+                      fill
+                      className="object-cover scale-[1.2] object-center"
+                      unoptimized
+                    />
                   </div>
-                  <span className="text-[10px] text-stone-400 font-medium">Panel de Facturación & Cobro</span>
+                  <div className="flex flex-col min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[9px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                        Caja
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-stone-400 font-medium truncate">Panel de Facturación & Cobro</span>
+                  </div>
                 </div>
+
+                {/* Botón cerrar en móvil */}
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(false)}
+                  className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 md:hidden cursor-pointer"
+                  title="Cerrar menú"
+                >
+                  <X size={18} />
+                </button>
               </div>
 
               {/* Fila 2: Indicador En línea + Botón Colapsar */}
@@ -388,7 +400,8 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
         </nav>
 
         {/* Sección Inferior del Sidebar (Perfil de Usuario y Logout) */}
-        <div className={`border-t border-stone-800/80 flex-shrink-0 bg-stone-950/70 ${isCollapsed ? "p-2 flex flex-col items-center gap-2" : "p-3.5 space-y-2.5"}`}>
+        <div className={`border-t border-stone-800/80 flex-shrink-0 bg-stone-950/90 ${isCollapsed ? "p-2 flex flex-col items-center gap-2" : "p-3 sm:p-3.5 space-y-2"} pb-[max(1rem,env(safe-area-inset-bottom))]`}>
+          {/* Tarjeta de Usuario */}
           <div
             className={`rounded-2xl bg-stone-900/90 border border-stone-800 flex items-center gap-2.5 ${
               isCollapsed ? "w-11 h-11 justify-center p-0" : "p-2.5 w-full"
@@ -408,24 +421,27 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
                 </p>
               </div>
             )}
-
-            {!isCollapsed && (
-              <button
-                type="button"
-                onClick={() => { logout(); router.push("/login"); }}
-                className="p-1.5 rounded-lg text-stone-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
-                title="Cerrar sesión"
-              >
-                <LogOut size={15} />
-              </button>
-            )}
           </div>
 
+          {/* Botón Cerrar Sesión prominente, accesible y 100% visible */}
+          {!isCollapsed && (
+            <button
+              type="button"
+              onClick={() => { logout(); router.push("/login"); }}
+              className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold text-rose-400 hover:text-white bg-rose-500/10 hover:bg-rose-600 border border-rose-500/25 transition-all shadow-sm cursor-pointer active:scale-[0.98]"
+              title="Cerrar sesión"
+            >
+              <LogOut size={15} className="shrink-0" />
+              <span>Cerrar Sesión</span>
+            </button>
+          )}
+
+          {/* Botón de logout en modo colapsado */}
           {isCollapsed && (
             <button
               type="button"
               onClick={() => { logout(); router.push("/login"); }}
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-stone-400 hover:text-rose-400 hover:bg-rose-500/10 transition-colors cursor-pointer"
+              className="w-10 h-10 rounded-xl flex items-center justify-center text-rose-400 bg-rose-500/10 hover:bg-rose-600 hover:text-white border border-rose-500/20 transition-all cursor-pointer"
               title="Cerrar sesión"
             >
               <LogOut size={16} />
