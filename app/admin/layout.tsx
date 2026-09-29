@@ -121,6 +121,29 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     });
   };
 
+  // Granular Tab Permissions Checker
+  const canAccessTab = (tabPerm: string) => {
+    if (!user) return true;
+    if (user.role === "owner" || user.role === "superadmin") return true;
+    if (!user.permissions || user.permissions.length === 0) return true;
+    return user.permissions.includes(tabPerm);
+  };
+
+  const hasAnyVentasTab =
+    canAccessTab("tab.mesas") ||
+    canAccessTab("tab.pos") ||
+    canAccessTab("tab.orders") ||
+    canAccessTab("tab.kds");
+
+  const hasAnyMenuTab =
+    canAccessTab("tab.products") ||
+    canAccessTab("tab.categories") ||
+    canAccessTab("tab.menu_dia");
+
+  const hasAnyConfigTab =
+    canAccessTab("tab.settings") ||
+    canAccessTab("tab.staff");
+
   useEffect(() => {
     if (!isHydrated) return;
     if (!isLoggedIn || !user) {
@@ -128,8 +151,11 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
       return;
     }
     if (user.role !== "admin" && user.role !== "owner" && user.role !== "superadmin") {
-      router.replace("/");
-      return;
+      const hasAnyAdminTab = Array.isArray(user.permissions) && user.permissions.some((p: string) => p.startsWith("tab."));
+      if (!hasAnyAdminTab) {
+        router.replace("/");
+        return;
+      }
     }
     fetch("/api/admin/verify", {
       method: "POST",
@@ -316,468 +342,502 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
         {/* Navegación Principal Organizada Semánticamente */}
         <nav className={`flex-1 py-3 space-y-1.5 overflow-y-auto overflow-x-hidden no-scrollbar ${isCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
           {/* 1. Dashboard */}
-          <Link
-            href="/admin"
-            title="Dashboard"
-            className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
-              isDashboardActive
-                ? "bg-blue-600/20 text-blue-400 shadow-sm border border-blue-500/30 font-bold"
-                : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-            } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-          >
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isDashboardActive ? "bg-blue-500/20 text-blue-400" : "text-stone-400 group-hover:text-white"}`}>
-              <LayoutDashboard size={19} />
-            </div>
-            {!isCollapsed && <span>Dashboard</span>}
-          </Link>
+          {canAccessTab("tab.dashboard") && (
+            <Link
+              href="/admin"
+              title="Dashboard"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+                isDashboardActive
+                  ? "bg-blue-600/20 text-blue-400 shadow-sm border border-blue-500/30 font-bold"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isDashboardActive ? "bg-blue-500/20 text-blue-400" : "text-stone-400 group-hover:text-white"}`}>
+                <LayoutDashboard size={19} />
+              </div>
+              {!isCollapsed && <span>Dashboard</span>}
+            </Link>
+          )}
 
           {/* 2. VENTAS (Acordeón: Tomar Pedido, Punto de Venta, Pedidos, Cocina) */}
-          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
-            <button
-              type="button"
-              onClick={() => {
-                if (isCollapsed) {
-                  setIsCollapsed(false);
-                  setVentasOpen(true);
-                } else {
-                  setVentasOpen(!ventasOpen);
-                }
-              }}
-              title="Ventas (Mesas, POS, Pedidos, Cocina)"
-              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
-                isVentasSection
-                  ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
-                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-            >
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                isVentasSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
-              }`}>
-                <ShoppingBag size={19} />
-              </div>
-              {!isCollapsed && (
-                <>
-                  <span className="flex-1 text-left">Ventas</span>
-                  <ChevronDown
-                    size={15}
-                    className={`transition-transform duration-200 text-stone-400 ${
-                      ventasOpen ? "rotate-0" : "-rotate-90"
-                    }`}
-                  />
-                </>
-              )}
-            </button>
-
-            {/* Submenú de Ventas */}
-            {!isCollapsed && ventasOpen && (
-              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                <Link
-                  href="/admin/mesas"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isMesasActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <Utensils size={14} className={isMesasActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Tomar Pedido (Mesas)</span>
-                </Link>
-
-                <Link
-                  href="/admin/pos"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isPosActive
-                      ? "bg-emerald-500/15 text-emerald-400 font-bold border border-emerald-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <Receipt size={14} className={isPosActive ? "text-emerald-400" : "text-stone-500"} />
-                  <span>Punto de Venta (POS)</span>
-                </Link>
-
-                <Link
-                  href="/admin/orders"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isOrdersActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <ClipboardList size={14} className={isOrdersActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Historial de Pedidos</span>
-                </Link>
-
-                <Link
-                  href="/admin/kds"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isKdsActive
-                      ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <CookingPot size={14} className={isKdsActive ? "text-orange-400" : "text-stone-500"} />
-                  <span>Cocina (KDS)</span>
-                </Link>
-              </div>
-            )}
-          </div>
-
-          {/* 3. CARTA / MENÚ (Acordeón Desplegable con Productos, Categorías y Menú) */}
-          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
-            <button
-              type="button"
-              onClick={() => {
-                if (isCollapsed) {
-                  setIsCollapsed(false);
-                  setMenuOpen(true);
-                } else {
-                  setMenuOpen(!menuOpen);
-                }
-              }}
-              title="Carta (Productos, Categorías, Menú)"
-              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
-                isMenuSection
-                  ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
-                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-            >
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                isMenuSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
-              }`}>
-                <UtensilsCrossed size={19} />
-              </div>
-              {!isCollapsed && (
-                <>
-                  <span className="flex-1 text-left">Carta & Menú</span>
-                  <ChevronDown
-                    size={15}
-                    className={`transition-transform duration-200 text-stone-400 ${
-                      menuOpen ? "rotate-0" : "-rotate-90"
-                    }`}
-                  />
-                </>
-              )}
-            </button>
-
-            {/* Submenú de Carta */}
-            {!isCollapsed && menuOpen && (
-              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                <Link
-                  href="/admin/menu?tab=products"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isProductosActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <UtensilsCrossed size={14} className={isProductosActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Productos</span>
-                </Link>
-
-                <Link
-                  href="/admin/menu?tab=categories"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isCategoriasActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <FolderTree size={14} className={isCategoriasActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Categorías</span>
-                </Link>
-
-                <Link
-                  href="/admin/menu?tab=menu"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isMenuTabActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <CalendarCheck size={14} className={isMenuTabActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Menú del Día & Horarios</span>
-                </Link>
-              </div>
-            )}
-          </div>
-
-          {/* 4. FINANZAS (Acordeón Dedicado: Caja, Egresos, Informes, Facturación) */}
-          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
-            <button
-              type="button"
-              onClick={() => {
-                if (isCollapsed) {
-                  setIsCollapsed(false);
-                  setFinanzasOpen(true);
-                } else {
-                  setFinanzasOpen(!finanzasOpen);
-                }
-              }}
-              title="Finanzas (Caja, Egresos, Informes, Facturación)"
-              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
-                isFinanzasSection
-                  ? "bg-blue-600/15 text-blue-400 border border-blue-500/30 font-bold"
-                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-            >
-              <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                  isFinanzasSection ? "bg-blue-500/20 text-blue-400" : "text-stone-400"
-                }`}
+          {hasAnyVentasTab && (
+            <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isCollapsed) {
+                    setIsCollapsed(false);
+                    setVentasOpen(true);
+                  } else {
+                    setVentasOpen(!ventasOpen);
+                  }
+                }}
+                title="Ventas (Mesas, POS, Pedidos, Cocina)"
+                className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                  isVentasSection
+                    ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
+                    : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+                } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
               >
-                <Coins size={19} />
-              </div>
-              {!isCollapsed && (
-                <>
-                  <span className="flex-1 text-left">Finanzas</span>
-                  <ChevronDown
-                    size={15}
-                    className={`transition-transform duration-200 text-stone-400 ${
-                      finanzasOpen ? "rotate-0" : "-rotate-90"
-                    }`}
-                  />
-                </>
-              )}
-            </button>
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  isVentasSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
+                }`}>
+                  <ShoppingBag size={19} />
+                </div>
+                {!isCollapsed && (
+                  <>
+                    <span className="flex-1 text-left">Ventas</span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 text-stone-400 ${
+                        ventasOpen ? "rotate-0" : "-rotate-90"
+                      }`}
+                    />
+                  </>
+                )}
+              </button>
 
-            {/* Submenú de Finanzas */}
-            {!isCollapsed && finanzasOpen && (
-              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                <Link
-                  href="/admin/caja"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isCajaActive && (!searchParams?.get("tab") || searchParams?.get("tab") === "dashboard")
-                      ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <Wallet size={14} className={isCajaActive && (!searchParams?.get("tab") || searchParams?.get("tab") === "dashboard") ? "text-blue-400" : "text-stone-500"} />
-                  <span>Caja</span>
-                </Link>
+              {/* Submenú de Ventas */}
+              {!isCollapsed && ventasOpen && (
+                <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  {canAccessTab("tab.mesas") && (
+                    <Link
+                      href="/admin/mesas"
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isMesasActive
+                          ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <Utensils size={14} className={isMesasActive ? "text-amber-400" : "text-stone-500"} />
+                      <span>Tomar Pedido (Mesas)</span>
+                    </Link>
+                  )}
 
-                <Link
-                  href="/admin/caja?tab=egresos"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isCajaActive && searchParams?.get("tab") === "egresos"
-                      ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <ArrowDownRight size={14} className={isCajaActive && searchParams?.get("tab") === "egresos" ? "text-blue-400" : "text-stone-500"} />
-                  <span>Egresos</span>
-                </Link>
+                  {canAccessTab("tab.pos") && (
+                    <Link
+                      href="/admin/pos"
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isPosActive
+                          ? "bg-emerald-500/15 text-emerald-400 font-bold border border-emerald-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <Receipt size={14} className={isPosActive ? "text-emerald-400" : "text-stone-500"} />
+                      <span>Punto de Venta (POS)</span>
+                    </Link>
+                  )}
 
-                <Link
-                  href="/admin/caja?tab=cierres"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isCajaActive && searchParams?.get("tab") === "cierres"
-                      ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <FileText size={14} className={isCajaActive && searchParams?.get("tab") === "cierres" ? "text-blue-400" : "text-stone-500"} />
-                  <span>Informes</span>
-                </Link>
+                  {canAccessTab("tab.orders") && (
+                    <Link
+                      href="/admin/orders"
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isOrdersActive
+                          ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <ClipboardList size={14} className={isOrdersActive ? "text-amber-400" : "text-stone-500"} />
+                      <span>Historial de Pedidos</span>
+                    </Link>
+                  )}
 
-                <Link
-                  href="/admin/settings/store?tab=billing"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    pathname.startsWith("/admin/settings/store") && searchParams?.get("tab") === "billing"
-                      ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <Receipt size={14} className={pathname.startsWith("/admin/settings/store") && searchParams?.get("tab") === "billing" ? "text-blue-400" : "text-stone-500"} />
-                  <span>Facturación</span>
-                </Link>
-              </div>
-            )}
-          </div>
-
-          {/* 5. TIENDA ONLINE (Sección Dedicada: Ver Tienda, Configuración y Multimedia) */}
-          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
-            <button
-              type="button"
-              onClick={() => {
-                if (isCollapsed) {
-                  setIsCollapsed(false);
-                  setTiendaOpen(true);
-                } else {
-                  setTiendaOpen(!tiendaOpen);
-                }
-              }}
-              title="Tienda Online (Ver Tienda, Configuración, Multimedia)"
-              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
-                isTiendaSection
-                  ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
-                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-            >
-              <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                  isTiendaSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
-                }`}
-              >
-                <Store size={19} />
-              </div>
-              {!isCollapsed && (
-                <>
-                  <span className="flex-1 text-left">Tienda Online</span>
-                  <ChevronDown
-                    size={15}
-                    className={`transition-transform duration-200 text-stone-400 ${
-                      tiendaOpen ? "rotate-0" : "-rotate-90"
-                    }`}
-                  />
-                </>
-              )}
-            </button>
-
-            {/* Submenú de Tienda Online */}
-            {!isCollapsed && tiendaOpen && (
-              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                <Link
-                  href={`/t/${storeSlug || "quebravazo"}`}
-                  target="_blank"
-                  className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition-all group"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <ExternalLink size={14} className="text-emerald-400" />
-                    <span>Ver Tienda Online</span>
-                  </div>
-                  <span className="text-[10px] bg-emerald-500/20 px-1.5 py-0.5 rounded text-emerald-400 font-bold">
-                    Abrir
-                  </span>
-                </Link>
-
-                <Link
-                  href="/admin/settings/store"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isStoreSettingsActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <Settings size={14} className={isStoreSettingsActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Configuración de Tienda</span>
-                </Link>
-
-                <Link
-                  href="/admin/media"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isMediaActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <ImageIcon size={14} className={isMediaActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Multimedia & Banners</span>
-                </Link>
-              </div>
-            )}
-          </div>
-
-          {/* 5. CONFIGURACIÓN (Acordeón con Negocio, Personal y Mesas) */}
-          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
-            <button
-              type="button"
-              onClick={() => {
-                if (isCollapsed) {
-                  setIsCollapsed(false);
-                  setSettingsOpen(true);
-                } else {
-                  setSettingsOpen(!settingsOpen);
-                }
-              }}
-              title="Configuración (Negocio, Personal, Mesas)"
-              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
-                isSettingsSection
-                  ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
-                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-            >
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                isSettingsSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
-              }`}>
-                <Settings size={19} />
-              </div>
-              {!isCollapsed && (
-                <>
-                  <span className="flex-1 text-left">Configuración</span>
-                  <ChevronDown
-                    size={15}
-                    className={`transition-transform duration-200 text-stone-400 ${
-                      settingsOpen ? "rotate-0" : "-rotate-90"
-                    }`}
-                  />
-                </>
-              )}
-            </button>
-
-            {/* Submenú de Configuración */}
-            {!isCollapsed && settingsOpen && (
-              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                <Link
-                  href="/admin/settings"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isBusinessSettingsActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <Building2 size={14} className={isBusinessSettingsActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Datos del Negocio & Sistema</span>
-                </Link>
-
-                <Link
-                  href="/admin/staff"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isStaffActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <Users size={14} className={isStaffActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Personal / Usuarios</span>
-                </Link>
-
-                <Link
-                  href="/admin/settings/tables"
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isTablesConfigActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <Grid2X2 size={14} className={isTablesConfigActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Distribución de Mesas</span>
-                </Link>
-              </div>
-            )}
-          </div>
-
-          {/* Enlace Rápido al Centro Super Admin 360° */}
-          <div className="pt-2">
-            <Link
-              href="/super-admin"
-              title="Centro Super Admin 360°"
-              className={`flex items-center gap-3 rounded-2xl text-xs font-bold bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-amber-500/15 border border-amber-500/30 text-amber-300 hover:from-amber-500/25 hover:to-orange-500/25 hover:text-white transition-all shadow-sm ${
-                isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"
-              }`}
-            >
-              <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-                <ShieldAlert size={16} />
-              </div>
-              {!isCollapsed && (
-                <div className="flex-1 flex items-center justify-between min-w-0">
-                  <span className="truncate">Super Admin 360°</span>
-                  <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-amber-500/30 text-amber-200 font-extrabold shrink-0">
-                    SaaS
-                  </span>
+                  {canAccessTab("tab.kds") && (
+                    <Link
+                      href="/admin/kds"
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isKdsActive
+                          ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <CookingPot size={14} className={isKdsActive ? "text-orange-400" : "text-stone-500"} />
+                      <span>Cocina (KDS)</span>
+                    </Link>
+                  )}
                 </div>
               )}
-            </Link>
-          </div>
+            </div>
+          )}
+
+          {/* 3. CARTA / MENÚ (Acordeón Desplegable con Productos, Categorías y Menú) */}
+          {hasAnyMenuTab && (
+            <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isCollapsed) {
+                    setIsCollapsed(false);
+                    setMenuOpen(true);
+                  } else {
+                    setMenuOpen(!menuOpen);
+                  }
+                }}
+                title="Carta (Productos, Categorías, Menú)"
+                className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                  isMenuSection
+                    ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
+                    : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+                } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+              >
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  isMenuSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
+                }`}>
+                  <UtensilsCrossed size={19} />
+                </div>
+                {!isCollapsed && (
+                  <>
+                    <span className="flex-1 text-left">Carta & Menú</span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 text-stone-400 ${
+                        menuOpen ? "rotate-0" : "-rotate-90"
+                      }`}
+                    />
+                  </>
+                )}
+              </button>
+
+              {/* Submenú de Carta */}
+              {!isCollapsed && menuOpen && (
+                <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  {canAccessTab("tab.products") && (
+                    <Link
+                      href="/admin/menu?tab=products"
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isProductosActive
+                          ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <UtensilsCrossed size={14} className={isProductosActive ? "text-amber-400" : "text-stone-500"} />
+                      <span>Productos</span>
+                    </Link>
+                  )}
+
+                  {canAccessTab("tab.categories") && (
+                    <Link
+                      href="/admin/menu?tab=categories"
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isCategoriasActive
+                          ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <FolderTree size={14} className={isCategoriasActive ? "text-amber-400" : "text-stone-500"} />
+                      <span>Categorías</span>
+                    </Link>
+                  )}
+
+                  {canAccessTab("tab.menu_dia") && (
+                    <Link
+                      href="/admin/menu?tab=menu"
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isMenuTabActive
+                          ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <CalendarCheck size={14} className={isMenuTabActive ? "text-amber-400" : "text-stone-500"} />
+                      <span>Menú del Día & Horarios</span>
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 4. FINANZAS (Acordeón Dedicado: Caja, Egresos, Informes, Facturación) */}
+          {canAccessTab("tab.caja") && (
+            <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isCollapsed) {
+                    setIsCollapsed(false);
+                    setFinanzasOpen(true);
+                  } else {
+                    setFinanzasOpen(!finanzasOpen);
+                  }
+                }}
+                title="Finanzas (Caja, Egresos, Informes, Facturación)"
+                className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                  isFinanzasSection
+                    ? "bg-blue-600/15 text-blue-400 border border-blue-500/30 font-bold"
+                    : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+                } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+              >
+                <div
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    isFinanzasSection ? "bg-blue-500/20 text-blue-400" : "text-stone-400"
+                  }`}
+                >
+                  <Coins size={19} />
+                </div>
+                {!isCollapsed && (
+                  <>
+                    <span className="flex-1 text-left">Finanzas</span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 text-stone-400 ${
+                        finanzasOpen ? "rotate-0" : "-rotate-90"
+                      }`}
+                    />
+                  </>
+                )}
+              </button>
+
+              {/* Submenú de Finanzas */}
+              {!isCollapsed && finanzasOpen && (
+                <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <Link
+                    href="/admin/caja"
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                      isCajaActive && (!searchParams?.get("tab") || searchParams?.get("tab") === "dashboard")
+                        ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                        : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                    }`}
+                  >
+                    <Wallet size={14} className={isCajaActive && (!searchParams?.get("tab") || searchParams?.get("tab") === "dashboard") ? "text-blue-400" : "text-stone-500"} />
+                    <span>Caja</span>
+                  </Link>
+
+                  <Link
+                    href="/admin/caja?tab=egresos"
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                      isCajaActive && searchParams?.get("tab") === "egresos"
+                        ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                        : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                    }`}
+                  >
+                    <ArrowDownRight size={14} className={isCajaActive && searchParams?.get("tab") === "egresos" ? "text-blue-400" : "text-stone-500"} />
+                    <span>Egresos</span>
+                  </Link>
+
+                  <Link
+                    href="/admin/caja?tab=cierres"
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                      isCajaActive && searchParams?.get("tab") === "cierres"
+                        ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                        : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                    }`}
+                  >
+                    <FileText size={14} className={isCajaActive && searchParams?.get("tab") === "cierres" ? "text-blue-400" : "text-stone-500"} />
+                    <span>Informes</span>
+                  </Link>
+
+                  <Link
+                    href="/admin/settings/store?tab=billing"
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                      pathname.startsWith("/admin/settings/store") && searchParams?.get("tab") === "billing"
+                        ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                        : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                    }`}
+                  >
+                    <Receipt size={14} className={pathname.startsWith("/admin/settings/store") && searchParams?.get("tab") === "billing" ? "text-blue-400" : "text-stone-500"} />
+                    <span>Facturación</span>
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 5. TIENDA ONLINE (Sección Dedicada: Ver Tienda, Configuración y Multimedia) */}
+          {canAccessTab("tab.store") && (
+            <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isCollapsed) {
+                    setIsCollapsed(false);
+                    setTiendaOpen(true);
+                  } else {
+                    setTiendaOpen(!tiendaOpen);
+                  }
+                }}
+                title="Tienda Online (Ver Tienda, Configuración, Multimedia)"
+                className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                  isTiendaSection
+                    ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
+                    : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+                } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+              >
+                <div
+                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                    isTiendaSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
+                  }`}
+                >
+                  <Store size={19} />
+                </div>
+                {!isCollapsed && (
+                  <>
+                    <span className="flex-1 text-left">Tienda Online</span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 text-stone-400 ${
+                        tiendaOpen ? "rotate-0" : "-rotate-90"
+                      }`}
+                    />
+                  </>
+                )}
+              </button>
+
+              {/* Submenú de Tienda Online */}
+              {!isCollapsed && tiendaOpen && (
+                <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  <Link
+                    href={`/t/${storeSlug || "quebravazo"}`}
+                    target="_blank"
+                    className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition-all group"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <ExternalLink size={14} className="text-emerald-400" />
+                      <span>Ver Tienda Online</span>
+                    </div>
+                    <span className="text-[10px] bg-emerald-500/20 px-1.5 py-0.5 rounded text-emerald-400 font-bold">
+                      Abrir
+                    </span>
+                  </Link>
+
+                  <Link
+                    href="/admin/settings/store"
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                      isStoreSettingsActive
+                        ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                        : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                    }`}
+                  >
+                    <Settings size={14} className={isStoreSettingsActive ? "text-amber-400" : "text-stone-500"} />
+                    <span>Configuración de Tienda</span>
+                  </Link>
+
+                  <Link
+                    href="/admin/media"
+                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                      isMediaActive
+                        ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                        : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                    }`}
+                  >
+                    <ImageIcon size={14} className={isMediaActive ? "text-amber-400" : "text-stone-500"} />
+                    <span>Multimedia & Banners</span>
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* 6. CONFIGURACIÓN (Acordeón con Negocio, Personal y Mesas) */}
+          {hasAnyConfigTab && (
+            <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (isCollapsed) {
+                    setIsCollapsed(false);
+                    setSettingsOpen(true);
+                  } else {
+                    setSettingsOpen(!settingsOpen);
+                  }
+                }}
+                title="Configuración (Negocio, Personal, Mesas)"
+                className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                  isSettingsSection
+                    ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
+                    : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+                } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+              >
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  isSettingsSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
+                }`}>
+                  <Settings size={19} />
+                </div>
+                {!isCollapsed && (
+                  <>
+                    <span className="flex-1 text-left">Configuración</span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 text-stone-400 ${
+                        settingsOpen ? "rotate-0" : "-rotate-90"
+                      }`}
+                    />
+                  </>
+                )}
+              </button>
+
+              {/* Submenú de Configuración */}
+              {!isCollapsed && settingsOpen && (
+                <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  {canAccessTab("tab.settings") && (
+                    <Link
+                      href="/admin/settings"
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isBusinessSettingsActive
+                          ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <Building2 size={14} className={isBusinessSettingsActive ? "text-amber-400" : "text-stone-500"} />
+                      <span>Datos del Negocio & Sistema</span>
+                    </Link>
+                  )}
+
+                  {canAccessTab("tab.staff") && (
+                    <Link
+                      href="/admin/staff"
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isStaffActive
+                          ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <Users size={14} className={isStaffActive ? "text-amber-400" : "text-stone-500"} />
+                      <span>Personal / Usuarios</span>
+                    </Link>
+                  )}
+
+                  {canAccessTab("tab.settings") && (
+                    <Link
+                      href="/admin/settings/tables"
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isTablesConfigActive
+                          ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <Grid2X2 size={14} className={isTablesConfigActive ? "text-amber-400" : "text-stone-500"} />
+                      <span>Distribución de Mesas</span>
+                    </Link>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Enlace al Centro Super Admin 360° (Exclusivo únicamente para el Super Administrador global de la plataforma SaaS) */}
+          {(user?.role === "superadmin" || Boolean(user?.isSuperAdmin)) && (
+            <div className="pt-2">
+              <Link
+                href="/super-admin"
+                title="Centro Super Admin 360°"
+                className={`flex items-center gap-3 rounded-2xl text-xs font-bold bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-amber-500/15 border border-amber-500/30 text-amber-300 hover:from-amber-500/25 hover:to-orange-500/25 hover:text-white transition-all shadow-sm ${
+                  isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"
+                }`}
+              >
+                <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                  <ShieldAlert size={16} />
+                </div>
+                {!isCollapsed && (
+                  <div className="flex-1 flex items-center justify-between min-w-0">
+                    <span className="truncate">Super Admin 360°</span>
+                    <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-amber-500/30 text-amber-200 font-extrabold shrink-0">
+                      SaaS
+                    </span>
+                  </div>
+                )}
+              </Link>
+            </div>
+          )}
         </nav>
 
         {/* Sección Inferior del Sidebar (Perfil de Usuario y Logout) */}

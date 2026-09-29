@@ -178,7 +178,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const auth = await verifyAdminAuth(req);
+  const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef'] });
   if (!auth.authorized) {
     return unauthorizedAdminResponse(auth.error);
   }

@@ -28,7 +28,7 @@ export async function POST(req: Request) {
 
     let { data, error } = await supabase
       .from('admin_users')
-      .select('id, email, name, dni, role, password_hash')
+      .select('id, email, name, dni, role, password_hash, permissions')
       .eq('dni', query)
       .eq('is_active', true)
       .maybeSingle();
@@ -36,7 +36,7 @@ export async function POST(req: Request) {
     if (!data && !error) {
       const res = await supabase
         .from('admin_users')
-        .select('id, email, name, dni, role, password_hash')
+        .select('id, email, name, dni, role, password_hash, permissions')
         .eq('email', query.toLowerCase())
         .eq('is_active', true)
         .maybeSingle();
@@ -47,7 +47,7 @@ export async function POST(req: Request) {
     if (!data && !error) {
       const res = await supabase
         .from('admin_users')
-        .select('id, email, name, dni, role, password_hash')
+        .select('id, email, name, dni, role, password_hash, permissions')
         .eq('name', query)
         .eq('is_active', true)
         .maybeSingle();
@@ -74,10 +74,8 @@ export async function POST(req: Request) {
     }
 
     const isSuper = data.role === 'superadmin' || 
-                    data.email?.toLowerCase() === 'marlonpecho264@gmail.com' || 
                     data.email?.toLowerCase() === 'superadmin@komi.app' ||
-                    data.email?.toLowerCase() === 'mp@mp.com' ||
-                    data.email?.toLowerCase() === 'mp@mpecho.com';
+                    data.email?.toLowerCase() === 'marlonpecho264@gmail.com';
 
     const userRole = isSuper ? 'superadmin' : data.role;
     const secureToken = generateSecureToken({
@@ -99,6 +97,7 @@ export async function POST(req: Request) {
         dni: data.dni, 
         role: userRole,
         isSuperAdmin: isSuper,
+        permissions: data.permissions || [],
       },
     });
 

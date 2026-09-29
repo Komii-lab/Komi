@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
 interface SectionRule {
   slug: string;
@@ -26,7 +27,11 @@ function matchCategorySlug(title: string): string | null {
   return null;
 }
 
-export async function POST() {
+export async function POST(req: Request) {
+  const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef'] });
+  if (!auth.authorized) {
+    return unauthorizedAdminResponse(auth.error);
+  }
   const supabase = createAdminClient();
 
   const [categoriesRes, productsRes] = await Promise.all([

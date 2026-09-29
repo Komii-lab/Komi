@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
 export async function GET(req: Request) {
   try {
@@ -54,6 +55,12 @@ export async function PUT(req: Request) {
 
     if (!key) {
       return NextResponse.json({ error: 'key is required' }, { status: 400 });
+    }
+
+    const allowedRoles = key === 'daily_menu' ? ['owner', 'admin', 'superadmin', 'chef'] : ['owner', 'admin', 'superadmin'];
+    const auth = await verifyAdminAuth(req, { allowedRoles });
+    if (!auth.authorized) {
+      return unauthorizedAdminResponse(auth.error);
     }
 
     const supabase = createAdminClient();

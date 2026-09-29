@@ -1,11 +1,18 @@
 "use client";
 
-import ProductsSection from "@/components/admin/sections/ProductsSection";
+import { useEffect } from "react";
+import { useRouter } from "next/navigation";
 
 export default function WaiterMenuPage() {
+  const router = useRouter();
+
+  useEffect(() => {
+    router.replace("/waiter");
+  }, [router]);
+
   return (
-    <div className="w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
-      <ProductsSection />
+    <div className="min-h-[50vh] flex items-center justify-center text-stone-400 text-sm">
+      Redirigiendo a toma de pedidos...
     </div>
   );
 }

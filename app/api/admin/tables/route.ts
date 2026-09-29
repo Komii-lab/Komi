@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { TablesConfig, RestaurantTable } from '@/types';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -72,6 +73,10 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const auth = await verifyAdminAuth(req);
+  if (!auth.authorized) {
+    return unauthorizedAdminResponse(auth.error);
+  }
   try {
     let body = await req.json();
     if (typeof body === 'string') {

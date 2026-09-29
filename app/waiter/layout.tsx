@@ -28,14 +28,6 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false); // Móvil drawer
 
-  // Acordeón de Ventas (Tomar Pedido, Historial de Pedidos)
-  const isVentasSection = pathname === "/waiter" || pathname.startsWith("/waiter/mis-pedidos");
-  const [ventasOpen, setVentasOpen] = useState(true);
-
-  // Acordeón de Carta & Menú (Consultar Carta, Menú del Día)
-  const isMenuSection = pathname.startsWith("/waiter/menu") || pathname.startsWith("/waiter/menu-dia");
-  const [menuOpen, setMenuOpen] = useState(true);
-
   // Recordar preferencia de colapso en localStorage
   useEffect(() => {
     const saved = localStorage.getItem("waiter_sidebar_collapsed");
@@ -79,15 +71,13 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
 
   const isPosActive = pathname === "/waiter";
   const isOrdersActive = pathname.startsWith("/waiter/mis-pedidos");
-  const isCartaActive = pathname === "/waiter/menu";
   const isDailyMenuActive = pathname.startsWith("/waiter/menu-dia");
   const isPerfilActive = pathname.startsWith("/waiter/perfil");
 
   const getPageTitle = () => {
     if (isPosActive) return "Ventas / Tomar Pedido (Mesas)";
     if (isOrdersActive) return "Ventas / Historial de Pedidos";
-    if (isCartaActive) return "Carta & Menú / Consultar Carta";
-    if (isDailyMenuActive) return "Carta & Menú / Menú del Día";
+    if (isDailyMenuActive) return "Carta & Cocina / Menú del Día";
     if (isPerfilActive) return "Mi Perfil";
     return "Panel Mesero";
   };
@@ -196,147 +186,58 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
 
         {/* Navegación Principal del Mesero */}
         <nav className={`flex-1 py-3 space-y-1.5 overflow-y-auto overflow-x-hidden no-scrollbar ${isCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
-          {/* 1. SECCIÓN VENTAS (Acordeón: Tomar Pedido (Mesas) / Historial de Pedidos) */}
-          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
-            <button
-              type="button"
-              onClick={() => {
-                if (isCollapsed) {
-                  setIsCollapsed(false);
-                  setVentasOpen(true);
-                } else {
-                  setVentasOpen(!ventasOpen);
-                }
-              }}
-              title="Ventas (Tomar Pedido / Historial de Pedidos)"
-              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
-                isVentasSection
-                  ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
-                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-            >
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                isVentasSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
-              }`}>
-                <ShoppingBag size={19} />
-              </div>
-              {!isCollapsed && (
-                <>
-                  <span className="flex-1 text-left">Ventas</span>
-                  <ChevronDown
-                    size={15}
-                    className={`transition-transform duration-200 text-stone-400 ${
-                      ventasOpen ? "rotate-0" : "-rotate-90"
-                    }`}
-                  />
-                </>
-              )}
-            </button>
+          {/* 1. Tomar Pedido (Mesas) */}
+          <Link
+            href="/waiter"
+            onClick={() => setSidebarOpen(false)}
+            title="Tomar Pedido (Mesas)"
+            className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+              isPosActive
+                ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
+                : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+            } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+          >
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isPosActive ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+              <Utensils size={19} />
+            </div>
+            {!isCollapsed && <span>Tomar Pedido (Mesas)</span>}
+          </Link>
 
-            {/* Submenú de Ventas para Meseros */}
-            {!isCollapsed && ventasOpen && (
-              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                {/* Opción 1: Tomar Pedido (Mesas) */}
-                <Link
-                  href="/waiter"
-                  onClick={() => setSidebarOpen(false)}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isPosActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <Utensils size={14} className={isPosActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Tomar Pedido (Mesas)</span>
-                </Link>
+          {/* 2. Historial de Pedidos */}
+          <Link
+            href="/waiter/mis-pedidos"
+            onClick={() => setSidebarOpen(false)}
+            title="Historial de Pedidos"
+            className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+              isOrdersActive
+                ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
+                : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+            } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+          >
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isOrdersActive ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+              <ClipboardList size={19} />
+            </div>
+            {!isCollapsed && <span>Historial de Pedidos</span>}
+          </Link>
 
-                {/* Opción 2: Historial de Pedidos */}
-                <Link
-                  href="/waiter/mis-pedidos"
-                  onClick={() => setSidebarOpen(false)}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isOrdersActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <ClipboardList size={14} className={isOrdersActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Historial de Pedidos</span>
-                </Link>
-              </div>
-            )}
-          </div>
+          {/* 3. Menú del Día */}
+          <Link
+            href="/waiter/menu-dia"
+            onClick={() => setSidebarOpen(false)}
+            title="Menú del Día (Porciones)"
+            className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+              isDailyMenuActive
+                ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
+                : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+            } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+          >
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isDailyMenuActive ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+              <Calendar size={19} />
+            </div>
+            {!isCollapsed && <span>Menú del Día</span>}
+          </Link>
 
-          {/* 2. SECCIÓN CARTA & MENÚ (Consultar Carta / Menú del Día) */}
-          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
-            <button
-              type="button"
-              onClick={() => {
-                if (isCollapsed) {
-                  setIsCollapsed(false);
-                  setMenuOpen(true);
-                } else {
-                  setMenuOpen(!menuOpen);
-                }
-              }}
-              title="Carta & Menú"
-              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
-                isMenuSection
-                  ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
-                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-            >
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                isMenuSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
-              }`}>
-                <BookOpen size={19} />
-              </div>
-              {!isCollapsed && (
-                <>
-                  <span className="flex-1 text-left">Carta & Menú</span>
-                  <ChevronDown
-                    size={15}
-                    className={`transition-transform duration-200 text-stone-400 ${
-                      menuOpen ? "rotate-0" : "-rotate-90"
-                    }`}
-                  />
-                </>
-              )}
-            </button>
-
-            {/* Submenú de Carta & Menú para Meseros */}
-            {!isCollapsed && menuOpen && (
-              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                <Link
-                  href="/waiter/menu"
-                  onClick={() => setSidebarOpen(false)}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isCartaActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <BookOpen size={14} className={isCartaActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Consultar Carta</span>
-                </Link>
-
-                <Link
-                  href="/waiter/menu-dia"
-                  onClick={() => setSidebarOpen(false)}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isDailyMenuActive
-                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <Calendar size={14} className={isDailyMenuActive ? "text-amber-400" : "text-stone-500"} />
-                  <span>Menú del Día</span>
-                </Link>
-              </div>
-            )}
-          </div>
-
-          {/* 3. Mi Perfil */}
+          {/* 4. Mi Perfil */}
           <Link
             href="/waiter/perfil"
             onClick={() => setSidebarOpen(false)}

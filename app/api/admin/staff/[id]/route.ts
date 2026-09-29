@@ -1,10 +1,15 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import bcrypt from 'bcryptjs';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
 const VALID_ROLES = ['admin', 'staff', 'chef', 'owner', 'cashier', 'superadmin'] as const;
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await verifyAdminAuth(req);
+  if (!auth.authorized) {
+    return unauthorizedAdminResponse(auth.error);
+  }
   try {
     const { id } = await params;
     const { name, dni, role, is_active, branch, base_salary, permissions, current_password, new_password } = await req.json();
@@ -141,6 +146,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 }
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await verifyAdminAuth(req);
+  if (!auth.authorized) {
+    return unauthorizedAdminResponse(auth.error);
+  }
   try {
     const { id } = await params;
     const supabase = createAdminClient();

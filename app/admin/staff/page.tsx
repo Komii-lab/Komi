@@ -33,7 +33,8 @@ import {
   FileSpreadsheet,
   AlertCircle,
   Eye,
-  EyeOff
+  EyeOff,
+  SlidersHorizontal,
 } from "lucide-react";
 
 // --- TYPES & INTERFACES ---
@@ -52,55 +53,117 @@ export interface StaffMember {
 
 export type StaffRole = "owner" | "admin" | "cashier" | "staff" | "chef";
 
+export type PermissionCategory =
+  | "Ventas"
+  | "Cocina & KDS"
+  | "Carta & Menú"
+  | "Caja & Finanzas"
+  | "Administración"
+  | "Pestañas (acceso al menú)";
+
 export interface PermissionItem {
   id: string;
   label: string;
-  category: "Ventas" | "Cocina / KDS" | "Carta & Inventario" | "Administración";
+  category: PermissionCategory;
 }
 
-// --- PERMISSIONS DEFINITIONS ---
-export const PERMISSIONS_LIST: PermissionItem[] = [
-  // Ventas
-  { id: "pos.orders.create", label: "Crear pedidos (POS / Mesero)", category: "Ventas" },
-  { id: "pos.orders.checkout", label: "Cobrar y emitir comprobantes", category: "Ventas" },
-  { id: "pos.orders.cancel", label: "Anular ventas y devoluciones", category: "Ventas" },
-  { id: "pos.reports.view", label: "Ver reportes de caja y arqueo", category: "Ventas" },
-
-  // Cocina / KDS
-  { id: "kds.view", label: "Ver pantalla KDS de comandas", category: "Cocina / KDS" },
-  { id: "kds.update_status", label: "Cambiar estado de platillos", category: "Cocina / KDS" },
-
-  // Carta & Inventario
-  { id: "menu.manage", label: "Gestionar productos y precios", category: "Carta & Inventario" },
-  { id: "inventory.manage", label: "Ver y ajustar existencias / stock", category: "Carta & Inventario" },
-
-  // Administración
-  { id: "admin.metrics.view", label: "Ver estadísticas globales y ventas", category: "Administración" },
-  { id: "admin.staff.manage", label: "Gestionar usuarios y roles", category: "Administración" },
-  { id: "admin.settings.manage", label: "Configurar restaurante", category: "Administración" },
+export const PERMISSION_CATEGORIES: PermissionCategory[] = [
+  "Ventas",
+  "Cocina & KDS",
+  "Carta & Menú",
+  "Caja & Finanzas",
+  "Administración",
+  "Pestañas (acceso al menú)",
 ];
 
+// --- PERMISSIONS DEFINITIONS (QueBravazo! / Komi) ---
+export const PERMISSIONS_LIST: PermissionItem[] = [
+  // 1. Ventas
+  { id: "pos.orders.create", label: "Registrar ventas y comandas (Mesas)", category: "Ventas" },
+  { id: "pos.orders.takeaway", label: "Crear pedidos para llevar", category: "Ventas" },
+  { id: "pos.orders.checkout", label: "Cobrar y emitir comprobantes", category: "Ventas" },
+  { id: "pos.orders.cancel", label: "Procesar anulaciones y devoluciones", category: "Ventas" },
+  { id: "pos.price.modify", label: "Modificar precios y aplicar descuentos", category: "Ventas" },
+
+  // 2. Cocina & KDS
+  { id: "kds.view", label: "Ver pantalla KDS de comandas en vivo", category: "Cocina & KDS" },
+  { id: "kds.update_status", label: "Cambiar estado de platillos (Preparando / Listo)", category: "Cocina & KDS" },
+  { id: "kds.dispatch.view", label: "Ver historial de despachos completados", category: "Cocina & KDS" },
+  { id: "chef.menu_dia.manage", label: "Armar menú del día y raciones", category: "Cocina & KDS" },
+  { id: "chef.stock.toggle", label: "Marcar platillos como agotados / disponibles", category: "Cocina & KDS" },
+
+  // 3. Carta & Menú
+  { id: "menu.view", label: "Consultar carta y catálogo", category: "Carta & Menú" },
+  { id: "menu.manage", label: "Crear y editar platillos", category: "Carta & Menú" },
+  { id: "menu.categories.manage", label: "Crear y editar categorías", category: "Carta & Menú" },
+  { id: "menu.schedules.manage", label: "Gestionar horarios y turnos de disponibilidad", category: "Carta & Menú" },
+  { id: "menu.delete", label: "Eliminar platillos del sistema", category: "Carta & Menú" },
+
+  // 4. Caja & Finanzas
+  { id: "cash.shift.manage", label: "Apertura y cierre de caja (Arqueo de turno)", category: "Caja & Finanzas" },
+  { id: "cash.expenses.register", label: "Registrar egresos y adelantos", category: "Caja & Finanzas" },
+  { id: "cash.reports.view", label: "Ver informes y reportes de caja (Informe Z)", category: "Caja & Finanzas" },
+
+  // 5. Administración
+  { id: "admin.dashboard.view", label: "Acceder al dashboard de métricas globales", category: "Administración" },
+  { id: "admin.staff.manage", label: "Gestionar personal y usuarios", category: "Administración" },
+  { id: "admin.settings.manage", label: "Configurar datos del negocio y tienda online", category: "Administración" },
+  { id: "admin.tables.manage", label: "Configurar distribución de mesas", category: "Administración" },
+
+  // 6. Pestañas (acceso al menú lateral)
+  { id: "tab.dashboard", label: "Panel / Dashboard", category: "Pestañas (acceso al menú)" },
+  { id: "tab.mesas", label: "Tomar Pedido (Mesas)", category: "Pestañas (acceso al menú)" },
+  { id: "tab.pos", label: "Punto de Venta (POS)", category: "Pestañas (acceso al menú)" },
+  { id: "tab.orders", label: "Historial de Pedidos", category: "Pestañas (acceso al menú)" },
+  { id: "tab.kds", label: "Cocina (KDS)", category: "Pestañas (acceso al menú)" },
+  { id: "tab.despachos", label: "Historial de Despachos", category: "Pestañas (acceso al menú)" },
+  { id: "tab.menu_dia", label: "Menú del Día", category: "Pestañas (acceso al menú)" },
+  { id: "tab.products", label: "Productos / Carta", category: "Pestañas (acceso al menú)" },
+  { id: "tab.categories", label: "Categorías", category: "Pestañas (acceso al menú)" },
+  { id: "tab.caja", label: "Caja & Arqueo", category: "Pestañas (acceso al menú)" },
+  { id: "tab.store", label: "Tienda Online", category: "Pestañas (acceso al menú)" },
+  { id: "tab.staff", label: "Personal / Usuarios", category: "Pestañas (acceso al menú)" },
+  { id: "tab.settings", label: "Configuración del Negocio", category: "Pestañas (acceso al menú)" },
+];
+
+const ALL_PERMISSION_IDS = PERMISSIONS_LIST.map((p) => p.id);
+
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
-  owner: [
-    "pos.orders.create", "pos.orders.checkout", "pos.orders.cancel", "pos.reports.view",
-    "kds.view", "kds.update_status",
-    "menu.manage", "inventory.manage",
-    "admin.metrics.view", "admin.staff.manage", "admin.settings.manage"
-  ],
-  admin: [
-    "pos.orders.create", "pos.orders.checkout", "pos.orders.cancel", "pos.reports.view",
-    "kds.view", "kds.update_status",
-    "menu.manage", "inventory.manage",
-    "admin.metrics.view", "admin.staff.manage"
-  ],
+  owner: [...ALL_PERMISSION_IDS],
+  admin: [...ALL_PERMISSION_IDS],
   cashier: [
-    "pos.orders.create", "pos.orders.checkout", "pos.reports.view"
+    "pos.orders.create",
+    "pos.orders.takeaway",
+    "pos.orders.checkout",
+    "pos.orders.cancel",
+    "cash.shift.manage",
+    "cash.expenses.register",
+    "cash.reports.view",
+    "menu.view",
+    "tab.pos",
+    "tab.orders",
+    "tab.caja",
   ],
   staff: [
-    "pos.orders.create"
+    "pos.orders.create",
+    "pos.orders.takeaway",
+    "menu.view",
+    "tab.mesas",
+    "tab.orders",
+    "tab.menu_dia",
   ],
   chef: [
-    "kds.view", "kds.update_status"
+    "kds.view",
+    "kds.update_status",
+    "kds.dispatch.view",
+    "chef.menu_dia.manage",
+    "chef.stock.toggle",
+    "menu.view",
+    "menu.manage",
+    "tab.kds",
+    "tab.despachos",
+    "tab.menu_dia",
+    "tab.products",
   ],
 };
 
@@ -175,7 +238,17 @@ export default function AdminStaffPage() {
   });
   const [showPassword, setShowPassword] = useState(false);
   const [isPermissionsOpen, setIsPermissionsOpen] = useState(false);
+  const [openCategories, setOpenCategories] = useState<Record<string, boolean>>({
+    "Ventas": true,
+  });
   const [isSaving, setIsSaving] = useState(false);
+
+  const toggleCategory = (cat: string) => {
+    setOpenCategories((prev) => ({
+      ...prev,
+      [cat]: !prev[cat],
+    }));
+  };
 
   // Password reset modal state
   const [newPassword, setNewPassword] = useState("");
@@ -1066,108 +1139,128 @@ export default function AdminStaffPage() {
                 </div>
               </div>
 
-              {/* --- COLLAPSIBLE PERMISSIONS ACCORDION (Images 2 & 3) --- */}
-              <div className="border border-stone-800 rounded-2xl overflow-hidden mt-6 bg-stone-950/40">
-                {/* Accordion Trigger */}
-                <button
-                  type="button"
-                  onClick={() => setIsPermissionsOpen(!isPermissionsOpen)}
-                  className="w-full px-4 py-3.5 flex items-center justify-between text-left hover:bg-stone-800/40 transition-colors"
-                >
+              {/* --- COLLAPSIBLE PERMISSIONS ACCORDION (Matching Ventify Reference) --- */}
+              <div className="space-y-3 mt-4">
+                <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-stone-950/60 border border-stone-800">
                   <div className="flex items-center gap-2.5">
-                    <div className="w-7 h-7 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center">
-                      <Key size={14} />
-                    </div>
-                    <div>
-                      <span className="text-xs font-bold text-white block">Personalizar permisos</span>
-                      <span className="text-[11px] text-stone-500">
-                        Configura accesos específicos para este colaborador.
-                      </span>
-                    </div>
+                    <SlidersHorizontal size={15} className="text-stone-300" />
+                    <span className="text-xs font-semibold text-white">Personalizar permisos</span>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsPermissionsOpen(!isPermissionsOpen)}
+                    className="text-xs text-stone-400 hover:text-white transition-colors cursor-pointer font-medium"
+                  >
+                    {isPermissionsOpen ? "Ocultar" : "Mostrar"}
+                  </button>
+                </div>
 
-                  <div className="flex items-center gap-2">
-                    {isCustomizedPermissions ? (
-                      <span className="text-[10px] bg-sky-500/10 text-sky-400 border border-sky-500/20 px-2 py-0.5 rounded-full font-medium">
-                        Personalizado
-                      </span>
-                    ) : (
-                      <span className="text-[10px] bg-stone-800 text-stone-400 border border-stone-700/60 px-2 py-0.5 rounded-full font-medium">
-                        Permisos por defecto del rol
-                      </span>
-                    )}
-                    {isPermissionsOpen ? <ChevronUp size={16} className="text-stone-400" /> : <ChevronDown size={16} className="text-stone-400" />}
-                  </div>
-                </button>
-
-                {/* Accordion Content */}
+                {/* Expanded Permissions Section */}
                 {isPermissionsOpen && (
-                  <div className="p-4 border-t border-stone-800 space-y-5 bg-stone-950/80 animate-in fade-in">
-                    <div className="flex items-center justify-between">
-                      <p className="text-[11px] text-stone-400 leading-relaxed max-w-md">
-                        Los permisos con el distintivo <span className="text-amber-400 font-medium">[del rol]</span> se heredan por defecto. Puedes activar o desactivar permisos específicos para este usuario.
-                      </p>
+                  <div className="space-y-3 pt-1 animate-in fade-in duration-200">
+                    {/* Header info & Reset button */}
+                    <div className="flex items-start justify-between gap-4 px-1">
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
+                          <Shield size={14} className="text-stone-300" />
+                          <span>Permisos Personalizados</span>
+                        </div>
+                        <p className="text-[11px] text-stone-400 leading-relaxed">
+                          Los permisos marcados con{" "}
+                          <span className="inline-block text-[10px] text-stone-300 border border-stone-700/80 rounded-full px-1.5 py-0.2 bg-stone-800/80 font-mono">
+                            del rol
+                          </span>{" "}
+                          vienen del rol base. Puedes agregar o quitar permisos individualmente.
+                        </p>
+                      </div>
                       {isCustomizedPermissions && (
                         <button
                           type="button"
                           onClick={handleResetToRolePermissions}
-                          className="text-[11px] text-amber-400 hover:text-amber-300 underline font-medium"
+                          className="text-[11px] text-blue-400 hover:text-blue-300 hover:underline shrink-0 font-medium cursor-pointer"
                         >
                           Restablecer por defecto
                         </button>
                       )}
                     </div>
 
-                    {/* Permission Categories */}
-                    {(["Ventas", "Cocina / KDS", "Carta & Inventario", "Administración"] as const).map((cat) => {
-                      const perms = PERMISSIONS_LIST.filter((p) => p.category === cat);
-                      const defaultRolePerms = DEFAULT_ROLE_PERMISSIONS[formData.role] || [];
+                    {/* Accordion List Container */}
+                    <div className="border border-stone-800 rounded-2xl bg-[#0b1120]/70 divide-y divide-stone-800/80 overflow-hidden shadow-inner">
+                      {PERMISSION_CATEGORIES.map((cat) => {
+                        const perms = PERMISSIONS_LIST.filter((p) => p.category === cat);
+                        const defaultRolePerms = DEFAULT_ROLE_PERMISSIONS[formData.role] || [];
+                        const activeCount = perms.filter((p) => formData.permissions.includes(p.id)).length;
+                        const totalCount = perms.length;
+                        const isOpen = !!openCategories[cat];
 
-                      return (
-                        <div key={cat} className="space-y-2">
-                          <div className="flex items-center gap-2 text-xs font-semibold text-stone-300">
-                            {cat === "Ventas" && <ShoppingBag size={13} className="text-emerald-400" />}
-                            {cat === "Cocina / KDS" && <Flame size={13} className="text-orange-400" />}
-                            {cat === "Carta & Inventario" && <Utensils size={13} className="text-sky-400" />}
-                            {cat === "Administración" && <BarChart3 size={13} className="text-amber-400" />}
-                            <span>{cat}</span>
-                          </div>
-
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            {perms.map((perm) => {
-                              const isChecked = formData.permissions.includes(perm.id);
-                              const isDefaultFromRole = defaultRolePerms.includes(perm.id);
-
-                              return (
-                                <label
-                                  key={perm.id}
-                                  className={`flex items-center justify-between p-2.5 rounded-xl border cursor-pointer transition-all ${
-                                    isChecked
-                                      ? "bg-amber-500/5 border-amber-500/30 text-white"
-                                      : "bg-stone-900/50 border-stone-800 text-stone-400 hover:border-stone-700"
+                        return (
+                          <div key={cat} className="transition-colors">
+                            {/* Accordion Category Row */}
+                            <button
+                              type="button"
+                              onClick={() => toggleCategory(cat)}
+                              className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-stone-800/40 transition-colors cursor-pointer select-none"
+                            >
+                              <span className="text-xs font-semibold text-stone-200">{cat}</span>
+                              <div className="flex items-center gap-2">
+                                <span className="text-xs text-stone-400 font-mono">
+                                  {activeCount}/{totalCount}
+                                </span>
+                                <ChevronDown
+                                  size={15}
+                                  className={`text-stone-400 transition-transform duration-200 ${
+                                    isOpen ? "rotate-180" : ""
                                   }`}
-                                >
-                                  <div className="flex items-center gap-2.5">
-                                    <input
-                                      type="checkbox"
-                                      checked={isChecked}
-                                      onChange={() => handleTogglePermission(perm.id)}
-                                      className="rounded bg-stone-800 border-stone-700 text-amber-500 focus:ring-amber-500/50 h-4 w-4"
-                                    />
-                                    <span className="text-xs">{perm.label}</span>
-                                  </div>
-                                  {isDefaultFromRole && (
-                                    <span className="text-[10px] text-amber-400/80 font-mono shrink-0 ml-1">
-                                      [del rol]
-                                    </span>
-                                  )}
-                                </label>
-                              );
-                            })}
+                                />
+                              </div>
+                            </button>
+
+                            {/* Accordion Category Items */}
+                            {isOpen && (
+                              <div className="divide-y divide-stone-800/40 bg-[#070c18]/80 max-h-[300px] overflow-y-auto">
+                                {perms.map((perm) => {
+                                  const isChecked = formData.permissions.includes(perm.id);
+                                  const isDefaultFromRole = defaultRolePerms.includes(perm.id);
+
+                                  return (
+                                    <div
+                                      key={perm.id}
+                                      onClick={() => handleTogglePermission(perm.id)}
+                                      className="px-4 py-2.5 flex items-center justify-between hover:bg-stone-800/30 cursor-pointer transition-colors select-none group"
+                                    >
+                                      <div className="flex items-center gap-3">
+                                        <div
+                                          className={`w-4 h-4 rounded-full flex items-center justify-center transition-all ${
+                                            isChecked
+                                              ? "bg-blue-600 border border-blue-500 text-white shadow-sm shadow-blue-500/30"
+                                              : "border border-stone-600 bg-transparent group-hover:border-stone-400"
+                                          }`}
+                                        >
+                                          {isChecked && <Check size={11} strokeWidth={3} />}
+                                        </div>
+                                        <span
+                                          className={`text-xs transition-colors ${
+                                            isChecked ? "text-stone-100 font-medium" : "text-stone-400 group-hover:text-stone-300"
+                                          }`}
+                                        >
+                                          {perm.label}
+                                        </span>
+                                      </div>
+
+                                      {isDefaultFromRole && (
+                                        <span className="text-[10px] text-stone-400 border border-stone-700/80 rounded-full px-2 py-0.5 font-mono bg-stone-900/60">
+                                          del rol
+                                        </span>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
-                        </div>
-                      );
-                    })}
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>

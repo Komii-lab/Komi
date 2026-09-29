@@ -378,8 +378,10 @@ class SuperAdminService {
           const totalRevenue = restOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
           const salesCount = restOrders.length;
 
-          // Buscar dueño asignado
-          const owner = (users || []).find(u => (u.role === 'owner' || u.role === 'superadmin') && (!u.restaurant_id || u.restaurant_id === r.id)) || (users || [])[0];
+          // Buscar dueño asignado de la tienda (excluyendo superadmin)
+          const owner = (users || []).find(u => u.role === 'owner' && (!u.restaurant_id || u.restaurant_id === r.id)) ||
+                        (users || []).find(u => u.role === 'owner') ||
+                        (users || [])[0];
 
           const planName = r.plan === 'enterprise' ? 'Enterprise Cadena' : r.plan === 'starter' ? 'Emprendedor' : r.plan === 'free' ? 'Gratuito' : 'Pro Restobar';
           const planId = `plan_${r.plan || 'pro'}`;
@@ -393,7 +395,7 @@ class SuperAdminService {
             planName,
             status: (r.status as any) || 'active',
             ownerId: owner?.id || 'usr_owner',
-            ownerName: owner?.name || 'Marlon Pecho',
+            ownerName: owner?.name || 'Propietario',
             ownerEmail: owner?.email || r.email || restaurantSettings?.email || 'contacto@quebravazo.pe',
             phone: r.phone || restaurantSettings?.phone || '946826535',
             address: r.address || restaurantSettings?.address || 'Urb. Los Jardines de San Andrés, Pisco, Ica',
@@ -581,18 +583,26 @@ class SuperAdminService {
     const accounts = await this.getAccounts();
     const accountMap = new Map(accounts.map(a => [a.id, a.name]));
 
-    return users.map(u => ({
-      id: u.id,
-      name: u.name || 'Usuario',
-      email: u.email || '',
-      role: (u.role as any) || 'staff',
-      accountId: u.restaurant_id || accounts[0]?.id || 'platform',
-      accountName: accountMap.get(u.restaurant_id) || u.branch || accounts[0]?.name || 'Plataforma Komi',
-      lastLogin: u.created_at,
-      isActive: u.is_active !== false,
-      createdAt: u.created_at,
-      dni: u.dni || '',
-    }));
+    return users.map(u => {
+      const isSuper = u.role === 'superadmin' || 
+                      u.email?.toLowerCase() === 'superadmin@komi.app' ||
+                      u.email?.toLowerCase() === 'marlonpecho264@gmail.com';
+      const targetAccountId = isSuper ? 'platform' : (u.restaurant_id || accounts[0]?.id || 'platform');
+      const targetAccountName = isSuper ? 'Plataforma SaaS Global' : (accountMap.get(u.restaurant_id) || u.branch || accounts[0]?.name || 'Tienda');
+
+      return {
+        id: u.id,
+        name: u.name || 'Usuario',
+        email: u.email || '',
+        role: (u.role as any) || 'staff',
+        accountId: targetAccountId,
+        accountName: targetAccountName,
+        lastLogin: u.created_at,
+        isActive: u.is_active !== false,
+        createdAt: u.created_at,
+        dni: u.dni || '',
+      };
+    });
   }
 
   async createUser(data: {

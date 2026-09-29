@@ -254,17 +254,13 @@ export default function KDSSection() {
 
                 <div className="flex items-center justify-between pt-2 border-t border-stone-800/60">
                   <div className="flex items-center gap-2">
-                    <span className="text-[11px] md:text-xs text-stone-500">{totalQty} {totalQty === 1 ? "plato" : "platos"}</span>
-                    {order.payment_method && (
-                      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium capitalize ${
-                        order.payment_method === "yape" ? "bg-blue-500/10 text-blue-400" : "bg-emerald-500/10 text-emerald-400"
-                      }`}>
-                        {order.payment_method === "yape" ? <QrCode size={9} /> : <DollarSign size={9} />}
-                        {order.payment_method}
-                      </span>
-                    )}
+                    <span className="text-[11px] md:text-xs text-stone-300 font-semibold">
+                      {totalQty} {totalQty === 1 ? "plato" : "platos"}
+                    </span>
                   </div>
-                  <span className="text-[11px] md:text-xs font-bold text-amber-500 tabular-nums">S/ {order.total.toFixed(2)}</span>
+                  <span className="text-[11px] md:text-xs font-bold text-amber-400 uppercase tracking-wide">
+                    {order.order_type === "mesa" ? `Mesa ${order.table_number || "?"}` : "Llevar"}
+                  </span>
                 </div>
               </button>
             );
@@ -344,11 +340,13 @@ export default function KDSSection() {
               </div>
             )}
 
-            {/* Totals */}
+            {/* Resumen de Comanda */}
             <div className="border-t border-stone-800 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] flex-shrink-0">
-              <div className="flex justify-between text-sm font-bold mb-3">
-                <span>Total</span>
-                <span className="text-amber-500">S/ {selectedOrder.total.toFixed(2)}</span>
+              <div className="flex justify-between text-xs sm:text-sm font-bold mb-3">
+                <span className="text-stone-400">Total a despachar</span>
+                <span className="text-amber-400 font-extrabold">
+                  {selectedOrder.items.reduce((s, i) => s + i.quantity, 0)} platillos
+                </span>
               </div>
               {/* Actions */}
               {(selectedOrder.status === "pending" || selectedOrder.status === "confirmed") && (

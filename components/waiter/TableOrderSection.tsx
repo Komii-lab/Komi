@@ -380,7 +380,7 @@ export default function TableOrderSection() {
     const checkOrientation = () => {
       if (typeof window === "undefined") return;
       const isLandscape = window.innerWidth > window.innerHeight;
-      const isWideEnough = window.innerWidth >= 1000;
+      const isWideEnough = window.innerWidth >= 900;
       setIsLandscapeWide(isLandscape && isWideEnough);
     };
 

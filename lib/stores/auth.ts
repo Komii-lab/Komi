@@ -12,6 +12,7 @@ export interface UserProfile {
   isSuperAdmin?: boolean;
   tenantId?: string;
   storeSlug?: string;
+  permissions?: string[];
 }
 
 interface AuthState {
@@ -36,6 +37,7 @@ interface AuthState {
   isClient: () => boolean;
   isOwner: () => boolean;
   isSuperAdminUser: () => boolean;
+  hasPermission: (permission: string) => boolean;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -96,6 +98,16 @@ export const useAuthStore = create<AuthState>()(
       isClient: () => {
         const { user } = get();
         return user?.role === 'client';
+      },
+
+      hasPermission: (permission: string) => {
+        const { user } = get();
+        if (!user) return false;
+        if (user.role === 'owner' || user.role === 'superadmin') return true;
+        if (Array.isArray(user.permissions)) {
+          return user.permissions.includes(permission);
+        }
+        return false;
       },
     }),
     {

@@ -35,11 +35,13 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
   const isMenuSection = pathname.startsWith("/chef/menu-dia") || pathname.startsWith("/chef/carta");
   const [menuOpen, setMenuOpen] = useState(true);
 
-  // Recordar preferencia de colapso en localStorage
+  // Recordar preferencia de colapso en localStorage (por defecto colapsado en tablets/pantallas < 1024px)
   useEffect(() => {
     const saved = localStorage.getItem("chef_sidebar_collapsed");
     if (saved !== null) {
       setIsCollapsed(saved === "true");
+    } else if (typeof window !== "undefined" && window.innerWidth < 1024) {
+      setIsCollapsed(true);
     }
   }, []);
 

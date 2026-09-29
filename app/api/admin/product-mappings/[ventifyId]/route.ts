@@ -1,8 +1,13 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
 export async function PUT(req: Request, { params }: { params: Promise<{ ventifyId: string }> }) {
+  const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef'] });
+  if (!auth.authorized) {
+    return unauthorizedAdminResponse(auth.error);
+  }
   try {
     const { ventifyId } = await params;
     const body = await req.json();
@@ -109,6 +114,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
 }
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ ventifyId: string }> }) {
+  const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef'] });
+  if (!auth.authorized) {
+    return unauthorizedAdminResponse(auth.error);
+  }
   try {
     const { ventifyId } = await params;
     const supabase = createAdminClient();

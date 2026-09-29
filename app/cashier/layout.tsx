@@ -88,7 +88,6 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
   const isCierresActive = isCajaMain && currentTab === "cierres";
   const isFinanzasSection = isCajaMain;
 
-  const isMenuActive = pathname.startsWith("/cashier/menu");
   const isPerfilActive = pathname.startsWith("/cashier/perfil");
 
   const getPageTitle = () => {
@@ -97,7 +96,6 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
     if (isEgresosActive) return "Finanzas / Egresos de Caja";
     if (isCierresActive) return "Finanzas / Informes y Cierres";
     if (isCajaActive) return "Finanzas / Control de Caja";
-    if (isMenuActive) return "Carta & Menú / Consultar Productos";
     if (isPerfilActive) return "Mi Perfil";
     return "Panel Cajero";
   };
@@ -354,24 +352,7 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
             )}
           </div>
 
-          {/* 3. CARTA & MENÚ (Consulta de Productos) */}
-          <Link
-            href="/cashier/menu"
-            onClick={() => setSidebarOpen(false)}
-            title="Carta & Menú"
-            className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
-              isMenuActive
-                ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
-                : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-            } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-          >
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isMenuActive ? "text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
-              <UtensilsCrossed size={19} />
-            </div>
-            {!isCollapsed && <span>Carta & Menú</span>}
-          </Link>
-
-          {/* 4. Mi Perfil */}
+          {/* 3. Mi Perfil */}
           <Link
             href="/cashier/perfil"
             onClick={() => setSidebarOpen(false)}

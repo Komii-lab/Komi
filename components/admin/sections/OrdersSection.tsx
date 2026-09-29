@@ -175,6 +175,7 @@ export interface AdminOrdersSectionProps {
   title?: string;
   subtitle?: string;
   onlyCurrentUser?: boolean;
+  hideFinancials?: boolean;
 }
 
 export default function AdminOrdersSection({
@@ -183,9 +184,12 @@ export default function AdminOrdersSection({
   title,
   subtitle,
   onlyCurrentUser,
+  hideFinancials,
 }: AdminOrdersSectionProps) {
   const { user } = useAuthStore();
   const isAdmin = user?.role === "admin" || user?.role === "owner";
+  const isChef = user?.role === "chef";
+  const shouldHideFinancials = hideFinancials ?? isChef;
   // Si onlyCurrentUser no fue especificado, es true para meseros/cajeros/personal y false solo para admin/dueño
   const filterByCurrentUser = onlyCurrentUser !== undefined ? onlyCurrentUser : !isAdmin;
 
@@ -610,46 +614,56 @@ export default function AdminOrdersSection({
         </div>
       </div>
 
-      {/* 3. Tarjetas KPI (TRANSACCIONES / VENTAS / PRODUCTOS) */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* TRANSACCIONES */}
-        <div className="bg-stone-900 border border-stone-800 rounded-2xl p-5 flex items-center justify-between shadow-md">
+      {/* 3. Tarjetas KPI (DESPACHOS / VENTAS / PLATOS) */}
+      <div className={`grid grid-cols-1 ${shouldHideFinancials ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3"} gap-3 sm:gap-4`}>
+        {/* TRANSACCIONES / DESPACHOS */}
+        <div className="bg-stone-900 border border-stone-800 rounded-2xl p-4 sm:p-5 flex items-center justify-between shadow-md">
           <div>
-            <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">TRANSACCIONES</p>
-            <p className="text-3xl font-extrabold text-blue-400 mt-1">
+            <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
+              {isChef ? "COMANDAS ATENDIDAS" : "TRANSACCIONES"}
+            </p>
+            <p className="text-2xl sm:text-3xl font-extrabold text-blue-400 mt-1">
               {stats.count}
             </p>
-            <p className="text-xs text-stone-500 mt-0.5">Encontradas</p>
-          </div>
-          <div className="w-11 h-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
-            <History size={20} />
-          </div>
-        </div>
-
-        {/* VENTAS */}
-        <div className="bg-stone-900 border border-stone-800 rounded-2xl p-5 flex items-center justify-between shadow-md">
-          <div>
-            <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">VENTAS</p>
-            <p className="text-3xl font-extrabold text-emerald-400 mt-1">
-              S/{stats.totalRevenue.toFixed(2)}
+            <p className="text-xs text-stone-500 mt-0.5">
+              {isChef ? "Despachadas con éxito" : "Encontradas"}
             </p>
-            <p className="text-xs text-stone-500 mt-0.5">Total facturado</p>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-lg">
-            $
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
+            {isChef ? <CookingPot size={20} /> : <History size={20} />}
           </div>
         </div>
 
-        {/* PRODUCTOS */}
-        <div className="bg-stone-900 border border-stone-800 rounded-2xl p-5 flex items-center justify-between shadow-md">
+        {/* VENTAS (Oculto para el Cocinero) */}
+        {!shouldHideFinancials && (
+          <div className="bg-stone-900 border border-stone-800 rounded-2xl p-4 sm:p-5 flex items-center justify-between shadow-md">
+            <div>
+              <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">VENTAS</p>
+              <p className="text-2xl sm:text-3xl font-extrabold text-emerald-400 mt-1">
+                S/{stats.totalRevenue.toFixed(2)}
+              </p>
+              <p className="text-xs text-stone-500 mt-0.5">Total facturado</p>
+            </div>
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center font-bold text-lg">
+              $
+            </div>
+          </div>
+        )}
+
+        {/* PRODUCTOS / PLATILLOS */}
+        <div className="bg-stone-900 border border-stone-800 rounded-2xl p-4 sm:p-5 flex items-center justify-between shadow-md">
           <div>
-            <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">PRODUCTOS</p>
-            <p className="text-3xl font-extrabold text-amber-400 mt-1">
+            <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
+              {isChef ? "PLATILLOS DESPACHADOS" : "PRODUCTOS VENDIDOS"}
+            </p>
+            <p className="text-2xl sm:text-3xl font-extrabold text-amber-400 mt-1">
               {stats.totalProductsSold}
             </p>
-            <p className="text-xs text-stone-500 mt-0.5">Vendidos</p>
+            <p className="text-xs text-stone-500 mt-0.5">
+              {isChef ? "Porciones elaboradas" : "Total unidades"}
+            </p>
           </div>
-          <div className="w-11 h-11 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
             <Package size={20} />
           </div>
         </div>

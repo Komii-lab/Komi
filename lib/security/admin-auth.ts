@@ -25,7 +25,10 @@ const SUPERADMIN_SECRET_KEY = process.env.SUPERADMIN_SECRET_KEY || '';
  * Rechaza categóricamente a usuarios con rol 'waiter' (mesero), 'cashier' (cajero)
  * o sin sesión válida para impedir cambios no autorizados en precios, productos y cartas.
  */
-export async function verifyAdminAuth(req: Request | NextRequest): Promise<AdminAuthResult> {
+export async function verifyAdminAuth(
+  req: Request | NextRequest,
+  options?: { allowedRoles?: string[] }
+): Promise<AdminAuthResult> {
   try {
     const headers = req.headers;
     const authHeader = headers.get('authorization') || '';
@@ -92,13 +95,14 @@ export async function verifyAdminAuth(req: Request | NextRequest): Promise<Admin
     const role = (payload.role || '').toLowerCase();
     const isSuper = Boolean(payload.isSuperAdmin || role === 'superadmin');
 
-    // 5. Verificación estricta de Roles Administrativos
-    const hasAdminRole = isSuper || role === 'owner' || role === 'admin';
+    // 5. Verificación de Roles
+    const allowed = options?.allowedRoles || ['owner', 'admin', 'superadmin'];
+    const hasAdminRole = isSuper || allowed.includes(role);
 
     if (!hasAdminRole) {
       return {
         authorized: false,
-        error: `Acceso Denegado: Tu rol actual (${role || 'usuario'}) no tiene permisos para modificar precios, productos o configuraciones. Esta acción es exclusiva para el Dueño o Administrador.`,
+        error: `Acceso Denegado: Tu rol actual (${role || 'usuario'}) no tiene permisos para esta acción.`,
       };
     }
 
