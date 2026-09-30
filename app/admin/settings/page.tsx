@@ -108,6 +108,9 @@ export default function BusinessSettingsPage() {
   const [yapeHolder, setYapeHolder] = useState("Que Bravazo! Restobar");
   const [isOpen, setIsOpen] = useState(true);
 
+  const effectiveStoreSlug =
+    storeSlug.trim().toLowerCase().replace(/[^a-z0-9-_]/g, "") || "quebravazo";
+
   // 5. Métodos de Pago
   const [paymentSettings, setPaymentSettings] = useState<PaymentGlobalSettings>(() => {
     if (typeof window !== "undefined") {
@@ -453,7 +456,7 @@ export default function BusinessSettingsPage() {
     if (e) e.preventDefault();
     setIsSaving(true);
 
-    const cleanSlug = storeSlug.trim().toLowerCase().replace(/[^a-z0-9-_]/g, "") || "quebravazo";
+    const cleanSlug = effectiveStoreSlug;
 
     const restaurantPayload = {
       name: businessName.trim(),
@@ -685,7 +688,7 @@ export default function BusinessSettingsPage() {
     }
   };
 
-  const storeUrl = `${originUrl}/t/${storeSlug || "quebravazo"}`;
+  const storeUrl = `${originUrl}/t/${effectiveStoreSlug}`;
 
   const handleCopyLink = () => {
     if (typeof window !== "undefined") {

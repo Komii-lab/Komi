@@ -87,6 +87,7 @@ export async function POST(req: Request) {
     const body = await req.json();
     const tenant = await resolveTenantFromRequest(req);
     const targetRestId = auth.user?.restaurantId || tenant.id;
+    const supabase = createAdminClient();
 
     const insertPayload: Record<string, any> = {
       name: body.name,
