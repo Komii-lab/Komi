@@ -6,7 +6,7 @@ export default function SaasCta() {
   return (
     <section className="py-20 relative overflow-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="relative rounded-3xl bg-gradient-to-tr from-orange-600 via-amber-600 to-orange-500 p-8 sm:p-12 lg:p-16 text-center text-white shadow-2xl shadow-orange-600/25 overflow-hidden">
+        <div className="relative rounded-3xl bg-gradient-to-tr from-orange-600 via-amber-600 to-orange-500 p-6 sm:p-12 lg:p-16 text-center text-white shadow-2xl shadow-orange-600/25 overflow-hidden">
           {/* Círculos decorativos de fondo */}
           <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-white/10 blur-2xl pointer-events-none" />
           <div className="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-black/20 blur-2xl pointer-events-none" />
@@ -35,7 +35,7 @@ export default function SaasCta() {
               </Link>
 
               <a
-                href="https://wa.me/51987654321?text=Hola,%20deseo%20una%20demostraci%C3%B3n%20de%20Komi%20SaaS%20para%20mi%20negocio"
+                href="https://wa.me/51983495868?text=Hola,%20deseo%20una%20demostraci%C3%B3n%20de%20Komi%20SaaS%20para%20mi%20negocio"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-7 py-4 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-base border border-white/30 backdrop-blur-sm transition-all"

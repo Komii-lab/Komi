@@ -2,29 +2,40 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
 const DEFAULT_NON_FOOD_PATTERNS = [
   'bebida', 'gaseosa', 'refresco', 'cerveza', 'trago', 'coctel', 'jugo', 'agua', 'vino', 'snack', 'postre', 'empaquetado'
 ];
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const tenant = await resolveTenantFromRequest(req);
+    const tenantId = tenant.id;
+    const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+
+    const cacheKey = `categories:admin_all:${tenant.slug || tenantId}`;
     const enrichedData = await memoryCache.getOrSet(
-      'categories:admin_all',
+      cacheKey,
       async () => {
         const supabase = createAdminClient();
 
+        let catQuery = supabase.from('categories').select('*');
+        if (isDefault) {
+          catQuery = catQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+        } else {
+          catQuery = catQuery.eq('restaurant_id', tenantId);
+        }
+
         const [catRes, settingsRes] = await Promise.all([
-          supabase
-            .from('categories')
-            .select('*')
+          catQuery
             .order('display_order', { ascending: true })
             .order('name', { ascending: true }),
           supabase
             .from('site_settings')
             .select('value')
             .eq('key', 'category_kitchen_settings')
-            .single(),
+            .maybeSingle(),
         ]);
 
         if (catRes.error) throw new Error(catRes.error.message);
@@ -74,7 +85,8 @@ export async function POST(req: Request) {
   }
   try {
     const body = await req.json();
-    const supabase = createAdminClient();
+    const tenant = await resolveTenantFromRequest(req);
+    const targetRestId = auth.user?.restaurantId || tenant.id;
 
     const insertPayload: Record<string, any> = {
       name: body.name,
@@ -84,6 +96,7 @@ export async function POST(req: Request) {
       is_active: body.is_active ?? true,
       menu_type: body.menu_type || 'ambos',
       image: body.image || '',
+      restaurant_id: targetRestId,
     };
 
     // Intentar con columnas dedicadas

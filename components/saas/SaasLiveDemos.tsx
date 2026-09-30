@@ -114,16 +114,16 @@ export default function SaasLiveDemos() {
                 className="group relative bg-neutral-900/70 border border-neutral-800/90 rounded-2xl p-6 sm:p-8 hover:border-neutral-700 transition-all duration-300 hover:shadow-2xl flex flex-col justify-between"
               >
                 <div>
-                  <div className="flex items-start justify-between gap-4 mb-4">
-                    <div className="flex items-center gap-3">
-                      <div className={`w-12 h-12 rounded-xl bg-gradient-to-tr ${demo.color} flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform`}>
+                  <div className="flex items-start justify-between gap-3 sm:gap-4 mb-4">
+                    <div className="flex items-start gap-3 min-w-0 flex-1">
+                      <div className={`w-12 h-12 rounded-xl bg-gradient-to-tr ${demo.color} flex items-center justify-center shadow-lg group-hover:scale-105 transition-transform shrink-0`}>
                         <Icon className="w-6 h-6 text-white" />
                       </div>
-                      <div>
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded border ${demo.badgeColor}`}>
+                      <div className="min-w-0 flex-1">
+                        <span className={`inline-block text-[11px] font-bold px-2 py-0.5 rounded border ${demo.badgeColor}`}>
                           {demo.badge}
                         </span>
-                        <h3 className="text-xl font-heading font-bold text-white mt-1 group-hover:text-orange-400 transition-colors">
+                        <h3 className="text-lg sm:text-xl font-heading font-bold text-white mt-1 group-hover:text-orange-400 transition-colors break-words">
                           {demo.title}
                         </h3>
                       </div>
@@ -131,7 +131,7 @@ export default function SaasLiveDemos() {
 
                     <Link
                       href={demo.href}
-                      className="p-2 rounded-lg bg-neutral-800 text-neutral-300 group-hover:bg-orange-600 group-hover:text-white transition-colors"
+                      className="p-2 rounded-lg bg-neutral-800 text-neutral-300 group-hover:bg-orange-600 group-hover:text-white transition-colors shrink-0"
                       title="Abrir demo en vivo"
                     >
                       <ArrowUpRight className="w-5 h-5" />

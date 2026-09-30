@@ -11,6 +11,8 @@ export interface AdminAuthResult {
     name: string;
     role: string;
     isSuperAdmin?: boolean;
+    restaurantId?: string;
+    accountId?: string;
   };
   error?: string;
 }
@@ -106,6 +108,7 @@ export async function verifyAdminAuth(
       };
     }
 
+    const restaurantId = payload.restaurantId || payload.accountId || payload.tenantId || '';
     return {
       authorized: true,
       user: {
@@ -114,6 +117,8 @@ export async function verifyAdminAuth(
         name: payload.name || '',
         role: role || (isSuper ? 'superadmin' : 'admin'),
         isSuperAdmin: isSuper,
+        restaurantId,
+        accountId: restaurantId,
       },
     };
   } catch (err: any) {

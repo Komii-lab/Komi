@@ -384,7 +384,7 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
           {/* 5. Enlace rápido: Ver Tienda Online */}
           <div className="pt-2">
             <Link
-              href="/t/quebravazo"
+              href={`/t/${user?.storeSlug || "quebravazo"}`}
               target="_blank"
               title="Ver Tienda Online (Pestaña nueva)"
               className={`flex items-center gap-3 rounded-2xl text-xs font-semibold text-stone-400 hover:text-emerald-400 hover:bg-stone-800/50 transition-all ${

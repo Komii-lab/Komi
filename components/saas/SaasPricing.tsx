@@ -68,7 +68,7 @@ export default function SaasPricing() {
         "Gerente de cuenta y asesor 24/7"
       ],
       cta: "Contactar a Ventas",
-      href: "/register?plan=enterprise"
+      href: "https://wa.me/51983495868?text=Hola,%20deseo%20informaci%C3%B3n%20sobre%20el%20Plan%20Enterprise%20de%20Komi%20SaaS"
     }
   ];
 
@@ -88,14 +88,15 @@ export default function SaasPricing() {
           </p>
 
           {/* Toggle Facturación Mensual / Anual */}
-          <div className="pt-4 flex items-center justify-center gap-3">
-            <span className={`text-sm ${!annualBilling ? 'text-white font-semibold' : 'text-neutral-400'}`}>
+          <div className="pt-4 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
+            <span className={`text-xs sm:text-sm ${!annualBilling ? 'text-white font-semibold' : 'text-neutral-400'}`}>
               Facturación Mensual
             </span>
             <button
               type="button"
               onClick={() => setAnnualBilling(!annualBilling)}
-              className="w-14 h-8 bg-neutral-800 rounded-full p-1 transition-colors relative cursor-pointer"
+              className="w-14 h-8 bg-neutral-800 rounded-full p-1 transition-colors relative cursor-pointer shrink-0"
+              aria-label="Alternar facturación anual"
             >
               <div
                 className={`w-6 h-6 rounded-full bg-orange-500 transition-transform ${
@@ -103,7 +104,7 @@ export default function SaasPricing() {
                 }`}
               />
             </button>
-            <span className={`text-sm flex items-center gap-1.5 ${annualBilling ? 'text-white font-semibold' : 'text-neutral-400'}`}>
+            <span className={`text-xs sm:text-sm flex items-center gap-1.5 ${annualBilling ? 'text-white font-semibold' : 'text-neutral-400'}`}>
               Facturación Anual
               <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-full font-bold border border-emerald-500/30">
                 20% OFF
@@ -119,9 +120,9 @@ export default function SaasPricing() {
             return (
               <div
                 key={plan.id}
-                className={`relative rounded-3xl p-8 flex flex-col justify-between transition-all duration-300 ${
+                className={`relative rounded-3xl p-6 sm:p-8 flex flex-col justify-between transition-all duration-300 ${
                   plan.popular
-                    ? "bg-gradient-to-b from-neutral-900 to-neutral-950 border-2 border-orange-500 shadow-2xl shadow-orange-500/10 scale-105 z-10"
+                    ? "bg-gradient-to-b from-neutral-900 to-neutral-950 border-2 border-orange-500 shadow-2xl shadow-orange-500/10 lg:scale-105 z-10"
                     : "bg-neutral-900/60 border border-neutral-800 hover:border-neutral-700"
                 }`}
               >

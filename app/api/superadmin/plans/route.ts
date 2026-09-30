@@ -20,6 +20,11 @@ export async function POST(req: Request) {
     if (!auth.authorized) return unauthorizedResponse(auth.error);
 
     const body = await req.json();
+    if (body.action === 'reset') {
+      const plans = await superAdminService.resetPlansToDefault();
+      return NextResponse.json({ ok: true, data: plans });
+    }
+
     if (!body.name || !body.slug || body.priceMonthly === undefined) {
       return NextResponse.json({ ok: false, error: 'Nombre, slug y precio mensual son requeridos' }, { status: 400 });
     }

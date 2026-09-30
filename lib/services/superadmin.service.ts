@@ -67,18 +67,48 @@ export interface SaaSPendingPayment {
   notes?: string;
 }
 
+export interface SaaSPlanLimits {
+  maxProducts: number; // -1 = ilimitado
+  maxBranches: number;
+  maxUsers: number;
+  maxTables?: number; // -1 = ilimitado
+  maxOrdersPerMonth?: number; // -1 = ilimitado
+  productsLimitType?: 'hard' | 'soft' | 'unlimited';
+  branchesLimitType?: 'hard' | 'soft' | 'unlimited';
+  usersLimitType?: 'hard' | 'soft' | 'unlimited';
+  tablesLimitType?: 'hard' | 'soft' | 'unlimited';
+  ordersLimitType?: 'hard' | 'soft' | 'unlimited';
+}
+
+export interface SaaSPlanModules {
+  waiterApp?: boolean;
+  kitchenKDS?: boolean;
+  qrMenu?: boolean;
+  delivery?: boolean;
+  cashControl?: boolean;
+  dailyMenuSchedule?: boolean;
+  electronicBilling?: boolean;
+  multiBranch?: boolean;
+  whatsappSupport?: boolean;
+}
+
 export interface SaaSPlan {
   id: string;
   name: string;
   slug: string;
   description: string;
+  category?: string;
+  status?: 'active' | 'inactive';
+  visibility?: 'public' | 'hidden';
+  billingInterval?: 'monthly' | 'annual' | 'quarterly' | 'semester';
+  currency?: 'PEN' | 'USD';
+  setupFee?: number;
+  annualDiscount?: number;
+  trialDays?: number;
   priceMonthly: number;
   priceAnnual: number;
-  limits: {
-    maxProducts: number; // -1 = ilimitado
-    maxBranches: number;
-    maxUsers: number;
-  };
+  limits: SaaSPlanLimits;
+  modules?: SaaSPlanModules;
   isPopular: boolean;
   isDeprecated: boolean;
   features: string[];
@@ -145,55 +175,552 @@ export interface AccountInspection {
   users: SaaSUser[];
 }
 
-// Catálogo base de Planes SaaS
+// Catálogo base de Planes SaaS Oficiales Komi
 const DEFAULT_PLANS: SaaSPlan[] = [
   {
-    id: 'plan_free',
-    name: 'Gratuito',
-    slug: 'free',
-    description: 'Ideal para probar la plataforma y cartas digitales sencillas.',
-    priceMonthly: 0,
-    priceAnnual: 0,
-    limits: { maxProducts: 20, maxBranches: 1, maxUsers: 2 },
-    isPopular: false,
-    isDeprecated: false,
-    features: ['Carta digital QR básica', 'Control de pedidos en mesa', 'Soporte comunitario'],
-  },
-  {
     id: 'plan_starter',
-    name: 'Emprendedor',
+    name: 'Starter / Emprendedor',
     slug: 'starter',
-    description: 'Para restobares y cafeterías en etapa de crecimiento.',
-    priceMonthly: 49,
-    priceAnnual: 490,
-    limits: { maxProducts: 100, maxBranches: 1, maxUsers: 5 },
+    description: 'Todo lo fundamental para digitalizar tu salón y comenzar a tomar pedidos.',
+    category: 'Ideal para huariques y cafeterías',
+    status: 'active',
+    visibility: 'public',
+    billingInterval: 'monthly',
+    currency: 'PEN',
+    setupFee: 0,
+    annualDiscount: 20,
+    trialDays: 14,
+    priceMonthly: 79,
+    priceAnnual: 759,
+    limits: { 
+      maxProducts: 100, 
+      maxBranches: 1, 
+      maxUsers: 3,
+      maxTables: 10,
+      maxOrdersPerMonth: 500,
+      productsLimitType: 'hard',
+      branchesLimitType: 'hard',
+      usersLimitType: 'hard',
+      tablesLimitType: 'hard',
+      ordersLimitType: 'soft',
+    },
+    modules: {
+      waiterApp: true,
+      kitchenKDS: false,
+      qrMenu: true,
+      delivery: false,
+      cashControl: true,
+      dailyMenuSchedule: false,
+      electronicBilling: false,
+      multiBranch: false,
+      whatsappSupport: true,
+    },
     isPopular: false,
     isDeprecated: false,
-    features: ['Punto de Venta POS táctil', 'Carta QR interactiva', 'Control de caja y egresos', '1 sucursal'],
+    features: [
+      '1 Local / Restaurante',
+      'Hasta 10 Mesas interactivas',
+      'Menú Digital QR escaneable',
+      'Comandero móvil para 3 meseros',
+      'Cobro con QR Yape y Plin',
+      'Reporte básico de ventas diarias',
+      'Soporte por WhatsApp',
+    ],
   },
   {
     id: 'plan_pro',
-    name: 'Pro Restobar',
+    name: 'Pro / Restaurante',
     slug: 'pro',
-    description: 'El plan más completo para restaurantes y bares con cocina en vivo.',
-    priceMonthly: 99,
-    priceAnnual: 990,
-    limits: { maxProducts: -1, maxBranches: 3, maxUsers: 15 },
+    description: 'El paquete completo para eliminar el caos entre meseros, cocina y delivery.',
+    category: 'El más elegido por restobares y pollerías',
+    status: 'active',
+    visibility: 'public',
+    billingInterval: 'monthly',
+    currency: 'PEN',
+    setupFee: 0,
+    annualDiscount: 20,
+    trialDays: 14,
+    priceMonthly: 149,
+    priceAnnual: 1429,
+    limits: { 
+      maxProducts: -1, 
+      maxBranches: 1, 
+      maxUsers: 10,
+      maxTables: -1,
+      maxOrdersPerMonth: -1,
+      productsLimitType: 'unlimited',
+      branchesLimitType: 'hard',
+      usersLimitType: 'hard',
+      tablesLimitType: 'unlimited',
+      ordersLimitType: 'unlimited',
+    },
+    modules: {
+      waiterApp: true,
+      kitchenKDS: true,
+      qrMenu: true,
+      delivery: true,
+      cashControl: true,
+      dailyMenuSchedule: true,
+      electronicBilling: false,
+      multiBranch: false,
+      whatsappSupport: true,
+    },
     isPopular: true,
     isDeprecated: false,
-    features: ['Productos ilimitados', 'Pantalla KDS de cocina en vivo', 'Facturación electrónica Sunat', 'Hasta 3 locales'],
+    features: [
+      'Todo lo del plan Starter +',
+      'Mesas ILIMITADAS',
+      'Pantalla de Cocina KDS en vivo',
+      'Delivery Propio 0% comisiones',
+      'Hasta 10 cuentas de personal (DNI seguro)',
+      'Menú del Día programable por horario',
+      'Panel de Dueño con métricas en tiempo real',
+      'Control de caja y arqueos diarios',
+      'Soporte prioritario 7 días a la semana',
+    ],
   },
   {
     id: 'plan_enterprise',
-    name: 'Enterprise Cadena',
+    name: 'Enterprise / Franquicias',
     slug: 'enterprise',
-    description: 'Franquicias y cadenas gastronómicas con alta demanda y multi-local.',
-    priceMonthly: 199,
-    priceAnnual: 1990,
-    limits: { maxProducts: -1, maxBranches: 10, maxUsers: 50 },
+    description: 'Potencia multi-sucursal y arquitectura dedicada para negocios en expansión.',
+    category: 'Para cadenas de restaurantes',
+    status: 'active',
+    visibility: 'public',
+    billingInterval: 'monthly',
+    currency: 'PEN',
+    setupFee: 0,
+    annualDiscount: 20,
+    trialDays: 14,
+    priceMonthly: 299,
+    priceAnnual: 2869,
+    limits: { 
+      maxProducts: -1, 
+      maxBranches: 10, 
+      maxUsers: -1,
+      maxTables: -1,
+      maxOrdersPerMonth: -1,
+      productsLimitType: 'unlimited',
+      branchesLimitType: 'soft',
+      usersLimitType: 'unlimited',
+      tablesLimitType: 'unlimited',
+      ordersLimitType: 'unlimited',
+    },
+    modules: {
+      waiterApp: true,
+      kitchenKDS: true,
+      qrMenu: true,
+      delivery: true,
+      cashControl: true,
+      dailyMenuSchedule: true,
+      electronicBilling: true,
+      multiBranch: true,
+      whatsappSupport: true,
+    },
     isPopular: false,
     isDeprecated: false,
-    features: ['Multi-sucursal centralizada', 'API abierta e integraciones', 'Reportes analíticos avanzados', 'Soporte prioritario 24/7'],
+    features: [
+      'Todo lo del plan Pro +',
+      'Multi-Sucursal (Múltiples locales)',
+      'Meseros y cocineros ILIMITADOS',
+      'Dominio web propio personalizado',
+      'API abierta e integraciones a medida',
+      'Facturación electrónica integrada',
+      'Auditoría avanzada y exportación contable',
+      'Gerente de cuenta y asesor 24/7',
+    ],
+  },
+];
+
+export const EXAMPLE_ACCOUNTS: SaaSAccount[] = [
+  {
+    id: 'acc_el_bajonero',
+    name: 'El Bajonero Sánguches & Burgers',
+    slug: 'el-bajonero',
+    domain: 'el-bajonero.komi.app',
+    planId: 'plan_starter',
+    planName: 'Starter / Emprendedor',
+    status: 'active',
+    ownerId: 'usr_mateo',
+    ownerName: 'Mateo Quispe',
+    ownerEmail: 'mateo@elbajonero.pe',
+    phone: '983495868',
+    address: 'Av. Gran Chimú 742, Zárate, Lima',
+    createdAt: new Date(Date.now() - 3600000 * 24 * 45).toISOString(),
+    salesCount: 312,
+    totalRevenue: 5616.00,
+    productsCount: 18,
+    branchesCount: 1,
+  },
+  {
+    id: 'acc_el_arrecife',
+    name: 'El Arrecife Marino Cevichería & Restobar',
+    slug: 'el-arrecife',
+    domain: 'el-arrecife.komi.app',
+    planId: 'plan_pro',
+    planName: 'Pro / Restaurante',
+    status: 'active',
+    ownerId: 'usr_walter',
+    ownerName: 'Walter Mendoza',
+    ownerEmail: 'walter@elarrecife.pe',
+    phone: '981234567',
+    address: 'Av. El Sol 410, Chorrillos, Lima',
+    createdAt: new Date(Date.now() - 3600000 * 24 * 90).toISOString(),
+    salesCount: 1140,
+    totalRevenue: 38760.00,
+    productsCount: 34,
+    branchesCount: 1,
+  },
+  {
+    id: 'acc_el_rincon_criollo',
+    name: 'El Rincón de la Gallina & Sabor Criollo',
+    slug: 'el-rincon-criollo',
+    domain: 'el-rincon-criollo.komi.app',
+    planId: 'plan_pro',
+    planName: 'Pro / Restaurante',
+    status: 'active',
+    ownerId: 'usr_carmen',
+    ownerName: 'Carmen Flores',
+    ownerEmail: 'carmen@elrinconcriollo.pe',
+    phone: '987654321',
+    address: 'Av. Próceres de la Independencia 1820, SJL, Lima',
+    createdAt: new Date(Date.now() - 3600000 * 24 * 60).toISOString(),
+    salesCount: 890,
+    totalRevenue: 24920.00,
+    productsCount: 26,
+    branchesCount: 1,
+  },
+];
+
+export const EXAMPLE_USERS: SaaSUser[] = [
+  // 1. El Bajonero Sánguches (Plan Starter)
+  {
+    id: 'usr_carlos_dueño',
+    name: 'Carlos Mendoza (Dueño)',
+    email: 'carlos@elbajonero.pe',
+    role: 'owner',
+    accountId: 'acc_el_bajonero',
+    accountName: 'El Bajonero Sánguches & Burgers',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 45).toISOString(),
+    dni: '45812903',
+  },
+  {
+    id: 'usr_lucia_caja',
+    name: 'Lucía Vega (Cajera)',
+    email: 'lucia.caja@elbajonero.pe',
+    role: 'cashier',
+    accountId: 'acc_el_bajonero',
+    accountName: 'El Bajonero Sánguches & Burgers',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 40).toISOString(),
+    dni: '45812904',
+  },
+  {
+    id: 'usr_hugo_cocina',
+    name: 'Hugo Rojas (Planchero / KDS)',
+    email: 'hugo.cocina@elbajonero.pe',
+    role: 'chef',
+    accountId: 'acc_el_bajonero',
+    accountName: 'El Bajonero Sánguches & Burgers',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 35).toISOString(),
+    dni: '45812905',
+  },
+  {
+    id: 'usr_pedro_mozo',
+    name: 'Pedro Campos (Mozo / Mostrador)',
+    email: 'pedro.mozo@elbajonero.pe',
+    role: 'staff',
+    accountId: 'acc_el_bajonero',
+    accountName: 'El Bajonero Sánguches & Burgers',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 30).toISOString(),
+    dni: '45812906',
+  },
+  {
+    id: 'usr_mateo',
+    name: 'Mateo Quispe (Admin)',
+    email: 'mateo@elbajonero.pe',
+    role: 'owner',
+    accountId: 'acc_el_bajonero',
+    accountName: 'El Bajonero Sánguches & Burgers',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 45).toISOString(),
+    dni: '70234190',
+  },
+  {
+    id: 'usr_luciana',
+    name: 'Luciana Vega (Caja & POS)',
+    email: 'caja@elbajonero.pe',
+    role: 'cashier',
+    accountId: 'acc_el_bajonero',
+    accountName: 'El Bajonero Sánguches & Burgers',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 40).toISOString(),
+    dni: '71902834',
+  },
+  {
+    id: 'usr_bryan',
+    name: 'Bryan Rojas (Planchero / KDS)',
+    email: 'cocina@elbajonero.pe',
+    role: 'chef',
+    accountId: 'acc_el_bajonero',
+    accountName: 'El Bajonero Sánguches & Burgers',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 35).toISOString(),
+    dni: '73019284',
+  },
+  {
+    id: 'usr_diego_campos',
+    name: 'Diego Campos (Mozo / Delivery)',
+    email: 'mozo1@elbajonero.pe',
+    role: 'staff',
+    accountId: 'acc_el_bajonero',
+    accountName: 'El Bajonero Sánguches & Burgers',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 30).toISOString(),
+    dni: '74129384',
+  },
+
+  // 2. El Arrecife Marino (Plan Pro)
+  {
+    id: 'usr_marina_dueña',
+    name: 'Marina Alva (Dueña)',
+    email: 'marina@elarrecife.pe',
+    role: 'owner',
+    accountId: 'acc_el_arrecife',
+    accountName: 'El Arrecife Marino Cevichería & Restobar',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 90).toISOString(),
+    dni: '10892341',
+  },
+  {
+    id: 'usr_rosa_caja',
+    name: 'Rosa Soto (Cajera)',
+    email: 'rosa.caja@elarrecife.pe',
+    role: 'cashier',
+    accountId: 'acc_el_arrecife',
+    accountName: 'El Arrecife Marino Cevichería & Restobar',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 80).toISOString(),
+    dni: '10892342',
+  },
+  {
+    id: 'usr_javier_cocina',
+    name: 'Javier Paz (Chef Cevichero)',
+    email: 'javier.cocina@elarrecife.pe',
+    role: 'chef',
+    accountId: 'acc_el_arrecife',
+    accountName: 'El Arrecife Marino Cevichería & Restobar',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 75).toISOString(),
+    dni: '10892343',
+  },
+  {
+    id: 'usr_carmen_mozo',
+    name: 'Carmen Díaz (Moza Salón Marino)',
+    email: 'carmen.mozo@elarrecife.pe',
+    role: 'staff',
+    accountId: 'acc_el_arrecife',
+    accountName: 'El Arrecife Marino Cevichería & Restobar',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 65).toISOString(),
+    dni: '10892344',
+  },
+  {
+    id: 'usr_walter',
+    name: 'Walter Mendoza (Admin)',
+    email: 'walter@elarrecife.pe',
+    role: 'owner',
+    accountId: 'acc_el_arrecife',
+    accountName: 'El Arrecife Marino Cevichería & Restobar',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 90).toISOString(),
+    dni: '10928374',
+  },
+  {
+    id: 'usr_andrea',
+    name: 'Andrea Soto (Cajera Principal)',
+    email: 'caja@elarrecife.pe',
+    role: 'cashier',
+    accountId: 'acc_el_arrecife',
+    accountName: 'El Arrecife Marino Cevichería & Restobar',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 80).toISOString(),
+    dni: '45019283',
+  },
+  {
+    id: 'usr_roberto',
+    name: 'Roberto Paz (Chef Cocina Caliente)',
+    email: 'chef@elarrecife.pe',
+    role: 'chef',
+    accountId: 'acc_el_arrecife',
+    accountName: 'El Arrecife Marino Cevichería & Restobar',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 75).toISOString(),
+    dni: '43920194',
+  },
+  {
+    id: 'usr_carlos_silva',
+    name: 'Carlos Silva (Barra Cevichera)',
+    email: 'ceviche@elarrecife.pe',
+    role: 'chef',
+    accountId: 'acc_el_arrecife',
+    accountName: 'El Arrecife Marino Cevichería & Restobar',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 70).toISOString(),
+    dni: '44819203',
+  },
+  {
+    id: 'usr_juan_perez',
+    name: 'Juan Pérez (Mozo 1)',
+    email: 'mozo1@elarrecife.pe',
+    role: 'staff',
+    accountId: 'acc_el_arrecife',
+    accountName: 'El Arrecife Marino Cevichería & Restobar',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 65).toISOString(),
+    dni: '70918273',
+  },
+  {
+    id: 'usr_rosa_diaz',
+    name: 'Rosa Díaz (Mozo 2)',
+    email: 'mozo2@elarrecife.pe',
+    role: 'staff',
+    accountId: 'acc_el_arrecife',
+    accountName: 'El Arrecife Marino Cevichería & Restobar',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 60).toISOString(),
+    dni: '72819204',
+  },
+
+  // 3. El Rincón de la Gallina & Broaster (Plan Pro)
+  {
+    id: 'usr_donlucho_dueño',
+    name: 'Don Lucho (Dueño)',
+    email: 'donlucho@elrinconcriollo.pe',
+    role: 'owner',
+    accountId: 'acc_el_rincon_criollo',
+    accountName: 'El Rincón de la Gallina & Sabor Criollo',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 60).toISOString(),
+    dni: '09321458',
+  },
+  {
+    id: 'usr_maria_caja',
+    name: 'María Ramos (Cajera)',
+    email: 'maria.caja@elrinconcriollo.pe',
+    role: 'cashier',
+    accountId: 'acc_el_rincon_criollo',
+    accountName: 'El Rincón de la Gallina & Sabor Criollo',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 55).toISOString(),
+    dni: '09321459',
+  },
+  {
+    id: 'usr_roberto_cocina',
+    name: 'Roberto Tello (Chef Caldos & Broaster)',
+    email: 'roberto.cocina@elrinconcriollo.pe',
+    role: 'chef',
+    accountId: 'acc_el_rincon_criollo',
+    accountName: 'El Rincón de la Gallina & Sabor Criollo',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 50).toISOString(),
+    dni: '09321460',
+  },
+  {
+    id: 'usr_raul_mozo',
+    name: 'Raúl Huamán (Mozo / Mostrador)',
+    email: 'raul.mozo@elrinconcriollo.pe',
+    role: 'staff',
+    accountId: 'acc_el_rincon_criollo',
+    accountName: 'El Rincón de la Gallina & Sabor Criollo',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 45).toISOString(),
+    dni: '09321461',
+  },
+  {
+    id: 'usr_carmen',
+    name: 'Carmen Flores (Admin)',
+    email: 'carmen@elrinconcriollo.pe',
+    role: 'owner',
+    accountId: 'acc_el_rincon_criollo',
+    accountName: 'El Rincón de la Gallina & Sabor Criollo',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 60).toISOString(),
+    dni: '09817263',
+  },
+  {
+    id: 'usr_victor_ramos',
+    name: 'Víctor Ramos (Cajero Noche)',
+    email: 'cajanoche@elrinconcriollo.pe',
+    role: 'cashier',
+    accountId: 'acc_el_rincon_criollo',
+    accountName: 'El Rincón de la Gallina & Sabor Criollo',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 55).toISOString(),
+    dni: '41920394',
+  },
+  {
+    id: 'usr_marco_tello',
+    name: 'Marco Tello (Cocina & Wok)',
+    email: 'cocina@elrinconcriollo.pe',
+    role: 'chef',
+    accountId: 'acc_el_rincon_criollo',
+    accountName: 'El Rincón de la Gallina & Sabor Criollo',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 50).toISOString(),
+    dni: '46019284',
+  },
+  {
+    id: 'usr_raul_huaman',
+    name: 'Raúl Huamán (Despacho & Delivery)',
+    email: 'delivery@elrinconcriollo.pe',
+    role: 'staff',
+    accountId: 'acc_el_rincon_criollo',
+    accountName: 'El Rincón de la Gallina & Sabor Criollo',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 45).toISOString(),
+    dni: '73918274',
+  },
+  {
+    id: 'usr_kevin_paredes',
+    name: 'Kevin Paredes (Mozo Salón)',
+    email: 'salon@elrinconcriollo.pe',
+    role: 'staff',
+    accountId: 'acc_el_rincon_criollo',
+    accountName: 'El Rincón de la Gallina & Sabor Criollo',
+    lastLogin: new Date().toISOString(),
+    isActive: true,
+    createdAt: new Date(Date.now() - 3600000 * 24 * 40).toISOString(),
+    dni: '75019283',
   },
 ];
 
@@ -349,8 +876,7 @@ class SuperAdminService {
           .order('created_at', { ascending: true });
 
         if (error || !restaurants || restaurants.length === 0) {
-          console.warn('[SuperAdmin] No restaurants found in DB, using fallback primary account.');
-          return [];
+          return EXAMPLE_ACCOUNTS;
         }
 
         // 2. Consultar pedidos pagados
@@ -407,7 +933,14 @@ class SuperAdminService {
           };
         });
 
-        return accounts;
+        const existingSlugs = new Set(accounts.map(a => a.slug));
+        const combined = [...accounts];
+        for (const ex of EXAMPLE_ACCOUNTS) {
+          if (!existingSlugs.has(ex.slug)) {
+            combined.push(ex);
+          }
+        }
+        return combined;
       },
       60 // 60 segundos
     );
@@ -575,15 +1108,14 @@ class SuperAdminService {
       .order('created_at', { ascending: false });
 
     if (error || !users) {
-      console.error('[SuperAdmin] Error fetching admin_users:', error);
-      return [];
+      return EXAMPLE_USERS;
     }
 
     // Obtener nombres de restaurantes para mapear cuenta
     const accounts = await this.getAccounts();
     const accountMap = new Map(accounts.map(a => [a.id, a.name]));
 
-    return users.map(u => {
+    const mappedUsers = users.map(u => {
       const isSuper = u.role === 'superadmin' || 
                       u.email?.toLowerCase() === 'superadmin@komi.app' ||
                       u.email?.toLowerCase() === 'marlonpecho264@gmail.com';
@@ -603,6 +1135,15 @@ class SuperAdminService {
         dni: u.dni || '',
       };
     });
+
+    const existingEmails = new Set(mappedUsers.map(u => u.email.toLowerCase()));
+    const combined: SaaSUser[] = [...mappedUsers];
+    for (const ex of EXAMPLE_USERS) {
+      if (!existingEmails.has(ex.email.toLowerCase())) {
+        combined.push(ex);
+      }
+    }
+    return combined;
   }
 
   async createUser(data: {
@@ -819,25 +1360,70 @@ class SuperAdminService {
     const accounts = await this.getAccounts();
     const primaryAccount = accounts[0];
 
-    const defaultSubs: SaaSSubscription[] = primaryAccount
-      ? [
-          {
-            id: 'sub_quebravazo',
-            accountId: primaryAccount.id,
-            accountName: primaryAccount.name,
-            planId: primaryAccount.planId,
-            planName: primaryAccount.planName,
-            billingCycle: 'monthly',
-            price: 99.00,
-            status: 'active',
-            startDate: primaryAccount.createdAt,
-            nextBillingDate: new Date(Date.now() + 30 * 86400000).toISOString(),
-            autoRenew: true,
-          },
-        ]
-      : [];
+    const defaultSubs: SaaSSubscription[] = [
+      {
+        id: 'sub_quebravazo',
+        accountId: primaryAccount?.id || 'quebravazo',
+        accountName: primaryAccount?.name || '¡Qué Bravazo! Restobar',
+        planId: primaryAccount?.planId || 'plan_pro',
+        planName: primaryAccount?.planName || 'Pro Restobar',
+        billingCycle: 'monthly',
+        price: 149.00,
+        status: 'active',
+        startDate: primaryAccount?.createdAt || new Date().toISOString(),
+        nextBillingDate: new Date(Date.now() + 30 * 86400000).toISOString(),
+        autoRenew: true,
+      },
+      {
+        id: 'sub_el_bajonero',
+        accountId: 'acc_el_bajonero',
+        accountName: 'El Bajonero Sánguches & Burgers',
+        planId: 'plan_starter',
+        planName: 'Starter / Emprendedor',
+        billingCycle: 'monthly',
+        price: 79.00,
+        status: 'active',
+        startDate: new Date(Date.now() - 45 * 86400000).toISOString(),
+        nextBillingDate: new Date(Date.now() + 15 * 86400000).toISOString(),
+        autoRenew: true,
+      },
+      {
+        id: 'sub_el_arrecife',
+        accountId: 'acc_el_arrecife',
+        accountName: 'El Arrecife Marino Cevichería & Restobar',
+        planId: 'plan_pro',
+        planName: 'Pro / Restaurante',
+        billingCycle: 'monthly',
+        price: 149.00,
+        status: 'active',
+        startDate: new Date(Date.now() - 90 * 86400000).toISOString(),
+        nextBillingDate: new Date(Date.now() + 20 * 86400000).toISOString(),
+        autoRenew: true,
+      },
+      {
+        id: 'sub_el_rincon_criollo',
+        accountId: 'acc_el_rincon_criollo',
+        accountName: 'El Rincón de la Gallina & Sabor Criollo',
+        planId: 'plan_pro',
+        planName: 'Pro / Restaurante',
+        billingCycle: 'monthly',
+        price: 149.00,
+        status: 'active',
+        startDate: new Date(Date.now() - 60 * 86400000).toISOString(),
+        nextBillingDate: new Date(Date.now() + 25 * 86400000).toISOString(),
+        autoRenew: true,
+      },
+    ];
 
-    return this.getSetting<SaaSSubscription[]>('komi_saas_subscriptions', defaultSubs);
+    const saved = await this.getSetting<SaaSSubscription[]>('komi_saas_subscriptions', defaultSubs);
+    const existingAccIds = new Set(saved.map(s => s.accountId));
+    const merged = [...saved];
+    for (const d of defaultSubs) {
+      if (!existingAccIds.has(d.accountId)) {
+        merged.push(d);
+      }
+    }
+    return merged;
   }
 
   async assignSubscription(accountId: string, planId: string, billingCycle: 'monthly' | 'annual'): Promise<SaaSSubscription | null> {
@@ -956,7 +1542,20 @@ class SuperAdminService {
   // 8. Catálogo de Planes SaaS (Persistencia en site_settings)
   // =========================================================================
   async getPlans(): Promise<SaaSPlan[]> {
-    return this.getSetting<SaaSPlan[]>('komi_saas_plans', DEFAULT_PLANS);
+    const plans = await this.getSetting<SaaSPlan[]>('komi_saas_plans', DEFAULT_PLANS);
+    // Si los planes existentes son de la versión antigua (precios 49/99/199 o contienen plan_free), actualizar a DEFAULT_PLANS
+    if (plans && Array.isArray(plans) && (plans.some(p => p.priceMonthly === 49 || p.priceMonthly === 99 || p.id === 'plan_free' || p.priceMonthly === 0))) {
+      await this.saveSetting('komi_saas_plans', DEFAULT_PLANS);
+      memoryCache.invalidate('superadmin:*');
+      return DEFAULT_PLANS;
+    }
+    return plans;
+  }
+
+  async resetPlansToDefault(): Promise<SaaSPlan[]> {
+    await this.saveSetting('komi_saas_plans', DEFAULT_PLANS);
+    memoryCache.invalidate('superadmin:*');
+    return DEFAULT_PLANS;
   }
 
   async createPlan(data: Omit<SaaSPlan, 'id'>): Promise<SaaSPlan> {

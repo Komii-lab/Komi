@@ -5,14 +5,13 @@ import SaasLiveDemos from "@/components/saas/SaasLiveDemos";
 import SaasFeatures from "@/components/saas/SaasFeatures";
 import SaasCalculator from "@/components/saas/SaasCalculator";
 import SaasPricing from "@/components/saas/SaasPricing";
-import SaasTestimonials from "@/components/saas/SaasTestimonials";
 import SaasFaq from "@/components/saas/SaasFaq";
 import SaasCta from "@/components/saas/SaasCta";
 import SaasFooter from "@/components/saas/SaasFooter";
 
 export default function SaasLandingPage() {
   return (
-    <div className="min-h-screen bg-neutral-950 text-white selection:bg-orange-500 selection:text-white">
+    <div className="min-h-screen bg-neutral-950 text-white selection:bg-orange-500 selection:text-white overflow-x-hidden w-full max-w-[100vw] relative">
       {/* Header SaaS con accesos directos y navegación */}
       <SaasHeader />
 
@@ -30,9 +29,6 @@ export default function SaasLandingPage() {
 
       {/* Planes y Precios Transparentes */}
       <SaasPricing />
-
-      {/* Testimonios y Casos de Éxito de Restaurantes */}
-      <SaasTestimonials />
 
       {/* Preguntas Frecuentes Acordeón */}
       <SaasFaq />

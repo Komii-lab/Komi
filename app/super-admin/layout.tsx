@@ -20,7 +20,6 @@ import {
   ChevronDown,
   Menu,
   X,
-  ArrowLeft,
   Sparkles,
   ExternalLink
 } from "lucide-react";
@@ -190,21 +189,6 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
               </Link>
             );
           })}
-
-          <div className="pt-3 border-t border-stone-800/80">
-            <Link
-              href="/admin"
-              title="Volver a Restaurante Regular"
-              className={`flex items-center gap-3 rounded-2xl text-xs font-medium text-stone-400 hover:text-white hover:bg-stone-800/40 transition-colors ${
-                isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2 w-full"
-              }`}
-            >
-              <div className="w-8 h-8 rounded-xl flex items-center justify-center shrink-0 text-stone-400">
-                <ArrowLeft size={16} />
-              </div>
-              {!isCollapsed && <span>Panel Local Restaurante</span>}
-            </Link>
-          </div>
         </nav>
 
         {/* Sección Inferior del Sidebar (Perfil y Logout) */}

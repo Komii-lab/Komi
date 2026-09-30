@@ -23,6 +23,7 @@ import {
   CashierDemoView,
   ChefDemoView,
   StorefrontDemoView,
+  BusinessType,
 } from "@/components/demos/DemoRoleViews";
 
 // ---------------------------------------------------------------------------
@@ -98,21 +99,36 @@ const DEVICES: { key: DeviceKey; label: string; icon: React.ElementType }[] = [
   { key: "mobile", label: "Móvil", icon: Smartphone },
 ];
 
+const BUSINESS_OPTIONS: { key: BusinessType; label: string; plan: string; icon: string; sub: string }[] = [
+  { key: "sangucheria", label: "Sanguchería & Burgers", plan: "Starter S/79", icon: "🥪", sub: "El Bajonero" },
+  { key: "cevicheria", label: "Cevichería & Restobar", plan: "Pro S/149", icon: "🐟", sub: "El Arrecife Marino" },
+  { key: "criollo", label: "Caldos, Criollo & Broaster", plan: "Pro S/149", icon: "🍲", sub: "El Rincón de la Gallina" },
+  { key: "restobar", label: "Restobar & Grill", plan: "Pro S/149", icon: "🍸", sub: "¡Qué Bravazo!" },
+];
+
 // ---------------------------------------------------------------------------
 // Demo content renderer
 // ---------------------------------------------------------------------------
-function DemoContent({ role, compact }: { role: RoleKey; compact?: boolean }) {
+function DemoContent({
+  role,
+  compact,
+  businessType = "sangucheria",
+}: {
+  role: RoleKey;
+  compact?: boolean;
+  businessType?: BusinessType;
+}) {
   switch (role) {
     case "admin":
-      return <AdminDemoView isCompact={compact} />;
+      return <AdminDemoView isCompact={compact} businessType={businessType} />;
     case "waiter":
-      return <WaiterDemoView isCompact={compact} />;
+      return <WaiterDemoView isCompact={compact} businessType={businessType} />;
     case "cashier":
-      return <CashierDemoView isCompact={compact} />;
+      return <CashierDemoView isCompact={compact} businessType={businessType} />;
     case "chef":
-      return <ChefDemoView isCompact={compact} />;
+      return <ChefDemoView isCompact={compact} businessType={businessType} />;
     case "store":
-      return <StorefrontDemoView isCompact={compact} />;
+      return <StorefrontDemoView isCompact={compact} businessType={businessType} />;
   }
 }
 
@@ -296,11 +312,13 @@ function DeviceModal({
   onClose,
   device,
   role,
+  businessType = "sangucheria",
 }: {
   isOpen: boolean;
   onClose: () => void;
   device: DeviceKey;
   role: RoleKey;
+  businessType?: BusinessType;
 }) {
   useEffect(() => {
     if (!isOpen) return;
@@ -396,7 +414,7 @@ function DeviceModal({
             screenW={c.screenW}
             screenH={c.screenH}
           >
-            <DemoContent role={role} />
+            <DemoContent role={role} businessType={businessType} />
           </ScaledScreen>
 
           {/* Bottom bezel decoration */}
@@ -438,6 +456,7 @@ function DemosPageContent() {
       : "admin"
   );
   const [activeDevice, setActiveDevice] = useState<DeviceKey>("laptop");
+  const [businessType, setBusinessType] = useState<BusinessType>("sangucheria");
   const [modalOpen, setModalOpen] = useState(false);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -570,6 +589,39 @@ function DemosPageContent() {
             })}
           </div>
 
+          {/* Business Archetype Switcher */}
+          <div className="w-full max-w-5xl bg-stone-900/70 border border-stone-800 p-3.5 rounded-2xl flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-lg">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="w-2 h-2 rounded-full bg-orange-500 animate-pulse" />
+                <span className="text-xs font-bold uppercase tracking-wider text-orange-400">Restaurante de Ejemplo</span>
+              </div>
+              <p className="text-xs text-stone-400 mt-0.5">Explora la experiencia según el giro del negocio y su plan configurado:</p>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {BUSINESS_OPTIONS.map((b) => {
+                const isSelected = businessType === b.key;
+                return (
+                  <button
+                    key={b.key}
+                    onClick={() => setBusinessType(b.key)}
+                    className={`flex items-center gap-2 p-2 rounded-xl text-left border transition-all text-xs ${
+                      isSelected
+                        ? "bg-orange-500/15 border-orange-500/60 text-white font-medium shadow-sm shadow-orange-500/10"
+                        : "border-stone-800 bg-stone-950/40 text-stone-400 hover:border-stone-700 hover:text-stone-200"
+                    }`}
+                  >
+                    <span className="text-lg shrink-0">{b.icon}</span>
+                    <div className="min-w-0">
+                      <p className="truncate font-semibold text-xs">{b.sub}</p>
+                      <p className="text-[10px] text-stone-400 truncate">{b.plan}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           {/* Role title */}
           <div className="w-full max-w-5xl">
             <div className="flex items-center gap-3">
@@ -612,17 +664,17 @@ function DemosPageContent() {
             <div className="flex items-center justify-center shrink-0">
               {activeDevice === "laptop" && (
                 <LaptopFrame onExpand={openModal}>
-                  <DemoContent role={activeRole} />
+                  <DemoContent role={activeRole} businessType={businessType} />
                 </LaptopFrame>
               )}
               {activeDevice === "tablet" && (
                 <TabletFrame onExpand={openModal}>
-                  <DemoContent role={activeRole} />
+                  <DemoContent role={activeRole} businessType={businessType} />
                 </TabletFrame>
               )}
               {activeDevice === "mobile" && (
                 <MobileFrame onExpand={openModal}>
-                  <DemoContent role={activeRole} />
+                  <DemoContent role={activeRole} businessType={businessType} />
                 </MobileFrame>
               )}
             </div>
@@ -668,6 +720,7 @@ function DemosPageContent() {
         onClose={closeModal}
         device={activeDevice}
         role={activeRole}
+        businessType={businessType}
       />
     </div>
   );

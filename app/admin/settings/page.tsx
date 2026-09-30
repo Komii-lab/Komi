@@ -210,11 +210,11 @@ export default function BusinessSettingsPage() {
 
       // Sincronizar desde base de datos
       Promise.all([
-        fetch("/api/admin/settings?key=restaurant_settings").then((r) => r.json()).catch(() => ({})),
-        fetch("/api/admin/settings?key=komi_store_settings").then((r) => r.json()).catch(() => ({})),
-        fetch("/api/admin/settings?key=restaurant_sunat_settings").then((r) => r.json()).catch(() => ({})),
-        fetch("/api/admin/settings?key=komi_payment_methods_settings").then((r) => r.json()).catch(() => ({})),
-        fetch("/api/admin/media").then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/settings?key=restaurant_settings`).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/settings?key=komi_store_settings`).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/settings?key=restaurant_sunat_settings`).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/settings?key=komi_payment_methods_settings`).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/media`).then((r) => r.json()).catch(() => ({})),
       ]).then(([restRes, storeRes, sunatRes, payRes, mediaRes]) => {
         if (payRes?.value) {
           setPaymentSettings(payRes.value);
@@ -712,7 +712,7 @@ export default function BusinessSettingsPage() {
 
         <div className="flex items-center gap-2">
           <Link
-            href={`/t/${storeSlug || "quebravazo"}`}
+            href={`/t/${effectiveStoreSlug}`}
             target="_blank"
             className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white text-xs font-bold transition-all border border-stone-700 active:scale-95 cursor-pointer shadow-sm"
           >
@@ -1939,6 +1939,24 @@ export default function BusinessSettingsPage() {
             </p>
           </div>
 
+          {/* Banner enlace a la página completa de Tienda Online */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30">
+            <div className="flex items-center gap-3">
+              <Store className="w-5 h-5 text-amber-400 shrink-0" />
+              <div>
+                <p className="text-xs font-bold text-white">Panel Integral de Tienda Online</p>
+                <p className="text-[11px] text-stone-400">Gestiona banners, portadas, catálogo digital, galería multimedia y pedidos en la página unificada.</p>
+              </div>
+            </div>
+            <Link
+              href="/admin/settings/store"
+              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold flex items-center justify-center gap-1.5 transition-all shrink-0 cursor-pointer shadow"
+            >
+              <span>Abrir Panel de Tienda Online</span>
+              <ExternalLink size={13} />
+            </Link>
+          </div>
+
           {/* Enlace destacado */}
           <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1955,7 +1973,7 @@ export default function BusinessSettingsPage() {
                 <span>{copiedLink ? "¡Copiado!" : "Copiar Enlace"}</span>
               </button>
               <Link
-                href={`/t/${storeSlug || "quebravazo"}`}
+                href={`/t/${effectiveStoreSlug}`}
                 target="_blank"
                 className="p-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white border border-stone-700 transition-colors"
                 title="Abrir tienda en nueva pestaña"

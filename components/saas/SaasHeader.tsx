@@ -183,11 +183,11 @@ export default function SaasHeader() {
             </a>
           </nav>
 
-          {/* Acciones Header */}
-          <div className="hidden lg:flex items-center gap-3.5">
+          {/* Acciones Header (visibles desde tablets md en adelante) */}
+          <div className="hidden md:flex items-center gap-2 lg:gap-3.5">
             <Link
               href="/login"
-              className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-neutral-300 hover:text-white bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-800 rounded-lg transition-all"
+              className="flex items-center gap-1.5 px-3 lg:px-4 py-2 text-xs lg:text-sm font-medium text-neutral-300 hover:text-white bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-800 rounded-lg transition-all"
             >
               <LogIn className="w-4 h-4" />
               <span>Acceso</span>
@@ -195,11 +195,11 @@ export default function SaasHeader() {
 
             <Link
               href="/register"
-              className="flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 rounded-lg shadow-lg shadow-orange-600/30 hover:shadow-orange-600/50 transition-all hover:scale-[1.02] active:scale-[0.98]"
+              className="flex items-center gap-1.5 px-3.5 lg:px-5 py-2 text-xs lg:text-sm font-semibold text-white bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 rounded-lg shadow-lg shadow-orange-600/30 hover:shadow-orange-600/50 transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
-              <UtensilsCrossed className="w-4 h-4" />
-              <span>Crear Restaurante</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <UtensilsCrossed className="w-4 h-4 shrink-0" />
+              <span className="whitespace-nowrap">Crear Restaurante</span>
+              <ArrowRight className="w-3.5 h-3.5 hidden lg:inline-block" />
             </Link>
           </div>
 
@@ -215,7 +215,8 @@ export default function SaasHeader() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 text-neutral-400 hover:text-white focus:outline-none"
+              className="p-2 text-neutral-400 hover:text-white focus:outline-none cursor-pointer"
+              aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"}
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <MenuIcon className="w-6 h-6" />}
             </button>
@@ -223,9 +224,17 @@ export default function SaasHeader() {
         </div>
       </div>
 
+      {/* Overlay de Fondo Móvil */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 bg-black/70 backdrop-blur-sm z-40 md:hidden animate-in fade-in duration-200"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
       {/* Menú Móvil Desplegable */}
       {mobileMenuOpen && (
-        <div className="md:hidden bg-neutral-950 border-b border-neutral-800 px-4 pt-3 pb-6 space-y-4">
+        <div className="relative z-50 md:hidden bg-neutral-950/98 backdrop-blur-2xl border-b border-neutral-800 px-4 pt-3 pb-8 space-y-4 max-h-[calc(100dvh-5rem)] overflow-y-auto shadow-2xl animate-in slide-in-from-top-2 duration-200">
           <div className="grid grid-cols-1 gap-2 pt-2">
             <a
               href="#modulos"

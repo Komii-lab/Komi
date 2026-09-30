@@ -73,7 +73,7 @@ export default function SaasFeatures() {
             return (
               <div
                 key={idx}
-                className="bg-neutral-950/70 border border-neutral-800/80 rounded-2xl p-7 hover:border-orange-500/40 hover:bg-neutral-900/80 transition-all duration-300 hover:shadow-xl group"
+                className="bg-neutral-950/70 border border-neutral-800/80 rounded-2xl p-6 sm:p-7 hover:border-orange-500/40 hover:bg-neutral-900/80 transition-all duration-300 hover:shadow-xl group"
               >
                 <div className={`w-12 h-12 rounded-xl bg-gradient-to-tr ${item.color} flex items-center justify-center mb-5 shadow-lg group-hover:scale-110 transition-transform`}>
                   <Icon className="w-6 h-6 text-white" />

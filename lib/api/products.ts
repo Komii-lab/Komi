@@ -1,11 +1,14 @@
 // lib/api/products.ts
 import { Product, OrderPayload } from '@/types';
 
-export const fetchProducts = async (): Promise<Product[]> => {
+export const fetchProducts = async (slugOrId?: string): Promise<Product[]> => {
   try {
-    const response = await fetch('/api/products', {
+    const url = slugOrId ? `/api/products?slug=${encodeURIComponent(slugOrId)}` : '/api/products';
+    const response = await fetch(url, {
       method: 'GET',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 
+        'Content-Type': 'application/json',
+      },
       cache: 'no-store'
     });
 

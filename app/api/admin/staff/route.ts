@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import bcrypt from 'bcryptjs';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
 const VALID_ROLES = ['admin', 'staff', 'chef', 'owner', 'cashier', 'superadmin'];
 
@@ -39,15 +40,26 @@ const DEMO_STAFF = [
   }
 ];
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const tenant = await resolveTenantFromRequest(req);
+    const tenantId = tenant.id;
+    const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+
     const supabase = createAdminClient();
     
     // First attempt to query with new columns
-    let { data, error } = await supabase
+    let staffQuery = supabase
       .from('admin_users')
-      .select('id, email, name, dni, role, is_active, created_at, branch, base_salary, permissions')
-      .order('name');
+      .select('id, email, name, dni, role, is_active, created_at, branch, base_salary, permissions, restaurant_id');
+
+    if (isDefault) {
+      staffQuery = staffQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+    } else {
+      staffQuery = staffQuery.eq('restaurant_id', tenantId);
+    }
+
+    let { data, error } = await staffQuery.order('name');
 
     // If new columns are missing, fallback to standard columns
     if (error) {
@@ -139,6 +151,9 @@ export async function POST(req: Request) {
     const branchName = (branch || 'QUEBRAVAZO!').trim();
     const permList = Array.isArray(permissions) ? permissions : [];
 
+    const tenant = await resolveTenantFromRequest(req);
+    const targetRestId = auth.user?.restaurantId || tenant.id;
+
     // Attempt insert with all attributes
     let { data, error } = await supabase
       .from('admin_users')
@@ -152,6 +167,7 @@ export async function POST(req: Request) {
         branch: branchName,
         base_salary: numericSalary,
         permissions: permList,
+        restaurant_id: targetRestId,
       })
       .select('id, email, name, dni, role, is_active, created_at, branch, base_salary, permissions')
       .single();

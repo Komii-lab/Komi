@@ -4,17 +4,18 @@ import { fetchProducts } from '@/lib/api/products';
 
 interface ProductsState {
   products: Product[];
+  currentSlug: string | null;
   loading: boolean;
   loaded: boolean;
-  init: () => void;
-  refresh: () => void;
+  init: (slugOrId?: string) => void;
+  refresh: (slugOrId?: string) => void;
 }
 
-async function doFetch(set: any) {
+async function doFetch(set: any, slugOrId?: string) {
   set({ loading: true });
   try {
-    const data = await fetchProducts();
-    set({ products: data, loaded: true, loading: false });
+    const data = await fetchProducts(slugOrId);
+    set({ products: data, loaded: true, loading: false, currentSlug: slugOrId || null });
   } catch {
     set({ loading: false });
   }
@@ -22,14 +23,16 @@ async function doFetch(set: any) {
 
 export const useProductStore = create<ProductsState>((set, get) => ({
   products: [],
+  currentSlug: null,
   loading: false,
   loaded: false,
-  init: () => {
-    if (get().loaded || get().loading) return;
-    doFetch(set);
+  init: (slugOrId?: string) => {
+    if (get().loaded && !get().loading && get().currentSlug === (slugOrId || null)) {
+      return;
+    }
+    doFetch(set, slugOrId);
   },
-  refresh: () => {
-    if (get().loading) return;
-    doFetch(set);
+  refresh: (slugOrId?: string) => {
+    doFetch(set, slugOrId);
   },
 }));

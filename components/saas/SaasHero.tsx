@@ -93,74 +93,74 @@ export default function SaasHero() {
         {/* Simulador Interactivo de Módulos (Hero Interactive Preview) */}
         <div className="mt-14 max-w-5xl mx-auto">
           {/* Barra de pestañas */}
-          <div className="flex items-center justify-center gap-1.5 p-1.5 bg-neutral-900/90 border border-neutral-800 rounded-2xl max-w-4xl mx-auto shadow-2xl">
+          <div className="flex items-center gap-1.5 p-1.5 bg-neutral-900/90 border border-neutral-800 rounded-2xl max-w-4xl mx-auto shadow-2xl overflow-x-auto no-scrollbar justify-start sm:justify-center">
             <button
               type="button"
               onClick={() => setActiveTab('waiter')}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer flex-1 justify-center ${
+              className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 sm:flex-1 justify-center ${
                 activeTab === 'waiter'
                   ? 'bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-md'
                   : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
               }`}
             >
               <Smartphone className="w-4 h-4 shrink-0" />
-              <span>1. Comandero Mesero</span>
+              <span><span className="hidden sm:inline">1. </span>Comandero Mesero</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('chef')}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer flex-1 justify-center ${
+              className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 sm:flex-1 justify-center ${
                 activeTab === 'chef'
                   ? 'bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-md'
                   : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
               }`}
             >
               <ChefHat className="w-4 h-4 shrink-0" />
-              <span>2. Cocina KDS</span>
+              <span><span className="hidden sm:inline">2. </span>Cocina KDS</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('menu')}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer flex-1 justify-center ${
+              className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 sm:flex-1 justify-center ${
                 activeTab === 'menu'
                   ? 'bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-md'
                   : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
               }`}
             >
               <Store className="w-4 h-4 shrink-0" />
-              <span>3. Carta QR / Delivery</span>
+              <span><span className="hidden sm:inline">3. </span>Carta QR / Delivery</span>
             </button>
 
             <button
               type="button"
               onClick={() => setActiveTab('owner')}
-              className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer flex-1 justify-center ${
+              className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 sm:flex-1 justify-center ${
                 activeTab === 'owner'
                   ? 'bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-md'
                   : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
               }`}
             >
               <BarChart3 className="w-4 h-4 shrink-0" />
-              <span>4. Panel de Dueño</span>
+              <span><span className="hidden sm:inline">4. </span>Panel de Dueño</span>
             </button>
           </div>
 
           {/* Marco del visor interactivo */}
           <div className="mt-4 relative rounded-2xl bg-neutral-900 border border-neutral-800 shadow-2xl p-4 sm:p-6 lg:p-8 overflow-hidden">
             {/* Cabecera de ventana estilo browser/app */}
-            <div className="flex items-center justify-between border-b border-neutral-800 pb-4 mb-6">
-              <div className="flex items-center gap-2">
-                <span className="w-3 h-3 rounded-full bg-red-500/80 inline-block" />
-                <span className="w-3 h-3 rounded-full bg-amber-500/80 inline-block" />
-                <span className="w-3 h-3 rounded-full bg-emerald-500/80 inline-block" />
-                <span className="text-xs text-neutral-400 font-mono ml-2">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-800 pb-4 mb-6">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="w-3 h-3 rounded-full bg-red-500/80 shrink-0 inline-block" />
+                <span className="w-3 h-3 rounded-full bg-amber-500/80 shrink-0 inline-block" />
+                <span className="w-3 h-3 rounded-full bg-emerald-500/80 shrink-0 inline-block" />
+                <span className="text-xs text-neutral-400 font-mono ml-2 truncate">
                   resto-os.cloud / {activeTab}
                 </span>
               </div>
-              <div className="flex items-center gap-3">
-                <span className="text-xs text-emerald-400 flex items-center gap-1 font-medium bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-800/50">
+              <div className="flex items-center justify-between sm:justify-end gap-2 sm:gap-3 flex-wrap">
+                <span className="text-xs text-emerald-400 flex items-center gap-1 font-medium bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-800/50 shrink-0">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
                   Sincronizado en Vivo
                 </span>
@@ -170,7 +170,7 @@ export default function SaasHero() {
                     activeTab === 'chef' ? '/chef' :
                     activeTab === 'menu' ? '/menu' : '/owner'
                   }
-                  className="text-xs font-semibold text-orange-400 hover:text-orange-300 flex items-center gap-1 hover:underline"
+                  className="text-xs font-semibold text-orange-400 hover:text-orange-300 flex items-center gap-1 hover:underline shrink-0"
                 >
                   Abrir demo completa
                   <ChevronRight className="w-3 h-3" />
@@ -222,7 +222,7 @@ export default function SaasHero() {
                     <span className="font-semibold text-neutral-200">Plano de Mesas en Vivo</span>
                     <span className="text-emerald-400 font-medium">8 Ocupadas / 12 Libres</span>
                   </div>
-                  <div className="grid grid-cols-4 gap-2 text-center text-xs">
+                  <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 text-center text-xs">
                     {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((num) => {
                       const isOccupied = [2, 3, 6, 7, 11].includes(num);
                       return (
@@ -286,7 +286,7 @@ export default function SaasHero() {
                 </div>
 
                 <div className="md:col-span-6 bg-neutral-950 p-4 rounded-xl border border-neutral-800 space-y-3">
-                  <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                     {/* Ticket 1 */}
                     <div className="bg-neutral-900 border border-emerald-500/40 rounded-lg p-3 space-y-2">
                       <div className="flex items-center justify-between text-[11px]">
@@ -453,7 +453,7 @@ export default function SaasHero() {
                 </div>
 
                 <div className="md:col-span-6 bg-neutral-950 p-4 rounded-xl border border-neutral-800 space-y-3">
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-lg">
                       <p className="text-[10px] text-neutral-400 uppercase">Ventas de Hoy</p>
                       <p className="text-base font-bold text-white mt-1">S/ 3,420</p>

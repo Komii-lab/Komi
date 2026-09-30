@@ -24,11 +24,11 @@ export default function SaasCalculator() {
   return (
     <section id="calculadora" className="py-24 relative overflow-hidden">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-gradient-to-br from-neutral-900 via-neutral-950 to-neutral-900 border border-neutral-800 rounded-3xl p-6 sm:p-10 lg:p-14 shadow-2xl relative">
+        <div className="bg-gradient-to-br from-neutral-900 via-neutral-950 to-neutral-900 border border-neutral-800 rounded-3xl p-5 sm:p-10 lg:p-14 shadow-2xl relative">
           {/* Luz sutil */}
           <div className="absolute top-0 right-0 w-80 h-80 bg-emerald-500/10 blur-[100px] pointer-events-none rounded-full" />
 
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 sm:gap-10 items-center">
             {/* Controles de la Calculadora */}
             <div className="lg:col-span-6 space-y-6">
               <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/20 text-emerald-400 text-xs font-semibold border border-emerald-500/30">
@@ -46,9 +46,9 @@ export default function SaasCalculator() {
 
               {/* Slider 1: Pedidos por mes */}
               <div className="space-y-3 pt-2">
-                <div className="flex justify-between items-center text-sm">
+                <div className="flex flex-wrap justify-between items-center gap-2 text-sm">
                   <span className="font-semibold text-neutral-200">Pedidos de delivery al mes:</span>
-                  <span className="font-mono font-bold text-orange-400 text-base bg-orange-500/10 px-3 py-1 rounded-md border border-orange-500/20">
+                  <span className="font-mono font-bold text-orange-400 text-sm sm:text-base bg-orange-500/10 px-2.5 sm:px-3 py-1 rounded-md border border-orange-500/20 shrink-0">
                     {ordersPerMonth.toLocaleString()} pedidos
                   </span>
                 </div>
@@ -70,9 +70,9 @@ export default function SaasCalculator() {
 
               {/* Slider 2: Ticket promedio */}
               <div className="space-y-3 pt-2">
-                <div className="flex justify-between items-center text-sm">
+                <div className="flex flex-wrap justify-between items-center gap-2 text-sm">
                   <span className="font-semibold text-neutral-200">Ticket promedio por pedido:</span>
-                  <span className="font-mono font-bold text-amber-400 text-base bg-amber-500/10 px-3 py-1 rounded-md border border-amber-500/20">
+                  <span className="font-mono font-bold text-amber-400 text-sm sm:text-base bg-amber-500/10 px-2.5 sm:px-3 py-1 rounded-md border border-amber-500/20 shrink-0">
                     S/ {avgTicket.toFixed(2)}
                   </span>
                 </div>
@@ -94,18 +94,18 @@ export default function SaasCalculator() {
             </div>
 
             {/* Resultado de Ahorro */}
-            <div className="lg:col-span-6 bg-neutral-900/90 border border-neutral-800 p-6 sm:p-8 rounded-2xl space-y-6">
+            <div className="lg:col-span-6 bg-neutral-900/90 border border-neutral-800 p-5 sm:p-8 rounded-2xl space-y-6">
               <div className="space-y-4">
-                <div className="flex justify-between items-center text-sm border-b border-neutral-800 pb-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-sm border-b border-neutral-800 pb-3">
                   <span className="text-neutral-400">Comisiones estimadas a apps (27%):</span>
-                  <span className="font-mono font-bold text-red-400 text-base line-through">
+                  <span className="font-mono font-bold text-red-400 text-base line-through shrink-0">
                     - S/ {thirdPartyCommission.toLocaleString()} / mes
                   </span>
                 </div>
 
-                <div className="flex justify-between items-center text-sm border-b border-neutral-800 pb-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-sm border-b border-neutral-800 pb-3">
                   <span className="text-neutral-400">Costo mensual Komi SaaS:</span>
-                  <span className="font-mono font-bold text-white text-base">
+                  <span className="font-mono font-bold text-white text-base shrink-0">
                     S/ {saasCost} / mes fijo
                   </span>
                 </div>

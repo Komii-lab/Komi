@@ -34,7 +34,7 @@ import {
 } from "lucide-react";
 import { Product } from "@/types";
 import { useCartStore } from "@/lib/stores/cart";
-import { useProductStore } from "@/lib/stores/products";
+import { fetchProducts } from "@/lib/api/products";
 import { getTenantBySlug } from "@/lib/tenant";
 
 interface KomiStorefrontProps {
@@ -81,17 +81,20 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         }));
       }
       if (savedStore) {
-        setStoreConfig((prev) => ({ ...prev, ...JSON.parse(savedStore) }));
+        const parsed = JSON.parse(savedStore);
+        if (parsed.deliveryCost !== undefined) parsed.deliveryCost = Number(parsed.deliveryCost) || 0;
+        setStoreConfig((prev) => ({ ...prev, ...parsed }));
       }
     } catch (e) {
       console.warn("Could not read local store settings", e);
     }
 
     // 2. Sincronización en tiempo real desde Supabase (store settings + restaurant settings + media)
+    const slugQuery = slug ? `&slug=${encodeURIComponent(slug)}` : "";
     Promise.all([
-      fetch("/api/admin/settings?key=komi_store_settings").then((r) => r.json()).catch(() => ({})),
-      fetch("/api/admin/settings?key=restaurant_settings").then((r) => r.json()).catch(() => ({})),
-      fetch("/api/admin/media").then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/admin/settings?key=komi_store_settings${slugQuery}`).then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/admin/settings?key=restaurant_settings${slugQuery}`).then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/admin/media${slug ? `?slug=${encodeURIComponent(slug)}` : ""}`).then((r) => r.json()).catch(() => ({})),
     ])
       .then(([storeRes, restRes, mediaRes]) => {
         let merged: any = {};
@@ -127,6 +130,9 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
         setStoreConfig((prev) => {
           const next = { ...prev, ...merged };
+          if (next.deliveryCost !== undefined) {
+            next.deliveryCost = Number(next.deliveryCost) || 0;
+          }
           try {
             localStorage.setItem("komi_store_settings", JSON.stringify(next));
             localStorage.setItem(`komi_store_settings_${slug}`, JSON.stringify(next));
@@ -162,34 +168,42 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       setCategoriesMap(map);
     };
 
-    fetch("/api/admin/categories")
-      .then((r) => {
-        if (!r.ok) return fetch("/api/categories").then((res2) => res2.json());
-        return r.json();
-      })
+    fetch(`/api/categories?slug=${encodeURIComponent(slug)}`)
+      .then((r) => r.json())
       .then((res) => {
         if (res?.data && Array.isArray(res.data)) {
           parseCatData(res.data);
         }
       })
-      .catch(() => {
-        fetch("/api/categories")
-          .then((r) => r.json())
-          .then((res) => {
-            if (res?.data && Array.isArray(res.data)) {
-              parseCatData(res.data);
-            }
-          })
-          .catch((e) => console.warn("Could not fetch categories in storefront:", e));
-      });
-  }, []);
+      .catch((e) => console.warn("Could not fetch categories in storefront:", e));
+  }, [slug]);
 
-  // Carga de productos
-  const { products, init: initProducts, loading: loadingProducts } = useProductStore();
+  // Carga de productos aislada por restaurante
+  const [products, setProducts] = useState<Product[]>([]);
+  const [loadingProducts, setLoadingProducts] = useState(true);
 
   useEffect(() => {
-    initProducts();
-  }, [initProducts]);
+    let isCancelled = false;
+    setLoadingProducts(true);
+    setProducts([]);
+    fetchProducts(slug)
+      .then((data) => {
+        if (!isCancelled) {
+          setProducts(data || []);
+          setLoadingProducts(false);
+        }
+      })
+      .catch((e) => {
+        console.warn("Could not fetch products for storefront slug:", slug, e);
+        if (!isCancelled) {
+          setLoadingProducts(false);
+        }
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [slug]);
 
   // Carrito
   const {
@@ -343,7 +357,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
   // Totales
   const subtotal = getTotal();
-  const deliveryFee = deliveryType === "delivery" ? storeConfig.deliveryCost : 0;
+  const deliveryFee = deliveryType === "delivery" ? (Number(storeConfig.deliveryCost) || 0) : 0;
   const finalTotal = subtotal + deliveryFee + taperCost;
 
   // Copiar link de tienda
@@ -636,7 +650,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
                 <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs">
                   <Bike size={14} className="text-amber-400" />
-                  Delivery S/ {storeConfig.deliveryCost.toFixed(2)}
+                  Delivery S/ {(Number(storeConfig.deliveryCost) || 0).toFixed(2)}
                 </span>
 
                 <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs">
@@ -873,7 +887,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 <div>
                   <span className="text-[10px] text-stone-400 block uppercase">Precio</span>
                   <span className="text-lg font-black text-amber-400">
-                    S/ {selectedProductDetail.price.toFixed(2)}
+                    S/ {(Number(selectedProductDetail.price) || 0).toFixed(2)}
                   </span>
                 </div>
 
@@ -963,9 +977,9 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                             )}
                           </div>
                           <p className="text-[11px] text-stone-400 mt-0.5">
-                            S/ {item.price.toFixed(2)} x {item.quantity} ={" "}
+                            S/ {(Number(item.price) || 0).toFixed(2)} x {item.quantity} ={" "}
                             <span className="font-bold text-amber-400">
-                              S/ {(item.price * item.quantity).toFixed(2)}
+                              S/ {((Number(item.price) || 0) * item.quantity).toFixed(2)}
                             </span>
                           </p>
                         </div>
@@ -1011,7 +1025,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                     <Bike size={18} />
                     <div>
                       <p className="text-xs leading-none">Delivery</p>
-                      <p className="text-[10px] opacity-75 mt-0.5">+ S/ {storeConfig.deliveryCost.toFixed(2)}</p>
+                      <p className="text-[10px] opacity-75 mt-0.5">+ S/ {(Number(storeConfig.deliveryCost) || 0).toFixed(2)}</p>
                     </div>
                   </button>
 
@@ -1344,7 +1358,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
           <div className="mt-3 pt-2 border-t border-stone-800/80 flex items-center justify-between gap-1.5">
             <span className="text-xs sm:text-sm font-black text-white">
-              S/ {product.price.toFixed(2)}
+              S/ {(Number(product.price) || 0).toFixed(2)}
             </span>
 
             {isOutOfStock ? (

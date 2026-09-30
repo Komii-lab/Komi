@@ -10,8 +10,6 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const initProducts = useProductStore((s) => s.init);
 
-  useEffect(() => { initProducts(); }, [initProducts]);
-  
   const isHome = pathname === '/';
   const isKomiStore = pathname?.startsWith('/t') || pathname?.startsWith('/tienda') || pathname?.startsWith('/delivery');
   const isInternalApp = pathname?.startsWith('/super-admin') ||
@@ -20,6 +18,12 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
                         pathname?.startsWith('/chef') || 
                         pathname?.startsWith('/admin') ||
                         pathname?.startsWith('/owner');
+
+  useEffect(() => {
+    if (!isKomiStore && !isInternalApp) {
+      initProducts();
+    }
+  }, [initProducts, isKomiStore, isInternalApp]);
 
   const noNavbar = isHome ||
                    isKomiStore ||

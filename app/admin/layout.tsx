@@ -32,6 +32,7 @@ import {
   ArrowDownRight,
   FileText,
   ShieldAlert,
+  BarChart3,
 } from "lucide-react";
 
 function AdminLayoutInner({ children }: { children: React.ReactNode }) {
@@ -60,6 +61,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   // Acordeón de Finanzas (Caja, Egresos, Informes, Facturación)
   const isFinanzasSection =
     pathname.startsWith("/admin/caja") ||
+    pathname.startsWith("/admin/informes") ||
     (pathname.startsWith("/admin/settings/store") && searchParams?.get("tab") === "billing");
   const [finanzasOpen, setFinanzasOpen] = useState(true);
 
@@ -67,12 +69,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const isMenuSection = pathname.startsWith("/admin/menu");
   const [menuOpen, setMenuOpen] = useState(false);
 
-  // Acordeón de Tienda Online (Ver Tienda, Configuración, Multimedia)
-  const isTiendaSection =
-    pathname.startsWith("/admin/settings/store") ||
-    pathname.startsWith("/admin/media") ||
-    pathname.startsWith("/t/");
-  const [tiendaOpen, setTiendaOpen] = useState(isTiendaSection);
+  // Slug de Tienda Online
   const [storeSlug, setStoreSlug] = useState("quebravazo");
 
   useEffect(() => {
@@ -99,10 +96,13 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("komi_store_settings_updated", loadSlug);
   }, []);
 
-  // Acordeón de Configuración (Negocio, Personal y Mesas)
+  // Acordeón de Configuración (Negocio, Tienda Online, Personal y Mesas)
   const isBusinessSettingsActive = pathname === "/admin/settings";
+  const isStoreSettingsActive = pathname.startsWith("/admin/settings/store");
+  const isMediaActive = pathname.startsWith("/admin/media");
+  const isStaffActive = pathname.startsWith("/admin/staff");
   const isTablesConfigActive = pathname.startsWith("/admin/settings/tables") || pathname.startsWith("/admin/tables");
-  const isSettingsSection = isBusinessSettingsActive || pathname.startsWith("/admin/staff") || isTablesConfigActive;
+  const isSettingsSection = isBusinessSettingsActive || isStoreSettingsActive || isMediaActive || isStaffActive || isTablesConfigActive;
   const [settingsOpen, setSettingsOpen] = useState(isSettingsSection);
 
   // Recordar preferencia de colapso en localStorage
@@ -142,6 +142,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
   const hasAnyConfigTab =
     canAccessTab("tab.settings") ||
+    canAccessTab("tab.store") ||
     canAccessTab("tab.staff");
 
   useEffect(() => {
@@ -214,12 +215,10 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const isDashboardActive = pathname === "/admin";
   const isOrdersActive = pathname.startsWith("/admin/orders");
   const isMesasActive = pathname.startsWith("/admin/mesas");
-  const isStaffActive = pathname.startsWith("/admin/staff");
-  const isMediaActive = pathname.startsWith("/admin/media");
   const isPosActive = pathname.startsWith("/admin/pos");
   const isCajaActive = pathname.startsWith("/admin/caja");
+  const isInformesActive = pathname.startsWith("/admin/informes");
   const isKdsActive = pathname.startsWith("/admin/kds") || pathname.startsWith("/chef");
-  const isStoreSettingsActive = pathname.startsWith("/admin/settings/store");
 
   const currentTab = searchParams?.get("tab") || "products";
   const isProductosActive = isMenuSection && (currentTab === "products" || !searchParams?.get("tab"));
@@ -228,6 +227,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
   const getPageTitle = () => {
     if (isDashboardActive) return "Dashboard";
+    if (isInformesActive) return "Finanzas / Informes & Reportes";
     if (isCajaActive) return "Finanzas / Control de Caja";
     if (isMenuSection) {
       if (isCategoriasActive) return "Carta & Menú / Categorías";
@@ -240,8 +240,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     if (isKdsActive) return "Ventas / Cocina (KDS)";
     if (isStaffActive) return "Configuración / Personal";
     if (isTablesConfigActive) return "Configuración / Distribución de Mesas";
-    if (isStoreSettingsActive) return "Tienda Online / Configuración";
-    if (isMediaActive) return "Tienda Online / Multimedia & Banners";
+    if (isStoreSettingsActive || isMediaActive) return "Configuración / Tienda Online";
     if (isSettingsSection) return "Configuración";
     return "Panel Admin";
   };
@@ -627,14 +626,14 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                   </Link>
 
                   <Link
-                    href="/admin/caja?tab=cierres"
+                    href="/admin/informes"
                     className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      isCajaActive && searchParams?.get("tab") === "cierres"
+                      isInformesActive
                         ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
                         : "text-stone-400 hover:text-white hover:bg-stone-800/60"
                     }`}
                   >
-                    <FileText size={14} className={isCajaActive && searchParams?.get("tab") === "cierres" ? "text-blue-400" : "text-stone-500"} />
+                    <BarChart3 size={14} className={isInformesActive ? "text-blue-400" : "text-stone-500"} />
                     <span>Informes</span>
                   </Link>
 
@@ -654,92 +653,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {/* 5. TIENDA ONLINE (Sección Dedicada: Ver Tienda, Configuración y Multimedia) */}
-          {canAccessTab("tab.store") && (
-            <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (isCollapsed) {
-                    setIsCollapsed(false);
-                    setTiendaOpen(true);
-                  } else {
-                    setTiendaOpen(!tiendaOpen);
-                  }
-                }}
-                title="Tienda Online (Ver Tienda, Configuración, Multimedia)"
-                className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
-                  isTiendaSection
-                    ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
-                    : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-                } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-              >
-                <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    isTiendaSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
-                  }`}
-                >
-                  <Store size={19} />
-                </div>
-                {!isCollapsed && (
-                  <>
-                    <span className="flex-1 text-left">Tienda Online</span>
-                    <ChevronDown
-                      size={15}
-                      className={`transition-transform duration-200 text-stone-400 ${
-                        tiendaOpen ? "rotate-0" : "-rotate-90"
-                      }`}
-                    />
-                  </>
-                )}
-              </button>
-
-              {/* Submenú de Tienda Online */}
-              {!isCollapsed && tiendaOpen && (
-                <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                  <Link
-                    href={`/t/${storeSlug || "quebravazo"}`}
-                    target="_blank"
-                    className="flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold text-emerald-400 hover:text-emerald-300 hover:bg-emerald-500/10 border border-transparent hover:border-emerald-500/20 transition-all group"
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <ExternalLink size={14} className="text-emerald-400" />
-                      <span>Ver Tienda Online</span>
-                    </div>
-                    <span className="text-[10px] bg-emerald-500/20 px-1.5 py-0.5 rounded text-emerald-400 font-bold">
-                      Abrir
-                    </span>
-                  </Link>
-
-                  <Link
-                    href="/admin/settings/store"
-                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      isStoreSettingsActive
-                        ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                        : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                    }`}
-                  >
-                    <Settings size={14} className={isStoreSettingsActive ? "text-amber-400" : "text-stone-500"} />
-                    <span>Configuración de Tienda</span>
-                  </Link>
-
-                  <Link
-                    href="/admin/media"
-                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      isMediaActive
-                        ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                        : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                    }`}
-                  >
-                    <ImageIcon size={14} className={isMediaActive ? "text-amber-400" : "text-stone-500"} />
-                    <span>Multimedia & Banners</span>
-                  </Link>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* 6. CONFIGURACIÓN (Acordeón con Negocio, Personal y Mesas) */}
+          {/* 5. CONFIGURACIÓN (Acordeón con Negocio, Tienda Online, Personal y Mesas) */}
           {hasAnyConfigTab && (
             <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
               <button
@@ -752,7 +666,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                     setSettingsOpen(!settingsOpen);
                   }
                 }}
-                title="Configuración (Negocio, Personal, Mesas)"
+                title="Configuración (Negocio, Tienda Online, Personal, Mesas)"
                 className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
                   isSettingsSection
                     ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
@@ -792,6 +706,30 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                       <Building2 size={14} className={isBusinessSettingsActive ? "text-amber-400" : "text-stone-500"} />
                       <span>Datos del Negocio & Sistema</span>
                     </Link>
+                  )}
+
+                  {canAccessTab("tab.store") && (
+                    <div className="flex items-center gap-1">
+                      <Link
+                        href="/admin/settings/store"
+                        className={`flex-1 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                          isStoreSettingsActive || isMediaActive
+                            ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                            : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                        }`}
+                      >
+                        <Store size={14} className={isStoreSettingsActive || isMediaActive ? "text-amber-400" : "text-stone-500"} />
+                        <span>Tienda Online</span>
+                      </Link>
+                      <Link
+                        href={`/t/${storeSlug || "quebravazo"}`}
+                        target="_blank"
+                        title="Ver Tienda Online en pestaña nueva"
+                        className="p-2 rounded-xl text-stone-400 hover:text-amber-400 hover:bg-stone-800/80 transition-colors"
+                      >
+                        <ExternalLink size={13} />
+                      </Link>
+                    </div>
                   )}
 
                   {canAccessTab("tab.staff") && (

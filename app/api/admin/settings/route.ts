@@ -2,13 +2,29 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const key = searchParams.get('key');
+    const tenant = await resolveTenantFromRequest(req);
 
-    const cacheKey = `settings:${key || 'all'}`;
+    if (!tenant.is_default && key && (key === 'restaurant_settings' || key === 'komi_store_settings')) {
+      return NextResponse.json({
+        value: {
+          name: tenant.name,
+          slug: tenant.slug,
+          phone: tenant.phone,
+          address: tenant.address,
+          logo_url: tenant.logo_url,
+          banner_url: tenant.banner_url,
+          description: `Bienvenido a ${tenant.name}`,
+        }
+      });
+    }
+
+    const cacheKey = `settings:${tenant.slug || tenant.id}:${key || 'all'}`;
     const result = await memoryCache.getOrSet(
       cacheKey,
       async () => {

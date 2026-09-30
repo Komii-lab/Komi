@@ -11,6 +11,7 @@ export interface UserProfile {
   role: 'client' | 'staff' | 'admin' | 'chef' | 'owner' | 'cashier' | 'superadmin';
   isSuperAdmin?: boolean;
   tenantId?: string;
+  accountId?: string;
   storeSlug?: string;
   permissions?: string[];
 }
@@ -57,14 +58,24 @@ export const useAuthStore = create<AuthState>()(
       setHydrated: (isHydrated) => set({ isHydrated }),
       
       // Login
-      login: (user) => set({ 
-        user, 
-        isLoggedIn: true,
-        isLoading: false 
-      }),
+      login: (user) => {
+        set({ 
+          user, 
+          isLoggedIn: true,
+          isLoading: false 
+        });
+      },
       
       // Logout - limpia estado local y cookie del servidor
       logout: () => {
+        if (typeof window !== 'undefined') {
+          try {
+            localStorage.removeItem('active_account_id');
+            localStorage.removeItem('active_store_slug');
+            document.cookie = 'active_account_id=; path=/; max-age=0;';
+            document.cookie = 'active_store_slug=; path=/; max-age=0;';
+          } catch {}
+        }
         fetch('/api/admin/logout', { method: 'POST' }).catch(() => {});
         set({ 
           user: null, 

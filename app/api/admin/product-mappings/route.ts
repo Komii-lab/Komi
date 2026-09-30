@@ -2,20 +2,37 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
-export async function GET() {
+export async function GET(req: Request) {
+  const tenant = await resolveTenantFromRequest(req);
+  const tenantId = tenant.id;
+  const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+
   const supabase = createAdminClient();
 
+  let productsQuery = supabase
+    .from('product_mappings')
+    .select('*');
+
+  let categoriesQuery = supabase
+    .from('categories')
+    .select('id, name, slug')
+    .eq('is_active', true);
+
+  if (isDefault) {
+    productsQuery = productsQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+    categoriesQuery = categoriesQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+  } else {
+    productsQuery = productsQuery.eq('restaurant_id', tenantId);
+    categoriesQuery = categoriesQuery.eq('restaurant_id', tenantId);
+  }
+
   const [mappingsRes, categoriesRes] = await Promise.all([
-    supabase
-      .from('product_mappings')
-      .select('*')
+    productsQuery
       .order('display_order', { ascending: true })
       .order('created_at', { ascending: false }),
-    supabase
-      .from('categories')
-      .select('id, name, slug')
-      .eq('is_active', true)
+    categoriesQuery
       .order('display_order', { ascending: true }),
   ]);
 
@@ -188,6 +205,9 @@ export async function POST(req: Request) {
 
     const items = Array.isArray(body) ? body : [body];
 
+    const tenant = await resolveTenantFromRequest(req);
+    const targetRestId = auth.user?.restaurantId || tenant.id;
+
     const records = items.map((item: any, index: number) => {
       const generatedId = crypto.randomUUID();
       const sku = item.sku?.trim() || `SKU-${Math.floor(1000 + Math.random() * 9000)}`;
@@ -216,6 +236,7 @@ export async function POST(req: Request) {
         image: item.image?.trim() || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600&auto=format&fit=crop&q=80',
         description: item.description?.trim() || '',
         category_id: item.category_id || null,
+        restaurant_id: targetRestId,
         display_order: item.display_order !== undefined ? Number(item.display_order) : index,
         menu_types: item.menu_types && item.menu_types.length > 0 ? item.menu_types : ['criollo', 'rapida'],
         is_active: item.is_active !== undefined ? Boolean(item.is_active) : true,

@@ -7,9 +7,9 @@ export default function SaasFooter() {
   return (
     <footer className="bg-neutral-950 border-t border-neutral-900 text-neutral-400 text-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-10">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-8 sm:gap-10">
           {/* Logo & Marca */}
-          <div className="lg:col-span-2 space-y-4">
+          <div className="sm:col-span-2 md:col-span-3 lg:col-span-2 space-y-4">
             <Link href="/" className="flex items-center gap-3">
               <div className="relative w-10 h-10 rounded-full overflow-hidden bg-white shadow-lg border border-orange-500/30 shrink-0">
                 <Image
@@ -164,7 +164,7 @@ export default function SaasFooter() {
               </li>
               <li>
                 <a
-                  href="https://wa.me/51987654321?text=Hola,%20necesito%20soporte%20o%20informaci%C3%B3n%20sobre%20el%20SaaS"
+                  href="https://wa.me/51983495868?text=Hola,%20necesito%20soporte%20o%20informaci%C3%B3n%20sobre%20el%20SaaS"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="hover:text-emerald-400 transition-colors"
@@ -177,9 +177,9 @@ export default function SaasFooter() {
         </div>
 
         {/* Barra inferior */}
-        <div className="border-t border-neutral-900 mt-12 pt-6 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-neutral-500">
+        <div className="border-t border-neutral-900 mt-12 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-neutral-500 text-center sm:text-left">
           <p>© {new Date().getFullYear()} Komi SaaS. Todos los derechos reservados.</p>
-          <div className="flex flex-wrap items-center justify-center gap-5 text-neutral-400">
+          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 text-neutral-400">
             <Link href="/terminos-y-condiciones" className="hover:text-amber-400 transition-colors">
               Términos de Servicio
             </Link>

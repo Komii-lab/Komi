@@ -1,20 +1,30 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const menuType = searchParams.get('menu_type') || 'all';
+    const tenant = await resolveTenantFromRequest(req);
+    const tenantId = tenant.id;
+    const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
 
     const enriched = await memoryCache.getOrSet(
-      `categories:${menuType}`,
+      `categories:${tenant.slug || tenantId}:${menuType}`,
       async () => {
         const supabase = createAdminClient();
         let query = supabase
           .from('categories')
           .select('*')
           .eq('is_active', true);
+
+        if (isDefault) {
+          query = query.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+        } else {
+          query = query.eq('restaurant_id', tenantId);
+        }
 
         if (menuType !== 'all') {
           query = query.in('menu_type', [menuType, 'ambos']);

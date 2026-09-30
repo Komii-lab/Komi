@@ -1,25 +1,44 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const tenant = await resolveTenantFromRequest(req);
+    const tenantId = tenant.id;
+    const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+
+    const cacheKey = `products:catalog:${tenant.slug || tenantId}`;
     const products = await memoryCache.getOrSet(
-      'products:active_catalog',
+      cacheKey,
       async () => {
         const supabase = createAdminClient();
 
+        let productsQuery = supabase
+          .from('product_mappings')
+          .select('*')
+          .eq('is_active', true);
+
+        let categoriesQuery = supabase
+          .from('categories')
+          .select('*')
+          .eq('is_active', true);
+
+        if (isDefault) {
+          productsQuery = productsQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+          categoriesQuery = categoriesQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+        } else {
+          productsQuery = productsQuery.eq('restaurant_id', tenantId);
+          categoriesQuery = categoriesQuery.eq('restaurant_id', tenantId);
+        }
+
         const [productsRes, categoriesRes, settingsRes] = await Promise.all([
-          supabase
-            .from('product_mappings')
-            .select('*')
-            .eq('is_active', true)
+          productsQuery
             .order('display_order', { ascending: true })
             .order('created_at', { ascending: false }),
-          supabase
-            .from('categories')
-            .select('*')
-            .eq('is_active', true),
+          categoriesQuery
+            .order('display_order', { ascending: true }),
           supabase
             .from('site_settings')
             .select('value')

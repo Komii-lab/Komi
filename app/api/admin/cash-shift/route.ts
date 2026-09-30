@@ -253,6 +253,7 @@ export async function GET(req: Request) {
       },
       paymentMethods: paymentMethodsSummary,
       egresosList: currentMovements,
+      allMovements,
       recentSales,
       closedShifts,
     });

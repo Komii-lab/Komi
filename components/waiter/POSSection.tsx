@@ -810,38 +810,26 @@ export default function POSSection() {
       .replace(/[\u0300-\u036f]/g, "")
       .trim();
 
-  // Dynamic Categories from allProducts + Standard Base
+  // Dynamic Categories from allProducts
   const categories = useMemo(() => {
-    const baseList: Array<{ name: string; slug: string }> = [
+    const list: Array<{ name: string; slug: string }> = [
       { name: "Todos", slug: "all" },
-      { name: "Criollos", slug: "criollos" },
-      { name: "Hamburguesas", slug: "hamburguesas" },
-      { name: "Broaster", slug: "broaster" },
-      { name: "Salchipapas", slug: "salchipapas" },
-      { name: "Bebidas", slug: "bebidas" },
     ];
 
-    const slugSet = new Set(baseList.map((c) => c.slug));
+    const slugSet = new Set<string>();
 
     allProducts.forEach((p) => {
       const rawCat = p.category?.trim();
       if (rawCat) {
         const slug = (p.category_slug || rawCat.toLowerCase().replace(/\s+/g, "-")).trim();
-        const normSlug = normalizeFilterText(slug);
-
-        // Don't duplicate aliases of existing base categories
-        const isBrosterAlias = normSlug.includes("brost") || normSlug.includes("broast");
-        const isHambAlias = normSlug.includes("hamburgue");
-        const isSalchiAlias = normSlug.includes("salchipapa");
-
-        if (!isBrosterAlias && !isHambAlias && !isSalchiAlias && !slugSet.has(slug)) {
+        if (!slugSet.has(slug)) {
           slugSet.add(slug);
-          baseList.push({ name: rawCat, slug });
+          list.push({ name: rawCat, slug });
         }
       }
     });
 
-    return baseList;
+    return list;
   }, [allProducts]);
 
   // Filtered products by search & category with intelligent normalization
@@ -1352,7 +1340,7 @@ export default function POSSection() {
               <span className="text-[11px] text-stone-400 font-medium">Sucursal:</span>
               <div className="px-3 py-1 bg-stone-950 border border-stone-800 rounded-xl text-xs font-semibold text-stone-200 flex items-center gap-1.5 shadow-sm">
                 <Building2 size={13} className="text-amber-400" />
-                <span>QUEBRAVAZO! PRINCIPAL</span>
+                <span>{user?.branch || (user as any)?.restaurantName || "QUEBRAVAZO! PRINCIPAL"}</span>
               </div>
 
               {/* Paused Tables Trigger */}

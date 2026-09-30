@@ -1,15 +1,14 @@
 // lib/tenant.ts
 import { RestaurantTenant } from '@/types';
 
-// Tenant por defecto para demostración y retrocompatibilidad
 export const DEFAULT_TENANT: RestaurantTenant = {
-  id: '00000000-0000-0000-0000-000000000001',
-  name: 'Komi Market & Restobar',
-  slug: 'demo',
-  phone: '51987654321',
-  email: 'contacto@komi.app',
-  address: 'Av. Las Brisas 450, Lima',
-  logo_url: '',
+  id: 'acc_que_bravazo',
+  name: '¡Qué Bravazo! Restobar & Grill',
+  slug: 'quebravazo',
+  phone: '51946826535',
+  email: 'contacto@quebravazo.pe',
+  address: 'Urb. Los Jardines de San Andrés Mz C-A Lt 05, Pisco, Ica',
+  logo_url: '/logo_que_bravazo.png',
   primary_color: '#ea580c',
   plan: 'pro',
   status: 'active',
@@ -19,23 +18,22 @@ export const DEFAULT_TENANT: RestaurantTenant = {
     currency: 'PEN',
     currency_symbol: 'S/',
     tax_rate: 0.18,
-    tables_count: 20,
+    tables_count: 12,
   },
 };
 
-// Lista de restaurantes demo para el ecosistema multi-tenant
 export const DEMO_TENANTS: RestaurantTenant[] = [
   DEFAULT_TENANT,
   {
-    id: '00000000-0000-0000-0000-000000000002',
-    name: 'La Picantería Criolla',
-    slug: 'lapicanteria',
-    phone: '912345678',
-    email: 'hola@lapicanteria.pe',
-    address: 'Calle Tradición 120, Arequipa',
-    logo_url: '',
-    primary_color: '#b91c1c',
-    plan: 'enterprise',
+    id: '00000000-0000-4000-a000-000000000002',
+    name: 'El Bajonero Sánguches & Burgers',
+    slug: 'el-bajonero',
+    phone: '983495868',
+    email: 'carlos@elbajonero.pe',
+    address: 'Av. Gran Chimú 742, Zárate, Lima',
+    logo_url: 'https://images.unsplash.com/photo-1550547660-d9450f859349?w=300&auto=format&fit=crop&q=80',
+    primary_color: '#f59e0b',
+    plan: 'starter',
     status: 'active',
     settings: {
       allow_delivery: true,
@@ -43,32 +41,54 @@ export const DEMO_TENANTS: RestaurantTenant[] = [
       currency: 'PEN',
       currency_symbol: 'S/',
       tax_rate: 0.18,
-      tables_count: 35,
+      tables_count: 8,
     },
   },
   {
-    id: '00000000-0000-0000-0000-000000000003',
-    name: 'Fuego & Smash Burgers',
-    slug: 'fuegosmash',
-    phone: '998877665',
-    email: 'burger@fuegosmash.com',
-    address: 'Av. Larco 820, Miraflores',
-    logo_url: '',
-    primary_color: '#eab308',
-    plan: 'starter',
+    id: '00000000-0000-4000-a000-000000000003',
+    name: 'El Arrecife Marino Cevichería & Restobar',
+    slug: 'el-arrecife',
+    phone: '981234567',
+    email: 'walter@elarrecife.pe',
+    address: 'Av. El Sol 410, Chorrillos, Lima',
+    logo_url: 'https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=300&auto=format&fit=crop&q=80',
+    primary_color: '#0284c7',
+    plan: 'pro',
     status: 'active',
     settings: {
       allow_delivery: true,
-      allow_dine_in: false,
+      allow_dine_in: true,
       currency: 'PEN',
       currency_symbol: 'S/',
       tax_rate: 0.18,
-      tables_count: 8,
+      tables_count: 14,
+    },
+  },
+  {
+    id: '00000000-0000-4000-a000-000000000004',
+    name: 'El Rincón de la Gallina & Broaster',
+    slug: 'el-rincon-criollo',
+    phone: '987654321',
+    email: 'donlucho@elrinconcriollo.pe',
+    address: 'Av. Próceres de la Independencia 1820, SJL, Lima',
+    logo_url: 'https://images.unsplash.com/photo-1547496502-affa22d38842?w=300&auto=format&fit=crop&q=80',
+    primary_color: '#dc2626',
+    plan: 'pro',
+    status: 'active',
+    settings: {
+      allow_delivery: true,
+      allow_dine_in: true,
+      currency: 'PEN',
+      currency_symbol: 'S/',
+      tax_rate: 0.18,
+      tables_count: 16,
     },
   },
 ];
 
-export function getTenantBySlug(slug: string): RestaurantTenant {
-  if (slug === 'demo' || slug === 'quebravazo') return DEFAULT_TENANT;
-  return DEMO_TENANTS.find((t) => t.slug === slug) || DEFAULT_TENANT;
+export function getTenantBySlug(slug?: string): RestaurantTenant {
+  if (!slug) return DEFAULT_TENANT;
+  const clean = slug.toLowerCase().trim();
+  const match = DEMO_TENANTS.find(t => t.slug === clean);
+  return match || DEFAULT_TENANT;
 }
