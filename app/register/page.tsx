@@ -24,7 +24,6 @@ import {
   MapPin,
   Globe,
 } from "lucide-react";
-import { registerClient } from "@/lib/firebase/auth";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
 
@@ -123,14 +122,28 @@ export default function RegisterPage() {
       const finalPhone = formData.phone.trim();
       const cleanPhone = finalPhone.replace(/\D/g, "");
 
-      // 1. Registrar usuario en Firebase Auth / Firestore
-      const user = await registerClient(
-        formData.email,
-        formData.password,
-        formData.name,
-        formData.phone,
-        formData.dni
-      );
+      // 1. Registrar restaurante y usuario dueño en Supabase
+      const res = await fetch("/api/admin/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: formData.name.trim(),
+          email: formData.email.trim(),
+          password: formData.password,
+          businessName: finalBusinessName,
+          slug: cleanSlug,
+          address: finalAddress,
+          phone: finalPhone,
+          dni: formData.dni.trim(),
+        }),
+      });
+
+      const registerData = await res.json();
+      if (!registerData.ok) {
+        throw new Error(registerData.error || "Error al crear la cuenta");
+      }
+
+      const user = registerData.user;
 
       // 2. Acoplar automáticamente todos los datos a las diferentes secciones:
       // a) Configuración del Negocio
@@ -219,11 +232,16 @@ export default function RegisterPage() {
       // 3. Auto login después del registro
       login({
         uid: user.uid,
-        email: formData.email,
-        name: formData.name,
+        email: user.email,
+        name: user.name,
         phone: formData.phone,
-        dni: formData.dni,
-        role: "admin",
+        dni: user.dni || formData.dni,
+        role: user.role || "owner",
+        restaurantId: user.restaurantId,
+        storeSlug: user.storeSlug || cleanSlug,
+        restaurantName: user.restaurantName || finalBusinessName,
+        branch: user.branch || "Sucursal Principal",
+        permissions: user.permissions || [],
       });
 
       // Redirigir al panel de administración
