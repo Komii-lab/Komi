@@ -214,14 +214,52 @@ export async function GET(req: Request) {
     const avgTicket = salesCount > 0 ? totalSales / salesCount : 0;
 
     // 5. Desglose porcentual de métodos de pago
+    let paymentConfig: any = null;
+    try {
+      const payKey = !tenant.is_default ? `komi_payment_methods_settings_${tenant.slug}` : 'komi_payment_methods_settings';
+      const { data: payRow } = await supabase
+        .from('site_settings')
+        .select('value')
+        .eq('key', payKey)
+        .maybeSingle();
+
+      if (payRow?.value) {
+        paymentConfig = payRow.value;
+      } else if (!tenant.is_default) {
+        const { data: globalRow } = await supabase
+          .from('site_settings')
+          .select('value')
+          .eq('key', 'komi_payment_methods_settings')
+          .maybeSingle();
+        if (globalRow?.value) paymentConfig = globalRow.value;
+      }
+    } catch (e) {
+      console.warn('Could not load payment settings for cash-shift:', e);
+    }
+
+    const disabledMethodsMap: Record<string, boolean> = {};
+    if (paymentConfig?.methods && Array.isArray(paymentConfig.methods)) {
+      paymentConfig.methods.forEach((m: any) => {
+        if (m.enabled === false) {
+          const k = (m.id || m.key || '').toLowerCase();
+          disabledMethodsMap[k] = true;
+          if (k === 'tarjeta' || k === 'culqi') {
+            disabledMethodsMap['tarjeta'] = true;
+            disabledMethodsMap['culqi'] = true;
+          }
+        }
+      });
+    }
+
     const totalMethodsRevenue = totalSales > 0 ? totalSales : 1;
-    const paymentMethodsSummary = [
+    const allPaymentMethods = [
       {
         name: 'Efectivo',
         key: 'efectivo',
         amount: cashSales,
         percent: Math.round((cashSales / totalMethodsRevenue) * 100),
         color: '#10b981', // green
+        enabled: !disabledMethodsMap['efectivo'],
       },
       {
         name: 'CULQI / Tarjeta',
@@ -229,6 +267,7 @@ export async function GET(req: Request) {
         amount: cardSales,
         percent: Math.round((cardSales / totalMethodsRevenue) * 100),
         color: '#8b5cf6', // purple
+        enabled: !disabledMethodsMap['tarjeta'],
       },
       {
         name: 'Plin',
@@ -236,6 +275,7 @@ export async function GET(req: Request) {
         amount: plinSales,
         percent: Math.round((plinSales / totalMethodsRevenue) * 100),
         color: '#06b6d4', // cyan
+        enabled: !disabledMethodsMap['plin'],
       },
       {
         name: 'Yape',
@@ -243,6 +283,7 @@ export async function GET(req: Request) {
         amount: yapeSales,
         percent: Math.round((yapeSales / totalMethodsRevenue) * 100),
         color: '#a855f7', // violet
+        enabled: !disabledMethodsMap['yape'],
       },
       {
         name: 'Transferencia',
@@ -250,8 +291,14 @@ export async function GET(req: Request) {
         amount: transferSales,
         percent: Math.round((transferSales / totalMethodsRevenue) * 100),
         color: '#3b82f6', // blue
+        enabled: !disabledMethodsMap['transferencia'],
       },
     ];
+
+    // Ocultar métodos desactivados que tengan S/ 0.00
+    const paymentMethodsSummary = allPaymentMethods.filter(
+      (m) => m.enabled || m.amount > 0
+    );
 
     // 6. Tiempo activo
     const startTimeStr = activeShift?.opened_at || (validOrders[validOrders.length - 1]?.created_at ?? new Date().toISOString());

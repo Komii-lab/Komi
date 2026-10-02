@@ -159,8 +159,54 @@ export default function CashRegisterSection() {
   useEffect(() => {
     fetchCashData();
     const interval = setInterval(fetchCashData, 20000);
-    return () => clearInterval(interval);
+
+    const handleSettingsUpdate = () => {
+      fetchCashData();
+    };
+    window.addEventListener("komi_payment_methods_updated", handleSettingsUpdate);
+
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("komi_payment_methods_updated", handleSettingsUpdate);
+    };
   }, [tenantTarget]);
+
+  // Métodos de pago deshabilitados en configuración local
+  const visiblePaymentMethods = useMemo(() => {
+    const disabledKeys = new Set<string>();
+    if (typeof window !== "undefined") {
+      try {
+        const stored =
+          localStorage.getItem(`komi_payment_methods_settings_${tenantTarget}`) ||
+          localStorage.getItem("komi_payment_methods_settings");
+        if (stored) {
+          const cfg = JSON.parse(stored);
+          if (cfg.methods && Array.isArray(cfg.methods)) {
+            cfg.methods.forEach((m: any) => {
+              if (m.enabled === false) {
+                const k = (m.id || m.key || "").toLowerCase();
+                disabledKeys.add(k);
+                if (k === "tarjeta" || k === "culqi") {
+                  disabledKeys.add("tarjeta");
+                  disabledKeys.add("culqi");
+                }
+              }
+            });
+          }
+        }
+      } catch {}
+    }
+
+    return paymentMethods.filter((m) => {
+      const isLocallyDisabled = disabledKeys.has(m.key.toLowerCase());
+      const isServerDisabled = (m as any).enabled === false;
+      // Si el método está desactivado y no tiene ventas en este turno (m.amount <= 0), no mostrarlo
+      if ((isLocallyDisabled || isServerDisabled) && m.amount <= 0) {
+        return false;
+      }
+      return true;
+    });
+  }, [paymentMethods, tenantTarget]);
 
   // Handlers para acciones de caja
   const handleOpenShift = async (e: React.FormEvent) => {
@@ -640,36 +686,47 @@ export default function CashRegisterSection() {
 
             {/* Listado de Métodos con Barras de Progreso */}
             <div className="space-y-4 pt-1">
-              {paymentMethods.map((method) => (
-                <div key={method.key} className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs">
-                    <div className="flex items-center gap-2">
-                      <span
-                        className="w-2.5 h-2.5 rounded-full shrink-0"
-                        style={{ backgroundColor: method.color }}
-                      />
-                      <span className="font-semibold text-stone-300">{method.name}</span>
-                    </div>
-                    <span className="font-mono font-bold text-white">
-                      S/{method.amount.toFixed(2)}
-                    </span>
-                  </div>
-
-                  {/* Barra de progreso */}
-                  <div className="w-full h-1.5 bg-stone-800/80 rounded-full overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-500"
-                      style={{
-                        width: `${Math.max(method.percent, method.amount > 0 ? 3 : 0)}%`,
-                        backgroundColor: method.color,
-                      }}
-                    />
-                  </div>
-                  <div className="text-[10px] text-stone-400 font-mono">
-                    {method.percent}% del total
-                  </div>
+              {visiblePaymentMethods.length === 0 ? (
+                <div className="py-6 text-center text-xs text-stone-500">
+                  No hay métodos de pago activos con movimientos en este turno.
                 </div>
-              ))}
+              ) : (
+                visiblePaymentMethods.map((method) => (
+                  <div key={method.key} className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="w-2.5 h-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: method.color }}
+                        />
+                        <span className="font-semibold text-stone-300">{method.name}</span>
+                        {(method as any).enabled === false && method.amount > 0 && (
+                          <span className="text-[9px] bg-stone-800 text-stone-400 px-1.5 py-0.5 rounded">
+                            Desactivado
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-mono font-bold text-white">
+                        S/{method.amount.toFixed(2)}
+                      </span>
+                    </div>
+
+                    {/* Barra de progreso */}
+                    <div className="w-full h-1.5 bg-stone-800/80 rounded-full overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-500"
+                        style={{
+                          width: `${Math.max(method.percent, method.amount > 0 ? 3 : 0)}%`,
+                          backgroundColor: method.color,
+                        }}
+                      />
+                    </div>
+                    <div className="text-[10px] text-stone-400 font-mono">
+                      {method.percent}% del total
+                    </div>
+                  </div>
+                ))
+              )}
             </div>
           </div>
 

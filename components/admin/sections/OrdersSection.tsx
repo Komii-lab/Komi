@@ -274,7 +274,15 @@ export default function AdminOrdersSection({
         if (user.uid) params.set("waiter_id", user.uid);
         if (user.name) params.set("waiter_name", user.name);
       }
-      const tenantTarget = user?.storeSlug || user?.restaurantId || user?.accountId;
+      const rawTenant = user?.storeSlug || user?.restaurantId || user?.accountId;
+      const slugAliases: Record<string, string> = {
+        'acc_el_bajonero': 'el-bajonero',
+        'acc_arrecife_marino': 'el-arrecife',
+        'acc_rincon_criollo': 'el-rincon-criollo',
+        'acc_que_bravazo': 'quebravazo',
+      };
+      const tenantTarget = rawTenant ? (slugAliases[rawTenant] || rawTenant.replace(/^acc_/, '').replace(/_/g, '-')) : '';
+
       if (tenantTarget) {
         params.set("slug", tenantTarget);
       }
@@ -302,8 +310,15 @@ export default function AdminOrdersSection({
         if (list.length > 0) {
           finalOrders = list;
         } else {
-          // Solo mostrar DEMO_ORDERS si el usuario pertenece a Que Bravazo
-          const isQueBravazo = !user?.restaurantId || user.restaurantId === 'acc_que_bravazo' || user.restaurantId === 'quebravazo' || user?.storeSlug === 'quebravazo';
+          // Solo mostrar DEMO_ORDERS si el usuario pertenece estrictamente a Que Bravazo
+          const isExplicitlyOther =
+            (user?.restaurantId && !['acc_que_bravazo', 'quebravazo', '00000000-0000-4000-a000-000000000001'].includes(user.restaurantId)) ||
+            (user?.storeSlug && user.storeSlug !== 'quebravazo') ||
+            (user?.accountId && !['acc_que_bravazo', 'quebravazo'].includes(user.accountId)) ||
+            (user?.restaurantName && !user.restaurantName.toLowerCase().includes('bravazo')) ||
+            (user?.email && !user.email.toLowerCase().includes('quebravazo') && !user.email.toLowerCase().includes('marlonpecho'));
+
+          const isQueBravazo = !isExplicitlyOther && (user?.restaurantId === 'acc_que_bravazo' || user?.restaurantId === 'quebravazo' || user?.storeSlug === 'quebravazo' || !user?.restaurantId);
           finalOrders = isQueBravazo ? DEMO_ORDERS : [];
         }
       }

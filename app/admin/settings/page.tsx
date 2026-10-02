@@ -110,6 +110,7 @@ export default function BusinessSettingsPage() {
 
   const effectiveStoreSlug =
     storeSlug.trim().toLowerCase().replace(/[^a-z0-9-_]/g, "") || "quebravazo";
+  const cleanSlug = effectiveStoreSlug;
 
   // 5. Métodos de Pago
   const [paymentSettings, setPaymentSettings] = useState<PaymentGlobalSettings>(() => {
@@ -148,7 +149,9 @@ export default function BusinessSettingsPage() {
         const localRest = localStorage.getItem("restaurant_settings");
         const localStore = localStorage.getItem("komi_store_settings");
         const localSunat = localStorage.getItem("restaurant_sunat_settings");
-        const localPay = localStorage.getItem("komi_payment_methods_settings");
+        const localPay =
+          localStorage.getItem(`komi_payment_methods_settings_${effectiveStoreSlug}`) ||
+          localStorage.getItem("komi_payment_methods_settings");
 
         if (localPay) {
           try {
@@ -213,11 +216,11 @@ export default function BusinessSettingsPage() {
 
       // Sincronizar desde base de datos
       Promise.all([
-        fetch(`/api/admin/settings?key=restaurant_settings`).then((r) => r.json()).catch(() => ({})),
-        fetch(`/api/admin/settings?key=komi_store_settings`).then((r) => r.json()).catch(() => ({})),
-        fetch(`/api/admin/settings?key=restaurant_sunat_settings`).then((r) => r.json()).catch(() => ({})),
-        fetch(`/api/admin/settings?key=komi_payment_methods_settings`).then((r) => r.json()).catch(() => ({})),
-        fetch(`/api/admin/media`).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/settings?key=restaurant_settings&slug=${effectiveStoreSlug}`).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/settings?key=komi_store_settings&slug=${effectiveStoreSlug}`).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/settings?key=restaurant_sunat_settings&slug=${effectiveStoreSlug}`).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/settings?key=komi_payment_methods_settings&slug=${effectiveStoreSlug}`).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/media?slug=${effectiveStoreSlug}`).then((r) => r.json()).catch(() => ({})),
       ]).then(([restRes, storeRes, sunatRes, payRes, mediaRes]) => {
         if (payRes?.value) {
           setPaymentSettings(payRes.value);
@@ -456,8 +459,6 @@ export default function BusinessSettingsPage() {
     if (e) e.preventDefault();
     setIsSaving(true);
 
-    const cleanSlug = effectiveStoreSlug;
-
     const restaurantPayload = {
       name: businessName.trim(),
       ruc: rucNit.trim(),
@@ -551,6 +552,7 @@ export default function BusinessSettingsPage() {
       localStorage.setItem(`komi_store_settings_${cleanSlug}`, JSON.stringify(storePayload));
       localStorage.setItem("restaurant_sunat_settings", JSON.stringify(sunatPayload));
       localStorage.setItem("komi_payment_methods_settings", JSON.stringify(paymentSettings));
+      localStorage.setItem(`komi_payment_methods_settings_${cleanSlug}`, JSON.stringify(paymentSettings));
 
       // 3. Notificar a componentes en escucha (como el Sidebar o POS)
       if (typeof window !== "undefined") {
@@ -566,8 +568,10 @@ export default function BusinessSettingsPage() {
       // Fallback local
       localStorage.setItem("restaurant_settings", JSON.stringify(restaurantPayload));
       localStorage.setItem("komi_store_settings", JSON.stringify(storePayload));
+      localStorage.setItem(`komi_store_settings_${cleanSlug}`, JSON.stringify(storePayload));
       localStorage.setItem("restaurant_sunat_settings", JSON.stringify(sunatPayload));
       localStorage.setItem("komi_payment_methods_settings", JSON.stringify(paymentSettings));
+      localStorage.setItem(`komi_payment_methods_settings_${cleanSlug}`, JSON.stringify(paymentSettings));
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("komi_payment_methods_updated"));
       }
@@ -582,12 +586,16 @@ export default function BusinessSettingsPage() {
   const handleSavePaymentSettings = async () => {
     setIsSavingPayments(true);
     try {
-      await fetch("/api/admin/settings", {
+      await fetch(`/api/admin/settings?slug=${encodeURIComponent(cleanSlug)}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-restaurant-id": cleanSlug,
+        },
         body: JSON.stringify({ key: "komi_payment_methods_settings", value: paymentSettings }),
       });
       localStorage.setItem("komi_payment_methods_settings", JSON.stringify(paymentSettings));
+      localStorage.setItem(`komi_payment_methods_settings_${cleanSlug}`, JSON.stringify(paymentSettings));
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("komi_payment_methods_updated"));
       }
@@ -596,6 +604,7 @@ export default function BusinessSettingsPage() {
     } catch (err) {
       console.error("Error guardando métodos de pago:", err);
       localStorage.setItem("komi_payment_methods_settings", JSON.stringify(paymentSettings));
+      localStorage.setItem(`komi_payment_methods_settings_${cleanSlug}`, JSON.stringify(paymentSettings));
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("komi_payment_methods_updated"));
       }

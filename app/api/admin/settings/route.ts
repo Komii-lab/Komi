@@ -31,6 +31,19 @@ export async function GET(req: Request) {
         const supabase = createAdminClient();
 
         if (key) {
+          if (!tenant.is_default && tenant.slug) {
+            const tenantKey = `${key}_${tenant.slug}`;
+            const { data: tenantData } = await supabase
+              .from('site_settings')
+              .select('value')
+              .eq('key', tenantKey)
+              .maybeSingle();
+
+            if (tenantData?.value !== undefined && tenantData?.value !== null) {
+              return { value: tenantData.value };
+            }
+          }
+
           const { data, error } = await supabase
             .from('site_settings')
             .select('value')
@@ -79,11 +92,16 @@ export async function PUT(req: Request) {
       return unauthorizedAdminResponse(auth.error);
     }
 
+    const tenant = await resolveTenantFromRequest(req);
+    const targetKey = (!tenant.is_default && tenant.slug && !key.endsWith(`_${tenant.slug}`))
+      ? `${key}_${tenant.slug}`
+      : key;
+
     const supabase = createAdminClient();
 
     const { data, error } = await supabase
       .from('site_settings')
-      .upsert({ key, value }, { onConflict: 'key' })
+      .upsert({ key: targetKey, value }, { onConflict: 'key' })
       .select()
       .single();
 
@@ -91,6 +109,7 @@ export async function PUT(req: Request) {
 
     // Invalidar caché de configuraciones de forma reactiva
     memoryCache.invalidate('settings:*');
+    memoryCache.invalidate('cash-shift:*');
     if (key.includes('category') || key.includes('kitchen') || key.includes('restaurant')) {
       memoryCache.invalidate('products:*');
       memoryCache.invalidate('categories:*');

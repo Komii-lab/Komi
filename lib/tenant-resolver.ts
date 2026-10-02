@@ -65,10 +65,18 @@ export async function ensureDemoRestaurantsSeeded(): Promise<void> {
  * Obtiene un restaurante por su slug desde Supabase (con caché en memoria)
  */
 export async function getTenantBySlugFromDb(slug: string): Promise<ResolvedTenant | null> {
-  const cleanSlug = (slug || '').toLowerCase().trim();
-  if (!cleanSlug) return null;
+  const rawClean = (slug || '').toLowerCase().trim();
+  if (!rawClean) return null;
 
   await ensureDemoRestaurantsSeeded();
+
+  const slugAliases: Record<string, string> = {
+    'acc_el_bajonero': 'el-bajonero',
+    'acc_arrecife_marino': 'el-arrecife',
+    'acc_rincon_criollo': 'el-rincon-criollo',
+    'acc_que_bravazo': 'quebravazo',
+  };
+  const cleanSlug = slugAliases[rawClean] || (rawClean.startsWith('acc_') ? rawClean.replace(/^acc_/, '').replace(/_/g, '-') : rawClean);
 
   return memoryCache.getOrSet(
     `tenant:slug:${cleanSlug}`,
@@ -82,6 +90,23 @@ export async function getTenantBySlugFromDb(slug: string): Promise<ResolvedTenan
           .maybeSingle();
 
         if (error || !data) {
+          const { DEMO_TENANTS } = await import('@/lib/tenant');
+          const matchDemo = DEMO_TENANTS.find(t => t.slug === cleanSlug || t.id === cleanSlug);
+          if (matchDemo) {
+            return {
+              id: matchDemo.id,
+              name: matchDemo.name,
+              slug: matchDemo.slug,
+              phone: matchDemo.phone || '',
+              email: matchDemo.email || '',
+              address: matchDemo.address || '',
+              logo_url: matchDemo.logo_url || '',
+              banner_url: matchDemo.banner_url || '',
+              plan: matchDemo.plan || 'pro',
+              is_default: matchDemo.slug === 'quebravazo',
+            };
+          }
+
           // Si el slug es quebravazo y no está en la tabla, devolver el fallback
           if (cleanSlug === 'quebravazo' || cleanSlug === 'demo') {
             return DEFAULT_FALLBACK;
