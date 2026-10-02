@@ -6,45 +6,135 @@ import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
 const VALID_ROLES = ['admin', 'staff', 'chef', 'owner', 'cashier', 'superadmin'];
 
-const DEMO_STAFF = [
-  {
-    id: 'usr_marlon',
-    name: 'Marlon Pecho',
-    email: 'marlonpecho264@gmail.com',
-    dni: '72849102',
-    role: 'owner',
-    branch: 'N/A',
-    base_salary: 0,
-    is_active: true,
-    permissions: [
-      'pos.orders.create', 'pos.orders.checkout', 'pos.orders.cancel', 'pos.reports.view',
-      'kds.view', 'kds.update_status',
-      'menu.manage', 'inventory.manage',
-      'admin.metrics.view', 'admin.staff.manage', 'admin.settings.manage'
-    ],
-    created_at: new Date(Date.now() - 3600000 * 24 * 30).toISOString(),
-  },
-  {
-    id: 'usr_cajero1',
-    name: 'Cajero 1',
-    email: 'cajero1@quebravazo.com',
-    dni: '81920394',
-    role: 'cashier',
-    branch: 'QUEBRAVAZO!',
-    base_salary: 1200,
-    is_active: true,
-    permissions: [
-      'pos.orders.create', 'pos.orders.checkout', 'pos.reports.view'
-    ],
-    created_at: new Date(Date.now() - 3600000 * 24 * 10).toISOString(),
-  }
-];
+const TENANT_DEMO_STAFF: Record<string, any[]> = {
+  'quebravazo': [
+    {
+      id: 'usr_marlon',
+      name: 'Marlon Pecho',
+      email: 'marlonpecho264@gmail.com',
+      dni: '72849102',
+      role: 'owner',
+      branch: 'QUEBRAVAZO! PRINCIPAL',
+      base_salary: 0,
+      is_active: true,
+      permissions: ['pos.orders.create', 'pos.orders.checkout', 'pos.orders.cancel', 'pos.reports.view', 'kds.view', 'kds.update_status', 'menu.manage', 'inventory.manage', 'admin.metrics.view', 'admin.staff.manage', 'admin.settings.manage'],
+      created_at: new Date(Date.now() - 3600000 * 24 * 30).toISOString(),
+    },
+    {
+      id: 'usr_cajero1',
+      name: 'Cajero 1',
+      email: 'cajero1@quebravazo.com',
+      dni: '81920394',
+      role: 'cashier',
+      branch: 'QUEBRAVAZO! PRINCIPAL',
+      base_salary: 1200,
+      is_active: true,
+      permissions: ['pos.orders.create', 'pos.orders.checkout', 'pos.reports.view'],
+      created_at: new Date(Date.now() - 3600000 * 24 * 10).toISOString(),
+    }
+  ],
+  'el-bajonero': [
+    {
+      id: 'usr_carlos_baj',
+      name: 'Carlos Mendoza',
+      email: 'carlos@elbajonero.pe',
+      dni: '45812903',
+      role: 'owner',
+      branch: 'El Bajonero Principal',
+      base_salary: 0,
+      is_active: true,
+      permissions: ['pos.orders.create', 'pos.orders.checkout', 'pos.orders.cancel', 'pos.reports.view', 'kds.view', 'kds.update_status', 'menu.manage', 'inventory.manage', 'admin.metrics.view', 'admin.staff.manage', 'admin.settings.manage'],
+      created_at: new Date(Date.now() - 3600000 * 24 * 30).toISOString(),
+    },
+    {
+      id: 'usr_lucia_baj',
+      name: 'Lucía Paredes',
+      email: 'lucia.caja@elbajonero.pe',
+      dni: '45812904',
+      role: 'cashier',
+      branch: 'El Bajonero Principal',
+      base_salary: 1200,
+      is_active: true,
+      permissions: ['pos.orders.create', 'pos.orders.checkout', 'pos.reports.view'],
+      created_at: new Date(Date.now() - 3600000 * 24 * 10).toISOString(),
+    },
+    {
+      id: 'usr_marcos_baj',
+      name: 'Marcos Rivas',
+      email: 'marcos.mozo@elbajonero.pe',
+      dni: '45812905',
+      role: 'staff',
+      branch: 'El Bajonero Principal',
+      base_salary: 1100,
+      is_active: true,
+      permissions: ['pos.orders.create', 'tab.mesas', 'tab.pos'],
+      created_at: new Date(Date.now() - 3600000 * 24 * 5).toISOString(),
+    }
+  ],
+  'el-arrecife': [
+    {
+      id: 'usr_walter_arr',
+      name: 'Walter Mendoza',
+      email: 'walter@elarrecife.pe',
+      dni: '70918270',
+      role: 'owner',
+      branch: 'El Arrecife Marino Chorrillos',
+      base_salary: 0,
+      is_active: true,
+      permissions: ['pos.orders.create', 'pos.orders.checkout', 'pos.orders.cancel', 'pos.reports.view', 'kds.view', 'kds.update_status', 'menu.manage', 'inventory.manage', 'admin.metrics.view', 'admin.staff.manage', 'admin.settings.manage'],
+      created_at: new Date(Date.now() - 3600000 * 24 * 30).toISOString(),
+    },
+    {
+      id: 'usr_rosa_arr',
+      name: 'Rosa Palomino',
+      email: 'rosa.caja@elarrecife.pe',
+      dni: '70918271',
+      role: 'cashier',
+      branch: 'El Arrecife Marino Chorrillos',
+      base_salary: 1250,
+      is_active: true,
+      permissions: ['pos.orders.create', 'pos.orders.checkout', 'pos.reports.view'],
+      created_at: new Date(Date.now() - 3600000 * 24 * 10).toISOString(),
+    }
+  ],
+  'el-rincon-criollo': [
+    {
+      id: 'usr_donlucho_rin',
+      name: 'Don Lucho Ramos',
+      email: 'donlucho@elrinconcriollo.pe',
+      dni: '09321458',
+      role: 'owner',
+      branch: 'El Rincón SJL',
+      base_salary: 0,
+      is_active: true,
+      permissions: ['pos.orders.create', 'pos.orders.checkout', 'pos.orders.cancel', 'pos.reports.view', 'kds.view', 'kds.update_status', 'menu.manage', 'inventory.manage', 'admin.metrics.view', 'admin.staff.manage', 'admin.settings.manage'],
+      created_at: new Date(Date.now() - 3600000 * 24 * 30).toISOString(),
+    },
+    {
+      id: 'usr_maria_rin',
+      name: 'María Ramos',
+      email: 'maria.caja@elrinconcriollo.pe',
+      dni: '09321459',
+      role: 'cashier',
+      branch: 'El Rincón SJL',
+      base_salary: 1200,
+      is_active: true,
+      permissions: ['pos.orders.create', 'pos.orders.checkout', 'pos.reports.view'],
+      created_at: new Date(Date.now() - 3600000 * 24 * 10).toISOString(),
+    }
+  ]
+};
+
+function getFallbackStaff(slug: string) {
+  return TENANT_DEMO_STAFF[slug] || TENANT_DEMO_STAFF['quebravazo'];
+}
 
 export async function GET(req: Request) {
   try {
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+    const fallbackStaff = getFallbackStaff(tenant.slug);
 
     const supabase = createAdminClient();
     
@@ -64,14 +154,19 @@ export async function GET(req: Request) {
     // If new columns are missing, fallback to standard columns
     if (error) {
       console.warn('Querying standard admin_users columns:', error.message);
-      const fallback = await supabase
+      let fallbackQuery = supabase
         .from('admin_users')
-        .select('id, email, name, dni, role, is_active, created_at')
-        .order('name');
+        .select('id, email, name, dni, role, is_active, created_at');
+        
+      if (!isDefault) {
+        // En caso no tenga restaurant_id en select, devolver fallback del tenant
+        return NextResponse.json({ data: fallbackStaff });
+      }
 
+      const fallback = await fallbackQuery.order('name');
       if (fallback.error) {
         console.error('Supabase admin_users error, returning demo fallback:', fallback.error);
-        return NextResponse.json({ data: DEMO_STAFF });
+        return NextResponse.json({ data: fallbackStaff });
       }
 
       data = (fallback.data || []).map((u: any) => ({
@@ -83,20 +178,20 @@ export async function GET(req: Request) {
     } else {
       data = (data || []).map((u: any) => ({
         ...u,
-        branch: u.branch || 'QUEBRAVAZO!',
+        branch: u.branch || (isDefault ? 'QUEBRAVAZO!' : tenant.name),
         base_salary: u.base_salary ? Number(u.base_salary) : 0,
         permissions: Array.isArray(u.permissions) ? u.permissions : [],
       }));
     }
 
     if (!data || data.length === 0) {
-      return NextResponse.json({ data: DEMO_STAFF });
+      return NextResponse.json({ data: fallbackStaff });
     }
 
     return NextResponse.json({ data });
   } catch (err: any) {
     console.error('Error in GET /api/admin/staff:', err);
-    return NextResponse.json({ data: DEMO_STAFF });
+    return NextResponse.json({ data: getFallbackStaff('quebravazo') });
   }
 }
 

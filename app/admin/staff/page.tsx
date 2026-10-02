@@ -270,10 +270,16 @@ export default function AdminStaffPage() {
     setTimeout(() => setFeedback(null), 4000);
   };
 
+  const { user } = useAuthStore();
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+  const tenantHeaders: Record<string, string> = {};
+  if (tenantTarget) tenantHeaders['x-restaurant-id'] = tenantTarget;
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+
   // Fetch staff list
   const fetchStaff = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/staff");
+      const res = await fetch(`/api/admin/staff${tenantQs}`, { headers: tenantHeaders });
       const json = await res.json();
       if (json.data) {
         setStaff(json.data);
@@ -283,7 +289,7 @@ export default function AdminStaffPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tenantTarget]);
 
   useEffect(() => {
     fetchStaff();
@@ -340,7 +346,7 @@ export default function AdminStaffPage() {
       dni: "",
       password: "",
       role: initialRole,
-      branch: "QUEBRAVAZO!",
+      branch: user?.branch || user?.restaurantName || "Principal",
       baseSalary: 1200,
       permissions: [...(DEFAULT_ROLE_PERMISSIONS[initialRole] || [])],
     });
@@ -463,9 +469,9 @@ export default function AdminStaffPage() {
           permissions: formData.permissions,
         };
 
-        const res = await fetch("/api/admin/staff", {
+        const res = await fetch(`/api/admin/staff${tenantQs}`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...tenantHeaders },
           body: JSON.stringify(payload),
         });
         const json = await res.json();

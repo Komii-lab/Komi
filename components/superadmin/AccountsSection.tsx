@@ -45,7 +45,7 @@ export default function AccountsSection() {
   const fetchAccounts = () => {
     setLoading(true);
     Promise.all([
-      fetch("/api/superadmin/accounts", { credentials: "same-origin" }).then(r => r.json()),
+      fetch(`/api/superadmin/accounts?t=${Date.now()}&refresh=true`, { credentials: "same-origin" }).then(r => r.json()),
       fetch("/api/superadmin/plans", { credentials: "same-origin" }).then(r => r.json()),
     ])
       .then(([accRes, planRes]) => {

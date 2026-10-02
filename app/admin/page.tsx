@@ -87,18 +87,23 @@ export default function AdminDashboard() {
   const fetchData = async () => {
     setLoading(true);
     try {
+      const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+      const headers: Record<string, string> = {};
+      if (tenantTarget) headers['x-restaurant-id'] = tenantTarget;
+      const qs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+
       const [ordersRes, catRes, prodRes, cashRes] = await Promise.all([
-        fetch("/api/admin/orders").then((r) => r.json()).catch(() => ({ data: [] })),
-        fetch("/api/admin/categories").then((r) => r.json()).catch(() => ({ data: [] })),
-        fetch("/api/products").then((r) => r.json()).catch(() => ({ data: [] })),
-        fetch("/api/admin/cash-shift").then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/orders${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
+        fetch(`/api/admin/categories${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
+        fetch(`/api/products${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
+        fetch(`/api/admin/cash-shift${qs}`, { headers }).then((r) => r.json()).catch(() => ({})),
       ]);
 
       setOrders(ordersRes.data || []);
       setCategories(catRes.data || []);
       setProducts(prodRes.data || []);
-      if (cashRes?.data) {
-        setCashShiftData(cashRes.data);
+      if (cashRes?.data || cashRes?.summary) {
+        setCashShiftData(cashRes.data || cashRes);
       }
     } catch (e) {
       console.error("Error fetching dashboard data:", e);
@@ -109,7 +114,7 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     fetchData();
-  }, []);
+  }, [user]);
 
   // Filtrado reactivo de comandas según el período y sucursal seleccionada
   const { filteredOrders, previousPeriodOrders, comparisonLabel } = useMemo(() => {

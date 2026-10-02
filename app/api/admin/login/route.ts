@@ -29,7 +29,7 @@ export async function POST(req: Request) {
 
     let { data, error } = await supabase
       .from('admin_users')
-      .select('id, email, name, dni, role, password_hash, permissions, restaurant_id')
+      .select('id, email, name, dni, role, password_hash, permissions, restaurant_id, branch')
       .eq('dni', query)
       .eq('is_active', true)
       .maybeSingle();
@@ -37,7 +37,7 @@ export async function POST(req: Request) {
     if (!data && !error) {
       const res = await supabase
         .from('admin_users')
-        .select('id, email, name, dni, role, password_hash, permissions, restaurant_id')
+        .select('id, email, name, dni, role, password_hash, permissions, restaurant_id, branch')
         .eq('email', query.toLowerCase())
         .eq('is_active', true)
         .maybeSingle();
@@ -48,7 +48,7 @@ export async function POST(req: Request) {
     if (!data && !error) {
       const res = await supabase
         .from('admin_users')
-        .select('id, email, name, dni, role, password_hash, permissions, restaurant_id')
+        .select('id, email, name, dni, role, password_hash, permissions, restaurant_id, branch')
         .eq('name', query)
         .eq('is_active', true)
         .maybeSingle();
@@ -68,14 +68,27 @@ export async function POST(req: Request) {
       if (exUser) {
         if (password === '123456' || password === 'admin123') {
           const isSuper = exUser.role === 'superadmin';
+          const tenantSlugMap: Record<string, string> = {
+            'acc_el_bajonero': 'el-bajonero',
+            'acc_arrecife_marino': 'el-arrecife',
+            'acc_rincon_criollo': 'el-rincon-criollo',
+            'acc_que_bravazo': 'quebravazo',
+          };
+          const resolvedSlug = tenantSlugMap[exUser.accountId] || exUser.accountId.replace(/^acc_/, '').replace(/_/g, '-');
+          const branchName = exUser.accountName || 'Sucursal Principal';
+
           const secureToken = generateSecureToken({
             uid: exUser.id,
             email: exUser.email,
             name: exUser.name,
             role: exUser.role,
             isSuperAdmin: isSuper,
-            accountId: exUser.accountId,
-            tenantId: exUser.accountId,
+            accountId: resolvedSlug,
+            tenantId: resolvedSlug,
+            restaurantId: resolvedSlug,
+            storeSlug: resolvedSlug,
+            restaurantName: exUser.accountName,
+            branch: branchName,
           }, 86400);
 
           const response = NextResponse.json({
@@ -89,9 +102,12 @@ export async function POST(req: Request) {
               dni: exUser.dni, 
               role: exUser.role,
               isSuperAdmin: isSuper,
-              accountId: exUser.accountId,
-              tenantId: exUser.accountId,
+              accountId: resolvedSlug,
+              tenantId: resolvedSlug,
+              restaurantId: resolvedSlug,
+              storeSlug: resolvedSlug,
               restaurantName: exUser.accountName,
+              branch: branchName,
               permissions: [
                 'pos.orders.create', 'pos.orders.checkout', 'pos.orders.cancel', 'pos.reports.view',
                 'kds.view', 'kds.update_status', 'menu.manage', 'inventory.manage',
@@ -144,6 +160,23 @@ export async function POST(req: Request) {
 
     const userRole = isSuper ? 'superadmin' : data.role;
     const targetAccountId = (data as any).restaurant_id || 'acc_que_bravazo';
+
+    let restName = '';
+    let restSlug = '';
+    if (data.restaurant_id) {
+      const { data: restData } = await supabase
+        .from('restaurants')
+        .select('name, slug')
+        .eq('id', data.restaurant_id)
+        .maybeSingle();
+      if (restData) {
+        restName = restData.name || '';
+        restSlug = restData.slug || '';
+      }
+    }
+
+    const branchName = (data as any).branch || restName || 'Sucursal Principal';
+
     const secureToken = generateSecureToken({
       uid: data.id,
       email: data.email,
@@ -153,6 +186,9 @@ export async function POST(req: Request) {
       accountId: targetAccountId,
       tenantId: targetAccountId,
       restaurantId: targetAccountId,
+      storeSlug: restSlug,
+      restaurantName: restName,
+      branch: branchName,
     }, 86400);
 
     const response = NextResponse.json({
@@ -169,6 +205,9 @@ export async function POST(req: Request) {
         accountId: targetAccountId,
         tenantId: targetAccountId,
         restaurantId: targetAccountId,
+        storeSlug: restSlug,
+        restaurantName: restName,
+        branch: branchName,
         permissions: data.permissions || [],
       },
     });

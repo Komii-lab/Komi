@@ -123,18 +123,42 @@ export async function getTenantByIdOrSlug(idOrSlug: string): Promise<ResolvedTen
       try {
         const supabase = createAdminClient();
 
-        // Si parece UUID, buscar por id
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean);
+        const slugAliases: Record<string, string> = {
+          'acc_el_bajonero': 'el-bajonero',
+          'acc_arrecife_marino': 'el-arrecife',
+          'acc_rincon_criollo': 'el-rincon-criollo',
+          'acc_que_bravazo': 'quebravazo',
+        };
+        const normalizedTarget = slugAliases[clean] || (clean.startsWith('acc_') ? clean.replace(/^acc_/, '').replace(/_/g, '-') : clean);
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(normalizedTarget);
+
         let query = supabase.from('restaurants').select('id, name, slug, phone, email, address, logo_url, banner_url, plan');
 
         if (isUuid) {
-          query = query.eq('id', clean);
+          query = query.eq('id', normalizedTarget);
         } else {
-          query = query.eq('slug', clean.toLowerCase());
+          query = query.eq('slug', normalizedTarget.toLowerCase());
         }
 
         const { data, error } = await query.maybeSingle();
         if (error || !data) {
+          const { DEMO_TENANTS } = await import('@/lib/tenant');
+          const matchDemo = DEMO_TENANTS.find(t => t.slug === normalizedTarget || t.id === normalizedTarget);
+          if (matchDemo) {
+            return {
+              id: matchDemo.id,
+              name: matchDemo.name,
+              slug: matchDemo.slug,
+              phone: matchDemo.phone || '',
+              email: matchDemo.email || '',
+              address: matchDemo.address || '',
+              logo_url: matchDemo.logo_url || '',
+              banner_url: matchDemo.banner_url || '',
+              plan: matchDemo.plan || 'pro',
+              is_default: matchDemo.slug === 'quebravazo',
+            };
+          }
+
           if (clean === 'acc_que_bravazo' || clean === 'quebravazo') {
             return DEFAULT_FALLBACK;
           }

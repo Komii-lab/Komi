@@ -623,11 +623,140 @@ export async function runRestaurantSeed() {
       }
     }
 
+    // =========================================================================
+    // 5. ÓRDENES DEMO REALES POR RESTAURANTE
+    // =========================================================================
+    try {
+      const { data: existingOrders } = await supabase
+        .from('waiter_orders')
+        .select('id, restaurant_id')
+        .in('restaurant_id', [restaurantIds['el-bajonero'], restaurantIds['el-arrecife'], restaurantIds['el-rincon-criollo']]);
+
+      if (!existingOrders || existingOrders.length === 0) {
+        const sampleOrders = [
+          // 1. El Bajonero
+          {
+            restaurant_id: restaurantIds['el-bajonero'],
+            customer_name: 'Mateo Quispe',
+            customer_phone: '992817263',
+            table_number: '2',
+            order_type: 'mesa',
+            status: 'served',
+            payment_status: 'paid',
+            payment_method: 'yape',
+            subtotal: 44.00,
+            total: 44.00,
+            items: [
+              { title: 'Sánguche de Chicharrón Criollo', quantity: 2, price: 16.00, notes: 'Con bastante zarza' },
+              { title: 'Chicha Morada Casera 1 Lt', quantity: 1, price: 12.00 }
+            ],
+            notes: 'Comensal frecuente',
+            created_at: new Date(Date.now() - 1000 * 60 * 45).toISOString(),
+          },
+          {
+            restaurant_id: restaurantIds['el-bajonero'],
+            customer_name: 'Valeria Gómez',
+            customer_phone: '981273918',
+            table_number: 'Llevar',
+            order_type: 'llevar',
+            status: 'served',
+            payment_status: 'paid',
+            payment_method: 'efectivo',
+            subtotal: 51.00,
+            total: 51.00,
+            items: [
+              { title: 'Burger Bajonera Doble Carne & Queso', quantity: 2, price: 21.00, notes: 'Sin cebolla' },
+              { title: 'Inca Kola 500ml', quantity: 2, price: 4.50 }
+            ],
+            notes: 'Para llevar en bolsa biodegradable',
+            created_at: new Date(Date.now() - 1000 * 60 * 120).toISOString(),
+          },
+          {
+            restaurant_id: restaurantIds['el-bajonero'],
+            customer_name: 'Renzo Flores',
+            table_number: '4',
+            order_type: 'mesa',
+            status: 'served',
+            payment_status: 'paid',
+            payment_method: 'plin',
+            subtotal: 28.00,
+            total: 28.00,
+            items: [
+              { title: 'Salchipapa Clásica con Frankfúrt', quantity: 1, price: 18.00, notes: 'Todas las cremas' },
+              { title: 'Jugo de Maracuyá Especial', quantity: 1, price: 10.00 }
+            ],
+            created_at: new Date(Date.now() - 1000 * 60 * 180).toISOString(),
+          },
+
+          // 2. El Arrecife Marino
+          {
+            restaurant_id: restaurantIds['el-arrecife'],
+            customer_name: 'Dra. Patricia Luna',
+            customer_phone: '971829304',
+            table_number: '1',
+            order_type: 'mesa',
+            status: 'served',
+            payment_status: 'paid',
+            payment_method: 'tarjeta',
+            subtotal: 78.00,
+            total: 78.00,
+            items: [
+              { title: 'Ceviche Clásico Mixto de Pescado y Mariscos', quantity: 1, price: 34.00, notes: 'Picante medio' },
+              { title: 'Arroz con Mariscos a la Criolla', quantity: 1, price: 32.00 },
+              { title: 'Chicha Morada Jarra 1.5 Lt', quantity: 1, price: 12.00 }
+            ],
+            notes: 'Mesa terraza frente al mar',
+            created_at: new Date(Date.now() - 1000 * 60 * 35).toISOString(),
+          },
+          {
+            restaurant_id: restaurantIds['el-arrecife'],
+            customer_name: 'Guillermo Castro',
+            table_number: '3',
+            order_type: 'mesa',
+            status: 'served',
+            payment_status: 'paid',
+            payment_method: 'yape',
+            subtotal: 62.00,
+            total: 62.00,
+            items: [
+              { title: 'Tiradito Bicolor al Ají Amarillo & Rocoto', quantity: 1, price: 30.00 },
+              { title: 'Chicharrón de Calamar Crocante', quantity: 1, price: 28.00 },
+              { title: 'Cerveza Cusqueña Trigo Helada', quantity: 1, price: 9.00 }
+            ],
+            created_at: new Date(Date.now() - 1000 * 60 * 90).toISOString(),
+          },
+
+          // 3. El Rincón Criollo
+          {
+            restaurant_id: restaurantIds['el-rincon-criollo'],
+            customer_name: 'César Augusto',
+            table_number: '5',
+            order_type: 'mesa',
+            status: 'served',
+            payment_status: 'paid',
+            payment_method: 'efectivo',
+            subtotal: 47.50,
+            total: 47.50,
+            items: [
+              { title: 'Caldo de Gallina Especial con Presa y Huevo', quantity: 2, price: 16.00, notes: 'Con ají y limón' },
+              { title: 'Pollo Broaster Clásico con Papas Nativas', quantity: 1, price: 15.50 }
+            ],
+            created_at: new Date(Date.now() - 1000 * 60 * 60).toISOString(),
+          }
+        ];
+
+        await supabase.from('waiter_orders').insert(sampleOrders);
+      }
+    } catch (orderErr) {
+      console.warn('[Seed] No se pudieron sembrar órdenes de muestra:', orderErr);
+    }
+
     // Invalidar caches en memoria completamente
     memoryCache.invalidate('tenant:*');
     memoryCache.invalidate('products:*');
     memoryCache.invalidate('categories:*');
     memoryCache.invalidate('settings:*');
+    memoryCache.invalidate('orders:*');
 
     return {
       ok: true,

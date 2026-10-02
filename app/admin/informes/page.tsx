@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback } from "react";
 import Link from "next/link";
+import { useAuthStore } from "@/lib/stores/auth";
 import {
   FileText,
   TrendingUp,
@@ -89,8 +90,15 @@ interface ClosedShift {
 }
 
 export default function CentroDeReportesPage() {
+  const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<ReportTab>("cierres");
   const [loading, setLoading] = useState(true);
+
+  // Tenant targeting
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+  const tenantHeaders: Record<string, string> = {};
+  if (tenantTarget) tenantHeaders['x-restaurant-id'] = tenantTarget;
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
 
   // Datos base
   const [orders, setOrders] = useState<Order[]>([]);
@@ -128,9 +136,9 @@ export default function CentroDeReportesPage() {
     setLoading(true);
     try {
       const [ordersRes, cashShiftRes, productsRes] = await Promise.all([
-        fetch("/api/admin/orders").then((r) => r.json()).catch(() => ({ data: [] })),
-        fetch("/api/admin/cash-shift").then((r) => r.json()).catch(() => ({})),
-        fetch("/api/products").then((r) => r.json()).catch(() => []),
+        fetch(`/api/admin/orders${tenantQs}`, { headers: tenantHeaders }).then((r) => r.json()).catch(() => ({ data: [] })),
+        fetch(`/api/admin/cash-shift${tenantQs}`, { headers: tenantHeaders }).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/products${tenantQs}`, { headers: tenantHeaders }).then((r) => r.json()).catch(() => []),
       ]);
 
       const rawOrders: Order[] = ordersRes?.data || [];

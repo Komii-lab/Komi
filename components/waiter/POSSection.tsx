@@ -791,7 +791,8 @@ export default function POSSection() {
       router.replace("/login");
       return;
     }
-    initProducts();
+    const tenantTarget = user?.storeSlug || user?.restaurantId || user?.accountId;
+    initProducts(tenantTarget);
   }, [isHydrated, isLoggedIn, user, router, initProducts]);
 
   // Combined product list (store products + fallback default dishes)
@@ -799,8 +800,12 @@ export default function POSSection() {
     if (storeProducts && storeProducts.length > 0) {
       return storeProducts;
     }
-    return DEFAULT_RESTAURANT_PRODUCTS;
-  }, [storeProducts]);
+    const isQueBravazo = !user?.restaurantId || user.restaurantId === 'acc_que_bravazo' || user.restaurantId === 'quebravazo' || user?.storeSlug === 'quebravazo';
+    if (isQueBravazo) {
+      return DEFAULT_RESTAURANT_PRODUCTS;
+    }
+    return [];
+  }, [storeProducts, user]);
 
   // Helper to normalize strings for robust fuzzy comparison
   const normalizeFilterText = (text: string) =>
@@ -1340,7 +1345,7 @@ export default function POSSection() {
               <span className="text-[11px] text-stone-400 font-medium">Sucursal:</span>
               <div className="px-3 py-1 bg-stone-950 border border-stone-800 rounded-xl text-xs font-semibold text-stone-200 flex items-center gap-1.5 shadow-sm">
                 <Building2 size={13} className="text-amber-400" />
-                <span>{user?.branch || (user as any)?.restaurantName || "QUEBRAVAZO! PRINCIPAL"}</span>
+                <span>{user?.branch || (user as any)?.restaurantName || "SUCURSAL PRINCIPAL"}</span>
               </div>
 
               {/* Paused Tables Trigger */}

@@ -3,12 +3,26 @@ import { Product, OrderPayload } from '@/types';
 
 export const fetchProducts = async (slugOrId?: string): Promise<Product[]> => {
   try {
-    const url = slugOrId ? `/api/products?slug=${encodeURIComponent(slugOrId)}` : '/api/products';
+    let target = slugOrId;
+    if (!target && typeof window !== 'undefined') {
+      try {
+        const { useAuthStore } = await import('@/lib/stores/auth');
+        const u = useAuthStore.getState().user;
+        target = u?.storeSlug || u?.restaurantId || u?.accountId;
+      } catch {}
+    }
+
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (target) {
+      headers['x-restaurant-id'] = target;
+    }
+
+    const url = target ? `/api/products?slug=${encodeURIComponent(target)}` : '/api/products';
     const response = await fetch(url, {
       method: 'GET',
-      headers: { 
-        'Content-Type': 'application/json',
-      },
+      headers,
       cache: 'no-store'
     });
 

@@ -314,7 +314,8 @@ export default function TableOrderSection() {
       router.replace("/login");
       return;
     }
-    initProducts();
+    const tenantTarget = user?.storeSlug || user?.restaurantId || user?.accountId;
+    initProducts(tenantTarget);
   }, [isHydrated, isLoggedIn, user, router, initProducts]);
 
   // Dynamic Restaurant Tables configured by Admin

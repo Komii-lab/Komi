@@ -241,15 +241,20 @@ export default function AdminOrdersSection({
   });
 
   useEffect(() => {
+    const tenantTarget = user?.storeSlug || user?.restaurantId || user?.accountId;
     try {
-      const local = localStorage.getItem("restaurant_settings");
+      const localKey = tenantTarget ? `restaurant_settings_${tenantTarget}` : "restaurant_settings";
+      const local = localStorage.getItem(localKey) || localStorage.getItem("restaurant_settings");
       if (local) {
         const parsed = JSON.parse(local);
         setRestaurantSettings((prev) => ({ ...prev, ...parsed }));
       }
     } catch {}
 
-    fetch("/api/admin/settings?key=restaurant_settings")
+    const slugQuery = tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : "";
+    fetch(`/api/admin/settings?key=restaurant_settings${slugQuery}`, {
+      headers: tenantTarget ? { "x-restaurant-id": tenantTarget } : {}
+    })
       .then((r) => r.json())
       .then((res) => {
         if (res?.value) {
@@ -257,21 +262,28 @@ export default function AdminOrdersSection({
         }
       })
       .catch(() => {});
-  }, []);
+  }, [user]);
 
   // Carga de órdenes con filtrado estricto por usuario para mesero/cajero
   const fetchOrders = useCallback(async () => {
     setLoading(true);
     try {
       let url = "/api/admin/orders";
+      const params = new URLSearchParams();
       if (filterByCurrentUser && user) {
-        const params = new URLSearchParams();
         if (user.uid) params.set("waiter_id", user.uid);
         if (user.name) params.set("waiter_name", user.name);
-        url += `?${params.toString()}`;
       }
+      const tenantTarget = user?.storeSlug || user?.restaurantId || user?.accountId;
+      if (tenantTarget) {
+        params.set("slug", tenantTarget);
+      }
+      const queryStr = params.toString();
+      if (queryStr) url += `?${queryStr}`;
 
-      const res = await fetch(url);
+      const res = await fetch(url, {
+        headers: tenantTarget ? { "x-restaurant-id": tenantTarget } : {}
+      });
       const json = await res.json();
       const list: Order[] = json.data || [];
 
@@ -290,7 +302,9 @@ export default function AdminOrdersSection({
         if (list.length > 0) {
           finalOrders = list;
         } else {
-          finalOrders = DEMO_ORDERS;
+          // Solo mostrar DEMO_ORDERS si el usuario pertenece a Que Bravazo
+          const isQueBravazo = !user?.restaurantId || user.restaurantId === 'acc_que_bravazo' || user.restaurantId === 'quebravazo' || user?.storeSlug === 'quebravazo';
+          finalOrders = isQueBravazo ? DEMO_ORDERS : [];
         }
       }
 

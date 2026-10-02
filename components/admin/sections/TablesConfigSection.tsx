@@ -19,6 +19,7 @@ import {
   ChevronDown
 } from "lucide-react";
 import { RestaurantTable, TablesConfig } from "@/types";
+import { useAuthStore } from "@/lib/stores/auth";
 
 const COMMON_ZONES = ["Salón Principal", "Terraza", "Barra", "Segundo Piso", "Zona VIP", "Patio Exterior"];
 
@@ -36,10 +37,15 @@ const DEFAULT_CONFIG: TablesConfig = {
 };
 
 export default function TablesConfigSection() {
+  const { user } = useAuthStore();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  // Tenant targeting
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+  const localKey = tenantTarget ? `restaurant_tables_config_${tenantTarget}` : `restaurant_tables_config`;
 
   // Configuration state
   const [totalCountInput, setTotalCountInput] = useState<number>(12);
@@ -57,14 +63,14 @@ export default function TablesConfigSection() {
   // Fetch initial configuration from API
   useEffect(() => {
     fetchTables();
-  }, []);
+  }, [tenantTarget]);
 
   async function fetchTables() {
     setLoading(true);
     // 1. Check localStorage first for instant response
     if (typeof window !== "undefined") {
       try {
-        const local = localStorage.getItem("restaurant_tables_config");
+        const local = localStorage.getItem(localKey);
         if (local) {
           const parsed = JSON.parse(local);
           if (parsed && Array.isArray(parsed.tables) && parsed.tables.length > 0) {
@@ -77,16 +83,19 @@ export default function TablesConfigSection() {
     }
 
     try {
-      const res = await fetch(`/api/admin/tables?_t=${Date.now()}`, { cache: "no-store" });
+      const headers: Record<string, string> = {};
+      if (tenantTarget) headers['x-restaurant-id'] = tenantTarget;
+      const qs = tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : '';
+      const res = await fetch(`/api/admin/tables?_t=${Date.now()}${qs}`, { cache: "no-store", headers });
       const json = await res.json();
       if (json.data && Array.isArray(json.data.tables) && json.data.tables.length > 0) {
         setTables(json.data.tables);
         setTotalCountInput(json.data.total_tables || json.data.tables.length);
         setDefaultCapInput(json.data.default_capacity || 4);
         if (typeof window !== "undefined") {
-          localStorage.setItem("restaurant_tables_config", JSON.stringify(json.data));
+          localStorage.setItem(localKey, JSON.stringify(json.data));
         }
-      } else if (!localStorage.getItem("restaurant_tables_config")) {
+      } else if (!localStorage.getItem(localKey)) {
         setTables(DEFAULT_CONFIG.tables);
         setTotalCountInput(DEFAULT_CONFIG.total_tables);
         setDefaultCapInput(DEFAULT_CONFIG.default_capacity);
@@ -111,14 +120,16 @@ export default function TablesConfigSection() {
 
       // 1. Instant local persistence & broadcast event
       if (typeof window !== "undefined") {
-        localStorage.setItem("restaurant_tables_config", JSON.stringify(payload));
+        localStorage.setItem(localKey, JSON.stringify(payload));
         window.dispatchEvent(new CustomEvent("restaurant_tables_updated", { detail: payload }));
       }
 
       // 2. Persist to API / Supabase
+      const headers: Record<string, string> = { "Content-Type": "application/json" };
+      if (tenantTarget) headers['x-restaurant-id'] = tenantTarget;
       const res = await fetch("/api/admin/tables", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify(payload),
       });
 

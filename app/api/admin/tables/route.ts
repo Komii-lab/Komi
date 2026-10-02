@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { TablesConfig, RestaurantTable } from '@/types';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -26,13 +27,17 @@ const NO_CACHE_HEADERS = {
   'Expires': '0',
 };
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const tenant = await resolveTenantFromRequest(req);
+    const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+    const settingsKey = isDefault ? 'restaurant_tables' : `restaurant_tables_${tenant.slug}`;
+
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from('site_settings')
       .select('value')
-      .eq('key', 'restaurant_tables')
+      .eq('key', settingsKey)
       .maybeSingle();
 
     if (error && error.code !== 'PGRST116') {
@@ -78,6 +83,10 @@ export async function POST(req: Request) {
     return unauthorizedAdminResponse(auth.error);
   }
   try {
+    const tenant = await resolveTenantFromRequest(req);
+    const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+    const settingsKey = isDefault ? 'restaurant_tables' : `restaurant_tables_${tenant.slug}`;
+
     let body = await req.json();
     if (typeof body === 'string') {
       try {
@@ -113,7 +122,7 @@ export async function POST(req: Request) {
     const { data: existing } = await supabase
       .from('site_settings')
       .select('id')
-      .eq('key', 'restaurant_tables')
+      .eq('key', settingsKey)
       .maybeSingle();
 
     let saveError;
@@ -130,7 +139,7 @@ export async function POST(req: Request) {
       const { error } = await supabase
         .from('site_settings')
         .insert({
-          key: 'restaurant_tables',
+          key: settingsKey,
           value: payload,
           updated_at: new Date().toISOString(),
         });

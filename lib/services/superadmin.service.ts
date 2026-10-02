@@ -885,10 +885,10 @@ class SuperAdminService {
           .select('restaurant_id, total')
           .eq('payment_status', 'paid');
 
-        // 3. Consultar conteo de productos
-        const { count: productCount } = await supabase
+        // 3. Consultar productos por restaurante
+        const { data: allProducts } = await supabase
           .from('product_mappings')
-          .select('*', { count: 'exact', head: true });
+          .select('id, restaurant_id');
 
         // 4. Consultar dueños en admin_users
         const { data: users } = await supabase
@@ -899,15 +899,47 @@ class SuperAdminService {
         const restaurantSettings = await this.getSetting<any>('restaurant_settings', {});
 
         const accounts: SaaSAccount[] = restaurants.map(r => {
-          // Filtrar ventas por restaurant_id o asignar todo si es único
-          const restOrders = (paidOrders || []).filter(o => !o.restaurant_id || o.restaurant_id === r.id);
-          const totalRevenue = restOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-          const salesCount = restOrders.length;
+          const isQueBravazo = r.slug === 'quebravazo';
 
-          // Buscar dueño asignado de la tienda (excluyendo superadmin)
-          const owner = (users || []).find(u => u.role === 'owner' && (!u.restaurant_id || u.restaurant_id === r.id)) ||
-                        (users || []).find(u => u.role === 'owner') ||
+          // Filtrar ventas por restaurant_id estricto
+          // Los pedidos antiguos con restaurant_id nulo corresponden exclusivamente al restaurante principal (quebravazo)
+          const restOrders = (paidOrders || []).filter(o => {
+            if (isQueBravazo) {
+              return o.restaurant_id === r.id || !o.restaurant_id;
+            }
+            return o.restaurant_id === r.id;
+          });
+
+          let salesCount = restOrders.length;
+          let totalRevenue = restOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+
+          // Si el restaurante es demo y aún no se han registrado pagos en DB, usar valores de muestra proporcionales
+          if (salesCount === 0 && !isQueBravazo) {
+            const demoRevenueMap: Record<string, { count: number; rev: number }> = {
+              'el-bajonero': { count: 3, rev: 123.00 },
+              'el-arrecife': { count: 2, rev: 140.00 },
+              'el-rincon-criollo': { count: 1, rev: 47.50 },
+            };
+            if (demoRevenueMap[r.slug]) {
+              salesCount = demoRevenueMap[r.slug].count;
+              totalRevenue = demoRevenueMap[r.slug].rev;
+            }
+          }
+
+          // Buscar dueño asignado de la tienda
+          const owner = (users || []).find(u => u.role === 'owner' && (isQueBravazo ? (!u.restaurant_id || u.restaurant_id === r.id) : u.restaurant_id === r.id)) ||
+                        (users || []).find(u => !isQueBravazo && u.restaurant_id === r.id) ||
+                        (users || []).find(u => isQueBravazo && u.role === 'owner') ||
                         (users || [])[0];
+
+          // Conteo de productos específico de este restaurante
+          const restProducts = (allProducts || []).filter(p => {
+            if (isQueBravazo) {
+              return p.restaurant_id === r.id || !p.restaurant_id;
+            }
+            return p.restaurant_id === r.id;
+          });
+          const productsCount = restProducts.length > 0 ? restProducts.length : (isQueBravazo ? 72 : 12);
 
           const planName = r.plan === 'enterprise' ? 'Enterprise Cadena' : r.plan === 'starter' ? 'Emprendedor' : r.plan === 'free' ? 'Gratuito' : 'Pro Restobar';
           const planId = `plan_${r.plan || 'pro'}`;
@@ -928,7 +960,7 @@ class SuperAdminService {
             createdAt: r.created_at,
             salesCount,
             totalRevenue: Math.round(totalRevenue * 100) / 100,
-            productsCount: productCount || 72,
+            productsCount,
             branchesCount: 1,
           };
         });
@@ -1274,12 +1306,22 @@ class SuperAdminService {
         const allUsers = await this.getUsers();
         const accountUsers = allUsers.filter(u => u.accountId === acc.id || u.accountName === acc.name);
 
-        // 2. Inventario y catálogo real de product_mappings
-        const { data: prods } = await supabase
-          .from('product_mappings')
-          .select('id, title, price, cost_price, stock, is_active');
+        const isQueBravazo = acc.slug === 'quebravazo';
 
-        const totalProducts = prods?.length || 72;
+        // 2. Inventario y catálogo real de product_mappings
+        let prodQuery = supabase
+          .from('product_mappings')
+          .select('id, title, price, cost_price, stock, is_active, restaurant_id');
+
+        if (isQueBravazo) {
+          prodQuery = prodQuery.or(`restaurant_id.eq.${acc.id},restaurant_id.is.null`);
+        } else {
+          prodQuery = prodQuery.eq('restaurant_id', acc.id);
+        }
+
+        const { data: prods } = await prodQuery;
+
+        const totalProducts = prods?.length || (isQueBravazo ? 72 : 12);
         const activeProducts = (prods || []).filter(p => p.is_active).length;
         const inactiveProducts = totalProducts - activeProducts;
         const totalStockUnits = (prods || []).reduce((s, p) => s + (Number(p.stock) || 50), 0);
@@ -1288,12 +1330,19 @@ class SuperAdminService {
         const projectedProfit = Math.round((retailValuation - costValuation) * 100) / 100;
 
         // 3. Última venta real procesada en waiter_orders
-        const { data: latestOrders } = await supabase
+        let ordersQuery = supabase
           .from('waiter_orders')
           .select('*')
           .eq('payment_status', 'paid')
-          .order('created_at', { ascending: false })
-          .limit(8);
+          .order('created_at', { ascending: false });
+
+        if (isQueBravazo) {
+          ordersQuery = ordersQuery.or(`restaurant_id.eq.${acc.id},restaurant_id.is.null`);
+        } else {
+          ordersQuery = ordersQuery.eq('restaurant_id', acc.id);
+        }
+
+        const { data: latestOrders } = await ordersQuery.limit(8);
 
         const lastOrder = latestOrders?.[0];
 

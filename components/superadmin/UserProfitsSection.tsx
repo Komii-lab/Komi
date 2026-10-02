@@ -37,7 +37,7 @@ export default function UserProfitsSection() {
 
   const fetchProfits = () => {
     setLoading(true);
-    fetch("/api/superadmin/profits", { credentials: "same-origin" })
+    fetch(`/api/superadmin/profits?t=${Date.now()}&refresh=true`, { credentials: "same-origin" })
       .then((r) => r.json())
       .then((res) => {
         if (res.ok) setProfits(res.data);

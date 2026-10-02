@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
 interface CashShift {
   id: string;
@@ -27,13 +28,21 @@ interface CashMovement {
 
 export async function GET(req: Request) {
   try {
+    const tenant = await resolveTenantFromRequest(req);
+    const tenantId = tenant.id;
+    const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+
+    const activeShiftKey = isDefault ? 'komi_active_cash_shift' : `komi_active_cash_shift_${tenant.slug}`;
+    const closedShiftsKey = isDefault ? 'komi_closed_cash_shifts' : `komi_closed_cash_shifts_${tenant.slug}`;
+    const movementsKey = isDefault ? 'komi_cash_movements' : `komi_cash_movements_${tenant.slug}`;
+
     const supabase = createAdminClient();
 
     // 1. Obtener historial de turnos cerrados
     const { data: closedShiftsSetting } = await supabase
       .from('site_settings')
       .select('value')
-      .eq('key', 'komi_closed_cash_shifts')
+      .eq('key', closedShiftsKey)
       .maybeSingle();
 
     const closedShifts = Array.isArray(closedShiftsSetting?.value) ? closedShiftsSetting.value : [];
@@ -43,7 +52,7 @@ export async function GET(req: Request) {
     const { data: shiftSetting } = await supabase
       .from('site_settings')
       .select('value')
-      .eq('key', 'komi_active_cash_shift')
+      .eq('key', activeShiftKey)
       .maybeSingle();
 
     let activeShift: CashShift | null = shiftSetting?.value ?? null;
@@ -62,12 +71,12 @@ export async function GET(req: Request) {
           status: 'open',
           opened_at: todayStart.toISOString(),
           initial_amount: 0,
-          cashier_name: 'Caja Principal',
+          cashier_name: isDefault ? 'Caja Principal' : `Caja ${tenant.name}`,
           notes: 'Turno activo',
         };
         await supabase
           .from('site_settings')
-          .upsert({ key: 'komi_active_cash_shift', value: activeShift }, { onConflict: 'key' });
+          .upsert({ key: activeShiftKey, value: activeShift }, { onConflict: 'key' });
       }
     }
 
@@ -75,7 +84,7 @@ export async function GET(req: Request) {
     const { data: movementsSetting } = await supabase
       .from('site_settings')
       .select('value')
-      .eq('key', 'komi_cash_movements')
+      .eq('key', movementsKey)
       .maybeSingle();
 
     const allMovements: CashMovement[] = Array.isArray(movementsSetting?.value) ? movementsSetting.value : [];
@@ -89,12 +98,39 @@ export async function GET(req: Request) {
           return d.toDateString() === now.toDateString();
         });
 
-    // 3. Obtener órdenes de venta
-    // Si hay turno activo, tomamos órdenes desde su apertura; de lo contrario, órdenes del día
+    // 3. Obtener órdenes de venta filtradas por restaurante
     let ordersQuery = supabase
       .from('waiter_orders')
       .select('*')
       .order('created_at', { ascending: false });
+
+    if (isDefault) {
+      // Para Que Bravazo, excluir órdenes de otros restaurantes
+      const { data: otherRestaurants } = await supabase
+        .from('restaurants')
+        .select('id')
+        .neq('slug', 'quebravazo');
+      const otherIds = (otherRestaurants || []).map((r: any) => r.id).filter(Boolean);
+
+      if (otherIds.length > 0) {
+        ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+      } else {
+        ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+      }
+    } else {
+      // Para un tenant específico, buscar por restaurant_id o por usuarios del staff
+      const { data: restUsers } = await supabase
+        .from('admin_users')
+        .select('id')
+        .eq('restaurant_id', tenantId);
+
+      const userIds = (restUsers || []).map((u: any) => u.id).filter(Boolean);
+      if (userIds.length > 0) {
+        ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},waiter_id.in.(${userIds.join(',')})`);
+      } else {
+        ordersQuery = ordersQuery.eq('restaurant_id', tenantId);
+      }
+    }
 
     if (activeShift?.opened_at) {
       ordersQuery = ordersQuery.gte('created_at', activeShift.opened_at);
@@ -109,7 +145,17 @@ export async function GET(req: Request) {
       return NextResponse.json({ error: ordersError.message }, { status: 500 });
     }
 
-    const orders = ordersData || [];
+    let orders = ordersData || [];
+    if (isDefault) {
+      const { data: otherRestaurants } = await supabase
+        .from('restaurants')
+        .select('id')
+        .neq('slug', 'quebravazo');
+      const otherIds = new Set((otherRestaurants || []).map((r: any) => r.id).filter(Boolean));
+      if (otherIds.size > 0) {
+        orders = orders.filter((o: any) => !o.restaurant_id || !otherIds.has(o.restaurant_id));
+      }
+    }
 
     // Solo consideramos ventas pagadas o servidas
     const validOrders = orders.filter(
@@ -264,6 +310,14 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    const tenant = await resolveTenantFromRequest(req);
+    const tenantId = tenant.id;
+    const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+
+    const activeShiftKey = isDefault ? 'komi_active_cash_shift' : `komi_active_cash_shift_${tenant.slug}`;
+    const closedShiftsKey = isDefault ? 'komi_closed_cash_shifts' : `komi_closed_cash_shifts_${tenant.slug}`;
+    const movementsKey = isDefault ? 'komi_cash_movements' : `komi_cash_movements_${tenant.slug}`;
+
     const body = await req.json();
     const { action } = body;
     const supabase = createAdminClient();
@@ -283,7 +337,7 @@ export async function POST(req: Request) {
 
       await supabase
         .from('site_settings')
-        .upsert({ key: 'komi_active_cash_shift', value: newShift }, { onConflict: 'key' });
+        .upsert({ key: activeShiftKey, value: newShift }, { onConflict: 'key' });
 
       return NextResponse.json({ success: true, shift: newShift });
     }
@@ -307,7 +361,7 @@ export async function POST(req: Request) {
       const { data: shiftSetting } = await supabase
         .from('site_settings')
         .select('value')
-        .eq('key', 'komi_active_cash_shift')
+        .eq('key', activeShiftKey)
         .maybeSingle();
 
       const activeShiftId = shiftSetting?.value?.id || null;
@@ -316,7 +370,7 @@ export async function POST(req: Request) {
       const { data: movementsSetting } = await supabase
         .from('site_settings')
         .select('value')
-        .eq('key', 'komi_cash_movements')
+        .eq('key', movementsKey)
         .maybeSingle();
 
       const allMovements: CashMovement[] = Array.isArray(movementsSetting?.value) ? movementsSetting.value : [];
@@ -338,7 +392,7 @@ export async function POST(req: Request) {
 
       await supabase
         .from('site_settings')
-        .upsert({ key: 'komi_cash_movements', value: updatedMovements }, { onConflict: 'key' });
+        .upsert({ key: movementsKey, value: updatedMovements }, { onConflict: 'key' });
 
       return NextResponse.json({ success: true, movement: newMovement });
     }
@@ -350,7 +404,7 @@ export async function POST(req: Request) {
       const { data: shiftSetting } = await supabase
         .from('site_settings')
         .select('value')
-        .eq('key', 'komi_active_cash_shift')
+        .eq('key', activeShiftKey)
         .maybeSingle();
 
       const activeShift: CashShift | null = shiftSetting?.value ?? null;
@@ -358,15 +412,23 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'No hay turno activo para cerrar' }, { status: 400 });
       }
 
-      // Obtener ventas del turno
-      const { data: orders } = await supabase
+      // Obtener ventas del turno filtradas por restaurante
+      let ordersQuery = supabase
         .from('waiter_orders')
-        .select('total, payment_method, payment_status, status')
+        .select('total, payment_method, payment_status, status, restaurant_id, waiter_id')
         .gte('created_at', activeShift.opened_at);
+
+      if (isDefault) {
+        ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+      } else {
+        ordersQuery = ordersQuery.eq('restaurant_id', tenantId);
+      }
+
+      const { data: orders } = await ordersQuery;
 
       let cashSales = 0;
       let totalSales = 0;
-      (orders || []).forEach((o) => {
+      (orders || []).forEach((o: any) => {
         if (o.payment_status === 'paid' || o.status === 'served') {
           const tot = Number(o.total) || 0;
           totalSales += tot;
@@ -381,7 +443,7 @@ export async function POST(req: Request) {
       const { data: movementsSetting } = await supabase
         .from('site_settings')
         .select('value')
-        .eq('key', 'komi_cash_movements')
+        .eq('key', movementsKey)
         .maybeSingle();
 
       const allMovements: CashMovement[] = Array.isArray(movementsSetting?.value) ? movementsSetting.value : [];
@@ -418,7 +480,7 @@ export async function POST(req: Request) {
       const { data: closedShiftsSetting } = await supabase
         .from('site_settings')
         .select('value')
-        .eq('key', 'komi_closed_cash_shifts')
+        .eq('key', closedShiftsKey)
         .maybeSingle();
 
       const closedShifts = Array.isArray(closedShiftsSetting?.value) ? closedShiftsSetting.value : [];
@@ -426,12 +488,12 @@ export async function POST(req: Request) {
 
       await supabase
         .from('site_settings')
-        .upsert({ key: 'komi_closed_cash_shifts', value: updatedClosedShifts }, { onConflict: 'key' });
+        .upsert({ key: closedShiftsKey, value: updatedClosedShifts }, { onConflict: 'key' });
 
       // Eliminar el turno activo
       await supabase
         .from('site_settings')
-        .upsert({ key: 'komi_active_cash_shift', value: null }, { onConflict: 'key' });
+        .upsert({ key: activeShiftKey, value: null }, { onConflict: 'key' });
 
       return NextResponse.json({ success: true, closedShift: closedRecord });
     }

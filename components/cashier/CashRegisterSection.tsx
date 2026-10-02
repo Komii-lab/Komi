@@ -129,10 +129,15 @@ export default function CashRegisterSection() {
   const [historyFilter, setHistoryFilter] = useState<"todos" | "egresos" | "adelantos" | "ingresos">("todos");
   const [submittingInline, setSubmittingInline] = useState(false);
 
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+  const tenantHeaders: Record<string, string> = {};
+  if (tenantTarget) tenantHeaders['x-restaurant-id'] = tenantTarget;
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+
   const fetchCashData = async () => {
     try {
       setLoading(true);
-      const res = await fetch("/api/admin/cash-shift");
+      const res = await fetch(`/api/admin/cash-shift${tenantQs}`, { headers: tenantHeaders });
       const data = await res.json();
 
       if (data) {
@@ -155,16 +160,16 @@ export default function CashRegisterSection() {
     fetchCashData();
     const interval = setInterval(fetchCashData, 20000);
     return () => clearInterval(interval);
-  }, []);
+  }, [tenantTarget]);
 
   // Handlers para acciones de caja
   const handleOpenShift = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await fetch("/api/admin/cash-shift", {
+      const res = await fetch(`/api/admin/cash-shift${tenantQs}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({
           action: "open_shift",
           initial_amount: parseFloat(initialAmountInput) || 0,
@@ -185,9 +190,9 @@ export default function CashRegisterSection() {
     if (!movementAmountInput || parseFloat(movementAmountInput) <= 0) return;
     setSubmitting(true);
     try {
-      const res = await fetch("/api/admin/cash-shift", {
+      const res = await fetch(`/api/admin/cash-shift${tenantQs}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({
           action: "add_movement",
           type,
@@ -213,9 +218,9 @@ export default function CashRegisterSection() {
     e.preventDefault();
     setSubmitting(true);
     try {
-      const res = await fetch("/api/admin/cash-shift", {
+      const res = await fetch(`/api/admin/cash-shift${tenantQs}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({
           action: "close_shift",
           counted_cash: parseFloat(countedCashInput) || 0,
@@ -256,9 +261,9 @@ export default function CashRegisterSection() {
     }
     setSubmittingInline(true);
     try {
-      const res = await fetch("/api/admin/cash-shift", {
+      const res = await fetch(`/api/admin/cash-shift${tenantQs}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({
           action: "add_movement",
           type: inlineType,

@@ -26,6 +26,7 @@ import {
   Utensils
 } from "lucide-react";
 import { createProduct, updateProduct, deleteProduct } from "@/lib/api/products";
+import { useAuthStore } from "@/lib/stores/auth";
 
 interface Category {
   id: string;
@@ -121,12 +122,17 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
   });
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const { user } = useAuthStore();
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+  const tenantHeaders: Record<string, string> = {};
+  if (tenantTarget) tenantHeaders['x-restaurant-id'] = tenantTarget;
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
 
   const fetchData = useCallback(async () => {
     try {
       const [res, schedRes] = await Promise.all([
-        fetch("/api/admin/product-mappings"),
-        fetch("/api/admin/schedules").catch(() => null),
+        fetch(`/api/admin/product-mappings${tenantQs}`, { headers: tenantHeaders }),
+        fetch(`/api/admin/schedules${tenantQs}`, { headers: tenantHeaders }).catch(() => null),
       ]);
       const json = await res.json();
       setProducts(json.products || []);
@@ -143,7 +149,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tenantTarget]);
 
   useEffect(() => {
     fetchData();
