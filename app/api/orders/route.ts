@@ -1,18 +1,23 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
 export async function POST(request: Request) {
   try {
+    const tenant = await resolveTenantFromRequest(request);
+    const tenantId = tenant.id;
+
     const payload = await request.json();
     const orderId = `ORD-${Date.now().toString().slice(-6)}`;
 
     try {
       const supabase = createAdminClient();
 
-      // Verificar si hay usuario staff/admin disponible para asociar
+      // Verificar si hay usuario staff/admin disponible para asociar a este restaurante
       const { data: users } = await supabase
         .from('admin_users')
         .select('id, name')
+        .eq('restaurant_id', tenantId)
         .limit(1);
 
       const defaultUserId = users?.[0]?.id || '00000000-0000-0000-0000-000000000001';
@@ -46,9 +51,14 @@ export async function POST(request: Request) {
           : (payload.paymentMethod || 'efectivo'),
         payment_status: 'pending',
         notes: fullNotes,
+        restaurant_id: tenantId,
       };
 
-      await supabase.from('waiter_orders').insert([orderRecord]);
+      const insertRes = await supabase.from('waiter_orders').insert([orderRecord]);
+      if (insertRes.error && insertRes.error.message.includes('restaurant_id')) {
+        delete (orderRecord as any).restaurant_id;
+        await supabase.from('waiter_orders').insert([orderRecord]);
+      }
     } catch (dbErr) {
       console.warn('Note: Could not insert to waiter_orders, continuing with memory orderId:', dbErr);
     }

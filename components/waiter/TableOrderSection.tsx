@@ -231,6 +231,13 @@ export default function TableOrderSection() {
   const storeProducts = useProductStore((s) => s.products);
   const initProducts = useProductStore((s) => s.init);
 
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+  const tenantHeaders: Record<string, string> = useMemo(() => {
+    const id = tenantTarget ? String(tenantTarget).trim() : "";
+    return id ? { "x-restaurant-id": id } : ({} as Record<string, string>);
+  }, [tenantTarget]);
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+
   // Mode: "tables" (Selección de Mesa o Para Llevar) | "order" (Toma de comanda y productos)
   const [viewMode, setViewMode] = useState<"tables" | "order">("tables");
 
@@ -255,7 +262,7 @@ export default function TableOrderSection() {
   const [categoriesMap, setCategoriesMap] = useState<Record<string, { charges_taper: boolean; send_to_kitchen: boolean }>>({});
 
   useEffect(() => {
-    fetch("/api/admin/categories")
+    fetch(`/api/admin/categories${tenantQs}`, { headers: tenantHeaders })
       .then((r) => r.json())
       .then((res) => {
         if (res?.data) {
@@ -273,7 +280,7 @@ export default function TableOrderSection() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [tenantQs, tenantHeaders]);
 
   // Catalog Filters
   const [searchTerm, setSearchTerm] = useState("");
@@ -425,7 +432,7 @@ export default function TableOrderSection() {
   // Fetch active orders to display table occupancy
   const fetchActiveOrders = useCallback(async () => {
     try {
-      const res = await fetch("/api/waiter/orders");
+      const res = await fetch(`/api/waiter/orders${tenantQs}`, { headers: tenantHeaders });
       const json = await res.json();
       const all = (json.data || []) as ActiveOrder[];
       // Filter out paid or cancelled orders
@@ -438,7 +445,7 @@ export default function TableOrderSection() {
     } finally {
       setLoadingOrders(false);
     }
-  }, []);
+  }, [tenantQs, tenantHeaders]);
 
   useEffect(() => {
     fetchActiveOrders();
@@ -465,8 +472,37 @@ export default function TableOrderSection() {
   // Products
   const allProducts = useMemo(() => {
     if (storeProducts && storeProducts.length > 0) return storeProducts;
-    return DEFAULT_RESTAURANT_PRODUCTS;
-  }, [storeProducts]);
+    const isExplicitlyOther =
+      (user?.restaurantId && !['acc_que_bravazo', 'quebravazo', '00000000-0000-4000-a000-000000000001'].includes(user.restaurantId)) ||
+      (user?.storeSlug && user.storeSlug !== 'quebravazo') ||
+      (user?.accountId && !['acc_que_bravazo', 'quebravazo'].includes(user.accountId)) ||
+      (user?.restaurantName && !user.restaurantName.toLowerCase().includes('bravazo')) ||
+      (user?.email && !user.email.toLowerCase().includes('quebravazo') && !user.email.toLowerCase().includes('marlonpecho'));
+
+    const isQueBravazo = !isExplicitlyOther && (user?.restaurantId === 'acc_que_bravazo' || user?.restaurantId === 'quebravazo' || user?.storeSlug === 'quebravazo');
+    if (isQueBravazo) {
+      return DEFAULT_RESTAURANT_PRODUCTS;
+    }
+    return [];
+  }, [storeProducts, user]);
+
+  const dynamicCategories = useMemo(() => {
+    const list: Array<{ name: string; slug: string }> = [
+      { name: "Todos", slug: "all" },
+    ];
+    const slugSet = new Set<string>();
+    allProducts.forEach((p) => {
+      const slug = p.category_slug || (p.category ? p.category.toLowerCase().replace(/\s+/g, '-') : '');
+      if (slug && !slugSet.has(slug)) {
+        slugSet.add(slug);
+        list.push({
+          name: p.category || slug,
+          slug,
+        });
+      }
+    });
+    return list;
+  }, [allProducts]);
 
   const filteredProducts = useMemo(() => {
     return allProducts.filter((p) => {
@@ -1475,7 +1511,7 @@ export default function TableOrderSection() {
 
                   {/* Categories Pills */}
                   <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs">
-                    {DEFAULT_CATEGORIES.map((cat) => {
+                    {dynamicCategories.map((cat) => {
                       const active = selectedCategory === cat.slug;
                       return (
                         <button

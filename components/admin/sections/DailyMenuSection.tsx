@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo } from "react";
 import Image from "next/image";
+import { useAuthStore } from "@/lib/stores/auth";
 import {
   Save,
   Loader2,
@@ -84,13 +85,18 @@ export default function AdminDailyMenu({ hideHeader = false, readOnly = false }:
   // Modal / Drawer de Afiche en esquina
   const [aficheModalOpen, setAficheModalOpen] = useState(false);
 
+  const { user } = useAuthStore();
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+  const tenantHeaders: Record<string, string> = tenantTarget ? { "x-restaurant-id": tenantTarget } : {};
+  const tenantQs = tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : '';
+
   // Cargar configuración de menú del día y productos del catálogo
   useEffect(() => {
     async function loadData() {
       try {
         const [settingsRes, productsRes] = await Promise.all([
-          fetch("/api/admin/settings?key=daily_menu"),
-          fetch("/api/admin/product-mappings"),
+          fetch(`/api/admin/settings?key=daily_menu${tenantQs}`, { headers: tenantHeaders }),
+          fetch(`/api/admin/product-mappings${tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : ''}`, { headers: tenantHeaders }),
         ]);
 
         const settingsJson = await settingsRes.json();
@@ -124,7 +130,7 @@ export default function AdminDailyMenu({ hideHeader = false, readOnly = false }:
       }
     }
     loadData();
-  }, []);
+  }, [tenantQs, tenantTarget, tenantHeaders]);
 
   // Guardar Menú del Día en Supabase
   async function handleSave() {
@@ -132,9 +138,9 @@ export default function AdminDailyMenu({ hideHeader = false, readOnly = false }:
     setSaving(true);
     setSaveSuccess(false);
     try {
-      const res = await fetch("/api/admin/settings", {
+      const res = await fetch(`/api/admin/settings${tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : ''}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({
           key: "daily_menu",
           value: menuData,

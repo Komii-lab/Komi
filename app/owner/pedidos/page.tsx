@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import Image from "next/image";
 import { X, CheckCircle, QrCode, DollarSign, Search } from "lucide-react";
 import DatePicker from "@/components/shared/DatePicker";
+import { useAuthStore } from "@/lib/stores/auth";
 
 function toIso(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -53,6 +54,14 @@ const TABS: { id: Tab; label: string }[] = [
 ];
 
 export default function OwnerAllOrdersPage() {
+  const { user } = useAuthStore();
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+  const tenantHeaders = useMemo(() => {
+    const id = tenantTarget ? String(tenantTarget).trim() : "";
+    if (!id) return {} as const;
+    return { "x-restaurant-id": id } as const;
+  }, [tenantTarget]) as Record<string, string>;
+
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<Order | null>(null);
@@ -63,7 +72,7 @@ export default function OwnerAllOrdersPage() {
   const fetchOrders = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/waiter/orders?archived=false");
+      const res = await fetch(`/api/waiter/orders?archived=false${tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : ''}`, { headers: tenantHeaders });
       const json = await res.json();
       setOrders(json.data || []);
     } catch {
@@ -71,7 +80,7 @@ export default function OwnerAllOrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tenantTarget, tenantHeaders]);
 
   useEffect(() => { fetchOrders(); }, [fetchOrders]);
 

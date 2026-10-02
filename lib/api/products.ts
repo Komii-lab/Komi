@@ -38,10 +38,26 @@ export const fetchProducts = async (slugOrId?: string): Promise<Product[]> => {
   }
 };
 
+async function getTenantHeadersAndQs(): Promise<{ headers: Record<string, string>; qs: string }> {
+  let target: string | undefined;
+  if (typeof window !== 'undefined') {
+    try {
+      const { useAuthStore } = await import('@/lib/stores/auth');
+      const u = useAuthStore.getState().user;
+      target = u?.storeSlug || u?.restaurantId || u?.accountId;
+    } catch {}
+  }
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  if (target) headers['x-restaurant-id'] = target;
+  const qs = target ? `?slug=${encodeURIComponent(target)}` : '';
+  return { headers, qs };
+}
+
 export const createProduct = async (productData: Partial<Product> & { category_id?: string; menu_types?: string[] }) => {
-  const response = await fetch('/api/admin/product-mappings', {
+  const { headers, qs } = await getTenantHeadersAndQs();
+  const response = await fetch(`/api/admin/product-mappings${qs}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(productData),
   });
 
@@ -54,9 +70,10 @@ export const createProduct = async (productData: Partial<Product> & { category_i
 };
 
 export const updateProduct = async (id: string, productData: Record<string, any>) => {
-  const response = await fetch(`/api/admin/product-mappings/${id}`, {
+  const { headers, qs } = await getTenantHeadersAndQs();
+  const response = await fetch(`/api/admin/product-mappings/${id}${qs}`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
+    headers,
     body: JSON.stringify(productData),
   });
 
@@ -69,8 +86,10 @@ export const updateProduct = async (id: string, productData: Record<string, any>
 };
 
 export const deleteProduct = async (id: string) => {
-  const response = await fetch(`/api/admin/product-mappings/${id}`, {
+  const { headers, qs } = await getTenantHeadersAndQs();
+  const response = await fetch(`/api/admin/product-mappings/${id}${qs}`, {
     method: 'DELETE',
+    headers,
   });
 
   if (!response.ok) {
@@ -83,9 +102,10 @@ export const deleteProduct = async (id: string) => {
 
 export const createOrder = async (payload: OrderPayload): Promise<any> => {
   try {
-    const response = await fetch('/api/orders', {
+    const { headers, qs } = await getTenantHeadersAndQs();
+    const response = await fetch(`/api/orders${qs}`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
     });
 

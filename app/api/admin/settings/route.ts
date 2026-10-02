@@ -31,8 +31,8 @@ export async function GET(req: Request) {
         const supabase = createAdminClient();
 
         if (key) {
-          if (!tenant.is_default && tenant.slug) {
-            const tenantKey = `${key}_${tenant.slug}`;
+          if (!tenant.is_default) {
+            const tenantKey = `${key}_${tenant.slug || tenant.id}`;
             const { data: tenantData } = await supabase
               .from('site_settings')
               .select('value')
@@ -42,6 +42,7 @@ export async function GET(req: Request) {
             if (tenantData?.value !== undefined && tenantData?.value !== null) {
               return { value: tenantData.value };
             }
+            return { value: null };
           }
 
           const { data, error } = await supabase

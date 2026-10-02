@@ -45,8 +45,35 @@ export async function GET(req: Request) {
 
   let rawProducts = mappingsRes.data || [];
 
-  // Si la tabla estuviera vacía, sembrar productos iniciales de muestra
-  if (rawProducts.length === 0 && categories.length > 0) {
+  if (!isDefault) {
+    // Si existen productos de prueba generados en el registro, limpiarlos automáticamente para que el restaurante empiece limpio
+    const dummyProductIds = rawProducts
+      .filter((p: any) => p.title === 'Plato Especial de la Casa' || p.title === 'Bebida Refrescante Natural 1 Lt')
+      .map((p: any) => p.id);
+
+    if (dummyProductIds.length > 0) {
+      await supabase
+        .from('product_mappings')
+        .delete()
+        .in('id', dummyProductIds);
+
+      await supabase
+        .from('categories')
+        .delete()
+        .eq('restaurant_id', tenantId)
+        .in('name', ['Platos Principales', 'Bebidas & Refrescos']);
+
+      rawProducts = rawProducts.filter((p: any) => !dummyProductIds.includes(p.id));
+      const cleanCategories = (categoriesRes.data || []).filter(
+        (c: any) => !['Platos Principales', 'Bebidas & Refrescos'].includes(c.name)
+      );
+      categories.length = 0;
+      categories.push(...cleanCategories);
+    }
+  }
+
+  // Si la tabla estuviera vacía, sembrar productos iniciales de muestra ÚNICAMENTE para el restaurante por defecto (Qué Bravazo)
+  if (isDefault && rawProducts.length === 0 && categories.length > 0) {
     const firstCatId = categories[0].id;
     const defaultSample = [
       {

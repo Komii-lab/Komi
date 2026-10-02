@@ -125,8 +125,9 @@ const TENANT_DEMO_STAFF: Record<string, any[]> = {
   ]
 };
 
-function getFallbackStaff(slug: string) {
-  return TENANT_DEMO_STAFF[slug] || TENANT_DEMO_STAFF['quebravazo'];
+function getFallbackStaff(slug: string, isDefault: boolean) {
+  if (isDefault) return TENANT_DEMO_STAFF['quebravazo'] || [];
+  return TENANT_DEMO_STAFF[slug] || [];
 }
 
 export async function GET(req: Request) {
@@ -134,7 +135,7 @@ export async function GET(req: Request) {
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
-    const fallbackStaff = getFallbackStaff(tenant.slug);
+    const fallbackStaff = getFallbackStaff(tenant.slug, isDefault);
 
     const supabase = createAdminClient();
     
@@ -159,7 +160,6 @@ export async function GET(req: Request) {
         .select('id, email, name, dni, role, is_active, created_at');
         
       if (!isDefault) {
-        // En caso no tenga restaurant_id en select, devolver fallback del tenant
         return NextResponse.json({ data: fallbackStaff });
       }
 
@@ -191,7 +191,7 @@ export async function GET(req: Request) {
     return NextResponse.json({ data });
   } catch (err: any) {
     console.error('Error in GET /api/admin/staff:', err);
-    return NextResponse.json({ data: getFallbackStaff('quebravazo') });
+    return NextResponse.json({ data: [] });
   }
 }
 

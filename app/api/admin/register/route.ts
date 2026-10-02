@@ -139,67 +139,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: false, error: 'Error al crear usuario: ' + userError.message }, { status: 500 });
       }
 
-      // 3. Crear categorías iniciales y productos de muestra
-      try {
-        const catPlatosId = crypto.randomUUID();
-        const catBebidasId = crypto.randomUUID();
-
-        await supabase.from('categories').insert([
-          {
-            id: catPlatosId,
-            name: 'Platos Principales',
-            slug: `${cleanSlug}-platos`,
-            restaurant_id: restaurantId,
-            display_order: 1,
-            menu_type: 'ambos',
-            is_active: true,
-          },
-          {
-            id: catBebidasId,
-            name: 'Bebidas & Refrescos',
-            slug: `${cleanSlug}-bebidas`,
-            restaurant_id: restaurantId,
-            display_order: 2,
-            menu_type: 'ambos',
-            is_active: true,
-          },
-        ]);
-
-        await supabase.from('product_mappings').insert([
-          {
-            ventify_id: `${cleanSlug}-prod-1`,
-            sku: `${cleanSlug.toUpperCase().slice(0, 3)}-001`,
-            title: 'Plato Especial de la Casa',
-            price: 25.00,
-            cost_price: 12.00,
-            description: 'Especialidad preparada con los mejores ingredientes frescos del día.',
-            image: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=600&auto=format&fit=crop&q=80',
-            category_id: catPlatosId,
-            restaurant_id: restaurantId,
-            stock: 20,
-            is_active: true,
-            display_order: 1,
-          },
-          {
-            ventify_id: `${cleanSlug}-prod-2`,
-            sku: `${cleanSlug.toUpperCase().slice(0, 3)}-002`,
-            title: 'Bebida Refrescante Natural 1 Lt',
-            price: 10.00,
-            cost_price: 4.00,
-            description: 'Refresco natural preparado al momento con frutas frescas.',
-            image: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?w=600&auto=format&fit=crop&q=80',
-            category_id: catBebidasId,
-            restaurant_id: restaurantId,
-            stock: 50,
-            is_active: true,
-            display_order: 2,
-          }
-        ]);
-      } catch (catProdErr) {
-        console.warn('Advertencia sembrando productos iniciales:', catProdErr);
-      }
-
-      // 4. Crear ajustes iniciales para este restaurante en site_settings
+      // 3. Crear ajustes iniciales para este restaurante en site_settings
       try {
         await supabase.from('site_settings').upsert([
           {

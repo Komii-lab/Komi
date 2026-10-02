@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Plus, Edit2, Trash2, X, Loader2 } from "lucide-react";
+import { useAuthStore } from "@/lib/stores/auth";
 
 interface Schedule {
   id: string;
@@ -36,6 +37,11 @@ const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
 const emptyForm: ScheduleForm = { menu_type: "criollo", label: "", days_of_week: [...ALL_DAYS], apply_all_days: true, start_time: "12:00", end_time: "18:00", is_active: true };
 
 export default function AdminSchedules({ hideHeader = false }: { hideHeader?: boolean }) {
+  const { user } = useAuthStore();
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+  const tenantHeaders: Record<string, string> = tenantTarget ? { "x-restaurant-id": tenantTarget } : {};
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
@@ -46,13 +52,13 @@ export default function AdminSchedules({ hideHeader = false }: { hideHeader?: bo
 
   const fetchSchedules = useCallback(async () => {
     try {
-      const res = await fetch("/api/admin/schedules");
+      const res = await fetch(`/api/admin/schedules${tenantQs}`, { headers: tenantHeaders });
       const json = await res.json();
       setSchedules(json.data || []);
     } catch {} finally {
       setLoading(false);
     }
-  }, []);
+  }, [tenantQs, tenantHeaders]);
 
   useEffect(() => { fetchSchedules(); }, [fetchSchedules]);
 
@@ -107,10 +113,10 @@ export default function AdminSchedules({ hideHeader = false }: { hideHeader?: bo
         is_active: form.is_active,
       };
       const method = editing ? "PUT" : "POST";
-      const url = editing ? `/api/admin/schedules/${editing.id}` : "/api/admin/schedules";
+      const url = editing ? `/api/admin/schedules/${editing.id}${tenantQs}` : `/api/admin/schedules${tenantQs}`;
       const res = await fetch(url, {
         method,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify(payload),
       });
       if (res.ok) {
@@ -125,7 +131,7 @@ export default function AdminSchedules({ hideHeader = false }: { hideHeader?: bo
 
   async function handleDelete(id: string) {
     try {
-      await fetch(`/api/admin/schedules/${id}`, { method: "DELETE" });
+      await fetch(`/api/admin/schedules/${id}${tenantQs}`, { method: "DELETE", headers: tenantHeaders });
       setDeleteId(null);
       await fetchSchedules();
     } catch {}
@@ -133,9 +139,9 @@ export default function AdminSchedules({ hideHeader = false }: { hideHeader?: bo
 
   async function handleToggle(sched: Schedule) {
     try {
-      const res = await fetch(`/api/admin/schedules/${sched.id}`, {
+      const res = await fetch(`/api/admin/schedules/${sched.id}${tenantQs}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({ is_active: !sched.is_active }),
       });
       if (!res.ok) {

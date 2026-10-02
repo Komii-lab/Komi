@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { Plus, Edit2, Trash2, ChevronUp, ChevronDown, X, Check, Loader2 } from "lucide-react";
+import { useAuthStore } from "@/lib/stores/auth";
 
 interface Category {
   id: string;
@@ -40,6 +41,11 @@ const emptyForm = {
 };
 
 export default function AdminCategories() {
+  const { user } = useAuthStore();
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+  const tenantHeaders: Record<string, string> = tenantTarget ? { "x-restaurant-id": tenantTarget } : {};
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
@@ -54,8 +60,8 @@ export default function AdminCategories() {
   const fetchCategories = useCallback(async () => {
     try {
       const [catRes, schedRes] = await Promise.all([
-        fetch("/api/admin/categories"),
-        fetch("/api/admin/schedules"),
+        fetch(`/api/admin/categories${tenantQs}`, { headers: tenantHeaders }),
+        fetch(`/api/admin/schedules${tenantQs}`, { headers: tenantHeaders }),
       ]);
       const catJson = await catRes.json();
       const schedJson = await schedRes.json();
@@ -72,13 +78,13 @@ export default function AdminCategories() {
     } catch {} finally {
       setLoading(false);
     }
-  }, []);
+  }, [tenantQs, tenantHeaders]);
 
   async function handleSeed() {
     setSeeding(true);
     setSeedError("");
     try {
-      const res = await fetch("/api/admin/categories/seed", { method: "POST" });
+      const res = await fetch(`/api/admin/categories/seed${tenantQs}`, { method: "POST", headers: tenantHeaders });
       const json = await res.json();
       if (!res.ok) {
         setSeedError(json.error || "Error al restaurar categorías");
@@ -123,10 +129,10 @@ export default function AdminCategories() {
     try {
       const slug = form.slug || form.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
       const method = editing ? "PUT" : "POST";
-      const url = editing ? `/api/admin/categories/${editing.id}` : "/api/admin/categories";
+      const url = editing ? `/api/admin/categories/${editing.id}${tenantQs}` : `/api/admin/categories${tenantQs}`;
       const res = await fetch(url, {
         method,
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({ ...form, slug }),
       });
       if (res.ok) {
@@ -141,7 +147,7 @@ export default function AdminCategories() {
 
   async function handleDelete(id: string) {
     try {
-      await fetch(`/api/admin/categories/${id}`, { method: "DELETE" });
+      await fetch(`/api/admin/categories/${id}${tenantQs}`, { method: "DELETE", headers: tenantHeaders });
       setDeleteId(null);
       await fetchCategories();
     } catch {}
@@ -149,9 +155,9 @@ export default function AdminCategories() {
 
   async function handleToggle(cat: Category) {
     try {
-      await fetch(`/api/admin/categories/${cat.id}`, {
+      await fetch(`/api/admin/categories/${cat.id}${tenantQs}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({ is_active: !cat.is_active }),
       });
       await fetchCategories();
@@ -161,9 +167,9 @@ export default function AdminCategories() {
   async function handleToggleTaper(cat: Category) {
     try {
       const nextVal = cat.charges_taper === false ? true : false;
-      await fetch(`/api/admin/categories/${cat.id}`, {
+      await fetch(`/api/admin/categories/${cat.id}${tenantQs}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({ charges_taper: nextVal }),
       });
       await fetchCategories();
@@ -173,9 +179,9 @@ export default function AdminCategories() {
   async function handleToggleKitchen(cat: Category) {
     try {
       const nextVal = cat.send_to_kitchen === false ? true : false;
-      await fetch(`/api/admin/categories/${cat.id}`, {
+      await fetch(`/api/admin/categories/${cat.id}${tenantQs}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({ send_to_kitchen: nextVal }),
       });
       await fetchCategories();
@@ -191,12 +197,12 @@ export default function AdminCategories() {
     [newOrder[idx], newOrder[swapIdx]] = [newOrder[swapIdx], newOrder[idx]];
     setCategories(newOrder);
     await Promise.all([
-      fetch(`/api/admin/categories/${id}`, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
+      fetch(`/api/admin/categories/${id}${tenantQs}`, {
+        method: "PUT", headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({ display_order: swapIdx }),
       }),
-      fetch(`/api/admin/categories/${newOrder[idx].id}`, {
-        method: "PUT", headers: { "Content-Type": "application/json" },
+      fetch(`/api/admin/categories/${newOrder[idx].id}${tenantQs}`, {
+        method: "PUT", headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({ display_order: idx }),
       }),
     ]);

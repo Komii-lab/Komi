@@ -14,6 +14,11 @@ export async function GET(req: Request) {
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
 
+    const { searchParams } = new URL(req.url);
+    if (searchParams.get('refresh') === 'true') {
+      memoryCache.invalidate('categories:*');
+    }
+
     const cacheKey = `categories:admin_all:${tenant.slug || tenantId}`;
     const enrichedData = await memoryCache.getOrSet(
       cacheKey,
@@ -40,9 +45,23 @@ export async function GET(req: Request) {
 
         if (catRes.error) throw new Error(catRes.error.message);
 
+        let finalCats = catRes.data || [];
+        if (!isDefault) {
+          const dummyCatNames = ['Platos Principales', 'Bebidas & Refrescos'];
+          const dummyCats = finalCats.filter((c: any) => dummyCatNames.includes(c.name));
+          if (dummyCats.length > 0) {
+            await supabase
+              .from('categories')
+              .delete()
+              .eq('restaurant_id', tenantId)
+              .in('id', dummyCats.map((c: any) => c.id));
+            finalCats = finalCats.filter((c: any) => !dummyCatNames.includes(c.name));
+          }
+        }
+
         const savedOverrides = (settingsRes.data?.value as Record<string, { charges_taper?: boolean; send_to_kitchen?: boolean }>) || {};
 
-        return (catRes.data || []).map((cat: any) => {
+        return finalCats.map((cat: any) => {
           const isBeverage = DEFAULT_NON_FOOD_PATTERNS.some(
             (pat) => cat.name?.toLowerCase().includes(pat) || cat.slug?.toLowerCase().includes(pat)
           );

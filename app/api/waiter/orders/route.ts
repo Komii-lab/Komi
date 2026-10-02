@@ -1,43 +1,107 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
 export async function GET(req: Request) {
   try {
+    const tenant = await resolveTenantFromRequest(req);
+    const tenantId = tenant.id;
+    const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+
     const { searchParams } = new URL(req.url);
     const waiterId = searchParams.get('waiter_id');
     const status = searchParams.get('status');
     const includeArchived = searchParams.get('archived') === 'true';
 
     const supabase = createAdminClient();
-    let query = supabase
-      .from('waiter_orders')
-      .select('*');
 
-    if (!includeArchived) query = query.eq('archived', false);
-    if (waiterId) query = query.eq('waiter_id', waiterId);
-    if (status) query = query.eq('status', status);
+    // Obtener los usuarios asociados a este restaurante
+    const { data: restUsers } = await supabase
+      .from('admin_users')
+      .select('id')
+      .eq('restaurant_id', tenantId);
 
-    query = query.order('created_at', { ascending: false });
+    const userIds = (restUsers || []).map((u: any) => u.id);
 
-    const { data, error } = await query;
+    let ordersData: any[] = [];
+    let success = false;
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    // Intento 1: Filtrar usando restaurant_id (si la columna existe en waiter_orders)
+    try {
+      let query = supabase
+        .from('waiter_orders')
+        .select('*')
+        .order('created_at', { ascending: false });
 
+      if (!includeArchived) query = query.eq('archived', false);
+      if (waiterId) query = query.eq('waiter_id', waiterId);
+      if (status) query = query.eq('status', status);
+
+      if (!isDefault) {
+        if (userIds.length > 0) {
+          query = query.or(`restaurant_id.eq.${tenantId},waiter_id.in.(${userIds.join(',')})`);
+        } else {
+          query = query.eq('restaurant_id', tenantId);
+        }
+      } else {
+        query = query.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+      }
+
+      const { data, error } = await query;
+      if (!error && data) {
+        ordersData = data;
+        success = true;
+      }
+    } catch {}
+
+    // Fallback: Si no existe la columna restaurant_id en waiter_orders, filtrar por waiter_id de admin_users
+    if (!success) {
+      let fallbackQuery = supabase
+        .from('waiter_orders')
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      if (!includeArchived) fallbackQuery = fallbackQuery.eq('archived', false);
+      if (waiterId) fallbackQuery = fallbackQuery.eq('waiter_id', waiterId);
+      if (status) fallbackQuery = fallbackQuery.eq('status', status);
+
+      if (!isDefault) {
+        if (userIds.length > 0) {
+          fallbackQuery = fallbackQuery.in('waiter_id', userIds);
+          const { data } = await fallbackQuery;
+          ordersData = data || [];
+        } else {
+          ordersData = [];
+        }
+      } else {
+        const { data } = await fallbackQuery;
+        // Para Qué Bravazo, excluir órdenes pertenecientes a otros restaurantes
+        const { data: otherUsers } = await supabase
+          .from('admin_users')
+          .select('id')
+          .neq('restaurant_id', tenantId)
+          .not('restaurant_id', 'is', null);
+        const otherIds = new Set((otherUsers || []).map((u: any) => u.id));
+        ordersData = (data || []).filter((o: any) => !otherIds.has(o.waiter_id));
+      }
+    }
+
+    const yapeKey = isDefault ? 'yape_config' : `yape_config_${tenant.slug}`;
     const [globalRes, ownersRes] = await Promise.all([
-      supabase.from('site_settings').select('value').eq('key', 'yape_config').maybeSingle(),
+      supabase.from('site_settings').select('value').eq('key', yapeKey).maybeSingle(),
       supabase.from('admin_users').select('id, yape_qr_url, yape_name').eq('role', 'owner'),
     ]);
 
-    const globalConfig = globalRes.data?.value ?? { qr_url: '', name: 'Komi Restobar' };
+    const globalConfig = globalRes.data?.value ?? { qr_url: '', name: tenant.name || 'Komi Restobar' };
     const ownerMap = new Map<string, { qr_url: string; name: string }>();
     for (const o of ownersRes.data || []) {
       ownerMap.set(o.id, { qr_url: o.yape_qr_url || '', name: o.yape_name || '' });
     }
 
-    const orders = (data || []).map((order: any) => {
+    const orders = ordersData.map((order: any) => {
       const ownerYape = ownerMap.get(order.waiter_id);
       const yapeConfig = ownerYape && (ownerYape.qr_url || ownerYape.name)
-        ? { qr_url: ownerYape.qr_url || globalConfig.qr_url || '', name: ownerYape.name || globalConfig.name || 'Komi Restobar' }
+        ? { qr_url: ownerYape.qr_url || globalConfig.qr_url || '', name: ownerYape.name || globalConfig.name || tenant.name }
         : globalConfig;
       return { ...order, yape_config: yapeConfig };
     });
@@ -54,6 +118,9 @@ function needsKitchen(items: any[]): boolean {
 
 export async function POST(req: Request) {
   try {
+    const tenant = await resolveTenantFromRequest(req);
+    const tenantId = tenant.id;
+
     const body = await req.json();
     const {
       waiter_id,
@@ -79,15 +146,23 @@ export async function POST(req: Request) {
 
     const supabase = createAdminClient();
 
-    // If waiter_id is not a valid UUID, find an admin/owner user ID as fallback
+    // If waiter_id is not a valid UUID, find an admin/owner user ID for this restaurant as fallback
     if (!safeWaiterId) {
       const { data: adminUser } = await supabase
         .from('admin_users')
         .select('id')
+        .eq('restaurant_id', tenantId)
         .limit(1)
         .maybeSingle();
       if (adminUser?.id) {
         safeWaiterId = adminUser.id;
+      } else {
+        const { data: anyAdmin } = await supabase
+          .from('admin_users')
+          .select('id')
+          .limit(1)
+          .maybeSingle();
+        if (anyAdmin?.id) safeWaiterId = anyAdmin.id;
       }
     }
 
@@ -106,6 +181,7 @@ export async function POST(req: Request) {
       customer_name: customer_name || '',
       status,
       payment_status: finalPaymentStatus,
+      restaurant_id: tenantId,
     };
 
     if (safeWaiterId) {
@@ -116,14 +192,24 @@ export async function POST(req: Request) {
       insertPayload.payment_method = (pm.includes('efectivo') || pm === 'cash') ? 'efectivo' : 'yape';
     }
 
-    const { data, error } = await supabase
+    let insertRes = await supabase
       .from('waiter_orders')
       .insert(insertPayload)
       .select()
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ data }, { status: 201 });
+    // Fallback if restaurant_id column does not exist on waiter_orders table
+    if (insertRes.error && insertRes.error.message.includes('restaurant_id')) {
+      delete insertPayload.restaurant_id;
+      insertRes = await supabase
+        .from('waiter_orders')
+        .insert(insertPayload)
+        .select()
+        .single();
+    }
+
+    if (insertRes.error) return NextResponse.json({ error: insertRes.error.message }, { status: 500 });
+    return NextResponse.json({ data: insertRes.data }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });
   }

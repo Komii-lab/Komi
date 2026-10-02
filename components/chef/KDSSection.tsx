@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useAuthStore } from "@/lib/stores/auth";
 import Image from "next/image";
 import { X, Clock, CheckCircle, CookingPot, ChevronRight, DollarSign, QrCode } from "lucide-react";
@@ -56,6 +56,13 @@ function timeSince(dateStr: string): string {
 
 export default function KDSSection() {
   const { user } = useAuthStore();
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+  const tenantHeaders = useMemo(() => {
+    const id = tenantTarget ? String(tenantTarget).trim() : "";
+    return id ? { "x-restaurant-id": id } as Record<string, string> : ({} as Record<string, string>);
+  }, [tenantTarget]);
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+
   const [orders, setOrders] = useState<WaiterOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedOrder, setSelectedOrder] = useState<WaiterOrder | null>(null);
@@ -65,7 +72,7 @@ export default function KDSSection() {
   const fetchOrders = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/waiter/orders");
+      const res = await fetch(`/api/waiter/orders${tenantQs}`, { headers: tenantHeaders });
       const json = await res.json();
       const all = (json.data || []) as WaiterOrder[];
       const validStatuses = TABS.flatMap((t) => t.statuses);
@@ -75,7 +82,7 @@ export default function KDSSection() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [tenantQs, tenantHeaders]);
 
   useEffect(() => {
     fetchOrders();
@@ -89,7 +96,7 @@ export default function KDSSection() {
     if (!confirm("¿Deseas limpiar y despachar todas las comandas activas de la pantalla de cocina?")) return;
     setClearing(true);
     try {
-      const res = await fetch("/api/chef/clear-orders", { method: "POST" });
+      const res = await fetch(`/api/chef/clear-orders${tenantQs}`, { method: "POST", headers: tenantHeaders });
       if (!res.ok) throw new Error();
       await fetchOrders();
     } catch {

@@ -273,21 +273,31 @@ export default function POSSection() {
   const storeProducts = useProductStore((s) => s.products);
   const initProducts = useProductStore((s) => s.init);
 
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+  const tenantHeaders: Record<string, string> = useMemo(() => {
+    const id = tenantTarget ? String(tenantTarget).trim() : "";
+    return id ? { "x-restaurant-id": id } : ({} as unknown as Record<string, string>);
+  }, [tenantTarget]);
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+
   // Catalog State
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
-  const [restaurantName, setRestaurantName] = useState("Que Bravazo! Restobar");
+  const [restaurantName, setRestaurantName] = useState(user?.restaurantName || "Restobar");
 
   useEffect(() => {
     try {
-      const local = localStorage.getItem("restaurant_settings");
+      const settingsKey = tenantTarget ? `restaurant_settings_${tenantTarget}` : "restaurant_settings";
+      const local = localStorage.getItem(settingsKey) || localStorage.getItem("restaurant_settings");
       if (local) {
         const parsed = JSON.parse(local);
         if (parsed.name) setRestaurantName(parsed.name);
+      } else if (user?.restaurantName) {
+        setRestaurantName(user.restaurantName);
       }
     } catch {}
-  }, []);
+  }, [tenantTarget, user]);
 
   // Cart / Venta Actual State
   const [cart, setCart] = useState<CartItem[]>([]);
@@ -341,7 +351,7 @@ export default function POSSection() {
   const fetchPendingOrders = async () => {
     setLoadingPendingOrders(true);
     try {
-      const res = await fetch("/api/admin/orders?paid=false&archived=false");
+      const res = await fetch(`/api/admin/orders?paid=false&archived=false${tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : ''}`, { headers: tenantHeaders });
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
         const unpaid = json.data.filter((o: any) => o.payment_status !== "paid");
@@ -466,12 +476,14 @@ export default function POSSection() {
 
     window.addEventListener("komi_payment_methods_updated", handleUpdate);
 
-    fetch("/api/admin/settings?key=komi_payment_methods_settings")
+    const localPaymentKey = tenantTarget ? `komi_payment_methods_settings_${tenantTarget}` : "komi_payment_methods_settings";
+
+    fetch(`/api/admin/settings?key=komi_payment_methods_settings${tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : ''}`, { headers: tenantHeaders })
       .then((r) => r.json())
       .then((res) => {
         if (res?.value) {
           setPaymentConfig(res.value);
-          localStorage.setItem("komi_payment_methods_settings", JSON.stringify(res.value));
+          localStorage.setItem(localPaymentKey, JSON.stringify(res.value));
         }
       })
       .catch(() => {});
@@ -479,7 +491,7 @@ export default function POSSection() {
     return () => {
       window.removeEventListener("komi_payment_methods_updated", handleUpdate);
     };
-  }, []);
+  }, [tenantTarget, tenantHeaders]);
 
   // Lista dinámica de métodos disponibles para el selector desplegable (Dropup)
   const availablePaymentOptions = useMemo(() => {
@@ -764,7 +776,7 @@ export default function POSSection() {
   const [categoriesMap, setCategoriesMap] = useState<Record<string, { charges_taper: boolean; send_to_kitchen: boolean }>>({});
 
   useEffect(() => {
-    fetch("/api/admin/categories")
+    fetch(`/api/admin/categories${tenantQs}`, { headers: tenantHeaders })
       .then((r) => r.json())
       .then((res) => {
         if (res?.data) {
@@ -782,7 +794,7 @@ export default function POSSection() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [tenantQs, tenantHeaders]);
 
   // Initialize store and auth check
   useEffect(() => {
@@ -800,7 +812,14 @@ export default function POSSection() {
     if (storeProducts && storeProducts.length > 0) {
       return storeProducts;
     }
-    const isQueBravazo = !user?.restaurantId || user.restaurantId === 'acc_que_bravazo' || user.restaurantId === 'quebravazo' || user?.storeSlug === 'quebravazo';
+    const isExplicitlyOther =
+      (user?.restaurantId && !['acc_que_bravazo', 'quebravazo', '00000000-0000-4000-a000-000000000001'].includes(user.restaurantId)) ||
+      (user?.storeSlug && user.storeSlug !== 'quebravazo') ||
+      (user?.accountId && !['acc_que_bravazo', 'quebravazo'].includes(user.accountId)) ||
+      (user?.restaurantName && !user.restaurantName.toLowerCase().includes('bravazo')) ||
+      (user?.email && !user.email.toLowerCase().includes('quebravazo') && !user.email.toLowerCase().includes('marlonpecho'));
+
+    const isQueBravazo = !isExplicitlyOther && (user?.restaurantId === 'acc_que_bravazo' || user?.restaurantId === 'quebravazo' || user?.storeSlug === 'quebravazo');
     if (isQueBravazo) {
       return DEFAULT_RESTAURANT_PRODUCTS;
     }
@@ -1248,9 +1267,9 @@ export default function POSSection() {
     };
 
     try {
-      const res = await fetch("/api/waiter/orders", {
+      const res = await fetch(`/api/waiter/orders${tenantQs}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify(orderPayload),
       });
 
@@ -1261,9 +1280,9 @@ export default function POSSection() {
       };
 
       if (assignedPendingOrderId && isPaid) {
-        fetch("/api/admin/orders", {
+        fetch(`/api/admin/orders${tenantQs}`, {
           method: "PATCH",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...tenantHeaders },
           body: JSON.stringify({
             id: assignedPendingOrderId,
             payment_status: "paid",
