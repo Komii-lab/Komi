@@ -13,6 +13,8 @@ export interface UserProfile {
   tenantId?: string;
   accountId?: string;
   storeSlug?: string;
+  restaurantId?: string;
+  restaurantName?: string;
   branch?: string;
   permissions?: string[];
 }
