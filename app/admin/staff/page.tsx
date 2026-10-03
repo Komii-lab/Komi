@@ -200,10 +200,21 @@ const ROLE_CONFIG: Record<string, { label: string; icon: any; badgeClass: string
   },
 };
 
+export interface TenantPlanInfo {
+  planId: string;
+  planName: string;
+  planSlug: string;
+  limits: {
+    maxUsers: number;
+    usersLimitType: 'hard' | 'soft' | 'unlimited';
+  };
+}
+
 export default function AdminStaffPage() {
   const { user: currentUser } = useAuthStore();
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [loading, setLoading] = useState(true);
+  const [planInfo, setPlanInfo] = useState<TenantPlanInfo | null>(null);
 
   // Filters & Search
   const [searchTerm, setSearchTerm] = useState("");
@@ -281,6 +292,9 @@ export default function AdminStaffPage() {
     try {
       const res = await fetch(`/api/admin/staff${tenantQs}`, { headers: tenantHeaders });
       const json = await res.json();
+      if (json.plan) {
+        setPlanInfo(json.plan);
+      }
       if (json.data) {
         setStaff(json.data);
       }
@@ -329,6 +343,15 @@ export default function AdminStaffPage() {
   const adminCount = staff.filter((s) => s.role === "admin" || s.role === "owner").length;
   const inactiveCount = staff.filter((s) => !s.is_active).length;
 
+  // Plan limits calculation
+  const maxUsersAllowed = planInfo?.limits?.usersLimitType === 'unlimited'
+    ? Infinity
+    : (planInfo?.limits?.maxUsers ?? 10);
+  const isUsersLimitReached = planInfo?.limits?.usersLimitType === 'hard' && activeCount >= maxUsersAllowed;
+  const maxUsersLabel = planInfo?.limits?.usersLimitType === 'unlimited'
+    ? '∞'
+    : (planInfo?.limits?.maxUsers ?? 10);
+
   // Total payroll for active staff
   const totalPayroll = useMemo(() => {
     return staff
@@ -338,6 +361,10 @@ export default function AdminStaffPage() {
 
   // Open modal for creating new user
   const handleOpenCreateModal = () => {
+    if (isUsersLimitReached) {
+      showToast("error", `Has alcanzado el límite de usuarios de tu plan (${planInfo?.planName || 'Emprendedor'}: máximo ${maxUsersAllowed} colaboradores activos). Actualiza tu plan en SuperAdmin para registrar más personal.`);
+      return;
+    }
     setEditingUser(null);
     const initialRole: StaffRole = "staff";
     setFormData({
@@ -676,8 +703,10 @@ export default function AdminStaffPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Limit Badge */}
           <div className="px-3.5 py-2 bg-stone-900/90 border border-stone-800 rounded-xl text-xs font-semibold text-stone-300 flex items-center gap-2 shadow-sm">
-            <span className="w-2 h-2 rounded-full bg-amber-400 inline-block animate-pulse" />
-            <span>Límite: <strong className="text-white">{totalCount} / 10</strong></span>
+            <span className={`w-2 h-2 rounded-full inline-block ${isUsersLimitReached ? 'bg-rose-500' : 'bg-amber-400 animate-pulse'}`} />
+            <span>
+              Plan: <strong className="text-amber-400 font-bold">{planInfo?.planName || 'Emprendedor'}</strong> | Límite: <strong className="text-white">{activeCount} / {maxUsersLabel}</strong>
+            </span>
           </div>
 
           {/* Export Button */}
@@ -692,10 +721,16 @@ export default function AdminStaffPage() {
           {/* New User Button */}
           <button
             onClick={handleOpenCreateModal}
-            className="flex items-center gap-2 px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-semibold rounded-xl text-xs transition-all shadow-md shadow-amber-500/10 active:scale-95"
+            disabled={isUsersLimitReached}
+            title={isUsersLimitReached ? `Límite de ${maxUsersAllowed} usuarios alcanzado en tu plan` : "Crear nuevo usuario"}
+            className={`flex items-center gap-2 px-4 py-2 font-semibold rounded-xl text-xs transition-all shadow-md ${
+              isUsersLimitReached
+                ? "bg-stone-800 text-stone-500 border border-stone-700 cursor-not-allowed"
+                : "bg-amber-500 hover:bg-amber-400 text-black shadow-amber-500/10 active:scale-95 cursor-pointer"
+            }`}
           >
             <UserPlus size={15} />
-            <span>+ Nuevo Usuario</span>
+            <span>{isUsersLimitReached ? `Límite (${activeCount}/${maxUsersLabel})` : "+ Nuevo Usuario"}</span>
           </button>
 
           {/* Payroll (Nómina) Button */}

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 
 export async function GET(req: Request) {
   try {
@@ -120,6 +121,18 @@ export async function POST(req: Request) {
   try {
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
+
+    // Verificar si el restaurante tiene suscripción activa
+    const subAccess = await checkTenantSubscriptionAccess(tenant);
+    if (subAccess.isBlocked) {
+      return NextResponse.json(
+        {
+          error: `Suscripción inactiva o cancelada (${subAccess.title}). Regulariza tu plan para registrar pedidos.`,
+          subscription_blocked: true,
+        },
+        { status: 403 }
+      );
+    }
 
     const body = await req.json();
     const {

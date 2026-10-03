@@ -27,11 +27,41 @@ import {
 } from "lucide-react";
 import { createProduct, updateProduct, deleteProduct } from "@/lib/api/products";
 import { useAuthStore } from "@/lib/stores/auth";
+import { useProductStore } from "@/lib/stores/products";
 
 interface Category {
   id: string;
   name: string;
   slug: string;
+}
+
+interface TenantPlanInfo {
+  planId: string;
+  planName: string;
+  planSlug: string;
+  limits: {
+    maxProducts: number;
+    productsLimitType: 'hard' | 'soft' | 'unlimited';
+    maxBranches: number;
+    branchesLimitType: 'hard' | 'soft' | 'unlimited';
+    maxUsers: number;
+    usersLimitType: 'hard' | 'soft' | 'unlimited';
+    maxTables: number;
+    tablesLimitType: 'hard' | 'soft' | 'unlimited';
+    maxOrdersPerMonth: number;
+    ordersLimitType: 'hard' | 'soft' | 'unlimited';
+  };
+  modules: {
+    waiterApp: boolean;
+    kitchenKDS: boolean;
+    qrMenu: boolean;
+    delivery: boolean;
+    cashControl: boolean;
+    dailyMenuSchedule: boolean;
+    electronicBilling: boolean;
+    multiBranch: boolean;
+    whatsappSupport: boolean;
+  };
 }
 
 interface ProductItem {
@@ -128,15 +158,91 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
   if (tenantTarget) tenantHeaders['x-restaurant-id'] = tenantTarget;
   const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
 
-  const fetchData = useCallback(async () => {
+  const [planInfo, setPlanInfo] = useState<TenantPlanInfo | null>(null);
+
+  const isUnlimitedProducts = !planInfo || planInfo.limits.maxProducts === -1 || planInfo.limits.productsLimitType === 'unlimited';
+  const maxProducts = planInfo?.limits?.maxProducts ?? -1;
+  const maxProductsLabel = isUnlimitedProducts ? '∞' : maxProducts;
+  const isProductLimitReached = !isUnlimitedProducts && products.length >= maxProducts && planInfo?.limits?.productsLimitType === 'hard';
+
+  const [showNewCategoryModal, setShowNewCategoryModal] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  const [newCategoryError, setNewCategoryError] = useState("");
+
+  const barcodeDuplicateProduct = useMemo(() => {
+    const clean = formData.barcode.trim().toLowerCase();
+    if (!clean) return null;
+    return products.find((p) => {
+      if (editingProduct && (p.ventify_id === editingProduct.ventify_id || p.id === editingProduct.id)) {
+        return false;
+      }
+      const mainBc = p.barcode?.trim().toLowerCase();
+      const extras: string[] = Array.isArray(p.barcode_extras) ? p.barcode_extras : [];
+      return mainBc === clean || extras.some((e) => e && e.trim().toLowerCase() === clean);
+    }) || null;
+  }, [formData.barcode, products, editingProduct]);
+
+  async function handleCreateCategoryInline(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    if (!newCategoryName.trim()) {
+      setNewCategoryError("Ingresa el nombre de la categoría");
+      return;
+    }
+    setCreatingCategory(true);
+    setNewCategoryError("");
     try {
+      const res = await fetch(`/api/admin/categories${tenantQs}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...tenantHeaders,
+        },
+        body: JSON.stringify({
+          name: newCategoryName.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || "Error al crear la categoría");
+      }
+
+      const createdCat: Category = {
+        id: data.data?.id || data.id,
+        name: data.data?.name || newCategoryName.trim(),
+        slug: data.data?.slug || newCategoryName.trim().toLowerCase().replace(/\s+/g, "-"),
+      };
+
+      setCategories((prev) => [...prev, createdCat]);
+      setFormData((prev) => ({ ...prev, category_id: createdCat.id }));
+      setNewCategoryName("");
+      setShowNewCategoryModal(false);
+      useProductStore.getState().refresh(tenantTarget);
+    } catch (err: any) {
+      setNewCategoryError(err.message || "Error al crear categoría");
+    } finally {
+      setCreatingCategory(false);
+    }
+  }
+
+  const isFetchingRef = useRef(false);
+
+  const fetchData = useCallback(async () => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    try {
+      const headers: Record<string, string> = tenantTarget ? { 'x-restaurant-id': tenantTarget } : {};
+      const qs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
       const [res, schedRes] = await Promise.all([
-        fetch(`/api/admin/product-mappings${tenantQs}`, { headers: tenantHeaders }),
-        fetch(`/api/admin/schedules${tenantQs}`, { headers: tenantHeaders }).catch(() => null),
+        fetch(`/api/admin/product-mappings${qs}`, { headers }),
+        fetch(`/api/admin/schedules${qs}`, { headers }).catch(() => null),
       ]);
       const json = await res.json();
       setProducts(json.products || []);
       setCategories(json.categories || []);
+      if (json.plan) {
+        setPlanInfo(json.plan);
+      }
 
       if (schedRes && schedRes.ok) {
         const schedJson = await schedRes.json();
@@ -148,6 +254,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       console.error("Error fetching products:", e);
     } finally {
       setLoading(false);
+      isFetchingRef.current = false;
     }
   }, [tenantTarget]);
 
@@ -184,6 +291,10 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
   // Abrir Modal para Crear
   function handleOpenCreate() {
     if (readOnly) return;
+    if (isProductLimitReached) {
+      alert(`Has alcanzado el límite de ${maxProducts} productos en carta permitido por tu plan (${planInfo?.planName || 'Starter'}).\n\nPara agregar más platos, actualiza tu plan a Pro.`);
+      return;
+    }
     setEditingProduct(null);
     setActiveTab("general");
     setShowScales(false);
@@ -279,6 +390,11 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       return;
     }
 
+    if (!editingProduct && isProductLimitReached) {
+      setFormError(`Has alcanzado el límite máximo de ${maxProducts} productos en carta de tu plan (${planInfo?.planName || 'Starter'}). Actualiza tu plan a Pro para continuar agregando platos.`);
+      return;
+    }
+
     const numPrice = parseFloat(formData.price || formData.suggested_price || "0");
     if (isNaN(numPrice) || numPrice < 0) {
       setFormError("Ingresa un precio de venta válido.");
@@ -288,6 +404,25 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     const numCost = parseFloat(formData.cost_price || "0");
     const numSuggested = parseFloat(formData.suggested_price || formData.price || "0");
     const numStock = parseInt(formData.stock || "0", 10);
+
+    const cleanBarcode = formData.barcode.trim();
+    if (cleanBarcode) {
+      const duplicateProduct = products.find((p) => {
+        if (editingProduct && (p.ventify_id === editingProduct.ventify_id || p.id === editingProduct.id)) {
+          return false;
+        }
+        const mainMatch = p.barcode && p.barcode.trim().toLowerCase() === cleanBarcode.toLowerCase();
+        const extrasMatch = Array.isArray(p.barcode_extras) && p.barcode_extras.some(
+          (extra) => extra && extra.trim().toLowerCase() === cleanBarcode.toLowerCase()
+        );
+        return mainMatch || extrasMatch;
+      });
+
+      if (duplicateProduct) {
+        setFormError(`El código de barras "${cleanBarcode}" ya pertenece a otro producto ("${duplicateProduct.title}"). No se permiten códigos repetidos.`);
+        return;
+      }
+    }
 
     setSubmitting(true);
     try {
@@ -319,6 +454,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
 
       setModalOpen(false);
       await fetchData();
+      useProductStore.getState().refresh(tenantTarget);
     } catch (err: any) {
       setFormError(err.message || "Error al guardar el producto");
     } finally {
@@ -336,6 +472,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     try {
       await deleteProduct(product.ventify_id);
       await fetchData();
+      useProductStore.getState().refresh(tenantTarget);
     } catch (err: any) {
       alert(err.message || "Error al eliminar producto");
     } finally {
@@ -485,10 +622,19 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
               <button
                 type="button"
                 onClick={handleOpenCreate}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black text-xs sm:text-sm font-bold shadow-lg shadow-amber-500/20 transition-all hover:scale-[1.02] active:scale-[0.98] cursor-pointer"
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-lg transition-all cursor-pointer ${
+                  isProductLimitReached
+                    ? "bg-stone-850 hover:bg-stone-800 text-stone-300 border border-red-500/40 shadow-red-500/10"
+                    : "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black shadow-amber-500/20 hover:scale-[1.02] active:scale-[0.98]"
+                }`}
               >
                 <Plus size={16} />
                 <span>Agregar Producto</span>
+                {isProductLimitReached && (
+                  <span className="text-[10px] bg-red-500/20 text-red-400 border border-red-500/40 px-1.5 py-0.5 rounded-md font-bold ml-1">
+                    Límite ({stats.total}/{maxProducts})
+                  </span>
+                )}
               </button>
             </>
           )}
@@ -500,11 +646,27 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
         {/* TOTAL */}
         <div className="bg-stone-900/90 rounded-2xl p-4 sm:p-5 border border-stone-800 shadow-md flex items-center justify-between">
           <div>
-            <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">TOTAL</p>
+            <div className="flex items-center gap-2">
+              <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">TOTAL</p>
+              {planInfo && (
+                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                  {planInfo.planName}
+                </span>
+              )}
+            </div>
             <p className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
               {stats.total}{" "}
-              <span className="text-xs font-normal text-stone-500">/ ∞</span>
+              <span className={`text-xs font-normal ${isProductLimitReached ? 'text-red-400 font-bold' : 'text-stone-500'}`}>
+                / {maxProductsLabel}
+              </span>
             </p>
+            {!isUnlimitedProducts && (
+              <p className="text-[10px] text-stone-400 mt-0.5">
+                {isProductLimitReached
+                  ? "Capacidad máxima alcanzada"
+                  : `${Math.max(0, maxProducts - stats.total)} disponibles`}
+              </p>
+            )}
           </div>
           <div className="w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
             <Package size={22} />
@@ -1071,12 +1233,79 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                   {/* Categoría y Proveedor en la misma fila */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="text-xs font-bold text-stone-200 block mb-1">
-                        Categoría *
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-xs font-bold text-stone-200">
+                          Categoría *
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowNewCategoryModal(!showNewCategoryModal);
+                            setNewCategoryError("");
+                          }}
+                          className="text-[11px] font-semibold text-amber-400 hover:text-amber-300 flex items-center gap-1 transition-colors"
+                        >
+                          <Plus size={12} />
+                          Nueva categoría
+                        </button>
+                      </div>
+
+                      {showNewCategoryModal ? (
+                        <div className="p-2.5 bg-stone-900 border border-amber-500/40 rounded-xl space-y-2 mb-2 animate-in fade-in duration-150">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-amber-400">Crear Nueva Categoría</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setShowNewCategoryModal(false);
+                                setNewCategoryName("");
+                                setNewCategoryError("");
+                              }}
+                              className="text-stone-400 hover:text-white text-xs"
+                            >
+                              ✕
+                            </button>
+                          </div>
+                          <div className="flex gap-2">
+                            <input
+                              type="text"
+                              placeholder="Nombre (ej: Criollos)"
+                              value={newCategoryName}
+                              onChange={(e) => setNewCategoryName(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                  e.preventDefault();
+                                  handleCreateCategoryInline();
+                                }
+                              }}
+                              className="flex-1 px-2.5 py-1.5 bg-stone-950 border border-stone-700 rounded-lg text-white text-xs focus:outline-none focus:ring-1 focus:ring-amber-500"
+                              autoFocus
+                            />
+                            <button
+                              type="button"
+                              disabled={creatingCategory || !newCategoryName.trim()}
+                              onClick={() => handleCreateCategoryInline()}
+                              className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-bold text-xs rounded-lg transition-colors shrink-0"
+                            >
+                              {creatingCategory ? "..." : "Guardar"}
+                            </button>
+                          </div>
+                          {newCategoryError && (
+                            <p className="text-[10px] text-red-400 font-medium">{newCategoryError}</p>
+                          )}
+                        </div>
+                      ) : null}
+
                       <select
                         value={formData.category_id}
-                        onChange={(e) => setFormData({ ...formData, category_id: e.target.value })}
+                        onChange={(e) => {
+                          if (e.target.value === "__new__") {
+                            setShowNewCategoryModal(true);
+                            setNewCategoryError("");
+                          } else {
+                            setFormData({ ...formData, category_id: e.target.value });
+                          }
+                        }}
                         className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 cursor-pointer h-10"
                       >
                         <option value="">Seleccionar categoría</option>
@@ -1085,6 +1314,9 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                             {c.name}
                           </option>
                         ))}
+                        <option value="__new__" className="text-amber-400 font-bold">
+                          + Crear nueva categoría...
+                        </option>
                       </select>
                     </div>
 
@@ -1185,8 +1417,18 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                         placeholder="Opcional"
                         value={formData.barcode}
                         onChange={(e) => setFormData({ ...formData, barcode: e.target.value })}
-                        className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500/40 h-10"
+                        className={`w-full px-3 py-2 bg-stone-950 border rounded-xl text-white text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 h-10 ${
+                          barcodeDuplicateProduct
+                            ? "border-red-500/70 focus:ring-red-500/40 text-red-300"
+                            : "border-stone-800 focus:ring-amber-500/40"
+                        }`}
                       />
+                      {barcodeDuplicateProduct && (
+                        <p className="text-[11px] text-red-400 font-semibold mt-1 flex items-center gap-1">
+                          <AlertCircle size={12} className="shrink-0" />
+                          <span>Ya registrado en: <strong>{barcodeDuplicateProduct.title}</strong></span>
+                        </p>
+                      )}
                     </div>
                   </div>
 

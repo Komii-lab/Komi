@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { TablesConfig, RestaurantTable } from '@/types';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { getTenantPlanLimits } from '@/lib/services/plan-limits';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -30,6 +31,7 @@ const NO_CACHE_HEADERS = {
 export async function GET(req: Request) {
   try {
     const tenant = await resolveTenantFromRequest(req);
+    const planInfo = await getTenantPlanLimits(tenant);
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
     const settingsKey = isDefault ? 'restaurant_tables' : `restaurant_tables_${tenant.slug}`;
 
@@ -43,7 +45,7 @@ export async function GET(req: Request) {
     if (error && error.code !== 'PGRST116') {
       console.warn('Error reading restaurant_tables from site_settings:', error.message);
       return NextResponse.json(
-        { success: true, data: DEFAULT_TABLES_CONFIG },
+        { success: true, data: DEFAULT_TABLES_CONFIG, plan: planInfo },
         { headers: NO_CACHE_HEADERS }
       );
     }
@@ -59,13 +61,13 @@ export async function GET(req: Request) {
 
     if (config && Array.isArray((config as TablesConfig).tables)) {
       return NextResponse.json(
-        { success: true, data: config as TablesConfig },
+        { success: true, data: config as TablesConfig, plan: planInfo },
         { headers: NO_CACHE_HEADERS }
       );
     }
 
     return NextResponse.json(
-      { success: true, data: DEFAULT_TABLES_CONFIG },
+      { success: true, data: DEFAULT_TABLES_CONFIG, plan: planInfo },
       { headers: NO_CACHE_HEADERS }
     );
   } catch (err: any) {
@@ -84,6 +86,7 @@ export async function POST(req: Request) {
   }
   try {
     const tenant = await resolveTenantFromRequest(req);
+    const planInfo = await getTenantPlanLimits(tenant);
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
     const settingsKey = isDefault ? 'restaurant_tables' : `restaurant_tables_${tenant.slug}`;
 
@@ -100,6 +103,27 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { error: 'El listado de mesas debe ser un arreglo válido.' },
         { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    // Validar estado de suscripción del restaurante
+    if (planInfo.subscription?.isBlocked && !auth.user?.isSuperAdmin) {
+      return NextResponse.json(
+        {
+          error: planInfo.subscription.message || 'La suscripción del restaurante no está activa. Regulariza tu membresía para continuar.',
+          subscription_blocked: true,
+        },
+        { status: 403, headers: NO_CACHE_HEADERS }
+      );
+    }
+
+    // Validar límite de mesas del plan SaaS
+    if (planInfo.limits.tablesLimitType === 'hard' && tables.length > planInfo.limits.maxTables) {
+      return NextResponse.json(
+        {
+          error: `Has superado el límite de mesas de tu plan (${planInfo.planName}: máximo ${planInfo.limits.maxTables} mesas). Actualiza tu suscripción en SuperAdmin para agregar más mesas.`
+        },
+        { status: 403, headers: NO_CACHE_HEADERS }
       );
     }
 
@@ -155,7 +179,7 @@ export async function POST(req: Request) {
     }
 
     return NextResponse.json(
-      { success: true, data: payload },
+      { success: true, data: payload, plan: planInfo },
       { headers: NO_CACHE_HEADERS }
     );
   } catch (err: any) {

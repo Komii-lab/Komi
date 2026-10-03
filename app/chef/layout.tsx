@@ -17,11 +17,14 @@ import {
   X,
   ChevronDown,
 } from "lucide-react";
+import { useSubscriptionStatus } from "@/lib/hooks/useSubscriptionStatus";
+import SubscriptionBlockedModal from "@/components/subscription/SubscriptionBlockedModal";
 
 export default function ChefLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, isLoggedIn, logout, isHydrated } = useAuthStore();
+  const { status: subStatus, isBlocked, refetch: refetchSub } = useSubscriptionStatus();
 
   // Estado de colapso de la barra lateral (Mini-rail vs Expandido)
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -77,6 +80,11 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
   }
 
   if (user?.role !== "chef" && user?.role !== "admin" && user?.role !== "owner") return null;
+
+  // Bloqueo estricto por suscripción inactiva, cancelada o vencida
+  if (isBlocked && subStatus) {
+    return <SubscriptionBlockedModal statusData={subStatus} onRefresh={refetchSub} />;
+  }
 
   const isKdsActive = pathname === "/chef";
   const isDespachosActive = pathname.startsWith("/chef/despachos");

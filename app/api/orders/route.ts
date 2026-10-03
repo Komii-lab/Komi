@@ -1,11 +1,24 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 
 export async function POST(request: Request) {
   try {
     const tenant = await resolveTenantFromRequest(request);
     const tenantId = tenant.id;
+
+    // Verificar si el restaurante tiene suscripción activa
+    const subAccess = await checkTenantSubscriptionAccess(tenant);
+    if (subAccess.isBlocked) {
+      return NextResponse.json(
+        {
+          error: `Este restaurante se encuentra temporalmente fuera de servicio (${subAccess.title}).`,
+          subscription_blocked: true,
+        },
+        { status: 403 }
+      );
+    }
 
     const payload = await request.json();
     const orderId = `ORD-${Date.now().toString().slice(-6)}`;

@@ -112,9 +112,11 @@ export default function AdminDashboard() {
     }
   };
 
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+
   useEffect(() => {
     fetchData();
-  }, [user]);
+  }, [tenantTarget]);
 
   // Filtrado reactivo de comandas según el período y sucursal seleccionada
   const { filteredOrders, previousPeriodOrders, comparisonLabel } = useMemo(() => {

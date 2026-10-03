@@ -36,12 +36,21 @@ export async function PATCH(req: Request) {
     const auth = await verifySuperAdminAuth(req);
     if (!auth.authorized) return unauthorizedResponse(auth.error);
 
-    const { id, status } = await req.json();
-    if (!id || !status) {
-      return NextResponse.json({ ok: false, error: 'id y status son requeridos' }, { status: 400 });
+    const body = await req.json();
+    const { id, status, planId, billingCycle, price, nextBillingDate, extendDays } = body;
+    if (!id) {
+      return NextResponse.json({ ok: false, error: 'id de suscripción es requerido' }, { status: 400 });
     }
 
-    const sub = await superAdminService.updateSubscriptionStatus(id, status);
+    const sub = await superAdminService.updateSubscription(id, {
+      status,
+      planId,
+      billingCycle,
+      price: price !== undefined ? Number(price) : undefined,
+      nextBillingDate,
+      extendDays: extendDays !== undefined ? Number(extendDays) : undefined,
+    });
+
     if (!sub) {
       return NextResponse.json({ ok: false, error: 'Suscripción no encontrada' }, { status: 404 });
     }

@@ -7,6 +7,7 @@ export interface SaaSAccount {
   name: string;
   slug: string;
   domain?: string;
+  ruc?: string;
   planId: string;
   planName: string;
   status: 'active' | 'suspended' | 'canceled' | 'trial';
@@ -127,6 +128,30 @@ export interface SaaSPayment {
   status: 'success' | 'refunded';
   paidAt: string;
 }
+
+export interface SaaSPaymentSettings {
+  yapeActive: boolean;
+  yapeNumber: string;
+  yapeHolder: string;
+  bankActive: boolean;
+  bankName: string;
+  bankAccount: string;
+  bankCci: string;
+  bankHolder: string;
+  supportPhone: string;
+}
+
+export const DEFAULT_SAAS_PAYMENT_SETTINGS: SaaSPaymentSettings = {
+  yapeActive: true,
+  yapeNumber: "946 826 535",
+  yapeHolder: "Marlon Pecho / Komi SaaS",
+  bankActive: false,
+  bankName: "Banco de Crédito del Perú (BCP)",
+  bankAccount: "",
+  bankCci: "",
+  bankHolder: "",
+  supportPhone: "946826535",
+};
 
 export interface SaaSActivityLog {
   id: string;
@@ -949,6 +974,7 @@ class SuperAdminService {
             name: r.name || 'Restaurante',
             slug: r.slug || 'tienda',
             domain: r.domain || `${r.slug || 'app'}.komi.app`,
+            ruc: (r as any).ruc || '',
             planId,
             planName,
             status: (r.status as any) || 'active',
@@ -1076,13 +1102,18 @@ class SuperAdminService {
       updateFields.plan = data.planId.replace('plan_', '');
     }
 
-    const { error } = await supabase
-      .from('restaurants')
-      .update(updateFields)
-      .eq('id', accountId);
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId);
+    let updateQuery = supabase.from('restaurants').update(updateFields);
+    if (isUuid) {
+      updateQuery = updateQuery.or(`id.eq.${accountId},slug.eq.${accountId}`);
+    } else {
+      updateQuery = updateQuery.or(`slug.eq.${accountId},id.eq.${accountId}`);
+    }
+
+    const { error } = await updateQuery;
 
     if (error) {
-      throw new Error(`Error actualizando empresa: ${error.message}`);
+      console.warn(`[SuperAdmin] Warning updating restaurant by id/slug (${accountId}):`, error.message);
     }
 
     // Actualizar suscripción si cambió de plan
@@ -1515,21 +1546,67 @@ class SuperAdminService {
     return sub;
   }
 
-  async updateSubscriptionStatus(subscriptionId: string, status: SaaSSubscription['status']): Promise<SaaSSubscription | null> {
+  async updateSubscription(
+    subscriptionId: string,
+    data: {
+      status?: SaaSSubscription['status'];
+      planId?: string;
+      billingCycle?: 'monthly' | 'annual';
+      price?: number;
+      nextBillingDate?: string;
+      extendDays?: number;
+    }
+  ): Promise<SaaSSubscription | null> {
     const subs = await this.getSubscriptions();
     const sub = subs.find(s => s.id === subscriptionId);
     if (!sub) return null;
 
-    sub.status = status;
-    await this.saveSetting('komi_saas_subscriptions', subs);
-
-    if (status === 'paused' || status === 'canceled' || status === 'expired') {
-      await this.updateAccount(sub.accountId, { status: 'suspended' });
-    } else if (status === 'active') {
-      await this.updateAccount(sub.accountId, { status: 'active' });
+    if (data.status) {
+      sub.status = data.status;
+      if (data.status === 'paused' || data.status === 'canceled' || data.status === 'expired') {
+        await this.updateAccount(sub.accountId, { status: 'suspended' });
+      } else if (data.status === 'active' || data.status === 'trial') {
+        await this.updateAccount(sub.accountId, { status: 'active' });
+      }
     }
 
+    if (data.planId) {
+      const plans = await this.getPlans();
+      const plan = plans.find(p => p.id === data.planId);
+      if (plan) {
+        sub.planId = plan.id;
+        sub.planName = plan.name;
+        if (data.price === undefined) {
+          const cycle = data.billingCycle || sub.billingCycle;
+          sub.price = cycle === 'annual' ? plan.priceAnnual : plan.priceMonthly;
+        }
+        await this.updateAccount(sub.accountId, { planId: plan.id });
+      }
+    }
+
+    if (data.billingCycle) {
+      sub.billingCycle = data.billingCycle;
+    }
+
+    if (typeof data.price === 'number') {
+      sub.price = Number(data.price);
+    }
+
+    if (data.extendDays && typeof data.extendDays === 'number') {
+      const currentExpiry = new Date(sub.nextBillingDate).getTime();
+      const now = Date.now();
+      const baseTime = currentExpiry > now ? currentExpiry : now;
+      sub.nextBillingDate = new Date(baseTime + data.extendDays * 86400000).toISOString();
+    } else if (data.nextBillingDate) {
+      sub.nextBillingDate = new Date(data.nextBillingDate).toISOString();
+    }
+
+    await this.saveSetting('komi_saas_subscriptions', subs);
     return sub;
+  }
+
+  async updateSubscriptionStatus(subscriptionId: string, status: SaaSSubscription['status']): Promise<SaaSSubscription | null> {
+    return this.updateSubscription(subscriptionId, { status });
   }
 
   // =========================================================================
@@ -1760,6 +1837,33 @@ class SuperAdminService {
       },
       30 // 30 segundos
     );
+  }
+
+  // =========================================================================
+  // 10. Configuración de Cuentas de Cobro SaaS (Yape / Plin / Bancos)
+  // =========================================================================
+  async getPaymentSettings(): Promise<SaaSPaymentSettings> {
+    const settings = await this.getSetting<Partial<SaaSPaymentSettings>>(
+      'komi_saas_payment_settings',
+      DEFAULT_SAAS_PAYMENT_SETTINGS
+    );
+    return {
+      ...DEFAULT_SAAS_PAYMENT_SETTINGS,
+      ...settings,
+    };
+  }
+
+  async savePaymentSettings(newSettings: Partial<SaaSPaymentSettings>): Promise<SaaSPaymentSettings> {
+    const current = await this.getPaymentSettings();
+    const updated: SaaSPaymentSettings = {
+      ...current,
+      ...newSettings,
+    };
+    await this.saveSetting('komi_saas_payment_settings', updated);
+    memoryCache.invalidate('superadmin:*');
+    memoryCache.invalidate('subscription:*');
+    memoryCache.invalidate('subscription_guard:*');
+    return updated;
   }
 }
 

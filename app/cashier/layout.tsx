@@ -21,12 +21,15 @@ import {
   Menu,
   X,
 } from "lucide-react";
+import { useSubscriptionStatus } from "@/lib/hooks/useSubscriptionStatus";
+import SubscriptionBlockedModal from "@/components/subscription/SubscriptionBlockedModal";
 
 function CashierLayoutInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { user, isLoggedIn, isHydrated, logout } = useAuthStore();
+  const { status: subStatus, isBlocked, refetch: refetchSub } = useSubscriptionStatus();
 
   // Estado de colapso de la barra lateral (Mini-rail vs Expandido)
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -76,6 +79,11 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
   }
 
   if (user?.role !== "cashier" && user?.role !== "admin" && user?.role !== "owner") return null;
+
+  // Bloqueo estricto por suscripción inactiva, cancelada o vencida
+  if (isBlocked && subStatus) {
+    return <SubscriptionBlockedModal statusData={subStatus} onRefresh={refetchSub} />;
+  }
 
   const isPosActive = pathname === "/cashier";
   const isOrdersActive = pathname.startsWith("/cashier/pedidos");

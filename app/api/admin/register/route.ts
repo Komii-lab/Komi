@@ -107,6 +107,8 @@ export async function POST(req: Request) {
           primary_color: '#f59e0b',
           plan: 'starter',
           status: 'active',
+          logo_url: null,
+          banner_url: '/menú.webp',
         });
 
       if (restError) {
@@ -157,6 +159,8 @@ export async function POST(req: Request) {
               timeZone: 'America/Lima (UTC-5, Perú)',
               dateFormat: 'Dia/Mes/Año (dd/MM/yyyy)',
               slug: cleanSlug,
+              logo_url: '',
+              banner_url: '/menú.webp',
               ticket_footer: '¡GRACIAS POR SU PREFERENCIA! VUELVA PRONTO.',
               ticket_legal: 'Representación Impresa de la Boleta / Factura Electrónica',
             }
@@ -166,6 +170,8 @@ export async function POST(req: Request) {
             value: {
               name: finalBusinessName,
               slug: cleanSlug,
+              logo_url: '',
+              banner_url: '/menú.webp',
               whatsapp: finalPhone.replace(/\D/g, '') || '51999999999',
               address: finalAddress,
               description: `Catálogo oficial de ${finalBusinessName}. Haz tus pedidos por delivery o para llevar.`,
@@ -230,6 +236,19 @@ export async function POST(req: Request) {
         path: '/',
         maxAge: 86400,
       });
+
+      if (cleanSlug) {
+        response.cookies.set('active_store_slug', cleanSlug, {
+          path: '/',
+          maxAge: 86400,
+        });
+      }
+      if (restaurantId) {
+        response.cookies.set('active_account_id', restaurantId, {
+          path: '/',
+          maxAge: 86400,
+        });
+      }
 
       return response;
     }

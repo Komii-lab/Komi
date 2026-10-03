@@ -230,6 +230,7 @@ export default function TableOrderSection() {
   const { user, isLoggedIn, isHydrated } = useAuthStore();
   const storeProducts = useProductStore((s) => s.products);
   const initProducts = useProductStore((s) => s.init);
+  const refreshProducts = useProductStore((s) => s.refresh);
 
   const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
   const tenantHeaders: Record<string, string> = useMemo(() => {
@@ -322,8 +323,8 @@ export default function TableOrderSection() {
       return;
     }
     const tenantTarget = user?.storeSlug || user?.restaurantId || user?.accountId;
-    initProducts(tenantTarget);
-  }, [isHydrated, isLoggedIn, user, router, initProducts]);
+    refreshProducts(tenantTarget);
+  }, [isHydrated, isLoggedIn, user, router, refreshProducts]);
 
   // Dynamic Restaurant Tables configured by Admin
   const [restaurantTables, setRestaurantTables] = useState<RestaurantTable[]>([]);
@@ -1562,6 +1563,7 @@ export default function TableOrderSection() {
                             fill
                             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                             className="object-cover group-hover:scale-105 transition-transform duration-300"
+                            unoptimized
                           />
 
                           {inCartItem && (

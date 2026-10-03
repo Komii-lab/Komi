@@ -36,12 +36,23 @@ const DEFAULT_CONFIG: TablesConfig = {
   })),
 };
 
+export interface TenantPlanInfo {
+  planId: string;
+  planName: string;
+  planSlug: string;
+  limits: {
+    maxTables: number;
+    tablesLimitType: 'hard' | 'soft' | 'unlimited';
+  };
+}
+
 export default function TablesConfigSection() {
   const { user } = useAuthStore();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [planInfo, setPlanInfo] = useState<TenantPlanInfo | null>(null);
 
   // Tenant targeting
   const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
@@ -88,6 +99,9 @@ export default function TablesConfigSection() {
       const qs = tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : '';
       const res = await fetch(`/api/admin/tables?_t=${Date.now()}${qs}`, { cache: "no-store", headers });
       const json = await res.json();
+      if (json.plan) {
+        setPlanInfo(json.plan);
+      }
       if (json.data && Array.isArray(json.data.tables) && json.data.tables.length > 0) {
         setTables(json.data.tables);
         setTotalCountInput(json.data.total_tables || json.data.tables.length);
@@ -107,10 +121,26 @@ export default function TablesConfigSection() {
     }
   }
 
+  // Plan limits calculation
+  const maxTablesAllowed = planInfo?.limits?.tablesLimitType === 'unlimited'
+    ? Infinity
+    : (planInfo?.limits?.maxTables ?? 60);
+  const isTableLimitReached = planInfo?.limits?.tablesLimitType === 'hard' && tables.length >= maxTablesAllowed;
+  const maxTablesLabel = planInfo?.limits?.tablesLimitType === 'unlimited'
+    ? '∞'
+    : (planInfo?.limits?.maxTables ?? '∞');
+
   // Save configuration
   async function handleSave() {
     setSaving(true);
     setErrorMsg(null);
+
+    if (planInfo?.limits?.tablesLimitType === 'hard' && tables.length > maxTablesAllowed) {
+      setErrorMsg(`Has superado el límite de mesas de tu plan (${planInfo.planName}: máximo ${maxTablesAllowed} mesas). Reduce la cantidad de mesas antes de guardar.`);
+      setSaving(false);
+      return;
+    }
+
     try {
       const payload: TablesConfig = {
         total_tables: tables.length,
@@ -138,6 +168,10 @@ export default function TablesConfigSection() {
         throw new Error(json.error || "Error al guardar");
       }
 
+      if (json.plan) {
+        setPlanInfo(json.plan);
+      }
+
       setSavedSuccess(true);
       setTotalCountInput(tables.length);
       setTimeout(() => setSavedSuccess(false), 3000);
@@ -150,7 +184,8 @@ export default function TablesConfigSection() {
 
   // Quick count generator: adjust quantity of tables
   function handleApplyTotalCount() {
-    const targetCount = Math.max(1, Math.min(60, Number(totalCountInput) || 1));
+    const maxVal = planInfo?.limits?.tablesLimitType === 'hard' ? maxTablesAllowed : 60;
+    const targetCount = Math.max(1, Math.min(maxVal, Number(totalCountInput) || 1));
     const currentCount = tables.length;
 
     if (targetCount === currentCount) return;
@@ -194,6 +229,10 @@ export default function TablesConfigSection() {
 
   // Add individual table
   function handleAddSingleTable() {
+    if (isTableLimitReached) {
+      alert(`Has alcanzado el límite de mesas de tu plan (${planInfo?.planName || 'Emprendedor'}: máximo ${maxTablesAllowed} mesas). Actualiza tu suscripción en SuperAdmin para agregar más mesas.`);
+      return;
+    }
     const nextNum = tables.length + 1;
     const newTable: RestaurantTable = {
       id: `table_${Date.now()}`,
@@ -290,9 +329,16 @@ export default function TablesConfigSection() {
               <Grid2X2 size={22} />
             </div>
             <div>
-              <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-                Configuración de Mesas
-              </h1>
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+                  Configuración de Mesas
+                </h1>
+                {planInfo && (
+                  <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-bold">
+                    Plan: {planInfo.planName} ({tables.length} / {maxTablesLabel})
+                  </span>
+                )}
+              </div>
               <p className="text-xs sm:text-sm text-stone-400">
                 Define la cantidad de mesas de tu local, sus nombres y capacidades de atención.
               </p>
@@ -392,14 +438,20 @@ export default function TablesConfigSection() {
                 <input
                   type="number"
                   min="1"
-                  max="60"
+                  max={planInfo?.limits?.tablesLimitType === 'hard' ? maxTablesAllowed : 60}
                   value={totalCountInput}
-                  onChange={(e) => setTotalCountInput(Math.max(1, Math.min(60, Number(e.target.value) || 1)))}
+                  onChange={(e) => {
+                    const maxVal = planInfo?.limits?.tablesLimitType === 'hard' ? maxTablesAllowed : 60;
+                    setTotalCountInput(Math.max(1, Math.min(maxVal, Number(e.target.value) || 1)));
+                  }}
                   className="w-20 h-10 bg-stone-950 border border-stone-700 rounded-xl text-center font-black text-lg text-white focus:outline-none focus:border-amber-500"
                 />
                 <button
                   type="button"
-                  onClick={() => setTotalCountInput((prev) => Math.min(60, prev + 1))}
+                  onClick={() => {
+                    const maxVal = planInfo?.limits?.tablesLimitType === 'hard' ? maxTablesAllowed : 60;
+                    setTotalCountInput((prev) => Math.min(maxVal, prev + 1));
+                  }}
                   className="w-10 h-10 rounded-xl bg-stone-800 hover:bg-stone-700 text-white font-bold flex items-center justify-center transition-colors cursor-pointer border border-stone-700/60"
                 >
                   +
@@ -459,9 +511,12 @@ export default function TablesConfigSection() {
             <div className="p-3 bg-stone-950/70 border border-stone-800/80 rounded-2xl">
               <span className="block text-2xl font-black text-amber-400 font-mono">
                 {tables.length}
+                <span className="text-xs font-normal text-stone-500 ml-1">
+                  / {maxTablesLabel}
+                </span>
               </span>
               <span className="text-[11px] text-stone-400 font-medium">
-                Mesas totales
+                Mesas totales {isTableLimitReached && <span className="text-rose-400 font-bold ml-1">(Límite)</span>}
               </span>
             </div>
 
@@ -544,10 +599,16 @@ export default function TablesConfigSection() {
         <button
           type="button"
           onClick={handleAddSingleTable}
-          className="flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl bg-stone-800 hover:bg-stone-700 text-amber-400 font-bold text-xs sm:text-sm transition-all border border-amber-500/20 cursor-pointer shadow-sm shrink-0"
+          disabled={isTableLimitReached}
+          title={isTableLimitReached ? `Límite de ${maxTablesAllowed} mesas alcanzado en tu plan` : "Agregar nueva mesa"}
+          className={`flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl font-bold text-xs sm:text-sm transition-all border shrink-0 ${
+            isTableLimitReached
+              ? "bg-stone-800/50 text-stone-500 border-stone-800 cursor-not-allowed"
+              : "bg-stone-800 hover:bg-stone-700 text-amber-400 border-amber-500/20 cursor-pointer shadow-sm"
+          }`}
         >
           <Plus size={16} />
-          <span>+ Agregar Mesa</span>
+          <span>{isTableLimitReached ? `Límite (${tables.length}/${maxTablesAllowed})` : "+ Agregar Mesa"}</span>
         </button>
       </div>
 

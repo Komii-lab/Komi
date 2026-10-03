@@ -83,11 +83,18 @@ export async function getTenantBySlugFromDb(slug: string): Promise<ResolvedTenan
     async () => {
       try {
         const supabase = createAdminClient();
-        const { data, error } = await supabase
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cleanSlug);
+        let query = supabase
           .from('restaurants')
-          .select('id, name, slug, phone, email, address, logo_url, banner_url, plan')
-          .eq('slug', cleanSlug)
-          .maybeSingle();
+          .select('id, name, slug, phone, email, address, logo_url, banner_url, plan');
+
+        if (isUuid) {
+          query = query.eq('id', cleanSlug);
+        } else {
+          query = query.eq('slug', cleanSlug);
+        }
+
+        const { data, error } = await query.maybeSingle();
 
         if (error || !data) {
           const { DEMO_TENANTS } = await import('@/lib/tenant');
@@ -246,6 +253,25 @@ export async function resolveTenantFromRequest(req: Request): Promise<ResolvedTe
       if (tenant) return tenant;
     }
 
+    // Comprobar cookies del cliente (active_store_slug / active_account_id)
+    const cookieHeader = req.headers.get('cookie') || '';
+    const cookieSlug = cookieHeader.match(/active_store_slug=([^;]+)/)?.[1];
+    if (cookieSlug) {
+      const decodedSlug = decodeURIComponent(cookieSlug).trim();
+      if (decodedSlug) {
+        const tenant = await getTenantBySlugFromDb(decodedSlug);
+        if (tenant) return tenant;
+      }
+    }
+    const cookieAccId = cookieHeader.match(/active_account_id=([^;]+)/)?.[1];
+    if (cookieAccId) {
+      const decodedAccId = decodeURIComponent(cookieAccId).trim();
+      if (decodedAccId) {
+        const tenant = await getTenantByIdOrSlug(decodedAccId);
+        if (tenant) return tenant;
+      }
+    }
+
     // Comprobar token en sesión
     const authHeader = req.headers.get('authorization') || '';
     let token: string | null = null;
@@ -253,7 +279,6 @@ export async function resolveTenantFromRequest(req: Request): Promise<ResolvedTe
       token = authHeader.substring(7).trim();
     }
     if (!token) {
-      const cookieHeader = req.headers.get('cookie') || '';
       const match = cookieHeader.match(/session=([^;]+)/);
       if (match) token = decodeURIComponent(match[1]);
     }
@@ -262,6 +287,10 @@ export async function resolveTenantFromRequest(req: Request): Promise<ResolvedTe
       const sessionRestId = payload?.restaurantId || payload?.accountId || payload?.tenantId;
       if (sessionRestId) {
         const tenant = await getTenantByIdOrSlug(sessionRestId);
+        if (tenant) return tenant;
+      }
+      if (payload?.storeSlug) {
+        const tenant = await getTenantBySlugFromDb(payload.storeSlug);
         if (tenant) return tenant;
       }
     }

@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { issueInvoice, IssueInvoiceInput } from '@/lib/services/billing.service';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
 export async function POST(req: NextRequest) {
   try {
     const body: IssueInvoiceInput = await req.json();
+    const tenant = await resolveTenantFromRequest(req);
 
     // 1. Validaciones básicas
     if (!body.docType || !['BOLETA', 'FACTURA', 'NTV'].includes(body.docType)) {
@@ -37,7 +39,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const invoice = await issueInvoice(body);
+    const invoice = await issueInvoice(body, tenant.slug);
 
     return NextResponse.json({
       success: true,

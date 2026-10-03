@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
 export async function PUT(req: Request, { params }: { params: Promise<{ ventifyId: string }> }) {
   const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef'] });
@@ -12,12 +13,43 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
     const { ventifyId } = await params;
     const body = await req.json();
     const supabase = createAdminClient();
+    const tenant = await resolveTenantFromRequest(req);
+    const targetRestId = auth.user?.restaurantId || tenant.id;
 
     const price = body.price !== undefined ? Number(body.price) : 0;
     const cost_price = body.cost_price !== undefined ? Number(body.cost_price) : 0;
     const suggested_price = body.suggested_price !== undefined ? Number(body.suggested_price) : 0;
     const stock = body.stock !== undefined ? Number(body.stock) : 25;
     const barcode = body.barcode !== undefined ? String(body.barcode).trim() : '';
+
+    // Validar código de barras único excluyendo el producto actual
+    if (barcode) {
+      const { data: existingProducts } = await supabase
+        .from('product_mappings')
+        .select('id, ventify_id, title, barcode, extra_data')
+        .eq('restaurant_id', targetRestId);
+
+      if (existingProducts) {
+        const duplicate = existingProducts.find((p: any) => {
+          if (p.ventify_id === ventifyId || p.id === ventifyId) return false;
+          const mainBc = p.barcode?.trim();
+          const extraBc = p.extra_data?.barcode?.trim();
+          const extraList: string[] = Array.isArray(p.extra_data?.barcode_extras) ? p.extra_data.barcode_extras : [];
+          return (
+            (mainBc && mainBc.toLowerCase() === barcode.toLowerCase()) ||
+            (extraBc && extraBc.toLowerCase() === barcode.toLowerCase()) ||
+            extraList.some((c) => c && c.trim().toLowerCase() === barcode.toLowerCase())
+          );
+        });
+
+        if (duplicate) {
+          return NextResponse.json(
+            { error: `El código de barras "${barcode}" ya está registrado en el producto "${duplicate.title}". No se permiten códigos repetidos.` },
+            { status: 400 }
+          );
+        }
+      }
+    }
 
     const extra_data = {
       cost_price,
@@ -89,6 +121,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
     if (!data) {
       const upsertPayload = {
         ventify_id: ventifyId,
+        restaurant_id: targetRestId,
         ...updateData,
       };
       const { data: inserted, error: insertError } = await supabase

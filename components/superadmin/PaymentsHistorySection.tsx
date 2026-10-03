@@ -9,17 +9,23 @@ import {
   Calendar, 
   Building2, 
   RefreshCw, 
-  CreditCard, 
   CheckCircle2,
-  Download
+  Download,
+  Wallet,
+  SlidersHorizontal
 } from "lucide-react";
-import { SaaSPayment, SaaSAccount } from "@/lib/services/superadmin.service";
+import { SaaSPayment, SaaSAccount, SaaSPaymentSettings } from "@/lib/services/superadmin.service";
+import PaymentConfigModal from "./PaymentConfigModal";
 
 export default function PaymentsHistorySection() {
   const [payments, setPayments] = useState<SaaSPayment[]>([]);
   const [accounts, setAccounts] = useState<SaaSAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+
+  // Configuración de cobros (Yape / Bancos)
+  const [showConfigModal, setShowConfigModal] = useState(false);
+  const [paymentSettings, setPaymentSettings] = useState<SaaSPaymentSettings | null>(null);
 
   // Modal manual payment
   const [showManualModal, setShowManualModal] = useState(false);
@@ -32,8 +38,18 @@ export default function PaymentsHistorySection() {
     billingCycle: "monthly" as 'monthly' | 'annual',
   });
 
+  const fetchPaymentSettings = () => {
+    fetch("/api/superadmin/payment-settings", { credentials: "same-origin" })
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.ok && res.data) setPaymentSettings(res.data);
+      })
+      .catch(console.error);
+  };
+
   const fetchPayments = () => {
     setLoading(true);
+    fetchPaymentSettings();
     Promise.all([
       fetch("/api/superadmin/payments", { credentials: "same-origin" }).then(r => r.json()),
       fetch("/api/superadmin/accounts", { credentials: "same-origin" }).then(r => r.json()),
@@ -100,13 +116,21 @@ export default function PaymentsHistorySection() {
           </h1>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={fetchPayments}
             className="p-2.5 rounded-xl bg-stone-900 border border-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
             title="Refrescar pagos"
           >
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+          </button>
+
+          <button
+            onClick={() => setShowConfigModal(true)}
+            className="px-4 py-2.5 rounded-xl bg-purple-600/20 hover:bg-purple-600/30 text-purple-300 border border-purple-500/40 font-bold text-xs flex items-center gap-2 transition-all cursor-pointer shadow-sm"
+          >
+            <Wallet size={16} className="text-purple-400" />
+            <span>Configurar Cuentas de Cobro</span>
           </button>
 
           <button
@@ -131,6 +155,65 @@ export default function PaymentsHistorySection() {
           <CheckCircle2 size={16} className="text-emerald-400" />
           <span>{payments.length} transacciones auditadas y selladas criptográficamente</span>
         </div>
+      </div>
+
+      {/* BANNER DINÁMICO: Cuentas de Cobro Activas para Clientes Bloqueados */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-gradient-to-r from-purple-950/25 via-stone-900/90 to-blue-950/20 border border-purple-500/30 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg">
+        <div className="flex items-start sm:items-center gap-3">
+          <div className="w-11 h-11 rounded-2xl bg-purple-500/20 text-purple-400 flex items-center justify-center border border-purple-500/30 shrink-0 mt-0.5 sm:mt-0">
+            <Wallet size={22} />
+          </div>
+          <div>
+            <div className="flex items-center gap-2 flex-wrap">
+              <h3 className="text-sm font-bold text-white">Canales de Cobro para Membresías</h3>
+              <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-stone-800 text-stone-300 border border-stone-700">
+                Visible en Pantalla de Bloqueo
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 mt-1.5 text-xs text-stone-400">
+              {/* Estado Yape */}
+              <span className="flex items-center gap-1.5">
+                <span className={`w-2 h-2 rounded-full ${paymentSettings?.yapeActive ? "bg-purple-400 shadow-sm shadow-purple-400" : "bg-stone-600"}`} />
+                <span>
+                  Yape & Plin:{" "}
+                  <strong className={paymentSettings?.yapeActive ? "text-purple-300 font-mono" : "text-stone-500"}>
+                    {paymentSettings?.yapeActive ? (paymentSettings.yapeNumber || "Habilitado") : "Desactivado"}
+                  </strong>
+                </span>
+              </span>
+
+              <span className="text-stone-700 hidden sm:inline">•</span>
+
+              {/* Estado Banco */}
+              <span className="flex items-center gap-1.5">
+                <span className={`w-2 h-2 rounded-full ${paymentSettings?.bankActive ? "bg-blue-400 shadow-sm shadow-blue-400" : "bg-stone-600"}`} />
+                <span>
+                  Cuenta Bancaria:{" "}
+                  <strong className={paymentSettings?.bankActive ? "text-blue-300" : "text-stone-500"}>
+                    {paymentSettings?.bankActive ? (paymentSettings.bankName || "Habilitada") : "Desactivada (Oculta)"}
+                  </strong>
+                </span>
+              </span>
+
+              {paymentSettings?.supportPhone && (
+                <>
+                  <span className="text-stone-700 hidden sm:inline">•</span>
+                  <span>
+                    WhatsApp Soporte: <strong className="text-emerald-400 font-mono">{paymentSettings.supportPhone}</strong>
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+
+        <button
+          onClick={() => setShowConfigModal(true)}
+          className="px-4 py-2 rounded-xl bg-purple-600/25 hover:bg-purple-600/40 text-purple-200 border border-purple-500/40 font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shrink-0 self-start md:self-auto"
+        >
+          <SlidersHorizontal size={14} />
+          <span>Editar Medios de Pago</span>
+        </button>
       </div>
 
       {/* Buscador */}
@@ -314,6 +397,15 @@ export default function PaymentsHistorySection() {
           </div>
         </div>
       )}
+
+      {/* Modal de Configuración de Cuentas de Cobro (Yape / Bancos) */}
+      <PaymentConfigModal
+        isOpen={showConfigModal}
+        onClose={() => setShowConfigModal(false)}
+        onSuccess={() => {
+          fetchPaymentSettings();
+        }}
+      />
     </div>
   );
 }

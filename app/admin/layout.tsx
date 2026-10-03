@@ -34,12 +34,15 @@ import {
   ShieldAlert,
   BarChart3,
 } from "lucide-react";
+import { useSubscriptionStatus } from "@/lib/hooks/useSubscriptionStatus";
+import SubscriptionBlockedModal from "@/components/subscription/SubscriptionBlockedModal";
 
 function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const { user, isLoggedIn, logout, isHydrated } = useAuthStore();
+  const { status: subStatus, isBlocked, refetch: refetchSub } = useSubscriptionStatus();
   
   const [verifying, setVerifying] = useState(true);
   const [authorized, setAuthorized] = useState(false);
@@ -58,11 +61,10 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/chef");
   const [ventasOpen, setVentasOpen] = useState(isVentasSection);
 
-  // Acordeón de Finanzas (Caja, Egresos, Informes, Facturación)
+  // Acordeón de Finanzas (Caja, Egresos, Informes)
   const isFinanzasSection =
     pathname.startsWith("/admin/caja") ||
-    pathname.startsWith("/admin/informes") ||
-    (pathname.startsWith("/admin/settings/store") && searchParams?.get("tab") === "billing");
+    pathname.startsWith("/admin/informes");
   const [finanzasOpen, setFinanzasOpen] = useState(true);
 
   // Acordeón de Carta / Menú
@@ -177,7 +179,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
         setVerifyError(true);
       })
       .finally(() => setVerifying(false));
-  }, [isHydrated, isLoggedIn, user, router]);
+  }, [isHydrated, isLoggedIn, user?.email, user?.role, router]);
 
   if (!isHydrated || verifying) {
     return (
@@ -210,6 +212,11 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
         </div>
       </div>
     );
+  }
+
+  // Bloqueo estricto por suscripción inactiva, cancelada o vencida
+  if (isBlocked && subStatus) {
+    return <SubscriptionBlockedModal statusData={subStatus} onRefresh={refetchSub} />;
   }
 
   const isDashboardActive = pathname === "/admin";
@@ -558,7 +565,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {/* 4. FINANZAS (Acordeón Dedicado: Caja, Egresos, Informes, Facturación) */}
+          {/* 4. FINANZAS (Acordeón Dedicado: Caja, Egresos, Informes) */}
           {canAccessTab("tab.caja") && (
             <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
               <button
@@ -571,7 +578,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                     setFinanzasOpen(!finanzasOpen);
                   }
                 }}
-                title="Finanzas (Caja, Egresos, Informes, Facturación)"
+                title="Finanzas (Caja, Egresos, Informes)"
                 className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
                   isFinanzasSection
                     ? "bg-blue-600/15 text-blue-400 border border-blue-500/30 font-bold"
@@ -635,18 +642,6 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                   >
                     <BarChart3 size={14} className={isInformesActive ? "text-blue-400" : "text-stone-500"} />
                     <span>Informes</span>
-                  </Link>
-
-                  <Link
-                    href="/admin/settings/store?tab=billing"
-                    className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                      pathname.startsWith("/admin/settings/store") && searchParams?.get("tab") === "billing"
-                        ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
-                        : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                    }`}
-                  >
-                    <Receipt size={14} className={pathname.startsWith("/admin/settings/store") && searchParams?.get("tab") === "billing" ? "text-blue-400" : "text-stone-500"} />
-                    <span>Facturación</span>
                   </Link>
                 </div>
               )}

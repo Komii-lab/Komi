@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import bcrypt from 'bcryptjs';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { getTenantPlanLimits } from '@/lib/services/plan-limits';
 
 const VALID_ROLES = ['admin', 'staff', 'chef', 'owner', 'cashier', 'superadmin'];
 
@@ -133,6 +134,7 @@ function getFallbackStaff(slug: string, isDefault: boolean) {
 export async function GET(req: Request) {
   try {
     const tenant = await resolveTenantFromRequest(req);
+    const planInfo = await getTenantPlanLimits(tenant);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
     const fallbackStaff = getFallbackStaff(tenant.slug, isDefault);
@@ -160,13 +162,13 @@ export async function GET(req: Request) {
         .select('id, email, name, dni, role, is_active, created_at');
         
       if (!isDefault) {
-        return NextResponse.json({ data: fallbackStaff });
+        return NextResponse.json({ data: fallbackStaff, plan: planInfo });
       }
 
       const fallback = await fallbackQuery.order('name');
       if (fallback.error) {
         console.error('Supabase admin_users error, returning demo fallback:', fallback.error);
-        return NextResponse.json({ data: fallbackStaff });
+        return NextResponse.json({ data: fallbackStaff, plan: planInfo });
       }
 
       data = (fallback.data || []).map((u: any) => ({
@@ -185,10 +187,10 @@ export async function GET(req: Request) {
     }
 
     if (!data || data.length === 0) {
-      return NextResponse.json({ data: fallbackStaff });
+      return NextResponse.json({ data: fallbackStaff, plan: planInfo });
     }
 
-    return NextResponse.json({ data });
+    return NextResponse.json({ data, plan: planInfo });
   } catch (err: any) {
     console.error('Error in GET /api/admin/staff:', err);
     return NextResponse.json({ data: [] });
@@ -241,13 +243,46 @@ export async function POST(req: Request) {
       }
     }
 
+    const tenant = await resolveTenantFromRequest(req);
+    const targetRestId = auth.user?.restaurantId || tenant.id;
+    const planInfo = await getTenantPlanLimits(tenant);
+
+    // Validar estado de la suscripción del restaurante
+    if (planInfo.subscription?.isBlocked && !auth.user?.isSuperAdmin) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: planInfo.subscription.message || 'La suscripción del restaurante no está activa. Regulariza tu membresía para continuar.',
+          subscription_blocked: true,
+        },
+        { status: 403 }
+      );
+    }
+
+    // Validar límite de usuarios activos del plan SaaS
+    if (planInfo.limits.usersLimitType === 'hard') {
+      let countQuery = supabase
+        .from('admin_users')
+        .select('id', { count: 'exact', head: true })
+        .eq('is_active', true);
+
+      if (targetRestId) {
+        countQuery = countQuery.eq('restaurant_id', targetRestId);
+      }
+
+      const { count: staffCount } = await countQuery;
+      if (typeof staffCount === 'number' && staffCount >= planInfo.limits.maxUsers) {
+        return NextResponse.json({
+          ok: false,
+          error: `Has superado el límite de usuarios de tu plan (${planInfo.planName}: máximo ${planInfo.limits.maxUsers} usuarios). Actualiza tu plan en SuperAdmin para registrar más personal.`
+        }, { status: 403 });
+      }
+    }
+
     const password_hash = await bcrypt.hash(password, 10);
     const numericSalary = base_salary !== undefined && !isNaN(Number(base_salary)) ? Number(base_salary) : 0;
     const branchName = (branch || 'QUEBRAVAZO!').trim();
     const permList = Array.isArray(permissions) ? permissions : [];
-
-    const tenant = await resolveTenantFromRequest(req);
-    const targetRestId = auth.user?.restaurantId || tenant.id;
 
     // Attempt insert with all attributes
     let { data, error } = await supabase

@@ -65,9 +65,21 @@ const memorySequences: Record<string, number> = {
 /**
  * Obtiene la configuración SUNAT guardada en base de datos si existe
  */
-async function getSunatSettings(): Promise<any> {
+async function getSunatSettings(tenantSlug?: string): Promise<any> {
   try {
     const supabase = createAdminClient();
+    if (tenantSlug) {
+      const { data: tenantData } = await supabase
+        .from('site_settings')
+        .select('value')
+        .eq('key', `restaurant_sunat_settings_${tenantSlug}`)
+        .maybeSingle();
+
+      if (tenantData?.value) {
+        return tenantData.value;
+      }
+    }
+
     const { data } = await supabase
       .from('site_settings')
       .select('value')
@@ -120,13 +132,17 @@ async function getNextCorrelative(docType: InvoiceDocType, customSerie?: string)
  * Emite un comprobante electrónico (Boleta, Factura) o comercial (Nota de Venta).
  * Soporta modo PSE / NubeFact y modo Simulador de pruebas.
  */
-export async function issueInvoice(input: IssueInvoiceInput): Promise<IssuedInvoice> {
+export async function issueInvoice(input: IssueInvoiceInput, tenantSlug?: string): Promise<IssuedInvoice> {
   const now = new Date();
   const fechaEmision = now.toISOString().split('T')[0];
   const horaEmision = now.toLocaleTimeString('es-PE', { hour12: false });
 
   // 1. Cargar configuración de base de datos o variables de entorno
-  const savedSettings = await getSunatSettings();
+  const savedSettings = await getSunatSettings(tenantSlug);
+
+  if ((input.docType === 'BOLETA' || input.docType === 'FACTURA') && savedSettings && savedSettings.electronicBillingEnabled === false) {
+    throw new Error('La Facturación Electrónica SUNAT (Boletas/Facturas) no está habilitada para el plan o cuenta de este restaurante. Solo se permite emitir Nota de Venta (Ticket interno). Comuníquese con el Super Administrador.');
+  }
 
   const emisor = {
     ruc: savedSettings?.ruc || process.env.SUNAT_EMISOR_RUC || '20601234567',

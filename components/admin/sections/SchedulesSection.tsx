@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Plus, Edit2, Trash2, X, Loader2 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth";
 
@@ -39,8 +39,9 @@ const emptyForm: ScheduleForm = { menu_type: "criollo", label: "", days_of_week:
 export default function AdminSchedules({ hideHeader = false }: { hideHeader?: boolean }) {
   const { user } = useAuthStore();
   const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : "";
   const tenantHeaders: Record<string, string> = tenantTarget ? { "x-restaurant-id": tenantTarget } : {};
-  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+  const isFetchingRef = useRef(false);
 
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,14 +52,17 @@ export default function AdminSchedules({ hideHeader = false }: { hideHeader?: bo
   const [deleteId, setDeleteId] = useState<string | null>(null);
 
   const fetchSchedules = useCallback(async () => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
     try {
       const res = await fetch(`/api/admin/schedules${tenantQs}`, { headers: tenantHeaders });
       const json = await res.json();
       setSchedules(json.data || []);
     } catch {} finally {
       setLoading(false);
+      isFetchingRef.current = false;
     }
-  }, [tenantQs, tenantHeaders]);
+  }, [tenantTarget]);
 
   useEffect(() => { fetchSchedules(); }, [fetchSchedules]);
 

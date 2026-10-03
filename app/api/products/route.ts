@@ -9,7 +9,14 @@ export async function GET(req: Request) {
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
 
+    const { searchParams } = new URL(req.url);
+    const forceRefresh = searchParams.get('refresh') === 'true';
+
     const cacheKey = `products:catalog:${tenant.slug || tenantId}`;
+    if (forceRefresh) {
+      memoryCache.invalidate(cacheKey);
+    }
+
     const products = await memoryCache.getOrSet(
       cacheKey,
       async () => {
@@ -51,6 +58,18 @@ export async function GET(req: Request) {
           return [];
         }
 
+        let rawProducts = productsRes.data || [];
+        if (!isDefault) {
+          const dummyTitles = ['Plato Especial de la Casa', 'Bebida Refrescante Natural 1 Lt'];
+          const dummyProducts = rawProducts.filter((p: any) => dummyTitles.includes(p.title));
+          if (dummyProducts.length > 0) {
+            const dummyIds = dummyProducts.map((p: any) => p.id);
+            await supabase.from('product_mappings').delete().in('id', dummyIds);
+            await supabase.from('categories').delete().eq('restaurant_id', tenantId).in('name', ['Platos Principales', 'Bebidas & Refrescos']);
+            rawProducts = rawProducts.filter((p: any) => !dummyIds.includes(p.id));
+          }
+        }
+
         const savedOverrides = (settingsRes.data?.value as Record<string, { charges_taper?: boolean; send_to_kitchen?: boolean }>) || {};
 
         const categoriesMap = new Map((categoriesRes.data || []).map((c: any) => {
@@ -75,7 +94,7 @@ export async function GET(req: Request) {
           return [c.id, { ...c, charges_taper, send_to_kitchen }];
         }));
 
-        return (productsRes.data || []).map((item: any) => {
+        return rawProducts.map((item: any) => {
           const cat = item.category_id ? categoriesMap.get(item.category_id) : null;
           const catName = cat?.name || 'Otros';
           const catSlug = cat?.slug || null;
@@ -115,7 +134,7 @@ export async function GET(req: Request) {
           };
         });
       },
-      300 // 5 minutos de TTL
+      60 // 1 minuto de TTL en caché de memoria
     );
 
     return NextResponse.json(
@@ -123,7 +142,9 @@ export async function GET(req: Request) {
       {
         status: 200,
         headers: {
-          'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          'Pragma': 'no-cache',
+          'Expires': '0',
         },
       }
     );

@@ -16,9 +16,11 @@ import {
   Mail,
   UserCheck,
   PauseCircle,
-  PlayCircle
+  PlayCircle,
+  Receipt
 } from "lucide-react";
 import { SaaSAccount, SaaSPlan } from "@/lib/services/superadmin.service";
+import SunatBillingModal from "./SunatBillingModal";
 
 export default function AccountsSection() {
   const [accounts, setAccounts] = useState<SaaSAccount[]>([]);
@@ -30,6 +32,8 @@ export default function AccountsSection() {
   // Modals state
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [editingAccount, setEditingAccount] = useState<SaaSAccount | null>(null);
+  const [sunatAccount, setSunatAccount] = useState<SaaSAccount | null>(null);
+  const [showSunatModal, setShowSunatModal] = useState(false);
 
   // Form states
   const [formData, setFormData] = useState({
@@ -325,6 +329,18 @@ export default function AccountsSection() {
                           <Edit3 size={14} />
                         </button>
 
+                        {/* Botón SUNAT */}
+                        <button
+                          onClick={() => {
+                            setSunatAccount(acc);
+                            setShowSunatModal(true);
+                          }}
+                          className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/30 transition-colors cursor-pointer"
+                          title="Configuración Fiscal SUNAT"
+                        >
+                          <Receipt size={14} />
+                        </button>
+
                         {/* Botón Eliminar */}
                         <button
                           onClick={() => handleDelete(acc)}
@@ -575,6 +591,13 @@ export default function AccountsSection() {
           </div>
         </div>
       )}
+      {/* Modal Configuración SUNAT */}
+      <SunatBillingModal
+        isOpen={showSunatModal}
+        onClose={() => setShowSunatModal(false)}
+        restaurant={sunatAccount}
+        onSuccess={fetchAccounts}
+      />
     </div>
   );
 }

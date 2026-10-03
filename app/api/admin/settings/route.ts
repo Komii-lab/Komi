@@ -10,29 +10,20 @@ export async function GET(req: Request) {
     const key = searchParams.get('key');
     const tenant = await resolveTenantFromRequest(req);
 
-    if (!tenant.is_default && key && (key === 'restaurant_settings' || key === 'komi_store_settings')) {
-      return NextResponse.json({
-        value: {
-          name: tenant.name,
-          slug: tenant.slug,
-          phone: tenant.phone,
-          address: tenant.address,
-          logo_url: tenant.logo_url,
-          banner_url: tenant.banner_url,
-          description: `Bienvenido a ${tenant.name}`,
-        }
-      });
-    }
+    const explicitSlug = (searchParams.get('slug') || searchParams.get('storeSlug') || req.headers.get('x-restaurant-id') || req.headers.get('x-account-id') || '').trim().toLowerCase();
+    const effectiveSlug = (explicitSlug && explicitSlug !== 'quebravazo') ? explicitSlug : (tenant.slug || tenant.id || 'default');
 
-    const cacheKey = `settings:${tenant.slug || tenant.id}:${key || 'all'}`;
+    const cacheKey = `settings:${effectiveSlug}:${key || 'all'}`;
     const result = await memoryCache.getOrSet(
       cacheKey,
       async () => {
         const supabase = createAdminClient();
 
         if (key) {
-          if (!tenant.is_default) {
-            const tenantKey = `${key}_${tenant.slug || tenant.id}`;
+          const targetSlug = (explicitSlug && explicitSlug !== 'quebravazo') ? explicitSlug : (!tenant.is_default ? (tenant.slug || tenant.id) : null);
+
+          if (targetSlug && targetSlug !== 'quebravazo') {
+            const tenantKey = `${key}_${targetSlug}`;
             const { data: tenantData } = await supabase
               .from('site_settings')
               .select('value')
@@ -40,8 +31,84 @@ export async function GET(req: Request) {
               .maybeSingle();
 
             if (tenantData?.value !== undefined && tenantData?.value !== null) {
-              return { value: tenantData.value };
+              const val = { ...tenantData.value };
+              // Sanitizar logo contaminado de Que Bravazo si es otro tenant
+              if (val.logo_url) {
+                const l = String(val.logo_url).toLowerCase();
+                if (l.includes('1790382184144') || l.includes('logo_que_bravazo') || l.includes('que-bravazo-logo') || l.includes('que_bravazo')) {
+                  val.logo_url = '';
+                }
+              }
+
+              // Si restaurant_settings no tiene logo, intentar traerlo de komi_store_settings
+              if (!val.logo_url && key === 'restaurant_settings') {
+                const { data: storeData } = await supabase
+                  .from('site_settings')
+                  .select('value')
+                  .eq('key', `komi_store_settings_${targetSlug}`)
+                  .maybeSingle();
+                const sLogo = storeData?.value?.logo_url;
+                if (sLogo && typeof sLogo === 'string') {
+                  const sl = sLogo.toLowerCase();
+                  if (!sl.includes('1790382184144') && !sl.includes('logo_que_bravazo') && !sl.includes('que_bravazo')) {
+                    val.logo_url = sLogo;
+                  }
+                }
+              }
+
+              // Si komi_store_settings no tiene logo, intentar traerlo de restaurant_settings
+              if (!val.logo_url && key === 'komi_store_settings') {
+                const { data: restData } = await supabase
+                  .from('site_settings')
+                  .select('value')
+                  .eq('key', `restaurant_settings_${targetSlug}`)
+                  .maybeSingle();
+                const rLogo = restData?.value?.logo_url;
+                if (rLogo && typeof rLogo === 'string') {
+                  const rl = rLogo.toLowerCase();
+                  if (!rl.includes('1790382184144') && !rl.includes('logo_que_bravazo') && !rl.includes('que_bravazo')) {
+                    val.logo_url = rLogo;
+                  }
+                }
+              }
+
+              return { value: val };
             }
+
+            // Fallback limpio para el inquilino cuando aún no ha guardado en site_settings
+            if (key === 'restaurant_settings' || key === 'komi_store_settings') {
+              const otherKey = key === 'restaurant_settings' ? `komi_store_settings_${targetSlug}` : `restaurant_settings_${targetSlug}`;
+              const { data: otherData } = await supabase
+                .from('site_settings')
+                .select('value')
+                .eq('key', otherKey)
+                .maybeSingle();
+              let fallbackLogo = '';
+              if (otherData?.value?.logo_url) {
+                const ol = String(otherData.value.logo_url).toLowerCase();
+                if (!ol.includes('1790382184144') && !ol.includes('logo_que_bravazo') && !ol.includes('que_bravazo')) {
+                  fallbackLogo = otherData.value.logo_url;
+                }
+              }
+
+              return {
+                value: {
+                  name: tenant.name && tenant.slug === targetSlug ? tenant.name : targetSlug,
+                  slug: targetSlug,
+                  phone: tenant.slug === targetSlug ? (tenant.phone || '') : '',
+                  whatsapp: tenant.slug === targetSlug ? (tenant.phone || '') : '',
+                  address: tenant.slug === targetSlug ? (tenant.address || '') : '',
+                  logo_url: fallbackLogo,
+                  banner_url: tenant.slug === targetSlug ? (tenant.banner_url || '/menú.webp') : '/menú.webp',
+                  description: `Bienvenido a nuestro catálogo oficial. Haz tus pedidos por delivery o para llevar.`,
+                  deliveryCost: 5.0,
+                  allowDelivery: true,
+                  allowTakeaway: true,
+                  isOpen: true,
+                }
+              };
+            }
+
             return { value: null };
           }
 
@@ -65,12 +132,12 @@ export async function GET(req: Request) {
         if (error) throw new Error(error.message);
         return { data };
       },
-      600 // 10 minutos de TTL en memoria
+      60 // 1 minuto de TTL para evitar datos obsoletos tras guardar
     );
 
     return NextResponse.json(result, {
       headers: {
-        'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=600',
+        'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=60',
       },
     });
   } catch (err: any) {
@@ -93,10 +160,34 @@ export async function PUT(req: Request) {
       return unauthorizedAdminResponse(auth.error);
     }
 
+    const url = new URL(req.url);
+    const explicitSlug = (
+      url.searchParams.get('slug') ||
+      url.searchParams.get('storeSlug') ||
+      req.headers.get('x-restaurant-id') ||
+      req.headers.get('x-account-id') ||
+      value?.slug ||
+      (auth.user as any)?.storeSlug ||
+      (auth.user as any)?.restaurantId ||
+      ''
+    ).trim().toLowerCase();
+
     const tenant = await resolveTenantFromRequest(req);
-    const targetKey = (!tenant.is_default && tenant.slug && !key.endsWith(`_${tenant.slug}`))
-      ? `${key}_${tenant.slug}`
+    const targetSlug = (explicitSlug && explicitSlug !== 'quebravazo')
+      ? explicitSlug
+      : (!tenant.is_default && tenant.slug ? tenant.slug : null);
+
+    const targetKey = (targetSlug && !key.endsWith(`_${targetSlug}`))
+      ? `${key}_${targetSlug}`
       : key;
+
+    // Sanitizar logo contaminado de Que Bravazo en PUT para otros inquilinos
+    if (targetSlug && targetSlug !== 'quebravazo' && value && typeof value === 'object' && value.logo_url) {
+      const l = String(value.logo_url).toLowerCase();
+      if (l.includes('1790382184144') || l.includes('logo_que_bravazo') || l.includes('que-bravazo-logo') || l.includes('que_bravazo')) {
+        value.logo_url = '';
+      }
+    }
 
     const supabase = createAdminClient();
 
@@ -107,6 +198,28 @@ export async function PUT(req: Request) {
       .single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    // Sincronizar bidireccionalmente el logo válido entre restaurant_settings y komi_store_settings
+    if (targetSlug && targetSlug !== 'quebravazo' && value && typeof value === 'object' && value.logo_url) {
+      const otherKey = key === 'komi_store_settings'
+        ? `restaurant_settings_${targetSlug}`
+        : (key === 'restaurant_settings' ? `komi_store_settings_${targetSlug}` : null);
+      if (otherKey) {
+        try {
+          const { data: otherData } = await supabase
+            .from('site_settings')
+            .select('value')
+            .eq('key', otherKey)
+            .maybeSingle();
+          if (otherData?.value) {
+            const otherVal = { ...otherData.value, logo_url: value.logo_url, updated_at: new Date().toISOString() };
+            await supabase.from('site_settings').update({ value: otherVal }).eq('key', otherKey);
+          }
+        } catch (syncErr) {
+          console.warn('Could not auto-sync logo to other setting:', syncErr);
+        }
+      }
+    }
 
     // Invalidar caché de configuraciones de forma reactiva
     memoryCache.invalidate('settings:*');

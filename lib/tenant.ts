@@ -87,8 +87,29 @@ export const DEMO_TENANTS: RestaurantTenant[] = [
 ];
 
 export function getTenantBySlug(slug?: string): RestaurantTenant {
-  if (!slug) return DEFAULT_TENANT;
+  if (!slug || slug === 'quebravazo') return DEFAULT_TENANT;
   const clean = slug.toLowerCase().trim();
   const match = DEMO_TENANTS.find(t => t.slug === clean);
-  return match || DEFAULT_TENANT;
+  if (match) return match;
+
+  return {
+    id: `tenant_${clean}`,
+    name: clean.replace(/-/g, ' ').replace(/\b\w/g, l => l.toUpperCase()),
+    slug: clean,
+    phone: '',
+    email: '',
+    address: '',
+    logo_url: '',
+    primary_color: '#f59e0b',
+    plan: 'starter',
+    status: 'active',
+    settings: {
+      allow_delivery: true,
+      allow_dine_in: true,
+      currency: 'PEN',
+      currency_symbol: 'S/',
+      tax_rate: 0.18,
+      tables_count: 10,
+    },
+  };
 }

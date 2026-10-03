@@ -24,6 +24,7 @@ import {
   FileText,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
   CreditCard,
   Plus,
   ChevronDown,
@@ -37,6 +38,7 @@ import {
   Image as ImageIcon,
 } from "lucide-react";
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
+import { useAuthStore } from "@/lib/stores/auth";
 import {
   PaymentMethodConfig,
   PaymentGlobalSettings,
@@ -47,27 +49,29 @@ export type { PaymentMethodConfig, PaymentGlobalSettings };
 export { DEFAULT_PAYMENT_CONFIG };
 
 export default function BusinessSettingsPage() {
+  const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<"negocio" | "apariencia" | "comprobantes" | "tienda" | "pagos">("negocio");
 
   // 1. Datos del Negocio
-  const [businessName, setBusinessName] = useState("Que Bravazo! Restobar");
-  const [rucNit, setRucNit] = useState("20608945123");
-  const [shortDescription, setShortDescription] = useState("Restobar, hamburguesas artesanales, alitas BBQ, comida criolla y coctelería.");
-  const [address, setAddress] = useState("Urb. Los Jardines de San Andrés, Pisco, Ica");
-  const [phone, setPhone] = useState("+51 946 826 535");
-  const [email, setEmail] = useState("contacto@quebravazo.pe");
-  const [website, setWebsite] = useState("https://www.quebravazo.pe");
+  const [businessName, setBusinessName] = useState(user?.restaurantName || "");
+  const [rucNit, setRucNit] = useState(user?.dni || "");
+  const [shortDescription, setShortDescription] = useState("");
+  const [address, setAddress] = useState("");
+  const [phone, setPhone] = useState(user?.phone || "");
+  const [email, setEmail] = useState(user?.email || "");
+  const [website, setWebsite] = useState("");
 
   // 2. Apariencia & Localización
   const [primaryColor, setPrimaryColor] = useState("#f59e0b");
-  const [logoUrl, setLogoUrl] = useState("/logo_que_bravazo.png");
-  const [bannerUrl, setBannerUrl] = useState("/Fondo restaurante.png");
+  const [logoUrl, setLogoUrl] = useState("");
+  const [bannerUrl, setBannerUrl] = useState("/menú.webp");
   const [currency, setCurrency] = useState("PEN (S/) — Sol Peruano");
   const [language, setLanguage] = useState("Español");
   const [timeZone, setTimeZone] = useState("America/Lima (UTC-5, Perú)");
   const [dateFormat, setDateFormat] = useState("Dia/Mes/Año (dd/MM/yyyy)");
 
   // 3. Comprobantes / Facturación SUNAT
+  const [electronicBillingEnabled, setElectronicBillingEnabled] = useState(false);
   const [ticketFooter, setTicketFooter] = useState("¡GRACIAS POR SU PREFERENCIA! VUELVA PRONTO.");
   const [ticketLegal, setTicketLegal] = useState("Representación Impresa de la Boleta / Factura Electrónica");
   const [sunatRuc, setSunatRuc] = useState("20608945123");
@@ -100,23 +104,61 @@ export default function BusinessSettingsPage() {
   const { lookup: lookupSunatSettings, loading: isLookingUpSunat } = useDniRucLookup();
 
   // 4. Tienda Online
-  const [storeSlug, setStoreSlug] = useState("quebravazo");
+  const [storeSlug, setStoreSlug] = useState(user?.storeSlug || "");
   const [deliveryCost, setDeliveryCost] = useState("5.00");
   const [allowDelivery, setAllowDelivery] = useState(true);
   const [allowTakeaway, setAllowTakeaway] = useState(true);
-  const [yapeNumber, setYapeNumber] = useState("946826535");
-  const [yapeHolder, setYapeHolder] = useState("Que Bravazo! Restobar");
+  const [yapeNumber, setYapeNumber] = useState(user?.phone?.replace(/\D/g, "") || "");
+  const [yapeHolder, setYapeHolder] = useState(user?.restaurantName || "");
   const [isOpen, setIsOpen] = useState(true);
 
-  const effectiveStoreSlug =
-    storeSlug.trim().toLowerCase().replace(/[^a-z0-9-_]/g, "") || "quebravazo";
+  const isQueBravazoLogo = (url?: string | null) => {
+    if (!url || typeof url !== "string") return false;
+    const l = url.toLowerCase();
+    return (
+      l.includes("1790382184144") ||
+      l.includes("logo_que_bravazo") ||
+      l.includes("que-bravazo-logo") ||
+      l.includes("que_bravazo_logo")
+    );
+  };
+
+  const getInitialSlug = () => {
+    if (typeof window !== "undefined") {
+      try {
+        const activeSlug = localStorage.getItem("active_store_slug");
+        if (activeSlug && activeSlug.trim()) return activeSlug.trim().toLowerCase();
+
+        const authData = localStorage.getItem("ventify-auth");
+        if (authData) {
+          const parsed = JSON.parse(authData);
+          const u = parsed?.state?.user;
+          if (u?.storeSlug) return u.storeSlug.trim().toLowerCase();
+          if (u?.restaurantId && u.restaurantId !== "acc_que_bravazo") return u.restaurantId.trim().toLowerCase();
+        }
+      } catch {}
+    }
+    return "";
+  };
+
+  const effectiveStoreSlug = (
+    storeSlug ||
+    user?.storeSlug ||
+    (user as any)?.restaurantId ||
+    getInitialSlug() ||
+    ""
+  ).trim().toLowerCase().replace(/[^a-z0-9-_]/g, "");
   const cleanSlug = effectiveStoreSlug;
+  const isQueBravazo = cleanSlug === "quebravazo";
 
   // 5. Métodos de Pago
   const [paymentSettings, setPaymentSettings] = useState<PaymentGlobalSettings>(() => {
     if (typeof window !== "undefined") {
       try {
-        const stored = localStorage.getItem("komi_payment_methods_settings");
+        const targetSlug = getInitialSlug();
+        const stored = targetSlug
+          ? localStorage.getItem(`komi_payment_methods_settings_${targetSlug}`) || (targetSlug === "quebravazo" ? localStorage.getItem("komi_payment_methods_settings") : null)
+          : localStorage.getItem("komi_payment_methods_settings");
         if (stored) return JSON.parse(stored);
       } catch {}
     }
@@ -143,15 +185,23 @@ export default function BusinessSettingsPage() {
   useEffect(() => {
     if (typeof window !== "undefined") {
       setOriginUrl(window.location.origin);
+      const targetSlug = effectiveStoreSlug || getInitialSlug();
+      const isTargetQueBravazo = targetSlug === "quebravazo";
 
-      // Carga inmediata de localStorage
+      // 1. Carga inmediata de localStorage protegida por slug
       try {
-        const localRest = localStorage.getItem("restaurant_settings");
-        const localStore = localStorage.getItem("komi_store_settings");
-        const localSunat = localStorage.getItem("restaurant_sunat_settings");
-        const localPay =
-          localStorage.getItem(`komi_payment_methods_settings_${effectiveStoreSlug}`) ||
-          localStorage.getItem("komi_payment_methods_settings");
+        const localRest = targetSlug
+          ? localStorage.getItem(`restaurant_settings_${targetSlug}`) || (isTargetQueBravazo ? localStorage.getItem("restaurant_settings") : null)
+          : (isTargetQueBravazo ? localStorage.getItem("restaurant_settings") : null);
+        const localStore = targetSlug
+          ? localStorage.getItem(`komi_store_settings_${targetSlug}`) || (isTargetQueBravazo ? localStorage.getItem("komi_store_settings") : null)
+          : (isTargetQueBravazo ? localStorage.getItem("komi_store_settings") : null);
+        const localSunat = targetSlug
+          ? localStorage.getItem(`restaurant_sunat_settings_${targetSlug}`) || (isTargetQueBravazo ? localStorage.getItem("restaurant_sunat_settings") : null)
+          : (isTargetQueBravazo ? localStorage.getItem("restaurant_sunat_settings") : null);
+        const localPay = targetSlug
+          ? localStorage.getItem(`komi_payment_methods_settings_${targetSlug}`) || (isTargetQueBravazo ? localStorage.getItem("komi_payment_methods_settings") : null)
+          : (isTargetQueBravazo ? localStorage.getItem("komi_payment_methods_settings") : null);
 
         if (localPay) {
           try {
@@ -159,84 +209,145 @@ export default function BusinessSettingsPage() {
           } catch {}
         }
 
-        if (localRest) {
-          const p = JSON.parse(localRest);
-          if (p.name) setBusinessName(p.name);
-          if (p.ruc) setRucNit(p.ruc);
-          if (p.description) setShortDescription(p.description);
-          if (p.address) setAddress(p.address);
-          if (p.phone) setPhone(p.phone);
-          if (p.email) setEmail(p.email);
-          if (p.website) setWebsite(p.website);
-          if (p.logo_url) setLogoUrl(p.logo_url);
-          if (p.banner_url) setBannerUrl(p.banner_url);
-          if (p.primary_color) setPrimaryColor(p.primary_color);
-          if (p.ticket_footer) setTicketFooter(p.ticket_footer);
-          if (p.ticket_legal) setTicketLegal(p.ticket_legal);
-          if (p.currency) setCurrency(p.currency);
-          if (p.language) setLanguage(p.language);
-          if (p.timeZone) setTimeZone(p.timeZone);
-          if (p.dateFormat) setDateFormat(p.dateFormat);
-        }
+        let storeLogoCandidate = "";
         if (localStore) {
-          const s = JSON.parse(localStore);
-          if (s.slug) setStoreSlug(s.slug);
-          if (s.deliveryCost !== undefined) setDeliveryCost(String(s.deliveryCost));
-          if (s.allowDelivery !== undefined) setAllowDelivery(s.allowDelivery);
-          if (s.allowTakeaway !== undefined) setAllowTakeaway(s.allowTakeaway);
-          if (s.yapeNumber) setYapeNumber(s.yapeNumber);
-          if (s.yapeHolder) setYapeHolder(s.yapeHolder);
-          if (s.isOpen !== undefined) setIsOpen(s.isOpen);
-          if (s.logo_url && !logoUrl) setLogoUrl(s.logo_url);
-          if (s.banner_url && !bannerUrl) setBannerUrl(s.banner_url);
+          try {
+            const s = JSON.parse(localStore);
+            if (!targetSlug || !s.slug || s.slug === targetSlug) {
+              if (s.slug) setStoreSlug(s.slug);
+              if (s.name) setBusinessName(s.name);
+              if (s.address) setAddress(s.address);
+              if (s.whatsapp) setPhone(s.whatsapp);
+              if (s.deliveryCost !== undefined) setDeliveryCost(String(s.deliveryCost));
+              if (s.allowDelivery !== undefined) setAllowDelivery(s.allowDelivery);
+              if (s.allowTakeaway !== undefined) setAllowTakeaway(s.allowTakeaway);
+              if (s.yapeNumber) setYapeNumber(s.yapeNumber);
+              if (s.yapeHolder) setYapeHolder(s.yapeHolder);
+              if (s.isOpen !== undefined) setIsOpen(s.isOpen);
+              if (s.logo_url) {
+                const sL = String(s.logo_url);
+                if (isTargetQueBravazo || !isQueBravazoLogo(sL)) {
+                  storeLogoCandidate = sL;
+                  setLogoUrl(sL);
+                }
+              }
+              if (s.banner_url) setBannerUrl(s.banner_url);
+            }
+          } catch {}
         }
+
+        if (localRest) {
+          try {
+            const p = JSON.parse(localRest);
+            if (!targetSlug || !p.slug || p.slug === targetSlug) {
+              if (p.name) setBusinessName(p.name);
+              if (p.ruc) setRucNit(p.ruc);
+              if (p.description) setShortDescription(p.description);
+              if (p.address && !storeLogoCandidate) setAddress(p.address);
+              if (p.phone && !storeLogoCandidate) setPhone(p.phone);
+              if (p.email) setEmail(p.email);
+              if (p.website) setWebsite(p.website);
+              if (p.logo_url) {
+                const pL = String(p.logo_url);
+                if (isTargetQueBravazo || !isQueBravazoLogo(pL)) {
+                  if (!storeLogoCandidate) setLogoUrl(pL);
+                } else if (storeLogoCandidate) {
+                  setLogoUrl(storeLogoCandidate);
+                } else {
+                  setLogoUrl("");
+                }
+              }
+              if (p.banner_url && !bannerUrl) setBannerUrl(p.banner_url);
+              if (p.primary_color) setPrimaryColor(p.primary_color);
+              if (p.ticket_footer) setTicketFooter(p.ticket_footer);
+              if (p.ticket_legal) setTicketLegal(p.ticket_legal);
+              if (p.currency) setCurrency(p.currency);
+              if (p.language) setLanguage(p.language);
+              if (p.timeZone) setTimeZone(p.timeZone);
+              if (p.dateFormat) setDateFormat(p.dateFormat);
+            }
+          } catch {}
+        }
+
         if (localSunat) {
-          const su = JSON.parse(localSunat);
-          if (su.ruc) setSunatRuc(su.ruc);
-          if (su.razonSocial) setSunatRazonSocial(su.razonSocial);
-          if (su.nombreComercial) setSunatNombreComercial(su.nombreComercial);
-          if (su.direccion) setSunatDireccion(su.direccion);
-          if (su.serieBoleta) setSerieBoleta(su.serieBoleta);
-          if (su.serieFactura) setSerieFactura(su.serieFactura);
-          if (su.serieNotaVenta) setSerieNotaVenta(su.serieNotaVenta);
-          if (su.billingMode) setBillingMode(su.billingMode);
-          if (su.pseProvider) setPseProvider(su.pseProvider);
-          if (su.pseApiUrl) setPseApiUrl(su.pseApiUrl);
-          if (su.pseApiToken) setPseApiToken(su.pseApiToken);
-          if (su.sunatAnexo) setSunatAnexo(su.sunatAnexo);
-          if (su.sunatUbigeo) setSunatUbigeo(su.sunatUbigeo);
-          if (su.sunatRegimen) setSunatRegimen(su.sunatRegimen);
-          if (su.sunatAfectacionIgv) setSunatAfectacionIgv(su.sunatAfectacionIgv);
-          if (su.ticketPaperWidth) setTicketPaperWidth(su.ticketPaperWidth);
-          if (su.ticketLogoUrl) setTicketLogoUrl(su.ticketLogoUrl);
+          try {
+            const su = JSON.parse(localSunat);
+            if (su.ruc) setSunatRuc(su.ruc);
+            if (su.razonSocial) setSunatRazonSocial(su.razonSocial);
+            if (su.nombreComercial) setSunatNombreComercial(su.nombreComercial);
+            if (su.direccion) setSunatDireccion(su.direccion);
+            if (su.serieBoleta) setSerieBoleta(su.serieBoleta);
+            if (su.serieFactura) setSerieFactura(su.serieFactura);
+            if (su.serieNotaVenta) setSerieNotaVenta(su.serieNotaVenta);
+            if (su.billingMode) setBillingMode(su.billingMode);
+            if (su.pseProvider) setPseProvider(su.pseProvider);
+            if (su.pseApiUrl) setPseApiUrl(su.pseApiUrl);
+            if (su.pseApiToken) setPseApiToken(su.pseApiToken);
+            if (su.sunatAnexo) setSunatAnexo(su.sunatAnexo);
+            if (su.sunatUbigeo) setSunatUbigeo(su.sunatUbigeo);
+            if (su.sunatRegimen) setSunatRegimen(su.sunatRegimen);
+            if (su.sunatAfectacionIgv) setSunatAfectacionIgv(su.sunatAfectacionIgv);
+            if (su.ticketPaperWidth) setTicketPaperWidth(su.ticketPaperWidth);
+            if (su.ticketLogoUrl) setTicketLogoUrl(su.ticketLogoUrl);
+            if (su.electronicBillingEnabled !== undefined) setElectronicBillingEnabled(Boolean(su.electronicBillingEnabled));
+          } catch {}
         }
       } catch (e) {
         console.warn("Could not parse local settings", e);
       }
 
-      // Sincronizar desde base de datos
+      // 2. Sincronizar desde base de datos con headers y slug explícito
+      const tenantHeaders: Record<string, string> = {};
+      if (targetSlug) {
+        tenantHeaders["x-restaurant-id"] = targetSlug;
+        tenantHeaders["x-account-id"] = targetSlug;
+      }
+      const tenantQuery = targetSlug ? `&slug=${encodeURIComponent(targetSlug)}` : "";
+
       Promise.all([
-        fetch(`/api/admin/settings?key=restaurant_settings&slug=${effectiveStoreSlug}`).then((r) => r.json()).catch(() => ({})),
-        fetch(`/api/admin/settings?key=komi_store_settings&slug=${effectiveStoreSlug}`).then((r) => r.json()).catch(() => ({})),
-        fetch(`/api/admin/settings?key=restaurant_sunat_settings&slug=${effectiveStoreSlug}`).then((r) => r.json()).catch(() => ({})),
-        fetch(`/api/admin/settings?key=komi_payment_methods_settings&slug=${effectiveStoreSlug}`).then((r) => r.json()).catch(() => ({})),
-        fetch(`/api/admin/media?slug=${effectiveStoreSlug}`).then((r) => r.json()).catch(() => ({})),
-      ]).then(([restRes, storeRes, sunatRes, payRes, mediaRes]) => {
+        fetch(`/api/admin/settings?key=komi_store_settings${tenantQuery}`, { headers: tenantHeaders }).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/settings?key=restaurant_settings${tenantQuery}`, { headers: tenantHeaders }).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/settings?key=restaurant_sunat_settings${tenantQuery}`, { headers: tenantHeaders }).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/settings?key=komi_payment_methods_settings${tenantQuery}`, { headers: tenantHeaders }).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/media${targetSlug ? `?slug=${encodeURIComponent(targetSlug)}` : ""}`, { headers: tenantHeaders }).then((r) => r.json()).catch(() => ({})),
+      ]).then(([storeRes, restRes, sunatRes, payRes, mediaRes]) => {
         if (payRes?.value) {
           setPaymentSettings(payRes.value);
         }
 
+        let resolvedLogo = "";
+
+        if (storeRes?.value) {
+          const s = storeRes.value;
+          if (s.slug) setStoreSlug(s.slug);
+          if (s.name) setBusinessName(s.name);
+          if (s.address) setAddress(s.address);
+          if (s.whatsapp) setPhone(s.whatsapp);
+          if (s.deliveryCost !== undefined) setDeliveryCost(String(s.deliveryCost));
+          if (s.allowDelivery !== undefined) setAllowDelivery(s.allowDelivery);
+          if (s.allowTakeaway !== undefined) setAllowTakeaway(s.allowTakeaway);
+          if (s.yapeNumber) setYapeNumber(s.yapeNumber);
+          if (s.yapeHolder) setYapeHolder(s.yapeHolder);
+          if (s.isOpen !== undefined) setIsOpen(s.isOpen);
+          if (s.banner_url) setBannerUrl(s.banner_url);
+          if (s.logo_url) {
+            const sl = String(s.logo_url);
+            if (isTargetQueBravazo || !isQueBravazoLogo(sl)) {
+              resolvedLogo = sl;
+            }
+          }
+        }
+
         if (restRes?.value) {
           const p = restRes.value;
-          if (p.name) setBusinessName(p.name);
+          if (p.name && !storeRes?.value?.name) setBusinessName(p.name);
           if (p.ruc) setRucNit(p.ruc);
           if (p.description) setShortDescription(p.description);
-          if (p.address) setAddress(p.address);
-          if (p.phone) setPhone(p.phone);
+          if (p.address && !storeRes?.value?.address) setAddress(p.address);
+          if (p.phone && !storeRes?.value?.whatsapp) setPhone(p.phone);
           if (p.email) setEmail(p.email);
           if (p.website) setWebsite(p.website);
-          if (p.logo_url) setLogoUrl(p.logo_url);
-          if (p.banner_url) setBannerUrl(p.banner_url);
+          if (p.banner_url && !storeRes?.value?.banner_url) setBannerUrl(p.banner_url);
           if (p.primary_color) setPrimaryColor(p.primary_color);
           if (p.ticket_footer) setTicketFooter(p.ticket_footer);
           if (p.ticket_legal) setTicketLegal(p.ticket_legal);
@@ -244,26 +355,25 @@ export default function BusinessSettingsPage() {
           if (p.language) setLanguage(p.language);
           if (p.timeZone) setTimeZone(p.timeZone);
           if (p.dateFormat) setDateFormat(p.dateFormat);
+          if (p.logo_url) {
+            const pl = String(p.logo_url);
+            if (isTargetQueBravazo || !isQueBravazoLogo(pl)) {
+              if (!resolvedLogo) resolvedLogo = pl;
+            }
+          }
         }
 
-        if (storeRes?.value) {
-          const s = storeRes.value;
-          if (s.slug) setStoreSlug(s.slug);
-          if (s.name && !restRes?.value?.name) setBusinessName(s.name);
-          if (s.address && !restRes?.value?.address) setAddress(s.address);
-          if (s.whatsapp && !restRes?.value?.phone) setPhone(s.whatsapp);
-          if (s.deliveryCost !== undefined) setDeliveryCost(String(s.deliveryCost));
-          if (s.allowDelivery !== undefined) setAllowDelivery(s.allowDelivery);
-          if (s.allowTakeaway !== undefined) setAllowTakeaway(s.allowTakeaway);
-          if (s.yapeNumber) setYapeNumber(s.yapeNumber);
-          if (s.yapeHolder) setYapeHolder(s.yapeHolder);
-          if (s.isOpen !== undefined) setIsOpen(s.isOpen);
-          if (s.logo_url) setLogoUrl(s.logo_url);
-          if (s.banner_url) setBannerUrl(s.banner_url);
+        // Si es Que Bravazo y aún no hay logo, fallback a media
+        if (isTargetQueBravazo && !resolvedLogo && mediaRes?.data && Array.isArray(mediaRes.data)) {
+          const mediaLogo = mediaRes.data.find((m: any) => m.section === "logo" && m.is_active);
+          if (mediaLogo) resolvedLogo = mediaLogo.url;
         }
+
+        setLogoUrl(resolvedLogo);
 
         if (sunatRes?.value) {
           const su = sunatRes.value;
+          if (su.electronicBillingEnabled !== undefined) setElectronicBillingEnabled(Boolean(su.electronicBillingEnabled));
           if (su.ruc) setSunatRuc(su.ruc);
           if (su.razonSocial) setSunatRazonSocial(su.razonSocial);
           if (su.nombreComercial) setSunatNombreComercial(su.nombreComercial);
@@ -282,21 +392,9 @@ export default function BusinessSettingsPage() {
           if (su.ticketPaperWidth) setTicketPaperWidth(su.ticketPaperWidth);
           if (su.ticketLogoUrl) setTicketLogoUrl(su.ticketLogoUrl);
         }
-
-        // Si no hay logo ni banner explícito, intentar tomar de multimedia
-        if (mediaRes?.data && Array.isArray(mediaRes.data)) {
-          const mediaLogo = mediaRes.data.find((m: any) => m.section === "logo" && m.is_active);
-          const mediaHero = mediaRes.data.find((m: any) => (m.section === "hero" || m.section === "background") && m.is_active);
-          if (mediaLogo && !restRes?.value?.logo_url && !storeRes?.value?.logo_url) {
-            setLogoUrl(mediaLogo.url);
-          }
-          if (mediaHero && !restRes?.value?.banner_url && !storeRes?.value?.banner_url) {
-            setBannerUrl(mediaHero.url);
-          }
-        }
       });
     }
-  }, []);
+  }, [user?.storeSlug, (user as any)?.restaurantId, storeSlug]);
 
   // Consultar RUC emisor directamente a SUNAT con autocompletado de Razón Social, Dirección y Ubigeo
   const handleLookupSunat = async () => {
@@ -459,6 +557,8 @@ export default function BusinessSettingsPage() {
     if (e) e.preventDefault();
     setIsSaving(true);
 
+    const effectiveLogo = (!isQueBravazo && isQueBravazoLogo(logoUrl)) ? "" : logoUrl.trim();
+
     const restaurantPayload = {
       name: businessName.trim(),
       ruc: rucNit.trim(),
@@ -467,7 +567,7 @@ export default function BusinessSettingsPage() {
       phone: phone.trim(),
       email: email.trim(),
       website: website.trim(),
-      logo_url: logoUrl.trim(),
+      logo_url: effectiveLogo,
       banner_url: bannerUrl.trim(),
       primary_color: primaryColor.trim(),
       ticket_footer: ticketFooter.trim(),
@@ -492,13 +592,14 @@ export default function BusinessSettingsPage() {
       yapeNumber: yapeNumber.trim(),
       yapeHolder: yapeHolder.trim(),
       isOpen,
-      logo_url: logoUrl.trim(),
+      logo_url: effectiveLogo,
       banner_url: bannerUrl.trim(),
       primary_color: primaryColor.trim(),
       updated_at: new Date().toISOString(),
     };
 
     const sunatPayload = {
+      electronicBillingEnabled,
       ruc: sunatRuc.trim(),
       razonSocial: sunatRazonSocial.trim(),
       nombreComercial: sunatNombreComercial.trim(),
@@ -521,38 +622,51 @@ export default function BusinessSettingsPage() {
       updated_at: new Date().toISOString(),
     };
 
+    const reqHeaders: Record<string, string> = { "Content-Type": "application/json" };
+    if (cleanSlug) {
+      reqHeaders["x-restaurant-id"] = cleanSlug;
+      reqHeaders["x-account-id"] = cleanSlug;
+    }
+    const tenantQuery = cleanSlug ? `?slug=${encodeURIComponent(cleanSlug)}` : "";
+
     try {
       // 1. Guardar en Supabase site_settings
       await Promise.all([
-        fetch("/api/admin/settings", {
+        fetch(`/api/admin/settings${tenantQuery}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: reqHeaders,
           body: JSON.stringify({ key: "restaurant_settings", value: restaurantPayload }),
         }),
-        fetch("/api/admin/settings", {
+        fetch(`/api/admin/settings${tenantQuery}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: reqHeaders,
           body: JSON.stringify({ key: "komi_store_settings", value: storePayload }),
         }),
-        fetch("/api/admin/settings", {
+        fetch(`/api/admin/settings${tenantQuery}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: reqHeaders,
           body: JSON.stringify({ key: "restaurant_sunat_settings", value: sunatPayload }),
         }),
-        fetch("/api/admin/settings", {
+        fetch(`/api/admin/settings${tenantQuery}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: reqHeaders,
           body: JSON.stringify({ key: "komi_payment_methods_settings", value: paymentSettings }),
         }),
       ]);
 
       // 2. Guardar en localStorage para disponibilidad inmediata en toda la app
-      localStorage.setItem("restaurant_settings", JSON.stringify(restaurantPayload));
-      localStorage.setItem("komi_store_settings", JSON.stringify(storePayload));
-      localStorage.setItem(`komi_store_settings_${cleanSlug}`, JSON.stringify(storePayload));
-      localStorage.setItem("restaurant_sunat_settings", JSON.stringify(sunatPayload));
-      localStorage.setItem("komi_payment_methods_settings", JSON.stringify(paymentSettings));
-      localStorage.setItem(`komi_payment_methods_settings_${cleanSlug}`, JSON.stringify(paymentSettings));
+      if (cleanSlug) {
+        localStorage.setItem(`restaurant_settings_${cleanSlug}`, JSON.stringify(restaurantPayload));
+        localStorage.setItem(`komi_store_settings_${cleanSlug}`, JSON.stringify(storePayload));
+        localStorage.setItem(`restaurant_sunat_settings_${cleanSlug}`, JSON.stringify(sunatPayload));
+        localStorage.setItem(`komi_payment_methods_settings_${cleanSlug}`, JSON.stringify(paymentSettings));
+      }
+      if (isQueBravazo) {
+        localStorage.setItem("restaurant_settings", JSON.stringify(restaurantPayload));
+        localStorage.setItem("komi_store_settings", JSON.stringify(storePayload));
+        localStorage.setItem("restaurant_sunat_settings", JSON.stringify(sunatPayload));
+        localStorage.setItem("komi_payment_methods_settings", JSON.stringify(paymentSettings));
+      }
 
       // 3. Notificar a componentes en escucha (como el Sidebar o POS)
       if (typeof window !== "undefined") {
@@ -566,12 +680,18 @@ export default function BusinessSettingsPage() {
     } catch (err) {
       console.error("Error guardando ajustes:", err);
       // Fallback local
-      localStorage.setItem("restaurant_settings", JSON.stringify(restaurantPayload));
-      localStorage.setItem("komi_store_settings", JSON.stringify(storePayload));
-      localStorage.setItem(`komi_store_settings_${cleanSlug}`, JSON.stringify(storePayload));
-      localStorage.setItem("restaurant_sunat_settings", JSON.stringify(sunatPayload));
-      localStorage.setItem("komi_payment_methods_settings", JSON.stringify(paymentSettings));
-      localStorage.setItem(`komi_payment_methods_settings_${cleanSlug}`, JSON.stringify(paymentSettings));
+      if (cleanSlug) {
+        localStorage.setItem(`restaurant_settings_${cleanSlug}`, JSON.stringify(restaurantPayload));
+        localStorage.setItem(`komi_store_settings_${cleanSlug}`, JSON.stringify(storePayload));
+        localStorage.setItem(`restaurant_sunat_settings_${cleanSlug}`, JSON.stringify(sunatPayload));
+        localStorage.setItem(`komi_payment_methods_settings_${cleanSlug}`, JSON.stringify(paymentSettings));
+      }
+      if (isQueBravazo) {
+        localStorage.setItem("restaurant_settings", JSON.stringify(restaurantPayload));
+        localStorage.setItem("komi_store_settings", JSON.stringify(storePayload));
+        localStorage.setItem("restaurant_sunat_settings", JSON.stringify(sunatPayload));
+        localStorage.setItem("komi_payment_methods_settings", JSON.stringify(paymentSettings));
+      }
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("komi_payment_methods_updated"));
       }
@@ -792,7 +912,7 @@ export default function BusinessSettingsPage() {
           }`}
         >
           <Receipt size={15} />
-          <span>Facturación SUNAT & Tickets</span>
+          <span>Tickets e Impresión</span>
         </button>
 
         <button
@@ -1174,418 +1294,106 @@ export default function BusinessSettingsPage() {
                 </div>
                 <div>
                   <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                    Facturación Electrónica SUNAT y Comprobantes
+                    Formato de Tickets e Impresión
                   </h2>
                   <p className="text-xs text-stone-400">
-                    Configura los datos del contribuyente emisor, series de emisión y credenciales del facturador.
+                    Ancho de papel térmico (80mm/58mm), logo del ticket y mensaje de pie de página.
                   </p>
                 </div>
               </div>
             </div>
 
-            {/* Bloque 1: Datos del Emisor Tributario y Establecimiento (Cabecera XML) */}
-            <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-5 text-xs">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <Building2 className="w-4 h-4 text-amber-500" />
-                    Datos del Emisor Tributario (SUNAT)
-                  </h3>
-                  <p className="text-xs text-stone-400 mt-0.5">
-                    Información fiscal obligatoria que aparecerá en el encabezado de Boletas y Facturas.
-                  </p>
-                </div>
-                <span className="px-2.5 py-1 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-                  <ShieldCheck size={12} /> RUC Activo
-                </span>
-              </div>
-
-              {/* RUC con buscador */}
-              <div>
-                <label className="block text-stone-300 font-semibold mb-1.5">
-                  RUC de la Empresa (11 dígitos) *
-                </label>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    maxLength={11}
-                    value={sunatRuc}
-                    onChange={(e) => setSunatRuc(e.target.value.replace(/\D/g, "").slice(0, 11))}
-                    placeholder="20608945123"
-                    className="flex-1 px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white font-mono text-sm tracking-wider focus:outline-none focus:border-blue-500"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleLookupSunat}
-                    disabled={isLookingUpSunat || sunatRuc.length !== 11}
-                    className="px-4 py-3 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-medium rounded-xl flex items-center gap-2 transition cursor-pointer"
-                  >
-                    {isLookingUpSunat ? (
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                    ) : (
-                      <Search className="w-4 h-4" />
-                    )}
-                    <span>Consultar SUNAT</span>
-                  </button>
-                </div>
-                <p className="text-[11px] text-stone-500 mt-1">
-                  Autocompleta Razón Social, Domicilio Fiscal y Ubigeo oficial registrado ante la SUNAT.
-                </p>
-              </div>
-
-              {/* Razón Social */}
-              <div>
-                <label className="block text-stone-300 font-semibold mb-1.5">
-                  Razón Social (Nombre Legal) *
-                </label>
-                <input
-                  type="text"
-                  value={sunatRazonSocial}
-                  onChange={(e) => setSunatRazonSocial(e.target.value)}
-                  placeholder="QUE BRAVAZO RESTOBAR S.A.C."
-                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white uppercase placeholder-stone-600 focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              {/* Nombre Comercial y Domicilio Fiscal */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-stone-300 font-semibold mb-1.5">
-                    Nombre Comercial (Fantasía)
-                  </label>
-                  <input
-                    type="text"
-                    value={sunatNombreComercial}
-                    onChange={(e) => setSunatNombreComercial(e.target.value)}
-                    placeholder="Que Bravazo! Restobar"
-                    className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-stone-300 font-semibold mb-1.5">
-                    Domicilio Fiscal (Dirección SUNAT) *
-                  </label>
-                  <input
-                    type="text"
-                    value={sunatDireccion}
-                    onChange={(e) => setSunatDireccion(e.target.value)}
-                    placeholder="Urb. Los Jardines de San Andrés, Pisco, Ica"
-                    className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
-                  />
-                </div>
-              </div>
-
-              {/* BLOQUE 2: Datos Fiscales del Establecimiento para la Cabecera XML */}
-              <div className="pt-4 border-t border-stone-800/80 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-xs flex items-center gap-1.5">
-                    <ShieldCheck size={14} className="text-blue-400" />
-                    Datos Técnicos de Establecimiento & Régimen (Cabecera XML)
-                  </span>
-                  <span className="text-[10px] text-stone-500 font-mono">Exigido por SUNAT</span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div>
-                    <label className="block text-stone-300 font-semibold mb-1">
-                      Código Anexo SUNAT *
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={4}
-                      value={sunatAnexo}
-                      onChange={(e) => setSunatAnexo(e.target.value.slice(0, 4))}
-                      placeholder="0000"
-                      className="w-full px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white font-mono text-xs focus:outline-none focus:border-blue-500"
-                    />
-                    <p className="text-[10px] text-stone-500 mt-0.5">
-                      0000 = Matriz / Principal. (0001, 0002 = Sucursal)
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="block text-stone-300 font-semibold mb-1">
-                      Ubigeo del Local (6 dígitos) *
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={6}
-                      value={sunatUbigeo}
-                      onChange={(e) => setSunatUbigeo(e.target.value.replace(/\D/g, "").slice(0, 6))}
-                      placeholder="110301"
-                      className="w-full px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white font-mono text-xs focus:outline-none focus:border-blue-500"
-                    />
-                    <p className="text-[10px] text-stone-500 mt-0.5">
-                      Código INEI (ej: 110301 Pisco, Ica)
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="block text-stone-300 font-semibold mb-1">
-                      Régimen Tributario *
-                    </label>
-                    <select
-                      value={sunatRegimen}
-                      onChange={(e) => setSunatRegimen(e.target.value)}
-                      className="w-full px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
-                    >
-                      <option value="mype">MYPE Tributario (RMT)</option>
-                      <option value="rer">Régimen Especial (RER)</option>
-                      <option value="general">Régimen General (RG)</option>
-                      <option value="nrus">Nuevo Régimen Único (NRUS)</option>
-                    </select>
-                    <p className="text-[10px] text-stone-500 mt-0.5">
-                      Régimen del contribuyente
-                    </p>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Bloque: Series de Facturación Electrónica */}
-            <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-4 text-xs">
-              <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <FileText className="w-4 h-4 text-blue-400" />
-                  Series de Emisión Electrónica
-                </h3>
-                <p className="text-xs text-stone-400 mt-0.5">
-                  Prefijo alfanumérico oficial de 4 caracteres para la numeración de los comprobantes.
-                </p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="p-4 rounded-2xl bg-stone-950/80 border border-stone-800 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-stone-300 font-semibold">Boletas</label>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-500/10 text-blue-400">Tipo 03</span>
-                  </div>
-                  <input
-                    type="text"
-                    maxLength={4}
-                    value={serieBoleta}
-                    onChange={(e) => setSerieBoleta(e.target.value.toUpperCase().slice(0, 4))}
-                    placeholder="B001"
-                    className="w-full px-3 py-2 bg-stone-900 border border-stone-700 rounded-xl text-white font-mono text-center font-bold text-sm tracking-wider focus:outline-none focus:border-blue-500"
-                  />
-                  <p className="text-[10px] text-stone-500">Inicia con &apos;B&apos; (ej: B001)</p>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-stone-950/80 border border-stone-800 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-stone-300 font-semibold">Facturas</label>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/10 text-emerald-400">Tipo 01</span>
-                  </div>
-                  <input
-                    type="text"
-                    maxLength={4}
-                    value={serieFactura}
-                    onChange={(e) => setSerieFactura(e.target.value.toUpperCase().slice(0, 4))}
-                    placeholder="F001"
-                    className="w-full px-3 py-2 bg-stone-900 border border-stone-700 rounded-xl text-white font-mono text-center font-bold text-sm tracking-wider focus:outline-none focus:border-blue-500"
-                  />
-                  <p className="text-[10px] text-stone-500">Inicia con &apos;F&apos; (ej: F001)</p>
-                </div>
-
-                <div className="p-4 rounded-2xl bg-stone-950/80 border border-stone-800 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <label className="text-stone-300 font-semibold">Notas de Venta</label>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-stone-500/10 text-stone-400">Ticket</span>
-                  </div>
-                  <input
-                    type="text"
-                    maxLength={4}
-                    value={serieNotaVenta}
-                    onChange={(e) => setSerieNotaVenta(e.target.value.toUpperCase().slice(0, 4))}
-                    placeholder="NV01"
-                    className="w-full px-3 py-2 bg-stone-900 border border-stone-700 rounded-xl text-white font-mono text-center font-bold text-sm tracking-wider focus:outline-none focus:border-blue-500"
-                  />
-                  <p className="text-[10px] text-stone-500">Interno (ej: NV01, T001)</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Bloque: Modo de Facturación y Conexión PSE */}
-            <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-5 text-xs">
-              <div>
-                <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                  <Sparkles className="w-4 h-4 text-purple-400" />
-                  Modo de Facturación y Conexión PSE
-                </h3>
-                <p className="text-xs text-stone-400 mt-0.5">
-                  Elige entre el entorno de simulador para capacitación o emisión legal directa hacia SUNAT.
-                </p>
-              </div>
-
-              {/* Selector de Modo */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <button
-                  type="button"
-                  onClick={() => setBillingMode("mock")}
-                  className={`p-4 rounded-2xl border text-left transition flex flex-col justify-between cursor-pointer ${
-                    billingMode === "mock"
-                      ? "bg-blue-600/10 border-blue-500 text-white"
-                      : "bg-stone-950/60 border-stone-800 text-stone-400 hover:border-stone-700"
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-bold text-sm text-white">Modo Simulador</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-blue-500/20 text-blue-300">
-                      Entrenamiento
-                    </span>
-                  </div>
-                  <p className="text-xs text-stone-400 leading-relaxed">
-                    Genera comprobantes oficiales, códigos QR y correlativos reales para pruebas y capacitación sin coste fiscal.
-                  </p>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setBillingMode("production")}
-                  className={`p-4 rounded-2xl border text-left transition flex flex-col justify-between cursor-pointer ${
-                    billingMode === "production"
-                      ? "bg-emerald-600/10 border-emerald-500 text-white"
-                      : "bg-stone-950/60 border-stone-800 text-stone-400 hover:border-stone-700"
-                  }`}
-                >
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="font-bold text-sm text-white">Modo Producción PSE</span>
-                    <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/20 text-emerald-300">
-                      Validez Legal SUNAT
-                    </span>
-                  </div>
-                  <p className="text-xs text-stone-400 leading-relaxed">
-                    Envía comprobantes firmados digitalmente a SUNAT a través de un Proveedor de Servicios Electrónicos (PSE).
-                  </p>
-                </button>
-              </div>
-
-              {/* BLOQUE 1: Credenciales de Conexión al PSE (Desplegable dinámico en Producción) */}
-              {billingMode === "production" && (
-                <div className="p-5 rounded-2xl bg-stone-950/95 border border-emerald-500/40 space-y-4 animate-in fade-in duration-200">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-stone-800 pb-3">
-                    <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs">
-                      <CheckCircle2 size={16} />
-                      <span>Credenciales de Conexión al PSE (Indispensable para Producción)</span>
+            {/* ESTADO FISCAL SUNAT CONTROLADO POR SUPERADMIN */}
+            {electronicBillingEnabled ? (
+              <div className="bg-gradient-to-br from-emerald-950/40 to-stone-900/80 border border-emerald-500/30 rounded-3xl p-6 sm:p-7 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-500/20 pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30 shrink-0">
+                      <ShieldCheck size={22} />
                     </div>
-                    <span className="text-[10px] text-stone-400 font-mono bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/20">
-                      Conector Activo
-                    </span>
-                  </div>
-
-                  {/* Selector de Proveedor PSE */}
-                  <div>
-                    <label className="block text-stone-300 font-semibold mb-1.5">
-                      Proveedor de Facturación (PSE) *
-                    </label>
-                    <select
-                      value={pseProvider}
-                      onChange={(e) => handlePseProviderChange(e.target.value)}
-                      className="w-full px-3.5 py-2.5 bg-stone-900 border border-stone-700 rounded-xl text-white font-medium text-xs focus:outline-none focus:border-emerald-500 cursor-pointer"
-                    >
-                      <option value="nubefact">NubeFact (PSE Homologado SUNAT - Recomendado)</option>
-                      <option value="apisperu">APIsPerú Facturación Electrónica</option>
-                      <option value="facturactiva">Facturactiva PSE</option>
-                      <option value="teburu">Teburu API Facturación</option>
-                      <option value="custom">Servidor Propio / Custom REST API</option>
-                    </select>
-                    <p className="text-[10px] text-stone-500 mt-1">
-                      Selecciona el conector homologado de tu proveedor de facturación en la nube.
-                    </p>
-                  </div>
-
-                  {/* URL Endpoint del PSE */}
-                  <div>
-                    <label className="block text-stone-300 font-semibold mb-1.5">
-                      Ruta / URL del API del PSE (INVOICING_API_URL) *
-                    </label>
-                    <input
-                      type="url"
-                      value={pseApiUrl}
-                      onChange={(e) => {
-                        setPseApiUrl(e.target.value);
-                        setPseTestResult(null);
-                      }}
-                      placeholder="https://api.nubefact.com/api/v1/20608945123"
-                      className="w-full px-3.5 py-2.5 bg-stone-900 border border-stone-700 rounded-xl text-white font-mono text-xs focus:outline-none focus:border-emerald-500"
-                    />
-                    <p className="text-[10px] text-stone-500 mt-1">
-                      Dirección completa del endpoint proporcionada por el PSE para emitir comprobantes.
-                    </p>
-                  </div>
-
-                  {/* Token de API con Ojito */}
-                  <div>
-                    <label className="block text-stone-300 font-semibold mb-1.5">
-                      Token de Autenticación / API Key (INVOICING_API_TOKEN) *
-                    </label>
-                    <div className="relative">
-                      <input
-                        type={showPseToken ? "text" : "password"}
-                        value={pseApiToken}
-                        onChange={(e) => {
-                          setPseApiToken(e.target.value);
-                          setPseTestResult(null);
-                        }}
-                        placeholder="Token secreto o Bearer key asignada por tu PSE"
-                        className="w-full pl-3.5 pr-10 py-2.5 bg-stone-900 border border-stone-700 rounded-xl text-white font-mono text-xs focus:outline-none focus:border-emerald-500"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPseToken(!showPseToken)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-white transition cursor-pointer"
-                        title={showPseToken ? "Ocultar token" : "Mostrar token"}
-                      >
-                        {showPseToken ? <EyeOff size={15} /> : <Eye size={15} />}
-                      </button>
-                    </div>
-                    <p className="text-[10px] text-stone-500 mt-1">
-                      Clave de autorización enviada en los encabezados HTTPS a tu proveedor PSE.
-                    </p>
-                  </div>
-
-                  {/* Botón Probar Conexión y Estado */}
-                  <div className="pt-2 border-t border-stone-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <button
-                      type="button"
-                      onClick={handleTestPseConnection}
-                      disabled={isTestingPse || !pseApiUrl.trim() || !pseApiToken.trim()}
-                      className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-xs shadow-md shadow-emerald-900/30 transition cursor-pointer"
-                    >
-                      {isTestingPse ? (
-                        <>
-                          <Loader2 size={14} className="animate-spin" />
-                          <span>Verificando conexión...</span>
-                        </>
-                      ) : (
-                        <>
-                          <Sparkles size={14} />
-                          <span>Probar Conexión PSE</span>
-                        </>
-                      )}
-                    </button>
-
-                    {/* Alerta de Resultado de Prueba */}
-                    {pseTestResult && (
-                      <div
-                        className={`flex-1 flex items-center gap-2 p-2.5 rounded-xl text-xs font-semibold ${
-                          pseTestResult.success
-                            ? "bg-emerald-500/15 border border-emerald-500/30 text-emerald-300"
-                            : "bg-rose-500/15 border border-rose-500/30 text-rose-300"
-                        }`}
-                      >
-                        {pseTestResult.success ? (
-                          <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
-                        ) : (
-                          <AlertCircle size={16} className="text-rose-400 shrink-0" />
-                        )}
-                        <span className="leading-tight">{pseTestResult.message}</span>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-bold text-white">Facturación Electrónica SUNAT Habilitada</h3>
+                        <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          {billingMode === "production" ? "Producción Legal" : "Simulador Oficial"}
+                        </span>
                       </div>
-                    )}
+                      <p className="text-xs text-stone-400 mt-0.5">
+                        Tu cuenta está autorizada para emitir Boletas y Facturas electrónicas oficiales.
+                      </p>
+                    </div>
                   </div>
                 </div>
-              )}
-            </div>
+
+                {/* Parámetros fiscales en modo lectura */}
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
+                    <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">RUC Emisor</span>
+                    <span className="font-mono font-bold text-white text-sm">{sunatRuc || "20608945123"}</span>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
+                    <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Razón Social</span>
+                    <span className="font-semibold text-white text-xs truncate block" title={sunatRazonSocial}>{sunatRazonSocial || businessName}</span>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
+                    <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Serie Boletas</span>
+                    <span className="font-mono font-bold text-blue-400 text-sm">{serieBoleta || "B001"}</span>
+                  </div>
+                  <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
+                    <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Serie Facturas</span>
+                    <span className="font-mono font-bold text-emerald-400 text-sm">{serieFactura || "F001"}</span>
+                  </div>
+                </div>
+
+                <div className="p-3.5 rounded-2xl bg-stone-950/50 border border-stone-800/80 text-[11px] text-stone-400 flex items-start gap-2">
+                  <span className="text-emerald-400 font-bold">ℹ️</span>
+                  <p>
+                    <strong className="text-stone-300">Gestión Centralizada:</strong> Las credenciales PSE, certificados digitales y series oficiales son configuradas exclusivamente por el Super Administrador para asegurar la validez legal ante SUNAT.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-gradient-to-br from-amber-950/30 via-stone-900/80 to-stone-950 border border-amber-500/30 rounded-3xl p-6 sm:p-7 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30 shrink-0 mt-0.5">
+                      <AlertTriangle size={22} />
+                    </div>
+                    <div className="space-y-1">
+                      <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                        Facturación Electrónica SUNAT No Habilitada
+                      </h3>
+                      <p className="text-xs text-stone-300 leading-relaxed">
+                        Tu plan contratado no incluye la emisión de Facturas y Boletas electrónicas hacia SUNAT, o aún no ha sido activada por el Super Administrador.
+                      </p>
+                      <p className="text-xs text-stone-400 leading-relaxed">
+                        Tu restaurante puede emitir <strong className="text-white">Notas de Venta</strong> (tickets internos de consumo para control de caja, mesas y cocina). Para emitir Boletas y Facturas electrónicas oficiales con validez fiscal SUNAT, comunícate con la central.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex flex-wrap items-center gap-3">
+                  <a
+                    href="https://wa.me/51946826535?text=Hola,%20deseo%20solicitar%20la%20activaci%C3%B3n%20de%20Facturaci%C3%B3n%20Electr%C3%B3nica%20SUNAT%20para%20mi%20restaurante"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs flex items-center gap-2 transition cursor-pointer shadow-md shadow-emerald-500/10"
+                  >
+                    <span>💬 Solicitar Activación SUNAT con Soporte</span>
+                  </a>
+                </div>
+              </div>
+            )}
+
+
+
+
+
+
+
+
+
 
             {/* BLOQUE 3: Configuración de Impuestos y Formato de Impresión */}
             <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-5 text-xs">

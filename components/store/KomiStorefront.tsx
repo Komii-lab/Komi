@@ -44,46 +44,63 @@ interface KomiStorefrontProps {
 export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
   const tenant = useMemo(() => getTenantBySlug(slug), [slug]);
 
+  const isQueBravazo = slug === "quebravazo" || (!slug && tenant.slug === "quebravazo");
+
   // Configuración de la tienda (leída desde localStorage, base de datos o defaults)
   const [storeConfig, setStoreConfig] = useState({
-    name: tenant.name || "Que Bravazo! Restobar",
-    slug: slug || "quebravazo",
-    whatsapp: tenant.phone || "51946826535",
-    address: tenant.address || "Urb. Los Jardines de San Andrés, Pisco, Ica",
+    name: tenant.name || (isQueBravazo ? "Que Bravazo! Restobar" : "Mi Restaurante"),
+    slug: slug || (isQueBravazo ? "quebravazo" : ""),
+    whatsapp: tenant.phone || "",
+    address: tenant.address || "",
     description: "Catálogo digital interactivo con pedidos directos a WhatsApp y entrega rápida.",
     deliveryCost: 5.0,
     allowDelivery: true,
     allowTakeaway: true,
-    yapeNumber: "946826535",
-    yapeHolder: "Que Bravazo! Restobar",
+    yapeNumber: "",
+    yapeHolder: tenant.name || "",
     isOpen: true,
-    logo_url: "/logo_que_bravazo.png",
-    banner_url: "/Fondo restaurante.png",
+    logo_url: tenant.logo_url || (isQueBravazo ? "/logo_que_bravazo.png" : ""),
+    banner_url: tenant.banner_url || "/menú.webp",
   });
 
   useEffect(() => {
-    // 1. Carga inmediata desde localStorage
+    // 1. Carga inmediata desde localStorage aislada por tienda
     try {
-      const savedRest = localStorage.getItem("restaurant_settings");
-      const savedStore =
-        localStorage.getItem("komi_store_settings") ||
-        localStorage.getItem(`komi_store_settings_${slug}`);
+      const savedRest = slug
+        ? localStorage.getItem(`restaurant_settings_${slug}`) || (isQueBravazo ? localStorage.getItem("restaurant_settings") : null)
+        : (isQueBravazo ? localStorage.getItem("restaurant_settings") : null);
+      const savedStore = slug
+        ? localStorage.getItem(`komi_store_settings_${slug}`) || (isQueBravazo ? localStorage.getItem("komi_store_settings") : null)
+        : (isQueBravazo ? localStorage.getItem("komi_store_settings") : null);
       if (savedRest) {
         const r = JSON.parse(savedRest);
-        setStoreConfig((prev) => ({
-          ...prev,
-          name: r.name || prev.name,
-          address: r.address || prev.address,
-          whatsapp: r.phone || prev.whatsapp,
-          logo_url: r.logo_url || prev.logo_url,
-          banner_url: r.banner_url || prev.banner_url,
-          description: r.description || prev.description,
-        }));
+        if (!slug || !r.slug || r.slug === slug) {
+          const hasLogo = r.logo_url !== undefined;
+          const rLogo = hasLogo ? (r.logo_url || "") : "";
+          setStoreConfig((prev) => {
+            const nextLogo = hasLogo ? rLogo : prev.logo_url;
+            const sanitizedLogo = (!isQueBravazo && String(nextLogo).toLowerCase().includes("1790382184144")) ? "" : nextLogo;
+            return {
+              ...prev,
+              name: r.name || prev.name,
+              address: r.address || prev.address,
+              whatsapp: r.phone || prev.whatsapp,
+              logo_url: sanitizedLogo,
+              banner_url: r.banner_url || prev.banner_url,
+              description: r.description || prev.description,
+            };
+          });
+        }
       }
       if (savedStore) {
         const parsed = JSON.parse(savedStore);
-        if (parsed.deliveryCost !== undefined) parsed.deliveryCost = Number(parsed.deliveryCost) || 0;
-        setStoreConfig((prev) => ({ ...prev, ...parsed }));
+        if (!slug || !parsed.slug || parsed.slug === slug) {
+          if (parsed.deliveryCost !== undefined) parsed.deliveryCost = Number(parsed.deliveryCost) || 0;
+          if (!isQueBravazo && parsed.logo_url && String(parsed.logo_url).toLowerCase().includes("1790382184144")) {
+            parsed.logo_url = "";
+          }
+          setStoreConfig((prev) => ({ ...prev, ...parsed }));
+        }
       }
     } catch (e) {
       console.warn("Could not read local store settings", e);
@@ -105,17 +122,30 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             name: r.name,
             address: r.address,
             whatsapp: r.phone,
-            logo_url: r.logo_url,
+            logo_url: r.logo_url !== undefined ? (r.logo_url || "") : undefined,
             banner_url: r.banner_url,
             description: r.description,
           };
         }
         if (storeRes?.value) {
-          merged = { ...merged, ...storeRes.value };
+          const s = storeRes.value;
+          merged = {
+            ...merged,
+            ...s,
+            logo_url: s.logo_url !== undefined ? (s.logo_url || "") : merged.logo_url,
+          };
         }
 
-        // Si aún no hay logo o banner explícito, buscar en la galería multimedia
-        if (mediaRes?.data && Array.isArray(mediaRes.data)) {
+        // Sanitizar logo contaminado para no-QueBravazo
+        if (!isQueBravazo && merged.logo_url) {
+          const l = String(merged.logo_url).toLowerCase();
+          if (l.includes("1790382184144") || l.includes("logo_que_bravazo") || l.includes("que-bravazo-logo")) {
+            merged.logo_url = "";
+          }
+        }
+
+        // Si aún no hay logo o banner explícito, buscar en la galería multimedia SOLO para Que Bravazo
+        if (isQueBravazo && mediaRes?.data && Array.isArray(mediaRes.data)) {
           const mediaLogo = mediaRes.data.find((m: any) => m.section === "logo" && m.is_active);
           const mediaHero = mediaRes.data.find(
             (m: any) => (m.section === "hero" || m.section === "background") && m.is_active
@@ -134,14 +164,17 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             next.deliveryCost = Number(next.deliveryCost) || 0;
           }
           try {
-            localStorage.setItem("komi_store_settings", JSON.stringify(next));
-            localStorage.setItem(`komi_store_settings_${slug}`, JSON.stringify(next));
+            if (slug) {
+              localStorage.setItem(`komi_store_settings_${slug}`, JSON.stringify(next));
+            } else {
+              localStorage.setItem("komi_store_settings", JSON.stringify(next));
+            }
           } catch {}
           return next;
         });
       })
       .catch((e) => console.warn("Could not fetch remote store settings", e));
-  }, [slug]);
+  }, [slug, isQueBravazo]);
 
   // Carga de categorías para configuración de cobro de táperes (+S/ 1.00) y KDS
   const [categoriesMap, setCategoriesMap] = useState<

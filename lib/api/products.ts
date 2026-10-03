@@ -19,7 +19,8 @@ export const fetchProducts = async (slugOrId?: string): Promise<Product[]> => {
       headers['x-restaurant-id'] = target;
     }
 
-    const url = target ? `/api/products?slug=${encodeURIComponent(target)}` : '/api/products';
+    const sep = target ? `?slug=${encodeURIComponent(target)}&` : '?';
+    const url = `/api/products${sep}refresh=true&_t=${Date.now()}`;
     const response = await fetch(url, {
       method: 'GET',
       headers,

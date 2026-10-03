@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { getTenantPlanLimits } from '@/lib/services/plan-limits';
 
 export async function GET(req: Request) {
   const tenant = await resolveTenantFromRequest(req);
@@ -69,6 +70,8 @@ export async function GET(req: Request) {
       );
       categories.length = 0;
       categories.push(...cleanCategories);
+      memoryCache.invalidate('products:*');
+      memoryCache.invalidate('categories:*');
     }
   }
 
@@ -214,10 +217,13 @@ export async function GET(req: Request) {
     };
   });
 
+  const planInfo = await getTenantPlanLimits(tenant);
+
   return NextResponse.json({
     products,
     total: products.length,
     categories,
+    plan: planInfo,
   });
 }
 
@@ -234,6 +240,68 @@ export async function POST(req: Request) {
 
     const tenant = await resolveTenantFromRequest(req);
     const targetRestId = auth.user?.restaurantId || tenant.id;
+
+    // Validar estado de la suscripción (bloqueo si cancelada, pausada o vencida)
+    const planInfo = await getTenantPlanLimits(tenant);
+    if (planInfo.subscription?.isBlocked && !auth.user?.isSuperAdmin) {
+      return NextResponse.json(
+        {
+          error: planInfo.subscription.message || 'La suscripción del restaurante no está activa. Regulariza tu membresía para continuar realizando cambios.',
+          subscription_blocked: true,
+        },
+        { status: 403 }
+      );
+    }
+
+    // Validar límite de productos según el Plan SaaS
+    if (planInfo.limits.productsLimitType === 'hard' && planInfo.limits.maxProducts > 0) {
+      const { count } = await supabase
+        .from('product_mappings')
+        .select('*', { count: 'exact', head: true })
+        .eq('restaurant_id', targetRestId)
+        .eq('is_active', true);
+
+      const currentCount = count || 0;
+      if (currentCount + items.length > planInfo.limits.maxProducts) {
+        return NextResponse.json(
+          {
+            error: `Límite de plan excedido: Tu plan "${planInfo.planName}" permite un máximo de ${planInfo.limits.maxProducts} productos en carta (actualmente tienes ${currentCount}). Para agregar más productos, actualiza a un plan superior (ej: Pro).`,
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    // Validar códigos de barra únicos dentro del restaurante
+    for (const item of items) {
+      const barcode = item.barcode?.trim();
+      if (barcode) {
+        const { data: existingProducts } = await supabase
+          .from('product_mappings')
+          .select('id, title, barcode, extra_data')
+          .eq('restaurant_id', targetRestId);
+
+        if (existingProducts) {
+          const duplicate = existingProducts.find((p: any) => {
+            const mainBc = p.barcode?.trim();
+            const extraBc = p.extra_data?.barcode?.trim();
+            const extraList: string[] = Array.isArray(p.extra_data?.barcode_extras) ? p.extra_data.barcode_extras : [];
+            return (
+              (mainBc && mainBc.toLowerCase() === barcode.toLowerCase()) ||
+              (extraBc && extraBc.toLowerCase() === barcode.toLowerCase()) ||
+              extraList.some((c) => c && c.trim().toLowerCase() === barcode.toLowerCase())
+            );
+          });
+
+          if (duplicate) {
+            return NextResponse.json(
+              { error: `El código de barras "${barcode}" ya está registrado en el producto "${duplicate.title}". No se permiten códigos repetidos.` },
+              { status: 400 }
+            );
+          }
+        }
+      }
+    }
 
     const records = items.map((item: any, index: number) => {
       const generatedId = crypto.randomUUID();
@@ -282,7 +350,7 @@ export async function POST(req: Request) {
       .select();
 
     if (error) {
-      // Si falla por columnas que no existen todavía, reintentar sin las columnas nuevas
+      // Si falla por columnas que no existen todavía, reintentar sin las columnas nuevas pero PRESERVANDO restaurant_id
       const fallbackRecords = records.map((r: any) => ({
         ventify_id: r.ventify_id,
         sku: r.sku,
@@ -291,6 +359,7 @@ export async function POST(req: Request) {
         image: r.image,
         description: r.description,
         category_id: r.category_id,
+        restaurant_id: targetRestId,
         display_order: r.display_order,
         menu_types: r.menu_types,
         is_active: r.is_active,

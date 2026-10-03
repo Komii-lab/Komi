@@ -21,7 +21,9 @@ import {
   Menu,
   X,
   Sparkles,
-  ExternalLink
+  ExternalLink,
+  Receipt,
+  Image as ImageIcon,
 } from "lucide-react";
 
 function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
@@ -57,6 +59,8 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
     { id: "subscription-payments", label: "Pagos Pendientes", icon: FileCheck2 },
     { id: "plans", label: "Gestión de Planes", icon: Layers },
     { id: "payments", label: "Historial de Pagos", icon: FileText },
+    { id: "sunat", label: "Facturación SUNAT", icon: Receipt, tag: "PSE" },
+    { id: "banners", label: "Banners y Portadas", icon: ImageIcon, tag: "Tienda" },
     { id: "analytics", label: "Analítica Avanzada", icon: BarChart3 },
   ];
 

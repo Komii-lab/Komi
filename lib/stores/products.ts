@@ -11,13 +11,29 @@ interface ProductsState {
   refresh: (slugOrId?: string) => void;
 }
 
+let inFlightFetch: Promise<Product[]> | null = null;
+let inFlightTarget: string | null = null;
+
 async function doFetch(set: any, slugOrId?: string) {
+  const target = slugOrId || null;
+  if (inFlightFetch && inFlightTarget === target) {
+    return inFlightFetch;
+  }
+
   set({ loading: true });
+  inFlightTarget = target;
+  inFlightFetch = fetchProducts(slugOrId);
+
   try {
-    const data = await fetchProducts(slugOrId);
-    set({ products: data, loaded: true, loading: false, currentSlug: slugOrId || null });
+    const data = await inFlightFetch;
+    set({ products: data, loaded: true, loading: false, currentSlug: target });
+    return data;
   } catch {
     set({ loading: false });
+    return [];
+  } finally {
+    inFlightFetch = null;
+    inFlightTarget = null;
   }
 }
 

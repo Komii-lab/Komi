@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { Plus, Edit2, Trash2, ChevronUp, ChevronDown, X, Check, Loader2 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth";
 
@@ -43,8 +43,9 @@ const emptyForm = {
 export default function AdminCategories() {
   const { user } = useAuthStore();
   const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : "";
   const tenantHeaders: Record<string, string> = tenantTarget ? { "x-restaurant-id": tenantTarget } : {};
-  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+  const isFetchingRef = useRef(false);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -58,6 +59,8 @@ export default function AdminCategories() {
   const [scheduleTypes, setScheduleTypes] = useState<{ value: string; label: string; color: string }[]>([]);
 
   const fetchCategories = useCallback(async () => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
     try {
       const [catRes, schedRes] = await Promise.all([
         fetch(`/api/admin/categories${tenantQs}`, { headers: tenantHeaders }),
@@ -77,8 +80,9 @@ export default function AdminCategories() {
       setScheduleTypes(types);
     } catch {} finally {
       setLoading(false);
+      isFetchingRef.current = false;
     }
-  }, [tenantQs, tenantHeaders]);
+  }, [tenantTarget]);
 
   async function handleSeed() {
     setSeeding(true);

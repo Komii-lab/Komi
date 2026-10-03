@@ -13,6 +13,8 @@ import PendingPaymentsSection from "@/components/superadmin/PendingPaymentsSecti
 import PlansSection from "@/components/superadmin/PlansSection";
 import PaymentsHistorySection from "@/components/superadmin/PaymentsHistorySection";
 import AnalyticsSection from "@/components/superadmin/AnalyticsSection";
+import SunatBillingSection from "@/components/superadmin/SunatBillingSection";
+import PresetBannersSection from "@/components/superadmin/PresetBannersSection";
 
 function SuperAdminPageContent() {
   const searchParams = useSearchParams();
@@ -73,6 +75,10 @@ function SuperAdminPageContent() {
       return <PlansSection />;
     case "payments":
       return <PaymentsHistorySection />;
+    case "sunat":
+      return <SunatBillingSection />;
+    case "banners":
+      return <PresetBannersSection />;
     case "analytics":
       return <AnalyticsSection />;
     case "overview":

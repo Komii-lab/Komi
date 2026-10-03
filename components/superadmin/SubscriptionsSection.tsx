@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { 
   CreditCard, 
   Plus, 
@@ -9,14 +9,22 @@ import {
   PlayCircle, 
   XCircle, 
   RotateCcw, 
-  RefreshCw,
-  Building2,
-  Calendar,
-  DollarSign,
-  CheckCircle2,
-  Clock
+  RefreshCw, 
+  Building2, 
+  Calendar, 
+  DollarSign, 
+  CheckCircle2, 
+  Clock,
+  SlidersHorizontal,
+  Edit3,
+  Receipt,
+  AlertTriangle,
+  X,
+  Layers,
+  Sparkles
 } from "lucide-react";
 import { SaaSSubscription, SaaSAccount, SaaSPlan } from "@/lib/services/superadmin.service";
+import SunatBillingModal from "./SunatBillingModal";
 
 export default function SubscriptionsSection() {
   const [subscriptions, setSubscriptions] = useState<SaaSSubscription[]>([]);
@@ -26,7 +34,7 @@ export default function SubscriptionsSection() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  // Assign Plan Modal
+  // Modal Asignar Plan
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [assignData, setAssignData] = useState({
     accountId: "",
@@ -34,7 +42,26 @@ export default function SubscriptionsSection() {
     billingCycle: "monthly" as 'monthly' | 'annual',
   });
 
+  // Modal Gestionar / Editar Suscripción Completa
+  const [editingSub, setEditingSub] = useState<SaaSSubscription | null>(null);
+  const [editForm, setEditForm] = useState({
+    status: 'active' as SaaSSubscription['status'],
+    planId: '',
+    billingCycle: 'monthly' as 'monthly' | 'annual',
+    price: 0,
+    nextBillingDate: '',
+  });
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  // Modal Configuración SUNAT
+  const [sunatAccount, setSunatAccount] = useState<SaaSAccount | null>(null);
+  const [showSunatModal, setShowSunatModal] = useState(false);
+
+  const isFetchingRef = useRef(false);
+
   const fetchSubscriptions = () => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
     setLoading(true);
     Promise.all([
       fetch("/api/superadmin/subscriptions", { credentials: "same-origin" }).then(r => r.json()),
@@ -52,7 +79,10 @@ export default function SubscriptionsSection() {
         if (planRes.ok) setPlans(planRes.data);
       })
       .catch(console.error)
-      .finally(() => setLoading(false));
+      .finally(() => {
+        isFetchingRef.current = false;
+        setLoading(false);
+      });
   };
 
   useEffect(() => {
@@ -71,6 +101,128 @@ export default function SubscriptionsSection() {
       if (res.ok) fetchSubscriptions();
     } catch (err: any) {
       alert(err.message);
+    }
+  };
+
+  const handleQuickExtend = async (sub: SaaSSubscription, days: number) => {
+    if (!confirm(`¿Extender ${days} días la suscripción de "${sub.accountName}"?`)) return;
+
+    try {
+      const res = await fetch("/api/superadmin/subscriptions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: sub.id, extendDays: days, status: sub.status === 'expired' ? 'active' : undefined }),
+      });
+      if (res.ok) fetchSubscriptions();
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  const handleOpenEditModal = (sub: SaaSSubscription) => {
+    setEditingSub(sub);
+    const dateFormatted = sub.nextBillingDate 
+      ? new Date(sub.nextBillingDate).toISOString().split('T')[0]
+      : new Date().toISOString().split('T')[0];
+
+    setEditForm({
+      status: sub.status,
+      planId: sub.planId,
+      billingCycle: sub.billingCycle,
+      price: sub.price,
+      nextBillingDate: dateFormatted,
+    });
+  };
+
+  const handlePlanChangeInEdit = (newPlanId: string) => {
+    const p = plans.find(x => x.id === newPlanId);
+    setEditForm(prev => ({
+      ...prev,
+      planId: newPlanId,
+      price: p ? (prev.billingCycle === 'annual' ? p.priceAnnual : p.priceMonthly) : prev.price
+    }));
+  };
+
+  const handleCycleChangeInEdit = (cycle: 'monthly' | 'annual') => {
+    const p = plans.find(x => x.id === editForm.planId);
+    setEditForm(prev => ({
+      ...prev,
+      billingCycle: cycle,
+      price: p ? (cycle === 'annual' ? p.priceAnnual : p.priceMonthly) : prev.price
+    }));
+  };
+
+  const handleAddDaysToEditDate = (days: number) => {
+    const current = editForm.nextBillingDate ? new Date(editForm.nextBillingDate) : new Date();
+    const newDate = new Date(current.getTime() + days * 86400000);
+    setEditForm(prev => ({
+      ...prev,
+      nextBillingDate: newDate.toISOString().split('T')[0]
+    }));
+  };
+
+  const handleSaveEditSub = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingSub) return;
+    setSavingEdit(true);
+
+    try {
+      const res = await fetch("/api/superadmin/subscriptions", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editingSub.id,
+          status: editForm.status,
+          planId: editForm.planId,
+          billingCycle: editForm.billingCycle,
+          price: editForm.price,
+          nextBillingDate: editForm.nextBillingDate,
+        }),
+      });
+
+      const json = await res.json();
+      if (json.ok) {
+        setEditingSub(null);
+        fetchSubscriptions();
+      } else {
+        alert(json.error || "Error al actualizar suscripción");
+      }
+    } catch (err: any) {
+      alert(err.message);
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleOpenSunat = (accountId: string) => {
+    const acc = accounts.find(a => a.id === accountId || a.slug === accountId);
+    if (acc) {
+      setSunatAccount(acc);
+      setShowSunatModal(true);
+    } else {
+      // Intentar abrir con datos de la suscripción
+      const sub = subscriptions.find(s => s.accountId === accountId);
+      if (sub) {
+        setSunatAccount({
+          id: sub.accountId,
+          name: sub.accountName,
+          slug: sub.accountId.replace('acc_', ''),
+          status: 'active',
+          planId: sub.planId,
+          planName: sub.planName,
+          ownerId: sub.accountId,
+          ownerName: sub.accountName,
+          ownerEmail: "",
+          phone: "",
+          address: "",
+          createdAt: new Date().toISOString(),
+          salesCount: 0,
+          totalRevenue: 0,
+          productsCount: 0,
+          branchesCount: 1,
+        });
+        setShowSunatModal(true);
+      }
     }
   };
 
@@ -180,7 +332,7 @@ export default function SubscriptionsSection() {
                 <th className="py-3.5 px-4">Precio Actual</th>
                 <th className="py-3.5 px-4">Estado</th>
                 <th className="py-3.5 px-4">Próxima Renovación</th>
-                <th className="py-3.5 px-4 text-right">Acciones de Cobro</th>
+                <th className="py-3.5 px-4 text-right">Acciones de Cobro y Control</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-800/80">
@@ -247,10 +399,38 @@ export default function SubscriptionsSection() {
 
                     <td className="py-3.5 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
-                        {/* Pausar / Reanudar */}
+                        {/* BOTÓN GESTIONAR COMPLETO (Plan, Tiempo, Estado) */}
+                        <button
+                          onClick={() => handleOpenEditModal(sub)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 font-bold text-[11px] flex items-center gap-1 transition-colors cursor-pointer"
+                          title="Gestionar Plan, Prórroga y Fechas"
+                        >
+                          <SlidersHorizontal size={13} />
+                          <span>Gestionar</span>
+                        </button>
+
+                        {/* CONFIGURAR SUNAT */}
+                        <button
+                          onClick={() => handleOpenSunat(sub.accountId)}
+                          className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/30 transition-colors cursor-pointer"
+                          title="Configuración Fiscal SUNAT"
+                        >
+                          <Receipt size={14} />
+                        </button>
+
+                        {/* EXTENDER TIEMPO RÁPIDO (+30d) */}
+                        <button
+                          onClick={() => handleQuickExtend(sub, 30)}
+                          className="p-1.5 rounded-lg bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 border border-purple-500/30 transition-colors cursor-pointer text-[10px] font-bold"
+                          title="Prórroga rápida +30 días"
+                        >
+                          +30d
+                        </button>
+
+                        {/* PAUSAR / REANUDAR (CONTINUAR) */}
                         {sub.status === 'active' && (
                           <button
-                            onClick={() => handleUpdateStatus(sub.id, 'paused', `¿Pausar la suscripción de "${sub.accountName}"? Se congelará el cobro temporalmente.`)}
+                            onClick={() => handleUpdateStatus(sub.id, 'paused', `¿Pausar la suscripción de "${sub.accountName}"? Se congelará el acceso temporalmente.`)}
                             className="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 transition-colors cursor-pointer"
                             title="Pausar Suscripción"
                           >
@@ -260,15 +440,15 @@ export default function SubscriptionsSection() {
 
                         {sub.status === 'paused' && (
                           <button
-                            onClick={() => handleUpdateStatus(sub.id, 'active', `¿Reanudar la suscripción de "${sub.accountName}"? La cuenta volverá a activarse.`)}
+                            onClick={() => handleUpdateStatus(sub.id, 'active', `¿Continuar y reanudar la suscripción de "${sub.accountName}"? La cuenta volverá a activarse.`)}
                             className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition-colors cursor-pointer"
-                            title="Reanudar Suscripción"
+                            title="Continuar / Reanudar Suscripción"
                           >
                             <PlayCircle size={15} />
                           </button>
                         )}
 
-                        {/* Cancelar / Reactivar */}
+                        {/* CANCELAR / REACTIVAR */}
                         {sub.status !== 'canceled' && (
                           <button
                             onClick={() => handleUpdateStatus(sub.id, 'canceled', `¿Cancelar la suscripción de "${sub.accountName}"?`)}
@@ -297,6 +477,208 @@ export default function SubscriptionsSection() {
           </table>
         </div>
       </div>
+
+      {/* MODAL GESTIONAR SUSCRIPCIÓN COMPLETA (Plan, Fecha/Prórroga, Estado) */}
+      {editingSub && (
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+          <div className="max-w-xl w-full bg-stone-900 border border-stone-800 rounded-3xl p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150 my-6">
+            <div className="flex items-center justify-between border-b border-stone-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400">
+                  <SlidersHorizontal size={18} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">
+                    Gestionar Suscripción — {editingSub.accountName}
+                  </h3>
+                  <p className="text-[11px] text-stone-400 font-mono">ID: {editingSub.id}</p>
+                </div>
+              </div>
+              <button
+                onClick={() => setEditingSub(null)}
+                className="text-stone-400 hover:text-white p-1 rounded-lg"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEditSub} className="space-y-4 text-xs">
+              {/* 1. ESTADO DE LA SUSCRIPCIÓN */}
+              <div>
+                <label className="text-stone-300 font-semibold block mb-1.5">
+                  Estado de la Suscripción
+                </label>
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                  {(['active', 'paused', 'canceled', 'trial', 'expired'] as const).map(st => (
+                    <button
+                      key={st}
+                      type="button"
+                      onClick={() => setEditForm(prev => ({ ...prev, status: st }))}
+                      className={`py-2 px-2 rounded-xl border font-bold text-center cursor-pointer transition text-[11px] ${
+                        editForm.status === st
+                          ? st === 'active' ? 'bg-emerald-500 text-stone-950 border-emerald-400' :
+                            st === 'paused' ? 'bg-amber-500 text-stone-950 border-amber-400' :
+                            st === 'canceled' ? 'bg-rose-500 text-white border-rose-400' :
+                            st === 'trial' ? 'bg-blue-500 text-white border-blue-400' :
+                            'bg-orange-500 text-stone-950 border-orange-400'
+                          : 'bg-stone-950 border-stone-800 text-stone-400 hover:text-white'
+                      }`}
+                    >
+                      {st === 'active' ? 'Activa' :
+                       st === 'paused' ? 'Pausada' :
+                       st === 'canceled' ? 'Cancelada' :
+                       st === 'trial' ? 'Prueba' : 'Vencida'}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 2. CAMBIO DE PLAN EN CALIENTE */}
+              <div className="p-3.5 rounded-2xl bg-stone-950/70 border border-stone-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-white text-xs flex items-center gap-1.5">
+                    <Layers size={14} className="text-amber-400" />
+                    Cambio de Plan en Caliente
+                  </span>
+                  <span className="text-[10px] text-stone-500">Afecta límites al instante</span>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-stone-400 text-[11px] block mb-1">Plan</label>
+                    <select
+                      value={editForm.planId}
+                      onChange={(e) => handlePlanChangeInEdit(e.target.value)}
+                      className="w-full px-3 py-2 bg-stone-900 border border-stone-700 rounded-xl text-white outline-none focus:border-emerald-500"
+                    >
+                      {plans.map(p => (
+                        <option key={p.id} value={p.id}>
+                          {p.name} (S/ {p.priceMonthly}/mes)
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="text-stone-400 text-[11px] block mb-1">Ciclo de Facturación</label>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handleCycleChangeInEdit('monthly')}
+                        className={`py-2 px-2 rounded-xl border text-[11px] font-bold cursor-pointer ${
+                          editForm.billingCycle === 'monthly'
+                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
+                            : 'bg-stone-900 border-stone-800 text-stone-400'
+                        }`}
+                      >
+                        Mensual
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCycleChangeInEdit('annual')}
+                        className={`py-2 px-2 rounded-xl border text-[11px] font-bold cursor-pointer ${
+                          editForm.billingCycle === 'annual'
+                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
+                            : 'bg-stone-900 border-stone-800 text-stone-400'
+                        }`}
+                      >
+                        Anual
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-stone-400 text-[11px] block mb-1">
+                    Precio Cobrado (Soles)
+                  </label>
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 font-bold">S/</span>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={editForm.price}
+                      onChange={(e) => setEditForm(prev => ({ ...prev, price: parseFloat(e.target.value) || 0 }))}
+                      className="w-full pl-8 pr-3 py-2 bg-stone-900 border border-stone-700 rounded-xl text-white font-bold outline-none focus:border-emerald-500"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. CONTROL DE TIEMPO Y PRÓRROGA */}
+              <div className="p-3.5 rounded-2xl bg-stone-950/70 border border-stone-800 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold text-white text-xs flex items-center gap-1.5">
+                    <Clock size={14} className="text-purple-400" />
+                    Control de Tiempo y Próxima Renovación
+                  </span>
+                  <span className="text-[10px] text-stone-500">Prórrogas y vencimiento</span>
+                </div>
+
+                <div>
+                  <label className="text-stone-400 text-[11px] block mb-1">Fecha de Renovación / Fin de Periodo</label>
+                  <input
+                    type="date"
+                    required
+                    value={editForm.nextBillingDate}
+                    onChange={(e) => setEditForm(prev => ({ ...prev, nextBillingDate: e.target.value }))}
+                    className="w-full px-3 py-2 bg-stone-900 border border-stone-700 rounded-xl text-white outline-none focus:border-purple-500 font-mono"
+                  />
+                </div>
+
+                <div>
+                  <span className="text-[11px] text-stone-400 block mb-1.5">Añadir Prórroga Rápida:</span>
+                  <div className="grid grid-cols-5 gap-1.5">
+                    {[7, 15, 30, 60, 365].map(d => (
+                      <button
+                        key={d}
+                        type="button"
+                        onClick={() => handleAddDaysToEditDate(d)}
+                        className="py-1.5 px-2 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] font-bold cursor-pointer transition text-center"
+                      >
+                        +{d} {d === 365 ? 'año' : 'días'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* BOTONES MODAL */}
+              <div className="flex items-center justify-between pt-2 border-t border-stone-800">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const accId = editingSub.accountId;
+                    setEditingSub(null);
+                    handleOpenSunat(accId);
+                  }}
+                  className="px-3 py-2 rounded-xl text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Receipt size={14} />
+                  <span>Configurar SUNAT</span>
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingSub(null)}
+                    className="px-3.5 py-2 rounded-xl text-stone-400 hover:text-white"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEdit}
+                    className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold shadow-md cursor-pointer disabled:opacity-50"
+                  >
+                    {savingEdit ? "Guardando..." : "Guardar Cambios"}
+                  </button>
+                </div>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* MODAL ASIGNAR PLAN */}
       {showAssignModal && (
@@ -389,6 +771,14 @@ export default function SubscriptionsSection() {
           </div>
         </div>
       )}
+
+      {/* MODAL CONFIGURACIÓN SUNAT */}
+      <SunatBillingModal
+        isOpen={showSunatModal}
+        onClose={() => setShowSunatModal(false)}
+        restaurant={sunatAccount}
+        onSuccess={fetchSubscriptions}
+      />
     </div>
   );
 }

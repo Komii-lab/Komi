@@ -125,6 +125,17 @@ export async function POST(req: Request) {
             maxAge: 60 * 60 * 24,
           });
 
+          if (resolvedSlug) {
+            response.cookies.set('active_store_slug', resolvedSlug, {
+              path: '/',
+              maxAge: 60 * 60 * 24,
+            });
+            response.cookies.set('active_account_id', resolvedSlug, {
+              path: '/',
+              maxAge: 60 * 60 * 24,
+            });
+          }
+
           return response;
         } else {
           return NextResponse.json({ ok: false, error: 'Contraseña incorrecta' });
@@ -220,6 +231,19 @@ export async function POST(req: Request) {
       path: '/',
       maxAge: 60 * 60 * 24, // 24 horas
     });
+
+    if (restSlug) {
+      response.cookies.set('active_store_slug', restSlug, {
+        path: '/',
+        maxAge: 60 * 60 * 24,
+      });
+    }
+    if (targetAccountId) {
+      response.cookies.set('active_account_id', targetAccountId, {
+        path: '/',
+        maxAge: 60 * 60 * 24,
+      });
+    }
 
     // Token blindado de SuperAdmin (HttpOnly + SameSite Strict contra robo de sesión)
     if (isSuper) {

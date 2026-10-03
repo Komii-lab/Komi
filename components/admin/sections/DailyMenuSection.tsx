@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
 import {
@@ -87,16 +87,22 @@ export default function AdminDailyMenu({ hideHeader = false, readOnly = false }:
 
   const { user } = useAuthStore();
   const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : "";
   const tenantHeaders: Record<string, string> = tenantTarget ? { "x-restaurant-id": tenantTarget } : {};
-  const tenantQs = tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : '';
+  const isFetchingRef = useRef(false);
 
   // Cargar configuración de menú del día y productos del catálogo
   useEffect(() => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+
     async function loadData() {
+      const headers: Record<string, string> = tenantTarget ? { "x-restaurant-id": tenantTarget } : {};
+      const qs = tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : '';
       try {
         const [settingsRes, productsRes] = await Promise.all([
-          fetch(`/api/admin/settings?key=daily_menu${tenantQs}`, { headers: tenantHeaders }),
-          fetch(`/api/admin/product-mappings${tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : ''}`, { headers: tenantHeaders }),
+          fetch(`/api/admin/settings?key=daily_menu${qs}`, { headers }),
+          fetch(`/api/admin/product-mappings${tenantQs}`, { headers }),
         ]);
 
         const settingsJson = await settingsRes.json();
@@ -127,10 +133,11 @@ export default function AdminDailyMenu({ hideHeader = false, readOnly = false }:
         console.error("Error loading daily menu:", e);
       } finally {
         setLoading(false);
+        isFetchingRef.current = false;
       }
     }
     loadData();
-  }, [tenantQs, tenantTarget, tenantHeaders]);
+  }, [tenantTarget]);
 
   // Guardar Menú del Día en Supabase
   async function handleSave() {
@@ -138,7 +145,7 @@ export default function AdminDailyMenu({ hideHeader = false, readOnly = false }:
     setSaving(true);
     setSaveSuccess(false);
     try {
-      const res = await fetch(`/api/admin/settings${tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : ''}`, {
+      const res = await fetch(`/api/admin/settings${tenantQs}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({

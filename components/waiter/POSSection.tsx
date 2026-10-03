@@ -272,6 +272,7 @@ export default function POSSection() {
   const { user, isLoggedIn, isHydrated } = useAuthStore();
   const storeProducts = useProductStore((s) => s.products);
   const initProducts = useProductStore((s) => s.init);
+  const refreshProducts = useProductStore((s) => s.refresh);
 
   const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
   const tenantHeaders: Record<string, string> = useMemo(() => {
@@ -491,7 +492,7 @@ export default function POSSection() {
     return () => {
       window.removeEventListener("komi_payment_methods_updated", handleUpdate);
     };
-  }, [tenantTarget, tenantHeaders]);
+  }, [tenantTarget]);
 
   // Lista dinámica de métodos disponibles para el selector desplegable (Dropup)
   const availablePaymentOptions = useMemo(() => {
@@ -794,7 +795,7 @@ export default function POSSection() {
         }
       })
       .catch(() => {});
-  }, [tenantQs, tenantHeaders]);
+  }, [tenantQs]);
 
   // Initialize store and auth check
   useEffect(() => {
@@ -804,8 +805,8 @@ export default function POSSection() {
       return;
     }
     const tenantTarget = user?.storeSlug || user?.restaurantId || user?.accountId;
-    initProducts(tenantTarget);
-  }, [isHydrated, isLoggedIn, user, router, initProducts]);
+    refreshProducts(tenantTarget);
+  }, [isHydrated, isLoggedIn, user, router, refreshProducts]);
 
   // Combined product list (store products + fallback default dishes)
   const allProducts = useMemo(() => {
@@ -1456,6 +1457,7 @@ export default function POSSection() {
                         fill
                         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                         className="object-cover group-hover:scale-105 transition-transform duration-300"
+                        unoptimized
                       />
 
                       {/* Quantity in cart badge */}
