@@ -251,3 +251,33 @@ body {
   animation: borderGlow 2s ease-in-out infinite;
   box-shadow: 0 0 24px rgba(234, 88, 12, 0.06);
 }
+
+/* ========== Utilidades de Mobile Browser Safe Areas & Viewport Dinámico ========== */
+.safe-area-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+}
+
+.pb-safe {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+.pb-safe-lg {
+  padding-bottom: max(1.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-safe {
+  bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+.bottom-safe-nav {
+  bottom: max(4.5rem, calc(env(safe-area-inset-bottom, 0px) + 3.75rem));
+}
+
+.h-dvh {
+  height: 100dvh;
+}
+
+.max-h-dvh {
+  max-height: 100dvh;
+}
+

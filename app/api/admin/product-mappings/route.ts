@@ -189,6 +189,18 @@ export async function GET(req: Request) {
   const products = rawProducts.map((p: any) => {
     const cat = p.category_id ? categoriesMap.get(p.category_id) : null;
     const extra = p.extra_data || {};
+    const isBeverageOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+      `${cat?.name || ''} ${p.title || ''}`
+    );
+    const send_to_kitchen =
+      p.send_to_kitchen !== undefined && p.send_to_kitchen !== null
+        ? Boolean(p.send_to_kitchen)
+        : extra.send_to_kitchen !== undefined && extra.send_to_kitchen !== null
+        ? Boolean(extra.send_to_kitchen)
+        : cat?.send_to_kitchen !== undefined && cat?.send_to_kitchen !== null
+        ? Boolean(cat.send_to_kitchen)
+        : !isBeverageOrSnack;
+
     return {
       id: p.id,
       ventify_id: p.ventify_id || p.id,
@@ -213,6 +225,7 @@ export async function GET(req: Request) {
       menu_types: p.menu_types || ['criollo', 'rapida'],
       is_active: p.is_active ?? true,
       is_featured: p.is_featured ?? false,
+      send_to_kitchen,
       is_mapped: !!p.category_id,
     };
   });
@@ -312,6 +325,14 @@ export async function POST(req: Request) {
       const stock = item.stock !== undefined ? Number(item.stock) : 25;
       const barcode = item.barcode?.trim() || '';
 
+      const isBeverageOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+        item.title || ''
+      );
+      const send_to_kitchen =
+        item.send_to_kitchen !== undefined && item.send_to_kitchen !== null
+          ? Boolean(item.send_to_kitchen)
+          : !isBeverageOrSnack;
+
       const extra_data = {
         cost_price,
         suggested_price,
@@ -321,6 +342,7 @@ export async function POST(req: Request) {
         supplier: item.supplier || 'General',
         volume_pricing: item.volume_pricing || [],
         presentations: item.presentations || [],
+        send_to_kitchen,
       };
 
       return {
@@ -340,6 +362,7 @@ export async function POST(req: Request) {
         suggested_price,
         stock,
         barcode,
+        send_to_kitchen,
         extra_data,
       };
     });

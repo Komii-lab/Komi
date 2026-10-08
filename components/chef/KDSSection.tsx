@@ -123,7 +123,8 @@ export default function KDSSection() {
   }
 
   function isNoKitchenOrder(order: WaiterOrder): boolean {
-    return order.items.every((item) => item.skip_kitchen);
+    const kitchenItems = order.items.filter((item) => !item.skip_kitchen);
+    return kitchenItems.length === 0;
   }
 
   const sections = TABS.map((t) => ({
@@ -210,7 +211,9 @@ export default function KDSSection() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {activeSection.items.map((order) => {
-            const totalQty = order.items.reduce((s, i) => s + i.quantity, 0);
+            const kitchenItems = order.items.filter((i) => !i.skip_kitchen);
+            const nonKitchenItems = order.items.filter((i) => i.skip_kitchen);
+            const totalQty = kitchenItems.reduce((s, i) => s + i.quantity, 0);
             const statusColor =
               order.status === "pending" || order.status === "confirmed" ? "border-l-blue-500" :
               order.status === "preparing" ? "border-l-amber-500" :
@@ -248,14 +251,20 @@ export default function KDSSection() {
                 </div>
 
                 <div className="space-y-0.5 mb-2 md:mb-3">
-                  {order.items.slice(0, 4).map((item, i) => (
+                  {kitchenItems.slice(0, 4).map((item, i) => (
                     <div key={i} className="flex items-center gap-2 text-[11px] md:text-xs">
                       <span className="text-amber-400 font-bold w-5 flex-shrink-0 text-right tabular-nums">{item.quantity}×</span>
                       <span className="text-stone-300 truncate">{item.title}</span>
                     </div>
                   ))}
-                  {order.items.length > 4 && (
-                    <p className="text-[10px] md:text-[11px] text-stone-500 pl-7">+{order.items.length - 4} más</p>
+                  {kitchenItems.length > 4 && (
+                    <p className="text-[10px] md:text-[11px] text-stone-500 pl-7">+{kitchenItems.length - 4} más</p>
+                  )}
+                  {nonKitchenItems.length > 0 && (
+                    <div className="pt-1 mt-1 border-t border-stone-800/50 flex items-center gap-1 text-[10px] text-stone-500">
+                      <span>⚡</span>
+                      <span className="truncate">+{nonKitchenItems.reduce((s, i) => s + i.quantity, 0)} ítem(s) de barra</span>
+                    </div>
                   )}
                 </div>
 
@@ -318,25 +327,55 @@ export default function KDSSection() {
 
             {/* Items */}
             <div className="flex-1 overflow-y-auto p-4 space-y-2">
-              {selectedOrder.items.map((item, i) => (
-                <div
-                  key={i}
-                  onClick={() => setSelectedItem(selectedItem?.product_id === item.product_id ? null : item)}
-                  className={`flex items-center gap-3 bg-stone-800/50 rounded-xl p-3 cursor-pointer transition-all hover:bg-stone-800 ${
-                    selectedItem?.product_id === item.product_id ? "ring-2 ring-amber-500/50 bg-stone-800" : ""
-                  }`}
-                >
-                  {item.image && (
-                    <div className="relative w-10 h-10 rounded-lg overflow-hidden bg-stone-800 flex-shrink-0">
-                      <Image src={item.image} alt="" fill sizes="40px" className="object-cover" unoptimized />
+              {(() => {
+                const modalKitchenItems = selectedOrder.items.filter((i) => !i.skip_kitchen);
+                const modalBarItems = selectedOrder.items.filter((i) => i.skip_kitchen);
+                return (
+                  <>
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-orange-400 uppercase tracking-wider mb-2">
+                      <CookingPot size={13} />
+                      <span>Platos a preparar en cocina ({modalKitchenItems.length})</span>
                     </div>
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <p className="text-xs font-medium">{item.quantity}× {item.title}</p>
-                  </div>
-                  <ChevronRight size={14} className="text-stone-600 flex-shrink-0" />
-                </div>
-              ))}
+
+                    {modalKitchenItems.map((item, i) => (
+                      <div
+                        key={i}
+                        onClick={() => setSelectedItem(selectedItem?.product_id === item.product_id ? null : item)}
+                        className={`flex items-center gap-3 bg-stone-800/50 rounded-xl p-3 cursor-pointer transition-all hover:bg-stone-800 ${
+                          selectedItem?.product_id === item.product_id ? "ring-2 ring-amber-500/50 bg-stone-800" : ""
+                        }`}
+                      >
+                        {item.image && (
+                          <div className="relative w-10 h-10 rounded-lg overflow-hidden bg-stone-800 flex-shrink-0">
+                            <Image src={item.image} alt="" fill sizes="40px" className="object-cover" unoptimized />
+                          </div>
+                        )}
+                        <div className="flex-1 min-w-0">
+                          <p className="text-xs font-semibold text-white">{item.quantity}× {item.title}</p>
+                        </div>
+                        <ChevronRight size={14} className="text-stone-600 flex-shrink-0" />
+                      </div>
+                    ))}
+
+                    {modalBarItems.length > 0 && (
+                      <div className="pt-3 mt-3 border-t border-stone-800/80">
+                        <p className="text-[10px] font-bold text-stone-500 uppercase tracking-wider mb-1.5 flex items-center gap-1">
+                          <span>⚡</span>
+                          <span>Despacho en Barra / Sin pasar por cocina ({modalBarItems.length})</span>
+                        </p>
+                        <div className="space-y-1">
+                          {modalBarItems.map((item, i) => (
+                            <div key={i} className="flex items-center justify-between text-xs text-stone-400 bg-stone-950/40 border border-stone-800/60 px-3 py-2 rounded-xl">
+                              <span className="font-medium">{item.quantity}× {item.title}</span>
+                              <span className="text-[9px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-400 font-mono">Barra / Almacén</span>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             {/* Product description detail */}
@@ -350,9 +389,9 @@ export default function KDSSection() {
             {/* Resumen de Comanda */}
             <div className="border-t border-stone-800 p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] flex-shrink-0">
               <div className="flex justify-between text-xs sm:text-sm font-bold mb-3">
-                <span className="text-stone-400">Total a despachar</span>
+                <span className="text-stone-400">Total a preparar en cocina</span>
                 <span className="text-amber-400 font-extrabold">
-                  {selectedOrder.items.reduce((s, i) => s + i.quantity, 0)} platillos
+                  {selectedOrder.items.filter((i) => !i.skip_kitchen).reduce((s, i) => s + i.quantity, 0)} {selectedOrder.items.filter((i) => !i.skip_kitchen).reduce((s, i) => s + i.quantity, 0) === 1 ? 'platillo' : 'platillos'}
                 </span>
               </div>
               {/* Actions */}

@@ -18,6 +18,9 @@ import {
   Upload,
   ImageIcon,
   Star,
+  Lock,
+  CheckCircle2,
+  AlertCircle,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth";
 import { PresetBanner, DEFAULT_SYSTEM_BANNERS } from "@/app/api/superadmin/preset-banners/route";
@@ -55,6 +58,77 @@ function StoreSettingsContent() {
   const [isSaving, setIsSaving] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
+  // Estado del permiso de módulo asignado por Super Admin
+  const [storeModuleActive, setStoreModuleActive] = useState<boolean | null>(null);
+  const [checkingModule, setCheckingModule] = useState(true);
+
+  useEffect(() => {
+    const checkModule = async () => {
+      try {
+        const querySlug = slug || tenantTarget || user?.storeSlug || "";
+        const queryRestId = user?.restaurantId || user?.accountId || "";
+        const res = await fetch(
+          `/api/admin/modules/status?slug=${encodeURIComponent(querySlug)}&restaurantId=${encodeURIComponent(queryRestId)}`
+        );
+        const json = await res.json();
+        if (json.ok && json.has_online_store !== undefined) {
+          setStoreModuleActive(Boolean(json.has_online_store));
+        }
+      } catch (err) {
+        console.warn("Could not check store module status", err);
+      } finally {
+        setCheckingModule(false);
+      }
+    };
+    checkModule();
+  }, [slug, tenantTarget, user?.storeSlug, user?.restaurantId, user?.accountId]);
+
+  // Permiso de acceso a Tienda Online (otorgado por Super Admin a la empresa)
+  const isSuperAdmin = user?.role === "superadmin";
+  const hasStoreAccess =
+    isSuperAdmin ||
+    (storeModuleActive === true &&
+      (user?.role === "owner" ||
+        user?.role === "admin" ||
+        (Array.isArray(user?.permissions) && user.permissions.includes("tab.store"))));
+
+  // Estados para validación en tiempo real del identificador / slug
+  const [slugCheckState, setSlugCheckState] = useState<'idle' | 'checking' | 'available' | 'taken' | 'invalid'>('idle');
+  const [slugCheckMsg, setSlugCheckMsg] = useState('');
+  const checkSlugTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const checkSlugAvailability = (candidateSlug: string) => {
+    if (checkSlugTimerRef.current) clearTimeout(checkSlugTimerRef.current);
+    const clean = candidateSlug.trim().toLowerCase().replace(/[^a-z0-9-_]/g, "");
+    if (!clean) {
+      setSlugCheckState('invalid');
+      setSlugCheckMsg('Ingresa un nombre para tu enlace');
+      return;
+    }
+    if (clean.length < 3) {
+      setSlugCheckState('invalid');
+      setSlugCheckMsg('El enlace debe tener al menos 3 caracteres');
+      return;
+    }
+
+    setSlugCheckState('checking');
+    checkSlugTimerRef.current = setTimeout(async () => {
+      try {
+        const res = await fetch(`/api/admin/store/check-slug?slug=${encodeURIComponent(clean)}&restaurantId=${encodeURIComponent(tenantTarget)}`);
+        const json = await res.json();
+        if (json.ok && json.available) {
+          setSlugCheckState('available');
+          setSlugCheckMsg(json.message || '¡Enlace disponible!');
+        } else {
+          setSlugCheckState('taken');
+          setSlugCheckMsg(json.message || 'Este enlace ya está en uso por otro restaurante');
+        }
+      } catch {
+        setSlugCheckState('idle');
+      }
+    }, 350);
+  };
+
   const isQueBravazoLogo = (url?: string | null) => {
     if (!url || typeof url !== "string") return false;
     const l = url.toLowerCase();
@@ -70,7 +144,11 @@ function StoreSettingsContent() {
     if (!parsed) return;
     const isTargetQueBravazo = (targetSlug || slug || tenantTarget) === "quebravazo";
     if (parsed.name) setStoreName(parsed.name);
-    if (parsed.slug) setSlug(parsed.slug);
+    if (parsed.slug) {
+      setSlug(parsed.slug);
+      setSlugCheckState('available');
+      setSlugCheckMsg('Tu enlace actual');
+    }
     if (parsed.whatsapp) setWhatsapp(parsed.whatsapp);
     if (parsed.address) setAddress(parsed.address);
     if (parsed.description) setDescription(parsed.description);
@@ -217,6 +295,12 @@ function StoreSettingsContent() {
     setIsSaving(true);
     const cleanSlug = slug.trim().toLowerCase().replace(/[^a-z0-9-_]/g, "") || tenantTarget || "mi-tienda";
     const isCleanQueBravazo = cleanSlug === "quebravazo";
+    if (slugCheckState === 'taken') {
+      setIsSaving(false);
+      alert('El enlace URL elegido ya está en uso por otro negocio. Por favor cámbialo antes de guardar.');
+      return;
+    }
+
     const effectiveLogo = (!isCleanQueBravazo && isQueBravazoLogo(logoUrl)) ? "" : logoUrl.trim();
 
     const config = {
@@ -314,6 +398,79 @@ function StoreSettingsContent() {
       setIsSaving(false);
     }
   };
+
+  if (checkingModule || isLoading) {
+    return (
+      <div className="min-h-[500px] flex flex-col items-center justify-center gap-3">
+        <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
+        <p className="text-xs text-stone-500">Cargando configuración de tienda...</p>
+      </div>
+    );
+  }
+
+  if (!hasStoreAccess) {
+    return (
+      <div className="max-w-3xl mx-auto py-10 px-4 space-y-6 animate-in fade-in">
+        <div className="bg-stone-900 border border-stone-800 rounded-3xl p-8 sm:p-10 text-center space-y-6 shadow-2xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-64 h-64 bg-amber-500/5 rounded-full blur-3xl pointer-events-none" />
+          
+          <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto shadow-inner">
+            <Lock size={32} />
+          </div>
+
+          <div className="space-y-2 max-w-lg mx-auto">
+            <span className="text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-stone-800 text-amber-400 border border-amber-500/20">
+              Módulo Adicional • Plan Emprendedor
+            </span>
+            <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+              Tienda Online & Carta Digital no habilitada
+            </h2>
+            <p className="text-xs sm:text-sm text-stone-400 leading-relaxed">
+              El plan Emprendedor está enfocado en comandero móvil y control interno de mesas. 
+              La Tienda Web interactiva con pedidos directos a WhatsApp está disponible como módulo adicional o en el Plan Pro Restobar.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-left max-w-md mx-auto text-xs text-stone-300">
+            <div className="p-3 bg-stone-950/70 border border-stone-800 rounded-xl flex items-center gap-2.5">
+              <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+              <span>URL propia en komi.pe/t/[tu-nombre]</span>
+            </div>
+            <div className="p-3 bg-stone-950/70 border border-stone-800 rounded-xl flex items-center gap-2.5">
+              <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+              <span>Pedidos directos a WhatsApp (0% comisión)</span>
+            </div>
+            <div className="p-3 bg-stone-950/70 border border-stone-800 rounded-xl flex items-center gap-2.5">
+              <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+              <span>Cobro con QR Yape y Plin</span>
+            </div>
+            <div className="p-3 bg-stone-950/70 border border-stone-800 rounded-xl flex items-center gap-2.5">
+              <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+              <span>Zonas y tarifas de delivery</span>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-4 border-t border-stone-800">
+            <a
+              href={`https://wa.me/51946826535?text=Hola,%20deseo%20activar%20el%20módulo%20de%20Tienda%20Online%20en%20Komi%20para%20mi%20restaurante%20(${encodeURIComponent(user?.restaurantName || user?.name || "Mi Restaurante")})`}
+              target="_blank"
+              rel="noreferrer"
+              className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer"
+            >
+              <MessageCircle size={16} />
+              <span>Solicitar Activación por WhatsApp</span>
+            </a>
+            <Link
+              href="/admin/settings"
+              className="w-full sm:w-auto px-5 py-3 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white font-semibold text-xs transition-colors"
+            >
+              Volver a Configuración General
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6 w-full pb-16 font-sans">
@@ -423,19 +580,63 @@ function StoreSettingsContent() {
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-stone-300 mb-1">
-                    Identificador / Slug URL *
-                  </label>
-                  <div className="flex items-center bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs text-stone-400">
-                    <span>/t/</span>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-xs font-semibold text-stone-300">
+                      Identificador / Slug URL *
+                    </label>
+                    {slugCheckState === 'checking' && (
+                      <span className="text-[10px] text-stone-400 flex items-center gap-1 font-medium">
+                        <Loader2 size={10} className="animate-spin text-amber-400" />
+                        Verificando...
+                      </span>
+                    )}
+                    {slugCheckState === 'available' && (
+                      <span className="text-[10px] text-emerald-400 font-bold flex items-center gap-1">
+                        <CheckCircle2 size={11} />
+                        Disponible
+                      </span>
+                    )}
+                    {slugCheckState === 'taken' && (
+                      <span className="text-[10px] text-rose-400 font-bold flex items-center gap-1">
+                        <AlertCircle size={11} />
+                        Ocupado
+                      </span>
+                    )}
+                  </div>
+                  <div className={`flex items-center bg-stone-950 border rounded-xl px-3 py-2 text-xs transition-colors ${
+                    slugCheckState === 'taken'
+                      ? 'border-rose-500/80 ring-1 ring-rose-500/40 text-rose-300'
+                      : slugCheckState === 'available'
+                      ? 'border-emerald-500/80 ring-1 ring-emerald-500/30 text-emerald-300'
+                      : 'border-stone-800 text-stone-400'
+                  }`}>
+                    <span className="font-mono select-none">/t/</span>
                     <input
                       type="text"
                       required
                       value={slug}
-                      onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ""))}
+                      onChange={(e) => {
+                        const val = e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, "");
+                        setSlug(val);
+                        checkSlugAvailability(val);
+                      }}
                       className="bg-transparent text-white font-mono focus:outline-none w-full ml-1"
+                      placeholder="mi-restaurante"
                     />
                   </div>
+                  {slugCheckMsg && (
+                    <p className={`text-[10px] mt-1 font-medium ${
+                      slugCheckState === 'taken'
+                        ? 'text-rose-400'
+                        : slugCheckState === 'available'
+                        ? 'text-emerald-400'
+                        : slugCheckState === 'invalid'
+                        ? 'text-amber-400'
+                        : 'text-stone-400'
+                    }`}>
+                      {slugCheckMsg}
+                    </p>
+                  )}
                 </div>
 
                 <div>
@@ -828,7 +1029,7 @@ function StoreSettingsContent() {
             <div className="space-y-3">
               <button
                 type="submit"
-                disabled={isSaving}
+                disabled={isSaving || slugCheckState === 'taken' || slugCheckState === 'invalid' || slugCheckState === 'checking'}
                 className="w-full py-3.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 active:scale-[0.99] disabled:opacity-50 text-black font-extrabold text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
               >
                 {isSaving ? (

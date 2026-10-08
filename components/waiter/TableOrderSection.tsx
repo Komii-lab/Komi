@@ -310,6 +310,58 @@ export default function TableOrderSection() {
   const [submittingOrder, setSubmittingOrder] = useState(false);
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
+  // Permiso de facturación electrónica SUNAT configurado por Super Admin
+  const [hasBillingPermission, setHasBillingPermission] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const stored = localStorage.getItem("komi_has_billing_permission");
+        if (stored !== null) return stored === "true";
+      } catch {}
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    const fetchBillingStatus = async () => {
+      try {
+        let slug = "";
+        try {
+          const storeSettings = localStorage.getItem("komi_store_settings");
+          if (storeSettings) {
+            const parsed = JSON.parse(storeSettings);
+            slug = parsed?.slug || "";
+          }
+        } catch {}
+
+        const res = await fetch(`/api/admin/modules/status${slug ? `?slug=${encodeURIComponent(slug)}` : ""}`);
+        const data = await res.json();
+        if (data.ok && typeof data.has_billing_permission === "boolean") {
+          setHasBillingPermission(data.has_billing_permission);
+          localStorage.setItem("komi_has_billing_permission", String(data.has_billing_permission));
+          if (!data.has_billing_permission) {
+            setPaymentDocType("NTV");
+          }
+        }
+      } catch {}
+    };
+
+    fetchBillingStatus();
+
+    const handleSync = () => fetchBillingStatus();
+    window.addEventListener("komi_store_settings_updated", handleSync);
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "komi_modules_updated_at" || e.key === "komi_has_billing_permission") {
+        fetchBillingStatus();
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener("komi_store_settings_updated", handleSync);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
   const showToast = (type: "success" | "error", message: string) => {
     setFeedback({ type, message });
     setTimeout(() => setFeedback(null), 3500);
@@ -693,11 +745,21 @@ export default function TableOrderSection() {
         const combinedItems = [
           ...existingOrder.items,
           ...cart.map((c) => {
-            const catKey = (c.product.category_slug || c.product.category || "").toLowerCase();
-            const catConfig = categoriesMap[catKey];
-            const sendToKitchen = catConfig !== undefined
-              ? catConfig.send_to_kitchen
-              : !/bebida|gaseosa|refresco|cerveza|trago|jugo|agua|vino|snack/i.test(catKey);
+            let sendToKitchen: boolean;
+            if (c.product.send_to_kitchen !== undefined && c.product.send_to_kitchen !== null) {
+              sendToKitchen = Boolean(c.product.send_to_kitchen);
+            } else {
+              const catKey = (c.product.category_slug || c.product.category || "").toLowerCase();
+              const catConfig = categoriesMap[catKey];
+              if (catConfig !== undefined && catConfig.send_to_kitchen !== undefined) {
+                sendToKitchen = Boolean(catConfig.send_to_kitchen);
+              } else {
+                const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+                  `${c.product.title} ${catKey}`
+                );
+                sendToKitchen = !isBarOrSnack;
+              }
+            }
             return {
               product_id: c.product.id,
               title: c.product.title,
@@ -734,11 +796,21 @@ export default function TableOrderSection() {
           table_number: orderType === "mesa" ? selectedTable : null,
           order_type: orderType,
           items: cart.map((c) => {
-            const catKey = (c.product.category_slug || c.product.category || "").toLowerCase();
-            const catConfig = categoriesMap[catKey];
-            const sendToKitchen = catConfig !== undefined
-              ? catConfig.send_to_kitchen
-              : !/bebida|gaseosa|refresco|cerveza|trago|jugo|agua|vino|snack/i.test(catKey);
+            let sendToKitchen: boolean;
+            if (c.product.send_to_kitchen !== undefined && c.product.send_to_kitchen !== null) {
+              sendToKitchen = Boolean(c.product.send_to_kitchen);
+            } else {
+              const catKey = (c.product.category_slug || c.product.category || "").toLowerCase();
+              const catConfig = categoriesMap[catKey];
+              if (catConfig !== undefined && catConfig.send_to_kitchen !== undefined) {
+                sendToKitchen = Boolean(catConfig.send_to_kitchen);
+              } else {
+                const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+                  `${c.product.title} ${catKey}`
+                );
+                sendToKitchen = !isBarOrSnack;
+              }
+            }
             return {
               product_id: c.product.id,
               title: c.product.title,
@@ -814,13 +886,30 @@ export default function TableOrderSection() {
           waiter_name: user?.name || "Mesero",
           table_number: orderType === "mesa" ? selectedTable : null,
           order_type: orderType,
-          items: cart.map((c) => ({
-            product_id: c.product.id,
-            title: c.product.title,
-            price: c.product.price,
-            quantity: c.quantity,
-            skip_kitchen: false,
-          })),
+          items: cart.map((c) => {
+            let sendToKitchen: boolean;
+            if (c.product.send_to_kitchen !== undefined && c.product.send_to_kitchen !== null) {
+              sendToKitchen = Boolean(c.product.send_to_kitchen);
+            } else {
+              const catKey = (c.product.category_slug || c.product.category || "").toLowerCase();
+              const catConfig = categoriesMap[catKey];
+              if (catConfig !== undefined && catConfig.send_to_kitchen !== undefined) {
+                sendToKitchen = Boolean(catConfig.send_to_kitchen);
+              } else {
+                const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+                  `${c.product.title} ${catKey}`
+                );
+                sendToKitchen = !isBarOrSnack;
+              }
+            }
+            return {
+              product_id: c.product.id,
+              title: c.product.title,
+              price: c.product.price,
+              quantity: c.quantity,
+              skip_kitchen: !sendToKitchen,
+            };
+          }),
           subtotal: newCartSubtotal,
           takeaway_charge: takeawayCharge,
           total: totalCalculated,
@@ -1605,7 +1694,7 @@ export default function TableOrderSection() {
           {/* RIGHT: Panel Comanda de la Mesa (Resumen + Aceptar o Pagar) */}
           <div
             className={`w-full lg:w-[460px] xl:w-[500px] 2xl:w-[540px] flex-shrink-0 bg-stone-900 flex flex-col h-full min-h-0 border-t lg:border-t-0 lg:border-l border-stone-800 ${
-              mobileCartOpen ? "absolute inset-0 z-40 bg-stone-900 flex" : "hidden lg:flex"
+              mobileCartOpen ? "fixed inset-0 z-50 bg-stone-900 flex flex-col h-[100dvh] max-h-[100dvh]" : "hidden lg:flex"
             }`}
           >
             {/* Header del Resumen */}
@@ -1778,7 +1867,7 @@ export default function TableOrderSection() {
 
             {/* Totales y Botones de Acción (Requerimiento exacto del usuario): */}
             {/* "Y QUE SE GUARDE Y QUE SALGA SI ACEPTAR (QUE SE GUARDE LO QUE PIDEN) O PAGAR Y QUE PAGE AHORA" */}
-            <div className="p-4 bg-stone-950 border-t border-stone-800 space-y-3">
+            <div className="p-4 bg-stone-950 border-t border-stone-800 space-y-3 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
               {/* Desglose de Total */}
               <div className="space-y-1">
                 {existingOrder && (
@@ -1837,7 +1926,7 @@ export default function TableOrderSection() {
 
           {/* Mobile floating bar to view comanda */}
           {!mobileCartOpen && (
-            <div className="lg:hidden absolute bottom-4 left-3 right-3 z-30">
+            <div className="lg:hidden fixed bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+4.25rem))] left-3 right-3 z-40">
               <button
                 type="button"
                 onClick={() => setMobileCartOpen(true)}
@@ -2066,6 +2155,7 @@ export default function TableOrderSection() {
         subtotal={newCartSubtotal}
         orderTitle={orderType === "mesa" ? `Mesa ${selectedTable}` : "Pedido Para Llevar"}
         customerName={customerName}
+        hasBillingPermission={hasBillingPermission}
         initialDocType={paymentDocType}
         initialPaymentMethod={paymentMethod}
         isSubmitting={submittingPayment}

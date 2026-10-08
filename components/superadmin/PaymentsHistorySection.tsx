@@ -230,8 +230,64 @@ export default function PaymentsHistorySection() {
         </div>
       </div>
 
-      {/* Tabla de Pagos Inmutable */}
-      <div className="rounded-3xl bg-stone-900/80 border border-stone-800 overflow-hidden shadow-xl">
+      {/* Lista de Transacciones: Tarjetas Móviles (<md) + Tabla Pro (>=md) */}
+      <div className="md:hidden space-y-3">
+        {loading ? (
+          <div className="py-12 text-center text-stone-500 bg-stone-900/60 border border-stone-800 rounded-3xl p-6">
+            <div className="flex flex-col items-center gap-2">
+              <div className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+              <span className="text-xs">Consultando libro mayor de transacciones...</span>
+            </div>
+          </div>
+        ) : filteredPayments.length === 0 ? (
+          <div className="py-12 text-center text-stone-500 bg-stone-900/60 border border-stone-800 rounded-3xl p-6 text-xs">
+            No se encontraron transacciones registradas.
+          </div>
+        ) : (
+          filteredPayments.map((p) => (
+            <div key={p.id} className="p-4 rounded-2xl bg-stone-900/90 border border-stone-800 space-y-3 shadow-lg">
+              <div className="flex items-center justify-between gap-2 border-b border-stone-800/80 pb-2.5">
+                <span className="font-mono text-xs font-bold text-stone-300 bg-stone-950 px-2 py-1 rounded border border-stone-800 truncate max-w-[180px]">
+                  {p.id}
+                </span>
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
+                  {p.status === 'success' ? 'Exitoso' : 'Reembolsado'}
+                </span>
+              </div>
+
+              <div>
+                <span className="font-bold text-white text-sm block">{p.accountName}</span>
+                <span className="text-[11px] font-mono text-stone-500">{p.accountId}</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-stone-950/70 border border-stone-800/70 text-xs">
+                <div>
+                  <span className="text-[10px] uppercase font-semibold text-stone-500 block">Plan / Ciclo</span>
+                  <span className="font-semibold text-stone-200">{p.planName}</span>
+                  <span className="text-[10px] text-stone-400 uppercase block">{p.billingCycle}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase font-semibold text-stone-500 block">Método</span>
+                  <span className="font-medium text-stone-200">{p.method}</span>
+                  <span className="text-[10px] text-stone-500 font-mono block truncate">{p.reference || 'Sin ref'}</span>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-[11px] text-stone-400">
+                  {new Date(p.paidAt).toLocaleDateString()} {new Date(p.paidAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </span>
+                <span className="text-base font-black text-emerald-400">
+                  S/ {p.amount.toFixed(2)}
+                </span>
+              </div>
+            </div>
+          ))
+        )}
+      </div>
+
+      {/* Tabla de Pagos Inmutable (Desktop y Tablet) */}
+      <div className="hidden md:block rounded-3xl bg-stone-900/80 border border-stone-800 overflow-hidden shadow-xl">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-stone-950/70 border-b border-stone-800 text-stone-400 uppercase font-semibold">
@@ -306,8 +362,8 @@ export default function PaymentsHistorySection() {
 
       {/* MODAL REGISTRAR COBRO MANUAL */}
       {showManualModal && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="max-w-md w-full bg-stone-900 border border-stone-700 rounded-3xl p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="max-w-md w-full bg-stone-900 border border-stone-700 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150 max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-stone-800 pb-3">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <DollarSign size={18} className="text-emerald-400" />

@@ -99,19 +99,24 @@ export async function GET(req: Request) {
           const catName = cat?.name || 'Otros';
           const catSlug = cat?.slug || null;
 
-          const titleOrCatBeverage = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino/i.test(
+          const extra = item.extra_data || {};
+          const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
             `${catName} ${catSlug || ''} ${item.title || ''}`
           );
 
           const charges_taper =
             cat?.charges_taper !== undefined
               ? Boolean(cat.charges_taper)
-              : !titleOrCatBeverage;
+              : !isBarOrSnack;
 
           const send_to_kitchen =
-            cat?.send_to_kitchen !== undefined
+            item.send_to_kitchen !== undefined && item.send_to_kitchen !== null
+              ? Boolean(item.send_to_kitchen)
+              : extra.send_to_kitchen !== undefined && extra.send_to_kitchen !== null
+              ? Boolean(extra.send_to_kitchen)
+              : cat?.send_to_kitchen !== undefined && cat?.send_to_kitchen !== null
               ? Boolean(cat.send_to_kitchen)
-              : !titleOrCatBeverage;
+              : !isBarOrSnack;
 
           return {
             id: item.ventify_id || item.id,

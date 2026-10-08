@@ -143,9 +143,42 @@ export async function PUT(req: Request) {
         .or(`slug.eq.${slug},id.eq.${slug}`);
     }
 
-    // 3. Invalidar cachés
+    // 3. Sincronizar también con komi_saas_account_modules para coherencia absoluta entre módulos y sunat
+    try {
+      const { data: modSetting } = await supabase
+        .from('site_settings')
+        .select('value')
+        .eq('key', 'komi_saas_account_modules')
+        .maybeSingle();
+
+      const modulesMap: Record<string, any> = modSetting?.value || {};
+      const currentEntry = modulesMap[slug] || {};
+      const updatedEntry = {
+        ...currentEntry,
+        has_billing_permission: Boolean(body.electronicBillingEnabled),
+      };
+
+      modulesMap[slug] = updatedEntry;
+      if (slug === 'quebravazo') {
+        modulesMap['quebravazo'] = updatedEntry;
+      }
+
+      await supabase
+        .from('site_settings')
+        .upsert({ key: 'komi_saas_account_modules', value: modulesMap }, { onConflict: 'key' });
+
+      await supabase
+        .from('site_settings')
+        .upsert({ key: `komi_account_modules_${slug}`, value: updatedEntry }, { onConflict: 'key' });
+    } catch (modSyncErr) {
+      console.warn('[SunatConfig] Error sincronizando komi_saas_account_modules:', modSyncErr);
+    }
+
+    // 4. Invalidar cachés
     memoryCache.invalidate('settings:*');
     memoryCache.invalidate('restaurant:*');
+    memoryCache.invalidate('modules:*');
+    memoryCache.invalidate('superadmin:*');
 
     return NextResponse.json({ ok: true, data: payload });
   } catch (err: any) {

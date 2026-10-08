@@ -172,8 +172,8 @@ export default function SunatBillingModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-      <div className="max-w-3xl w-full bg-stone-900 border border-stone-800 rounded-3xl p-6 sm:p-7 shadow-2xl space-y-5 my-8 max-h-[90vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+      <div className="max-w-3xl w-full bg-stone-900 border border-stone-800 rounded-3xl p-4 sm:p-6 sm:p-7 shadow-2xl space-y-5 my-auto max-h-[92dvh] overflow-y-auto">
         {/* Cabecera Modal */}
         <div className="flex items-center justify-between border-b border-stone-800 pb-4">
           <div className="flex items-center gap-3">
@@ -530,18 +530,18 @@ export default function SunatBillingModal({
             </div>
 
             {/* BOTONES DE ACCIÓN */}
-            <div className="flex items-center justify-end gap-3 pt-3 border-t border-stone-800">
+            <div className="flex flex-col-reverse sm:flex-row items-center justify-end gap-2.5 sm:gap-3 pt-3 border-t border-stone-800">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2.5 rounded-xl text-stone-400 hover:text-white transition cursor-pointer"
+                className="w-full sm:w-auto px-4 py-2.5 rounded-xl text-stone-400 hover:text-white transition cursor-pointer text-center"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-stone-950 font-black shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                className="w-full sm:w-auto justify-center px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-stone-950 font-black shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 {saving ? (
                   <>

@@ -11,7 +11,7 @@ export async function POST(req: Request) {
 
     let { data, error } = await supabase
       .from('admin_users')
-      .select('id, name, role, permissions')
+      .select('id, name, role, permissions, restaurant_id')
       .eq('dni', query)
       .eq('is_active', true)
       .maybeSingle();
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
     if (!data && !error && !dni) {
       const res = await supabase
         .from('admin_users')
-        .select('id, name, role, permissions')
+        .select('id, name, role, permissions, restaurant_id')
         .eq('email', email.toLowerCase())
         .eq('is_active', true)
         .maybeSingle();
@@ -64,6 +64,25 @@ export async function POST(req: Request) {
         });
       }
       return NextResponse.json({ admin: false, user: null, error: error.message });
+    }
+
+    // Verificar si el restaurante tiene habilitado el módulo de Tienda Online por Super Admin
+    if (data) {
+      const { data: modSetting } = await supabase
+        .from('site_settings')
+        .select('value')
+        .eq('key', 'komi_saas_account_modules')
+        .maybeSingle();
+
+      const modulesMap: Record<string, { has_online_store?: boolean }> = modSetting?.value || {};
+      const restId = data.restaurant_id || 'quebravazo';
+      const mod = modulesMap[restId] || modulesMap['quebravazo'] || {};
+
+      let currentPerms: string[] = Array.isArray(data.permissions) ? [...data.permissions] : [];
+      if (mod.has_online_store === false) {
+        currentPerms = currentPerms.filter((p) => p !== 'tab.store');
+        data.permissions = currentPerms;
+      }
     }
 
     return NextResponse.json({ admin: !!data, user: data || null });

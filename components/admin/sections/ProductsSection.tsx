@@ -87,6 +87,7 @@ interface ProductItem {
   menu_types: string[];
   is_active: boolean;
   is_featured: boolean;
+  send_to_kitchen?: boolean;
 }
 
 const DEFAULT_IMAGE_PLACEHOLDER = "";
@@ -142,6 +143,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     menu_types: [] as string[],
     is_active: true,
     is_featured: false,
+    send_to_kitchen: true,
     volumeMinQty: "",
     volumePrice: "",
     volume_pricing: [] as { min_qty: number; price: number }[],
@@ -315,6 +317,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       menu_types: [],
       is_active: true,
       is_featured: false,
+      send_to_kitchen: true,
       volumeMinQty: "",
       volumePrice: "",
       volume_pricing: [],
@@ -333,6 +336,14 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     setEditingProduct(product);
     setActiveTab("general");
     setShowScales(false);
+
+    const isBeverageOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+      `${product.title || ''} ${product.category_name || ''}`
+    );
+    const resolvedSendToKitchen = product.send_to_kitchen !== undefined
+      ? Boolean(product.send_to_kitchen)
+      : !isBeverageOrSnack;
+
     setFormData({
       title: product.title || "",
       sku: product.sku || "",
@@ -350,6 +361,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       menu_types: product.menu_types || [],
       is_active: product.is_active,
       is_featured: product.is_featured,
+      send_to_kitchen: resolvedSendToKitchen,
       volumeMinQty: "",
       volumePrice: "",
       volume_pricing: product.volume_pricing || [],
@@ -442,6 +454,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
         menu_types: formData.menu_types,
         is_active: formData.is_active,
         is_featured: formData.is_featured,
+        send_to_kitchen: formData.send_to_kitchen,
         volume_pricing: formData.volume_pricing,
         presentations: formData.presentations,
       };
@@ -927,6 +940,11 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                               Inactivo
                             </span>
                           )}
+                          {p.send_to_kitchen === false && (
+                            <span className="absolute bottom-1.5 left-1.5 bg-stone-900/90 text-amber-300/90 text-[9px] font-semibold px-1.5 py-0.5 rounded border border-amber-500/30 backdrop-blur-sm">
+                              ⚡ Sin cocina
+                            </span>
+                          )}
                         </div>
 
                         {/* Cuerpo de la Tarjeta Compacto */}
@@ -1036,7 +1054,16 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                       {p.stock ?? 25}
                     </td>
                     <td className="px-4 py-3 text-stone-400 text-xs">
-                      {p.category_name || "Sin categoría"}
+                      <div>{p.category_name || "Sin categoría"}</div>
+                      {p.send_to_kitchen === false ? (
+                        <span className="inline-flex items-center gap-1 mt-0.5 text-[9px] px-1.5 py-0.5 text-stone-400 bg-stone-800 rounded border border-stone-750 font-medium">
+                          ⚡ Barra / Sin cocina
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 mt-0.5 text-[9px] px-1.5 py-0.5 text-orange-400/80 bg-orange-500/10 rounded font-medium">
+                          🍳 Cocina
+                        </span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-center">
                       <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${
@@ -1208,6 +1235,30 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                         checked={formData.is_featured}
                         onChange={(e) => setFormData({ ...formData, is_featured: e.target.checked })}
                         className="w-5 h-5 rounded accent-amber-500 cursor-pointer"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-stone-850">
+                      <div className="pr-3">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs font-bold text-white">¿Enviar a Cocina (KDS)?</p>
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                            formData.send_to_kitchen
+                              ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
+                              : 'bg-stone-800 text-stone-400 border border-stone-750'
+                          }`}>
+                            {formData.send_to_kitchen ? '🍳 Cocina' : '⚡ Despacho Directo'}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-stone-500 mt-0.5 leading-snug">
+                          Desmarcar para bebidas embotelladas, snacks o golosinas (Agua Cielo, papitas, etc.) que no requieren preparación culinaria.
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={formData.send_to_kitchen}
+                        onChange={(e) => setFormData({ ...formData, send_to_kitchen: e.target.checked })}
+                        className="w-5 h-5 rounded accent-orange-500 cursor-pointer flex-shrink-0"
                       />
                     </div>
                   </div>

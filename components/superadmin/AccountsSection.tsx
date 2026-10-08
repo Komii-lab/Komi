@@ -17,7 +17,8 @@ import {
   UserCheck,
   PauseCircle,
   PlayCircle,
-  Receipt
+  Receipt,
+  Store,
 } from "lucide-react";
 import { SaaSAccount, SaaSPlan } from "@/lib/services/superadmin.service";
 import SunatBillingModal from "./SunatBillingModal";
@@ -98,6 +99,11 @@ export default function AccountsSection() {
       if (json.ok) {
         setEditingAccount(null);
         fetchAccounts();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("komi_store_settings_updated"));
+          localStorage.setItem("komi_store_settings_updated", String(Date.now()));
+          localStorage.setItem("komi_modules_updated_at", String(Date.now()));
+        }
       } else {
         alert(json.error || "Error al actualizar la cuenta");
       }
@@ -121,6 +127,37 @@ export default function AccountsSection() {
         body: JSON.stringify({ id: acc.id, status: newStatus }),
       });
       if (res.ok) fetchAccounts();
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  const handleToggleStorePermission = async (acc: SaaSAccount) => {
+    const nextVal = !acc.has_online_store;
+    const actionText = nextVal ? "Habilitar" : "Deshabilitar";
+    if (!confirm(`¿${actionText} Tienda Online / Carta Digital para "${acc.name}"?`)) return;
+
+    try {
+      const res = await fetch("/api/superadmin/accounts", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: acc.id,
+          slug: acc.slug,
+          has_online_store: nextVal,
+        }),
+      });
+      const json = await res.json();
+      if (json.ok) {
+        fetchAccounts();
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("komi_store_settings_updated"));
+          localStorage.setItem("komi_store_settings_updated", String(Date.now()));
+          localStorage.setItem("komi_modules_updated_at", String(Date.now()));
+        }
+      } else {
+        alert(json.error || "Error al actualizar permiso");
+      }
     } catch (err: any) {
       alert(err.message);
     }
@@ -216,18 +253,163 @@ export default function AccountsSection() {
         </div>
       </div>
 
-      {/* Tabla de Cuentas */}
-      <div className="rounded-3xl bg-stone-900/80 border border-stone-800 overflow-hidden shadow-xl">
-        <div className="overflow-x-auto">
+      {/* Listado de Cuentas: Vista Tarjetas para Móvil + Tabla para Tablet/Desktop */}
+      <div className="rounded-2xl sm:rounded-3xl bg-stone-900/80 border border-stone-800 overflow-hidden shadow-xl">
+        {/* VISTA MÓVIL (< 768px): Tarjetas táctiles individuales */}
+        <div className="md:hidden divide-y divide-stone-800/80">
+          {loading ? (
+            <div className="py-12 text-center text-stone-500 flex flex-col items-center gap-2">
+              <div className="w-6 h-6 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
+              <span className="text-xs">Cargando directorio de tiendas...</span>
+            </div>
+          ) : filteredAccounts.length === 0 ? (
+            <div className="py-12 text-center text-stone-500 text-xs px-4">
+              No se encontraron cuentas registradas con los filtros actuales.
+            </div>
+          ) : (
+            filteredAccounts.map((acc) => (
+              <div key={acc.id} className="p-4 space-y-3 hover:bg-stone-850/40 transition-colors">
+                {/* Cabecera Tarjeta: Nombre, Slug y Estado */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-white text-sm truncate">{acc.name}</span>
+                      <a
+                        href={`/t/${acc.slug}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="text-stone-500 hover:text-emerald-400 transition-colors shrink-0"
+                        title="Ver carta online"
+                      >
+                        <ExternalLink size={13} />
+                      </a>
+                    </div>
+                    <span className="text-[11px] font-mono text-stone-400 block truncate">
+                      {acc.slug} • <span className="text-stone-500">{acc.id}</span>
+                    </span>
+                  </div>
+
+                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                    acc.status === 'active' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
+                    acc.status === 'trial' ? 'bg-blue-500/15 text-blue-400 border-blue-500/30' :
+                    acc.status === 'suspended' ? 'bg-rose-500/15 text-rose-400 border-rose-500/30' :
+                    'bg-stone-800 text-stone-400 border-stone-700'
+                  }`}>
+                    <span className={`w-1.5 h-1.5 rounded-full ${
+                      acc.status === 'active' ? 'bg-emerald-400 animate-pulse' :
+                      acc.status === 'trial' ? 'bg-blue-400' :
+                      acc.status === 'suspended' ? 'bg-rose-400' : 'bg-stone-500'
+                    }`} />
+                    {acc.status === 'active' ? 'Activa' :
+                     acc.status === 'trial' ? 'En Prueba' :
+                     acc.status === 'suspended' ? 'Suspendida' : 'Cancelada'}
+                  </span>
+                </div>
+
+                {/* Propietario y Plan */}
+                <div className="grid grid-cols-2 gap-2 text-xs bg-stone-950/60 p-2.5 rounded-xl border border-stone-800/60">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-stone-500 block">Propietario</span>
+                    <span className="font-semibold text-stone-200 block truncate">{acc.ownerName}</span>
+                    <span className="text-[11px] text-stone-400 block truncate">{acc.ownerEmail}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-stone-500 block">Plan</span>
+                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 inline-block mb-1">
+                      {acc.planName}
+                    </span>
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleStorePermission(acc)}
+                        className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+                          acc.has_online_store
+                            ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                            : 'bg-stone-850 text-stone-400 border-stone-750'
+                        }`}
+                      >
+                        <Store size={10} />
+                        {acc.has_online_store ? 'Tienda: SÍ' : 'Tienda: NO'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Barra de Acciones Móvil Táctil */}
+                <div className="flex items-center justify-between gap-1.5 pt-1">
+                  <span className="text-[10px] text-stone-500">
+                    Reg: {new Date(acc.createdAt).toLocaleDateString()}
+                  </span>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => handleToggleStorePermission(acc)}
+                      className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                        acc.has_online_store
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                          : 'bg-stone-800 border-stone-750 text-stone-400'
+                      }`}
+                      title={acc.has_online_store ? 'Deshabilitar Tienda Online' : 'Habilitar Tienda Online'}
+                    >
+                      <Store size={15} />
+                    </button>
+
+                    <button
+                      onClick={() => handleToggleSuspend(acc)}
+                      className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                        acc.status === 'suspended'
+                          ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                          : 'bg-amber-500/10 border-amber-500/30 text-amber-400'
+                      }`}
+                      title={acc.status === 'suspended' ? 'Reactivar cuenta' : 'Suspender accesos'}
+                    >
+                      {acc.status === 'suspended' ? <PlayCircle size={15} /> : <PauseCircle size={15} />}
+                    </button>
+
+                    <button
+                      onClick={() => setEditingAccount(acc)}
+                      className="p-2 rounded-xl bg-stone-800 text-stone-300 border border-stone-700 transition-colors cursor-pointer"
+                      title="Editar cuenta"
+                    >
+                      <Edit3 size={15} />
+                    </button>
+
+                    <button
+                      onClick={() => {
+                        setSunatAccount(acc);
+                        setShowSunatModal(true);
+                      }}
+                      className="p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/30 transition-colors cursor-pointer"
+                      title="Configuración SUNAT"
+                    >
+                      <Receipt size={15} />
+                    </button>
+
+                    <button
+                      onClick={() => handleDelete(acc)}
+                      className="p-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 transition-colors cursor-pointer"
+                      title="Eliminar cuenta"
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* VISTA TABLET & DESKTOP (>= 768px): Tabla amplia */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-stone-950/70 border-b border-stone-800 text-stone-400 uppercase font-semibold">
+            <thead className="bg-stone-950/70 border-b border-stone-800 text-stone-400 uppercase font-semibold text-[11px]">
               <tr>
-                <th className="py-3.5 px-4">Empresa / ID</th>
-                <th className="py-3.5 px-4">Propietario</th>
-                <th className="py-3.5 px-4">Plan Actual</th>
-                <th className="py-3.5 px-4">Estado</th>
-                <th className="py-3.5 px-4">Fecha Creación</th>
-                <th className="py-3.5 px-4 text-right">Acciones</th>
+                <th className="py-3 px-4">Empresa / ID</th>
+                <th className="py-3 px-4">Propietario</th>
+                <th className="py-3 px-4">Plan Actual</th>
+                <th className="py-3 px-4">Estado</th>
+                <th className="py-3 px-4">Fecha Creación</th>
+                <th className="py-3 px-4 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-800/80">
@@ -249,7 +431,7 @@ export default function AccountsSection() {
               ) : (
                 filteredAccounts.map((acc) => (
                   <tr key={acc.id} className="hover:bg-stone-850/50 transition-colors">
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-white text-sm">{acc.name}</span>
@@ -269,7 +451,7 @@ export default function AccountsSection() {
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       <div>
                         <span className="font-medium text-stone-200 block">{acc.ownerName}</span>
                         <span className="text-[11px] text-stone-400 block">{acc.ownerEmail}</span>
@@ -277,13 +459,30 @@ export default function AccountsSection() {
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4">
-                      <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
-                        {acc.planName}
-                      </span>
+                    <td className="py-3 px-4">
+                      <div className="space-y-1">
+                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 inline-block">
+                          {acc.planName}
+                        </span>
+                        <div>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStorePermission(acc)}
+                            className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+                              acc.has_online_store
+                                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25'
+                                : 'bg-stone-850 text-stone-400 border-stone-750 hover:text-stone-300 hover:border-stone-600'
+                            }`}
+                            title="Haz clic para alternar permiso de Tienda Online"
+                          >
+                            <Store size={10} />
+                            {acc.has_online_store ? 'Tienda Online: SÍ' : 'Tienda Online: NO'}
+                          </button>
+                        </div>
+                      </div>
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
                         acc.status === 'active' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
                         acc.status === 'trial' ? 'bg-blue-500/15 text-blue-400 border-blue-500/30' :
@@ -301,12 +500,25 @@ export default function AccountsSection() {
                       </span>
                     </td>
 
-                    <td className="py-3.5 px-4 text-stone-400 text-[11px]">
+                    <td className="py-3 px-4 text-stone-400 text-[11px]">
                       {new Date(acc.createdAt).toLocaleDateString()}
                     </td>
 
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="py-3 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
+                        {/* Botón Tienda Online */}
+                        <button
+                          onClick={() => handleToggleStorePermission(acc)}
+                          className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                            acc.has_online_store
+                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20'
+                              : 'bg-stone-800 border-stone-700 text-stone-400 hover:text-white'
+                          }`}
+                          title={acc.has_online_store ? 'Deshabilitar Tienda Online' : 'Habilitar Tienda Online'}
+                        >
+                          <Store size={14} />
+                        </button>
+
                         {/* Botón Suspender / Reactivar */}
                         <button
                           onClick={() => handleToggleSuspend(acc)}
@@ -570,6 +782,55 @@ export default function AccountsSection() {
                   onChange={(e) => setEditingAccount({ ...editingAccount, address: e.target.value })}
                   className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white focus:border-amber-500 outline-none"
                 />
+              </div>
+
+              {/* Permisos y Módulos Adicionales */}
+              <div className="pt-3 border-t border-stone-800 space-y-2.5">
+                <label className="text-stone-200 font-bold block text-xs">Permisos & Módulos Adicionales</label>
+
+                {/* Switch Tienda Online */}
+                <div className="p-3 bg-stone-950 border border-stone-800 rounded-2xl flex items-center justify-between">
+                  <div>
+                    <div className="flex items-center gap-1.5 font-bold text-white text-xs">
+                      <Store size={14} className={editingAccount.has_online_store ? "text-emerald-400" : "text-stone-500"} />
+                      <span>Tienda Online & Carta Digital</span>
+                    </div>
+                    <p className="text-[10px] text-stone-400 mt-0.5">
+                      Habilita la sección de tienda web en /t/{editingAccount.slug} y pedidos por WhatsApp.
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer ml-3 shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingAccount.has_online_store)}
+                      onChange={(e) => setEditingAccount({ ...editingAccount, has_online_store: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-10 h-5 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-emerald-500"></div>
+                  </label>
+                </div>
+
+                {/* Switch Facturación Electrónica */}
+                <div className="p-3 bg-stone-950 border border-stone-800 rounded-2xl flex items-center justify-between">
+                  <div>
+                    <div className="flex items-center gap-1.5 font-bold text-white text-xs">
+                      <Receipt size={14} className={editingAccount.has_billing_permission ? "text-blue-400" : "text-stone-500"} />
+                      <span>Facturación Electrónica SUNAT (PSE)</span>
+                    </div>
+                    <p className="text-[10px] text-stone-400 mt-0.5">
+                      Habilita la emisión oficial de Boletas y Facturas electrónicas.
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer ml-3 shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingAccount.has_billing_permission)}
+                      onChange={(e) => setEditingAccount({ ...editingAccount, has_billing_permission: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-10 h-5 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500"></div>
+                  </label>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-800">

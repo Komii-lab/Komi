@@ -136,20 +136,90 @@ export default function UserProfitsSection() {
         </span>
       </div>
 
-      {/* Tabla del Ranking Comercial */}
-      <div className="rounded-3xl bg-stone-900/80 border border-stone-800 overflow-hidden shadow-xl">
-        <div className="overflow-x-auto">
+      {/* Tabla del Ranking Comercial: Tarjetas en móvil + Tabla en Tablet/Desktop */}
+      <div className="rounded-2xl sm:rounded-3xl bg-stone-900/80 border border-stone-800 overflow-hidden shadow-xl">
+        {/* VISTA MÓVIL (< 768px): Tarjetas táctiles individuales */}
+        <div className="md:hidden divide-y divide-stone-800/80">
+          {loading ? (
+            <div className="py-12 text-center text-stone-500 flex flex-col items-center gap-2">
+              <div className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+              <span className="text-xs">Calculando márgenes...</span>
+            </div>
+          ) : filteredProfits.length === 0 ? (
+            <div className="py-12 text-center text-stone-500 text-xs px-4">
+              No se encontraron tiendas en el ranking.
+            </div>
+          ) : (
+            filteredProfits.map((item, idx) => (
+              <div key={item.accountId} className="p-4 space-y-3 hover:bg-stone-850/40 transition-colors">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className={`w-7 h-7 rounded-xl flex items-center justify-center font-bold text-xs shrink-0 ${
+                      idx === 0 ? "bg-amber-500/20 text-amber-300 border border-amber-500/40" :
+                      idx === 1 ? "bg-stone-400/20 text-stone-200 border border-stone-400/40" :
+                      idx === 2 ? "bg-amber-700/20 text-amber-500 border border-amber-700/40" :
+                      "bg-stone-800 text-stone-400 border border-stone-700"
+                    }`}>
+                      #{idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <span className="font-bold text-white text-sm block truncate">{item.accountName}</span>
+                      <span className="text-[11px] font-mono text-stone-400">/{item.slug}</span>
+                    </div>
+                  </div>
+
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-800 text-stone-300 border border-stone-700 shrink-0">
+                    {item.planName}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-3 gap-2 text-center bg-stone-950/60 p-2.5 rounded-xl border border-stone-800/60 text-xs">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-stone-500 block">Facturado</span>
+                    <span className="font-bold text-white text-xs sm:text-sm">S/ {item.totalRevenue.toLocaleString()}</span>
+                    <span className="text-[10px] text-stone-400 block">{item.totalSalesCount} vts</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-stone-500 block">Margen (S/)</span>
+                    <span className="font-bold text-emerald-400 text-xs sm:text-sm">S/ {item.commercialMargin.toLocaleString()}</span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-stone-500 block">Margen (%)</span>
+                    <span className="font-bold text-emerald-400 text-xs sm:text-sm">{item.marginPercentage}%</span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between pt-1">
+                  <span className="text-[11px] text-stone-400 font-mono">
+                    Costo est: S/ {item.estimatedCost.toLocaleString()}
+                  </span>
+
+                  <button
+                    onClick={() => setSelectedAccountId(item.accountId)}
+                    className="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-400 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
+                  >
+                    <Glasses size={15} />
+                    <span>Ver Binoculares 🥽</span>
+                  </button>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* VISTA TABLET & DESKTOP (>= 768px): Tabla amplia */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-stone-950/70 border-b border-stone-800 text-stone-400 uppercase font-semibold">
+            <thead className="bg-stone-950/70 border-b border-stone-800 text-stone-400 uppercase font-semibold text-[11px]">
               <tr>
-                <th className="py-3.5 px-4"># Puesto / Tienda</th>
-                <th className="py-3.5 px-4 text-center">Plan</th>
-                <th className="py-3.5 px-4 text-center">Ventas</th>
-                <th className="py-3.5 px-4 text-right">Ingresos Brutos</th>
-                <th className="py-3.5 px-4 text-right">Costo Estimado</th>
-                <th className="py-3.5 px-4 text-right">Margen (S/)</th>
-                <th className="py-3.5 px-4 text-center">Margen (%)</th>
-                <th className="py-3.5 px-4 text-center">Radiografía</th>
+                <th className="py-3 px-4"># Puesto / Tienda</th>
+                <th className="py-3 px-4 text-center">Plan</th>
+                <th className="py-3 px-4 text-center">Ventas</th>
+                <th className="py-3 px-4 text-right">Ingresos Brutos</th>
+                <th className="py-3 px-4 text-right">Costo Estimado</th>
+                <th className="py-3 px-4 text-right">Margen (S/)</th>
+                <th className="py-3 px-4 text-center">Margen (%)</th>
+                <th className="py-3 px-4 text-center">Radiografía</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-800/80">
@@ -171,7 +241,7 @@ export default function UserProfitsSection() {
               ) : (
                 filteredProfits.map((item, idx) => (
                   <tr key={item.accountId} className="hover:bg-stone-850/50 transition-colors">
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
                         <span className={`w-6 h-6 rounded-full flex items-center justify-center font-bold text-xs shrink-0 ${
                           idx === 0 ? "bg-amber-500/20 text-amber-300 border border-amber-500/40" :
@@ -188,36 +258,36 @@ export default function UserProfitsSection() {
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 text-center">
+                    <td className="py-3 px-4 text-center">
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-800 text-stone-300 border border-stone-700">
                         {item.planName}
                       </span>
                     </td>
 
-                    <td className="py-3.5 px-4 text-center font-semibold text-stone-200">
+                    <td className="py-3 px-4 text-center font-semibold text-stone-200">
                       {item.totalSalesCount} pedidos
                     </td>
 
-                    <td className="py-3.5 px-4 text-right font-bold text-white text-sm">
+                    <td className="py-3 px-4 text-right font-bold text-white text-sm">
                       S/ {item.totalRevenue.toLocaleString()}
                     </td>
 
-                    <td className="py-3.5 px-4 text-right text-stone-400 font-mono">
+                    <td className="py-3 px-4 text-right text-stone-400 font-mono">
                       S/ {item.estimatedCost.toLocaleString()}
                     </td>
 
-                    <td className="py-3.5 px-4 text-right font-bold text-emerald-400 text-sm">
+                    <td className="py-3 px-4 text-right font-bold text-emerald-400 text-sm">
                       S/ {item.commercialMargin.toLocaleString()}
                     </td>
 
-                    <td className="py-3.5 px-4 text-center">
+                    <td className="py-3 px-4 text-center">
                       <span className="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
                         {item.marginPercentage}%
                       </span>
                     </td>
 
                     {/* BOTÓN DE BINOCULARES 🥽 */}
-                    <td className="py-3.5 px-4 text-center">
+                    <td className="py-3 px-4 text-center">
                       <button
                         onClick={() => setSelectedAccountId(item.accountId)}
                         className="p-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-400 hover:text-cyan-300 shadow-sm shadow-cyan-500/10 transition-all cursor-pointer group"

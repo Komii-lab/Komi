@@ -250,7 +250,7 @@ export default function PresetBannersSection() {
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3 w-full sm:w-auto">
           <button
             type="button"
             onClick={fetchBanners}
@@ -264,7 +264,7 @@ export default function PresetBannersSection() {
           <button
             type="button"
             onClick={handleOpenCreateModal}
-            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-bold text-xs sm:text-sm flex items-center gap-2 shadow-lg shadow-amber-500/20 transition cursor-pointer"
+            className="flex-1 sm:flex-initial px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-stone-950 font-bold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20 transition cursor-pointer"
           >
             <Plus size={16} />
             <span>Nueva Portada Predeterminada</span>
@@ -273,7 +273,7 @@ export default function PresetBannersSection() {
       </div>
 
       {/* TARJETAS RESUMEN */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         <div className="p-4 rounded-2xl bg-stone-900/80 border border-stone-800 space-y-1">
           <span className="text-xs text-stone-400">Total de Portadas</span>
           <p className="text-2xl font-black text-white">{banners.length}</p>
@@ -318,7 +318,7 @@ export default function PresetBannersSection() {
           </button>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
           {banners.map((banner) => (
             <div
               key={banner.id}
@@ -456,8 +456,8 @@ export default function PresetBannersSection() {
 
       {/* MODAL CREAR / EDITAR PORTADA */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-stone-900 border border-stone-800 rounded-3xl max-w-xl w-full p-6 sm:p-7 space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl max-w-xl w-full p-4 sm:p-6 sm:p-7 space-y-5 sm:space-y-6 shadow-2xl animate-in zoom-in-95 duration-150 max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center justify-between pb-3 border-b border-stone-800">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">

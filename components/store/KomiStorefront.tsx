@@ -840,7 +840,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
       {/* 5. FLOATING BOTTOM CART BAR (Aparece cuando hay productos) */}
       {getItemCount() > 0 && (
-        <div className="fixed bottom-4 inset-x-3 sm:inset-x-auto sm:right-6 sm:w-[420px] z-40 animate-in fade-in slide-in-from-bottom-4 duration-200">
+        <div className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] inset-x-3 sm:inset-x-auto sm:right-6 sm:w-[420px] z-40 animate-in fade-in slide-in-from-bottom-4 duration-200">
           <button
             type="button"
             onClick={() => setIsCheckoutOpen(true)}
@@ -945,7 +945,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       {isCheckoutOpen && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
           <div
-            className="w-full sm:max-w-lg bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[92vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200"
+            className="w-full sm:max-w-lg bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90dvh] sm:max-h-[85vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header del Carrito */}
@@ -970,7 +970,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             </div>
 
             {/* Formulario de Checkout */}
-            <form onSubmit={handleSendWhatsAppOrder} className="flex-1 overflow-y-auto p-4 space-y-4">
+            <form onSubmit={handleSendWhatsAppOrder} className="flex-1 overflow-y-auto p-4 space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
               {/* 1. Lista de Productos */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between text-xs text-stone-400 font-semibold px-1">

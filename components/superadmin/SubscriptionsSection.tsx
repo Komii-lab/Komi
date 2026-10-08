@@ -320,19 +320,134 @@ export default function SubscriptionsSection() {
         </div>
       </div>
 
-      {/* Tabla de Suscripciones */}
-      <div className="rounded-3xl bg-stone-900/80 border border-stone-800 overflow-hidden shadow-xl">
-        <div className="overflow-x-auto">
+      {/* Tabla de Suscripciones: Tarjetas en móvil + Tabla en Tablet/Desktop */}
+      <div className="rounded-2xl sm:rounded-3xl bg-stone-900/80 border border-stone-800 overflow-hidden shadow-xl">
+        {/* VISTA MÓVIL (< 768px): Tarjetas táctiles individuales */}
+        <div className="md:hidden divide-y divide-stone-800/80">
+          {loading ? (
+            <div className="py-12 text-center text-stone-500 flex flex-col items-center gap-2">
+              <div className="w-6 h-6 border-2 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+              <span className="text-xs">Cargando estado de suscripciones...</span>
+            </div>
+          ) : filteredSubs.length === 0 ? (
+            <div className="py-12 text-center text-stone-500 text-xs px-4">
+              No se encontraron suscripciones registradas.
+            </div>
+          ) : (
+            filteredSubs.map((sub) => (
+              <div key={sub.id} className="p-4 space-y-3 hover:bg-stone-850/40 transition-colors">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <span className="font-bold text-white text-sm block truncate">{sub.accountName}</span>
+                    <span className="text-[11px] font-mono text-stone-400 block truncate">{sub.id}</span>
+                  </div>
+
+                  <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${
+                    sub.status === 'active' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
+                    sub.status === 'trial' ? 'bg-blue-500/15 text-blue-400 border-blue-500/30' :
+                    sub.status === 'paused' ? 'bg-amber-500/15 text-amber-400 border-amber-500/30' :
+                    sub.status === 'canceled' ? 'bg-stone-800 text-stone-400 border-stone-700' :
+                    'bg-rose-500/15 text-rose-400 border-rose-500/30'
+                  }`}>
+                    {sub.status === 'active' ? 'Activa' :
+                     sub.status === 'trial' ? 'En Prueba' :
+                     sub.status === 'paused' ? 'Pausada' :
+                     sub.status === 'canceled' ? 'Cancelada' : 'Vencida'}
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs bg-stone-950/60 p-2.5 rounded-xl border border-stone-800/60">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-stone-500 block">Plan & Ciclo</span>
+                    <span className="font-semibold text-stone-200 block truncate">{sub.planName}</span>
+                    <span className="text-[10px] uppercase font-mono text-stone-400">
+                      {sub.billingCycle === 'annual' ? 'Anual' : 'Mensual'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-stone-500 block">Precio & Renovación</span>
+                    <span className="font-bold text-white text-sm">S/ {sub.price.toFixed(2)}</span>
+                    <span className="text-[10px] text-stone-400 block truncate">
+                      {new Date(sub.nextBillingDate).toLocaleDateString()}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Botones de acción táctiles */}
+                <div className="flex items-center justify-between gap-1.5 pt-1">
+                  <button
+                    onClick={() => handleOpenEditModal(sub)}
+                    className="flex-1 py-2 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <SlidersHorizontal size={14} />
+                    <span>Gestionar</span>
+                  </button>
+
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      onClick={() => handleOpenSunat(sub.accountId)}
+                      className="p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/30 transition-colors cursor-pointer"
+                      title="SUNAT"
+                    >
+                      <Receipt size={15} />
+                    </button>
+
+                    <button
+                      onClick={() => handleQuickExtend(sub, 30)}
+                      className="px-2.5 py-2 rounded-xl bg-purple-500/10 text-purple-400 border border-purple-500/30 transition-colors cursor-pointer text-[11px] font-bold"
+                      title="Prórroga +30 días"
+                    >
+                      +30d
+                    </button>
+
+                    {sub.status === 'active' && (
+                      <button
+                        onClick={() => handleUpdateStatus(sub.id, 'paused', `¿Pausar la suscripción de "${sub.accountName}"?`)}
+                        className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 transition-colors cursor-pointer"
+                        title="Pausar"
+                      >
+                        <PauseCircle size={15} />
+                      </button>
+                    )}
+
+                    {sub.status === 'paused' && (
+                      <button
+                        onClick={() => handleUpdateStatus(sub.id, 'active', `¿Reanudar suscripción de "${sub.accountName}"?`)}
+                        className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 transition-colors cursor-pointer"
+                        title="Reanudar"
+                      >
+                        <PlayCircle size={15} />
+                      </button>
+                    )}
+
+                    {sub.status !== 'canceled' && (
+                      <button
+                        onClick={() => handleUpdateStatus(sub.id, 'canceled', `¿Cancelar la suscripción de "${sub.accountName}"?`)}
+                        className="p-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 transition-colors cursor-pointer"
+                        title="Cancelar"
+                      >
+                        <XCircle size={15} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* VISTA TABLET & DESKTOP (>= 768px): Tabla amplia */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead className="bg-stone-950/70 border-b border-stone-800 text-stone-400 uppercase font-semibold">
+            <thead className="bg-stone-950/70 border-b border-stone-800 text-stone-400 uppercase font-semibold text-[11px]">
               <tr>
-                <th className="py-3.5 px-4">Cliente / Empresa</th>
-                <th className="py-3.5 px-4">Plan Asociado</th>
-                <th className="py-3.5 px-4">Ciclo</th>
-                <th className="py-3.5 px-4">Precio Actual</th>
-                <th className="py-3.5 px-4">Estado</th>
-                <th className="py-3.5 px-4">Próxima Renovación</th>
-                <th className="py-3.5 px-4 text-right">Acciones de Cobro y Control</th>
+                <th className="py-3 px-4">Cliente / Empresa</th>
+                <th className="py-3 px-4">Plan Asociado</th>
+                <th className="py-3 px-4">Ciclo</th>
+                <th className="py-3 px-4">Precio Actual</th>
+                <th className="py-3 px-4">Estado</th>
+                <th className="py-3 px-4">Próxima Renovación</th>
+                <th className="py-3 px-4 text-right">Acciones de Cobro y Control</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-800/80">
@@ -354,28 +469,28 @@ export default function SubscriptionsSection() {
               ) : (
                 filteredSubs.map((sub) => (
                   <tr key={sub.id} className="hover:bg-stone-850/50 transition-colors">
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       <div>
                         <span className="font-bold text-white text-sm block">{sub.accountName}</span>
                         <span className="text-[11px] font-mono text-stone-400">{sub.id}</span>
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       <span className="font-semibold text-stone-200">{sub.planName}</span>
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       <span className="px-2 py-0.5 rounded-full text-[10px] uppercase font-bold bg-stone-800 text-stone-300 border border-stone-700">
                         {sub.billingCycle === 'annual' ? 'Anual' : 'Mensual'}
                       </span>
                     </td>
 
-                    <td className="py-3.5 px-4 font-bold text-white text-sm">
+                    <td className="py-3 px-4 font-bold text-white text-sm">
                       S/ {sub.price.toFixed(2)}
                     </td>
 
-                    <td className="py-3.5 px-4">
+                    <td className="py-3 px-4">
                       <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${
                         sub.status === 'active' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
                         sub.status === 'trial' ? 'bg-blue-500/15 text-blue-400 border-blue-500/30' :
@@ -390,15 +505,15 @@ export default function SubscriptionsSection() {
                       </span>
                     </td>
 
-                    <td className="py-3.5 px-4 text-stone-400 text-[11px]">
+                    <td className="py-3 px-4 text-stone-400 text-[11px]">
                       <div className="flex items-center gap-1.5">
                         <Calendar size={12} className="text-stone-500" />
                         <span>{new Date(sub.nextBillingDate).toLocaleDateString()}</span>
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-4 text-right">
-                      <div className="flex items-center justify-end gap-1.5">
+                    <td className="py-3 px-4 text-right">
+                      <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
                         {/* BOTÓN GESTIONAR COMPLETO (Plan, Tiempo, Estado) */}
                         <button
                           onClick={() => handleOpenEditModal(sub)}

@@ -27,7 +27,8 @@ import {
   X,
   CreditCard,
   Building2,
-  Users
+  Users,
+  ArrowLeft
 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth";
 
@@ -60,6 +61,7 @@ interface PaymentMethodSummary {
   name: string;
   key: string;
   amount: number;
+  count?: number;
   percent: number;
   color: string;
 }
@@ -72,10 +74,36 @@ export default function CashRegisterSection() {
   const [activeTab, setActiveTab] = useState<"dashboard" | "ventas" | "egresos" | "cierres">("dashboard");
 
   useEffect(() => {
-    if (urlTab === "egresos" || urlTab === "ventas" || urlTab === "cierres" || urlTab === "dashboard") {
+    if (urlTab === "egresos" || urlTab === "ventas" || urlTab === "cierres") {
       setActiveTab(urlTab as any);
+    } else {
+      setActiveTab("dashboard");
     }
   }, [urlTab]);
+
+  const handleGoToEgresos = (type: "egreso" | "ingreso" | "adelanto" = "egreso") => {
+    setInlineType(type);
+    if (type === "adelanto") {
+      setInlineCategory("Adelanto a Personal");
+    } else {
+      setInlineCategory("Otro");
+    }
+    setActiveTab("egresos");
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", "egresos");
+      window.history.pushState({}, "", url.toString());
+    }
+  };
+
+  const handleGoToCaja = () => {
+    setActiveTab("dashboard");
+    if (typeof window !== "undefined") {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("tab");
+      window.history.pushState({}, "", url.toString());
+    }
+  };
 
   // Datos de la API
   const [isOpen, setIsOpen] = useState(false);
@@ -100,11 +128,11 @@ export default function CashRegisterSection() {
   const [egresosList, setEgresosList] = useState<CashMovement[]>([]);
   const [recentSales, setRecentSales] = useState<RecentSale[]>([]);
   const [closedShifts, setClosedShifts] = useState<any[]>([]);
+  const [waiterSales, setWaiterSales] = useState<Array<{ name: string; count: number; total: number }>>([]);
+  const [closeModalTab, setCloseModalTab] = useState<"arqueo" | "metodos" | "meseros">("arqueo");
 
   // Modales
   const [showOpenModal, setShowOpenModal] = useState(false);
-  const [showEgresoModal, setShowEgresoModal] = useState(false);
-  const [showIngresoModal, setShowIngresoModal] = useState(false);
   const [showCloseModal, setShowCloseModal] = useState(false);
   const [selectedSale, setSelectedSale] = useState<RecentSale | null>(null);
 
@@ -145,6 +173,7 @@ export default function CashRegisterSection() {
         setActiveShift(data.activeShift || null);
         if (data.summary) setSummary(data.summary);
         if (data.paymentMethods) setPaymentMethods(data.paymentMethods);
+        if (data.waiterSales) setWaiterSales(data.waiterSales);
         if (data.egresosList) setEgresosList(data.egresosList);
         if (data.recentSales) setRecentSales(data.recentSales);
         if (data.closedShifts) setClosedShifts(data.closedShifts);
@@ -155,6 +184,18 @@ export default function CashRegisterSection() {
       setLoading(false);
     }
   };
+
+  const computedWaiters = useMemo(() => {
+    if (waiterSales && waiterSales.length > 0) return waiterSales;
+    const map: Record<string, { name: string; count: number; total: number }> = {};
+    recentSales.forEach((s) => {
+      const w = (s.cashier || "Caja / Mostrador").trim();
+      if (!map[w]) map[w] = { name: w, count: 0, total: 0 };
+      map[w].count += 1;
+      map[w].total += s.amount;
+    });
+    return Object.values(map).sort((a, b) => b.total - a.total);
+  }, [waiterSales, recentSales]);
 
   useEffect(() => {
     fetchCashData();
@@ -249,8 +290,6 @@ export default function CashRegisterSection() {
         }),
       });
       if (res.ok) {
-        setShowEgresoModal(false);
-        setShowIngresoModal(false);
         setMovementAmountInput("");
         setMovementReasonInput("");
         await fetchCashData();
@@ -367,7 +406,18 @@ export default function CashRegisterSection() {
         <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 pb-2">
           {/* Título y Selector de Caja */}
           <div>
-            <h2 className="text-2xl font-bold text-white tracking-tight">Egresos</h2>
+            <div className="flex items-center gap-3 mb-1">
+              <button
+                type="button"
+                onClick={handleGoToCaja}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-300 text-xs font-semibold transition-all cursor-pointer shadow-sm"
+                title="Volver al panel principal de caja"
+              >
+                <ArrowLeft size={13} />
+                <span>Volver a Caja</span>
+              </button>
+              <h2 className="text-2xl font-bold text-white tracking-tight">Egresos</h2>
+            </div>
             <p className="text-xs text-stone-400 mt-1">
               Egresos operativos, adelantos de personal e ingresos extras. Salen o entran de la caja abierta.
             </p>
@@ -463,37 +513,19 @@ export default function CashRegisterSection() {
                 <span>Abrir Caja</span>
               </button>
             ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => setShowIngresoModal(true)}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-stone-900 hover:bg-stone-800 border border-stone-700/80 text-emerald-400 rounded-xl text-xs font-bold transition-all cursor-pointer"
-                >
-                  <Plus size={14} />
-                  <span>Ingreso</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setShowEgresoModal(true)}
-                  className="flex items-center gap-1.5 px-3 py-2 bg-stone-900 hover:bg-stone-800 border border-stone-700/80 text-rose-400 rounded-xl text-xs font-bold transition-all cursor-pointer"
-                >
-                  <Minus size={14} />
-                  <span>Egreso</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCountedCashInput(summary.totalInCash.toFixed(2));
-                    setShowCloseModal(true);
-                  }}
-                  className="flex items-center gap-2 px-3.5 py-2 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-900/30 transition-all cursor-pointer"
-                >
-                  <Lock size={14} />
-                  <span>Cerrar Caja</span>
-                </button>
-              </>
+              <button
+                type="button"
+                onClick={() => {
+                  setCountedCashInput(summary.totalInCash.toFixed(2));
+                  setCloseModalTab("arqueo");
+                  setShowCloseModal(true);
+                }}
+                className="flex items-center gap-2 px-3.5 py-2 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-900/30 transition-all cursor-pointer"
+                title="Arqueo de efectivo y cierre del turno"
+              >
+                <Lock size={14} />
+                <span>Cerrar Caja</span>
+              </button>
             )}
           </div>
         </div>
@@ -751,17 +783,18 @@ export default function CashRegisterSection() {
               <div className="pt-2 flex items-center gap-3">
                 <button
                   type="button"
-                  onClick={() => setShowEgresoModal(true)}
-                  className="flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold transition-all text-center cursor-pointer shadow-md shadow-blue-900/30"
+                  onClick={() => handleGoToEgresos("egreso")}
+                  className="flex-1 py-2.5 px-4 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold transition-all text-center cursor-pointer shadow-md shadow-rose-900/30 flex items-center justify-center gap-2"
                 >
-                  Registrar Egreso
+                  <ArrowDownRight size={15} />
+                  <span>Registrar Egreso o Adelanto</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveTab("egresos")}
+                  onClick={() => handleGoToEgresos("egreso")}
                   className="py-2.5 px-4 bg-stone-900 hover:bg-stone-800 border border-stone-700/80 text-stone-300 rounded-xl text-xs font-bold transition-all text-center cursor-pointer"
                 >
-                  Ir a Egresos
+                  Ver Historial
                 </button>
               </div>
             </div>
@@ -1370,258 +1403,303 @@ export default function CashRegisterSection() {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* MODAL 2: REGISTRAR EGRESO DE CAJA CHICA                                   */}
-      {/* ========================================================================= */}
-      {showEgresoModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-stone-900 border border-stone-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-2 border-b border-stone-800">
-              <div className="flex items-center gap-2">
-                <Minus className="text-rose-400" size={20} />
-                <h3 className="text-base font-bold text-white">Registrar Egreso / Adelanto</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowEgresoModal(false)}
-                className="text-stone-400 hover:text-white"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-stone-300 block mb-1">
-                  Monto que sale de caja (S/)
-                </label>
-                <input
-                  type="number"
-                  step="0.50"
-                  required
-                  value={movementAmountInput}
-                  onChange={(e) => setMovementAmountInput(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-stone-950 border border-stone-800 text-rose-400 font-mono text-base font-bold focus:outline-none focus:border-rose-500"
-                  placeholder="0.00"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-stone-300 block mb-1">Categoría</label>
-                <select
-                  value={movementCategoryInput}
-                  onChange={(e) => setMovementCategoryInput(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-stone-950 border border-stone-800 text-white text-xs font-medium focus:outline-none focus:border-rose-500"
-                >
-                  <option value="Insumos">Insumos de Cocina / Bar</option>
-                  <option value="Servicios">Gas / Limpieza / Servicios</option>
-                  <option value="Personal">Adelanto a Personal</option>
-                  <option value="Retiro">Retiro a Gerencia / Caja Fuerte</option>
-                  <option value="Otros">Otros</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-stone-300 block mb-1">
-                  Motivo / Concepto
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={movementReasonInput}
-                  onChange={(e) => setMovementReasonInput(e.target.value)}
-                  placeholder="Ej. Compra de limones y hielo urgente"
-                  className="w-full px-3 py-2.5 rounded-xl bg-stone-950 border border-stone-800 text-white text-xs font-medium focus:outline-none focus:border-rose-500"
-                />
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowEgresoModal(false)}
-                  className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-bold transition-all"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAddMovement("egreso")}
-                  disabled={submitting || !movementAmountInput}
-                  className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all disabled:opacity-50"
-                >
-                  {submitting ? "Guardando..." : "Guardar Egreso"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ========================================================================= */}
-      {/* MODAL 3: REGISTRAR INGRESO EXTRA                                          */}
-      {/* ========================================================================= */}
-      {showIngresoModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-stone-900 border border-stone-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-2 border-b border-stone-800">
-              <div className="flex items-center gap-2">
-                <Plus className="text-emerald-400" size={20} />
-                <h3 className="text-base font-bold text-white">Registrar Ingreso de Efectivo</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowIngresoModal(false)}
-                className="text-stone-400 hover:text-white"
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-stone-300 block mb-1">
-                  Monto que ingresa (S/)
-                </label>
-                <input
-                  type="number"
-                  step="0.50"
-                  required
-                  value={movementAmountInput}
-                  onChange={(e) => setMovementAmountInput(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-stone-950 border border-stone-800 text-emerald-400 font-mono text-base font-bold focus:outline-none focus:border-emerald-500"
-                  placeholder="0.00"
-                />
-              </div>
-
-              <div>
-                <label className="text-xs font-semibold text-stone-300 block mb-1">
-                  Motivo / Concepto
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={movementReasonInput}
-                  onChange={(e) => setMovementReasonInput(e.target.value)}
-                  placeholder="Ej. Aporte de monedas para sencillo"
-                  className="w-full px-3 py-2.5 rounded-xl bg-stone-950 border border-stone-800 text-white text-xs font-medium focus:outline-none focus:border-emerald-500"
-                />
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShowIngresoModal(false)}
-                  className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-bold transition-all"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleAddMovement("ingreso")}
-                  disabled={submitting || !movementAmountInput}
-                  className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all disabled:opacity-50"
-                >
-                  {submitting ? "Guardando..." : "Guardar Ingreso"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Los registros de Egreso e Ingreso ahora se realizan directamente en la vista completa de Egresos */}
 
       {/* ========================================================================= */}
       {/* MODAL 4: ARQUEO Y CIERRE DE CAJA                                          */}
       {/* ========================================================================= */}
       {showCloseModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-stone-900 border border-stone-800 rounded-2xl max-w-lg w-full p-6 space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
-            <div className="flex items-center justify-between pb-2 border-b border-stone-800">
-              <div className="flex items-center gap-2">
-                <Lock className="text-rose-400" size={20} />
-                <h3 className="text-base font-bold text-white">Arqueo y Cierre de Turno</h3>
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-stone-900 border border-stone-800 rounded-2xl max-w-2xl w-full my-auto shadow-2xl flex flex-col max-h-[92vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            {/* Header del Modal */}
+            <div className="px-5 py-4 border-b border-stone-800 flex items-center justify-between bg-stone-900/90 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400">
+                  <Lock size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    Arqueo y Cierre de Turno
+                  </h3>
+                  <p className="text-xs text-stone-400 flex items-center gap-2">
+                    <span>Cajero: <strong className="text-stone-300">{activeShift?.cashierName || user?.name || "Cajero Principal"}</strong></span>
+                    <span>•</span>
+                    <span>Apertura: {activeShift?.openedAt ? new Date(activeShift.openedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : "Hoy"}</span>
+                  </p>
+                </div>
               </div>
               <button
                 type="button"
                 onClick={() => setShowCloseModal(false)}
-                className="text-stone-400 hover:text-white"
+                className="text-stone-400 hover:text-white p-1 rounded-lg hover:bg-stone-800 transition-colors"
               >
-                <X size={18} />
+                <X size={20} />
               </button>
             </div>
 
-            {/* Resumen del Balance de Arqueo */}
-            <div className="p-4 rounded-xl bg-stone-950/80 border border-stone-800 space-y-2 text-xs">
-              <div className="flex justify-between">
-                <span className="text-stone-400">Fondo Inicial:</span>
-                <span className="font-mono text-white">S/{summary.initialAmount.toFixed(2)}</span>
+            {/* KPIs Rápidos del Turno */}
+            <div className="px-5 py-3 bg-stone-950/60 border-b border-stone-800 grid grid-cols-3 gap-2 shrink-0">
+              <div className="p-2.5 rounded-xl bg-stone-900/80 border border-stone-800">
+                <span className="text-[10px] uppercase font-bold text-stone-400 block tracking-wider">Total Ventas</span>
+                <span className="text-base font-extrabold text-white font-mono">S/{summary.totalSales.toFixed(2)}</span>
+                <span className="text-[10px] text-stone-500 block">{summary.salesCount} pedidos</span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-stone-400">(+) Ventas Efectivo:</span>
-                <span className="font-mono text-emerald-400">
-                  + S/{(paymentMethods.find((p) => p.key === "efectivo")?.amount || 0).toFixed(2)}
+              <div className="p-2.5 rounded-xl bg-stone-900/80 border border-stone-800">
+                <span className="text-[10px] uppercase font-bold text-stone-400 block tracking-wider">Efectivo Gaveta</span>
+                <span className="text-base font-extrabold text-emerald-400 font-mono">S/{summary.totalInCash.toFixed(2)}</span>
+                <span className="text-[10px] text-stone-500 block">Teórico esperado</span>
+              </div>
+              <div className="p-2.5 rounded-xl bg-stone-900/80 border border-stone-800">
+                <span className="text-[10px] uppercase font-bold text-stone-400 block tracking-wider">Medios Digitales</span>
+                <span className="text-base font-extrabold text-blue-400 font-mono">
+                  S/{Math.max(0, summary.totalSales - (paymentMethods.find((p) => p.key === "efectivo")?.amount || 0)).toFixed(2)}
                 </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-stone-400">(+) Ingresos manuales:</span>
-                <span className="font-mono text-emerald-400">+ S/{summary.totalIngresos.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-stone-400">(-) Egresos / Gastos:</span>
-                <span className="font-mono text-rose-400">- S/{summary.totalEgresos.toFixed(2)}</span>
-              </div>
-              {summary.totalAdelantos > 0 && (
-                <div className="flex justify-between">
-                  <span className="text-stone-400">(-) Adelantos al personal:</span>
-                  <span className="font-mono text-amber-400">- S/{summary.totalAdelantos.toFixed(2)}</span>
-                </div>
-              )}
-              <div className="pt-2 border-t border-stone-800 flex justify-between font-bold text-sm">
-                <span className="text-white">Efectivo Esperado en Gaveta:</span>
-                <span className="font-mono text-emerald-400">S/{summary.totalInCash.toFixed(2)}</span>
+                <span className="text-[10px] text-stone-500 block">Yape, Plin, Tarj., etc.</span>
               </div>
             </div>
 
-            <form onSubmit={handleCloseShift} className="space-y-4">
-              <div>
-                <label className="text-xs font-semibold text-stone-300 block mb-1">
-                  Efectivo Real Físico Contado (S/)
-                </label>
-                <input
-                  type="number"
-                  step="0.10"
-                  required
-                  value={countedCashInput}
-                  onChange={(e) => setCountedCashInput(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-stone-950 border border-stone-800 text-white font-mono text-lg font-bold focus:outline-none focus:border-blue-500"
-                  placeholder="0.00"
-                />
-              </div>
+            {/* Selector de Pestañas */}
+            <div className="px-5 pt-3 border-b border-stone-800 flex gap-2 shrink-0 bg-stone-900">
+              <button
+                type="button"
+                onClick={() => setCloseModalTab("arqueo")}
+                className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+                  closeModalTab === "arqueo"
+                    ? "border-emerald-500 text-emerald-400"
+                    : "border-transparent text-stone-400 hover:text-stone-200"
+                }`}
+              >
+                <Wallet size={14} />
+                Arqueo de Efectivo
+              </button>
+              <button
+                type="button"
+                onClick={() => setCloseModalTab("metodos")}
+                className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+                  closeModalTab === "metodos"
+                    ? "border-blue-500 text-blue-400"
+                    : "border-transparent text-stone-400 hover:text-stone-200"
+                }`}
+              >
+                <CreditCard size={14} />
+                Métodos de Pago ({paymentMethods.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setCloseModalTab("meseros")}
+                className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
+                  closeModalTab === "meseros"
+                    ? "border-amber-500 text-amber-400"
+                    : "border-transparent text-stone-400 hover:text-stone-200"
+                }`}
+              >
+                <Users size={14} />
+                Ventas por Mesero ({computedWaiters.length})
+              </button>
+            </div>
 
-              {/* Cálculo de Diferencia */}
-              {countedCashInput && (
-                <div
-                  className={`p-3 rounded-xl border flex items-center justify-between text-xs font-bold ${
-                    Math.abs(parseFloat(countedCashInput) - summary.totalInCash) < 0.05
-                      ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-                      : parseFloat(countedCashInput) > summary.totalInCash
-                      ? "bg-amber-500/10 border-amber-500/30 text-amber-400"
-                      : "bg-rose-500/10 border-rose-500/30 text-rose-400"
-                  }`}
-                >
-                  <span>
-                    {Math.abs(parseFloat(countedCashInput) - summary.totalInCash) < 0.05
-                      ? "¡Cuadre Perfecto!"
-                      : parseFloat(countedCashInput) > summary.totalInCash
-                      ? "Sobrante de Caja:"
-                      : "Faltante de Caja:"}
-                  </span>
-                  <span className="font-mono text-sm">
-                    {parseFloat(countedCashInput) >= summary.totalInCash ? "+" : ""}S/
-                    {(parseFloat(countedCashInput) - summary.totalInCash).toFixed(2)}
-                  </span>
+            {/* Contenido scrolleable del Modal */}
+            <div className="p-5 overflow-y-auto space-y-4 flex-1">
+              {/* TAB 1: ARQUEO DE EFECTIVO */}
+              {closeModalTab === "arqueo" && (
+                <div className="space-y-4 animate-in fade-in duration-150">
+                  {/* Desglose Matemático */}
+                  <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-2 text-xs">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-stone-400 pb-1 border-b border-stone-800/80">
+                      Balance Teórico en Gaveta
+                    </div>
+                    <div className="flex justify-between items-center py-0.5">
+                      <span className="text-stone-400">Fondo Inicial de Caja:</span>
+                      <span className="font-mono text-stone-200 font-semibold">S/{summary.initialAmount.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between items-center py-0.5">
+                      <span className="text-stone-400">(+) Ventas cobradas en Efectivo:</span>
+                      <span className="font-mono text-emerald-400 font-semibold">
+                        + S/{(paymentMethods.find((p) => p.key === "efectivo")?.amount || 0).toFixed(2)}
+                      </span>
+                    </div>
+                    {summary.totalIngresos > 0 && (
+                      <div className="flex justify-between items-center py-0.5">
+                        <span className="text-stone-400">(+) Ingresos manuales en efectivo:</span>
+                        <span className="font-mono text-emerald-400 font-semibold">+ S/{summary.totalIngresos.toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="flex justify-between items-center py-0.5">
+                      <span className="text-stone-400">(-) Egresos / Gastos de caja:</span>
+                      <span className="font-mono text-rose-400 font-semibold">- S/{summary.totalEgresos.toFixed(2)}</span>
+                    </div>
+                    {summary.totalAdelantos > 0 && (
+                      <div className="flex justify-between items-center py-0.5">
+                        <span className="text-stone-400">(-) Adelantos al personal:</span>
+                        <span className="font-mono text-amber-400 font-semibold">- S/{summary.totalAdelantos.toFixed(2)}</span>
+                      </div>
+                    )}
+                    <div className="pt-2.5 mt-1 border-t border-stone-800 flex justify-between items-center font-bold text-sm">
+                      <span className="text-white">Efectivo Teórico Esperado:</span>
+                      <span className="font-mono text-emerald-400 text-base">S/{summary.totalInCash.toFixed(2)}</span>
+                    </div>
+                  </div>
+
+                  {/* Input de Efectivo Real */}
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between items-center">
+                      <label className="text-xs font-semibold text-stone-300">
+                        Efectivo Físico Real Contado en Gaveta (S/)
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setCountedCashInput(summary.totalInCash.toFixed(2))}
+                        className="text-[11px] text-blue-400 hover:text-blue-300 underline font-medium"
+                      >
+                        Copiar esperado (S/{summary.totalInCash.toFixed(2)})
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-500 font-mono font-bold text-sm">S/</span>
+                      <input
+                        type="number"
+                        step="0.10"
+                        required
+                        value={countedCashInput}
+                        onChange={(e) => setCountedCashInput(e.target.value)}
+                        className="w-full pl-9 pr-4 py-2.5 rounded-xl bg-stone-950 border border-stone-800 text-white font-mono text-lg font-bold focus:outline-none focus:border-emerald-500 transition-colors"
+                        placeholder="0.00"
+                        autoFocus
+                      />
+                    </div>
+                  </div>
+
+                  {/* Diagnóstico de Cuadre en Tiempo Real */}
+                  {countedCashInput && (
+                    <div
+                      className={`p-3.5 rounded-xl border flex items-center justify-between text-xs font-bold transition-all ${
+                        Math.abs(parseFloat(countedCashInput) - summary.totalInCash) < 0.05
+                          ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                          : parseFloat(countedCashInput) > summary.totalInCash
+                          ? "bg-amber-500/10 border-amber-500/30 text-amber-400"
+                          : "bg-rose-500/10 border-rose-500/30 text-rose-400"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2">
+                        {Math.abs(parseFloat(countedCashInput) - summary.totalInCash) < 0.05 ? (
+                          <CheckCircle2 size={16} />
+                        ) : (
+                          <AlertCircle size={16} />
+                        )}
+                        <span>
+                          {Math.abs(parseFloat(countedCashInput) - summary.totalInCash) < 0.05
+                            ? "¡Caja Cuadrada Exactamente!"
+                            : parseFloat(countedCashInput) > summary.totalInCash
+                            ? "Sobrante de Efectivo:"
+                            : "Faltante de Efectivo:"}
+                        </span>
+                      </div>
+                      <span className="font-mono text-sm">
+                        {parseFloat(countedCashInput) >= summary.totalInCash ? "+" : ""}S/
+                        {(parseFloat(countedCashInput) - summary.totalInCash).toFixed(2)}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
 
+              {/* TAB 2: DESGLOSE POR MÉTODOS DE PAGO */}
+              {closeModalTab === "metodos" && (
+                <div className="space-y-3 animate-in fade-in duration-150">
+                  <div className="text-xs text-stone-400 mb-2">
+                    Total recaudado por vía electrónica y física durante este turno:
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    {paymentMethods.map((m) => {
+                      const pct = summary.totalSales > 0 ? ((m.amount / summary.totalSales) * 100).toFixed(1) : "0";
+                      return (
+                        <div
+                          key={m.key}
+                          className="p-3 rounded-xl bg-stone-950 border border-stone-800/80 flex flex-col justify-between"
+                        >
+                          <div className="flex items-center justify-between mb-1.5">
+                            <span className="text-xs font-bold text-stone-200 capitalize flex items-center gap-1.5">
+                              {m.key === "efectivo" ? (
+                                <Wallet size={13} className="text-emerald-400" />
+                              ) : (
+                                <CreditCard size={13} className="text-blue-400" />
+                              )}
+                              {m.name || m.key}
+                            </span>
+                            <span className="text-xs font-mono font-bold text-white">
+                              S/{m.amount.toFixed(2)}
+                            </span>
+                          </div>
+                          <div className="space-y-1">
+                            <div className="w-full bg-stone-800 rounded-full h-1.5 overflow-hidden">
+                              <div
+                                className={`h-1.5 rounded-full ${
+                                  m.key === "efectivo" ? "bg-emerald-500" : "bg-blue-500"
+                                }`}
+                                style={{ width: `${Math.min(100, Math.max(0, Number(pct)))}%` }}
+                              />
+                            </div>
+                            <div className="flex justify-between text-[10px] text-stone-500">
+                              <span>{m.count || 0} cobros</span>
+                              <span>{pct}% del total</span>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  {paymentMethods.length === 0 && (
+                    <div className="p-6 text-center text-xs text-stone-500 border border-dashed border-stone-800 rounded-xl">
+                      No se han registrado cobros en el turno actual.
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* TAB 3: VENTAS POR MESERO */}
+              {closeModalTab === "meseros" && (
+                <div className="space-y-3 animate-in fade-in duration-150">
+                  <div className="text-xs text-stone-400 mb-2">
+                    Rendimiento y volumen de ventas generado por cada miembro del personal:
+                  </div>
+                  {computedWaiters.length > 0 ? (
+                    <div className="divide-y divide-stone-800/80 border border-stone-800 rounded-xl overflow-hidden bg-stone-950">
+                      {computedWaiters.map((w, idx) => {
+                        const pct = summary.totalSales > 0 ? ((w.total / summary.totalSales) * 100).toFixed(1) : "0";
+                        return (
+                          <div key={w.name + idx} className="p-3 flex items-center justify-between hover:bg-stone-900/40">
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-xs uppercase">
+                                {w.name.charAt(0) || "M"}
+                              </div>
+                              <div>
+                                <span className="text-xs font-bold text-white block">{w.name}</span>
+                                <span className="text-[11px] text-stone-400">
+                                  {w.count} {w.count === 1 ? "comanda" : "comandas"} atendidas
+                                </span>
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <span className="font-mono text-xs font-bold text-emerald-400 block">
+                                S/{w.total.toFixed(2)}
+                              </span>
+                              <span className="text-[10px] text-stone-500">{pct}% de ventas</span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  ) : (
+                    <div className="p-6 text-center text-xs text-stone-500 border border-dashed border-stone-800 rounded-xl">
+                      No se registraron ventas asignadas a meseros en este turno (todas atendidas directamente en caja).
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {/* Footer con Formulario de Cierre y Acciones */}
+            <form onSubmit={handleCloseShift} className="p-5 border-t border-stone-800 bg-stone-900/90 space-y-3 shrink-0">
               <div>
                 <label className="text-xs font-semibold text-stone-300 block mb-1">
                   Observaciones de Cierre (Opcional)
@@ -1630,25 +1708,26 @@ export default function CashRegisterSection() {
                   rows={2}
                   value={closingNotesInput}
                   onChange={(e) => setClosingNotesInput(e.target.value)}
-                  placeholder="Comentarios adicionales sobre el turno..."
-                  className="w-full px-3 py-2 rounded-xl bg-stone-950 border border-stone-800 text-white text-xs focus:outline-none focus:border-blue-500"
+                  placeholder="Detalles sobre novedades, diferencias o balance del turno..."
+                  className="w-full px-3 py-2 rounded-xl bg-stone-950 border border-stone-800 text-white text-xs focus:outline-none focus:border-rose-500 transition-colors"
                 />
               </div>
 
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="flex items-center justify-end gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowCloseModal(false)}
-                  className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-bold transition-all"
+                  className="px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs font-bold transition-all"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all disabled:opacity-50"
+                  className="px-5 py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold transition-all disabled:opacity-50 flex items-center gap-2 shadow-lg shadow-rose-950/40"
                 >
-                  {submitting ? "Cerrando..." : "Confirmar Cierre de Turno"}
+                  <Lock size={14} />
+                  {submitting ? "Cerrando turno..." : "Confirmar Cierre de Turno"}
                 </button>
               </div>
             </form>

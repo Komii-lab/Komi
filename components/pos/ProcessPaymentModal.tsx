@@ -25,6 +25,7 @@ import {
   User,
   AlertCircle,
   FileText,
+  Lock,
 } from "lucide-react";
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
 import ReceiptPrintModal from "@/components/pos/ReceiptPrintModal";
@@ -42,6 +43,7 @@ export interface ProcessPaymentModalProps {
   subtotal?: number;
   orderTitle?: string; // Ej: "Mesa 4" o "Venta en Caja"
   customerName?: string;
+  hasBillingPermission?: boolean;
   initialCustomerDoc?: {
     type: 'dni' | 'ruc' | 'ninguno';
     number: string;
@@ -81,15 +83,37 @@ export default function ProcessPaymentModal({
   subtotal,
   orderTitle = "Comanda",
   customerName = "Cliente General",
+  hasBillingPermission: propHasBillingPermission,
   initialCustomerDoc = null,
-  initialDocType = "BOLETA",
+  initialDocType = "NTV",
   initialPaymentMethod = "Efectivo",
   onConfirm,
   isSubmitting = false,
   items = [],
 }: ProcessPaymentModalProps) {
+  // Estado reactivo de permisos de facturación SUNAT
+  const [internalBillingPermission, setInternalBillingPermission] = useState<boolean>(() => {
+    if (typeof propHasBillingPermission === "boolean") return propHasBillingPermission;
+    if (typeof window !== "undefined") {
+      try {
+        const stored = localStorage.getItem("komi_has_billing_permission");
+        if (stored !== null) return stored === "true";
+      } catch {}
+    }
+    return false;
+  });
+
+  const effectiveBillingPermission = typeof propHasBillingPermission === "boolean"
+    ? propHasBillingPermission
+    : internalBillingPermission;
+
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethodType>(initialPaymentMethod);
-  const [docType, setDocType] = useState<DocumentType>(initialDocType);
+  const [docType, setDocType] = useState<DocumentType>(() => {
+    if (!effectiveBillingPermission && (initialDocType === "BOLETA" || initialDocType === "FACTURA")) {
+      return "NTV";
+    }
+    return initialDocType;
+  });
   const [cashReceived, setCashReceived] = useState<string>("");
   const [referenceCode, setReferenceCode] = useState<string>("");
   const [copiedAmount, setCopiedAmount] = useState(false);
@@ -148,10 +172,67 @@ export default function ProcessPaymentModal({
     return () => window.removeEventListener("komi_payment_methods_updated", handleUpdate);
   }, []);
 
+  // Cargar y sincronizar permisos de facturación SUNAT
+  useEffect(() => {
+    if (typeof propHasBillingPermission === "boolean") {
+      setInternalBillingPermission(propHasBillingPermission);
+      return;
+    }
+
+    const fetchBillingStatus = async () => {
+      try {
+        let slug = "";
+        try {
+          const storeSettings = localStorage.getItem("komi_store_settings");
+          if (storeSettings) {
+            const parsed = JSON.parse(storeSettings);
+            slug = parsed?.slug || "";
+          }
+        } catch {}
+
+        const res = await fetch(`/api/admin/modules/status${slug ? `?slug=${encodeURIComponent(slug)}` : ""}`);
+        const data = await res.json();
+        if (data.ok && typeof data.has_billing_permission === "boolean") {
+          setInternalBillingPermission(data.has_billing_permission);
+          localStorage.setItem("komi_has_billing_permission", String(data.has_billing_permission));
+          if (!data.has_billing_permission) {
+            setDocType((prev) => (prev === "BOLETA" || prev === "FACTURA" ? "NTV" : prev));
+          }
+        }
+      } catch {}
+    };
+
+    fetchBillingStatus();
+
+    const handleSync = () => fetchBillingStatus();
+    window.addEventListener("komi_store_settings_updated", handleSync);
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "komi_modules_updated_at" || e.key === "komi_has_billing_permission") {
+        fetchBillingStatus();
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener("komi_store_settings_updated", handleSync);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [propHasBillingPermission]);
+
+  // Si la facturación SUNAT se desactiva, forzar NTV
+  useEffect(() => {
+    if (!effectiveBillingPermission && (docType === "BOLETA" || docType === "FACTURA")) {
+      setDocType("NTV");
+    }
+  }, [effectiveBillingPermission, docType]);
+
   useEffect(() => {
     if (isOpen) {
       setSelectedMethod(initialPaymentMethod);
-      setDocType(initialDocType);
+      const initialDoc = !effectiveBillingPermission && (initialDocType === "BOLETA" || initialDocType === "FACTURA")
+        ? "NTV"
+        : initialDocType;
+      setDocType(initialDoc);
       setCashReceived(total.toFixed(2));
       setReferenceCode("");
       if (initialCustomerDoc && initialCustomerDoc.number) {
@@ -296,51 +377,57 @@ export default function ProcessPaymentModal({
 
     let issuedInvoiceData: IssuedInvoice | undefined = undefined;
 
-    // Emisión del Comprobante (Boleta / Factura / Nota de Venta)
-    try {
-      setIsIssuingInvoice(true);
-      const invoicePayload = {
-        docType: (docType === "COTIZACIÓN" ? "NTV" : docType) as "BOLETA" | "FACTURA" | "NTV",
-        items: items && items.length > 0 ? items : [{ name: orderTitle || "Consumo en Restaurante", price: total, quantity: 1 }],
-        customer: {
-          tipoDoc: docType === "FACTURA" ? ("ruc" as const) : docType === "BOLETA" && docNumber.trim() ? ("dni" as const) : ("ninguno" as const),
-          numDoc: docNumber.trim(),
-          denominacion: clientDenominacion.trim() || customerName || "Cliente General",
-          direccion: clientAddress.trim(),
-        },
-        paymentMethod: selectedMethod,
-        orderTitle,
-      };
+    const finalDocTypeToSend: DocumentType = !effectiveBillingPermission
+      ? "NTV"
+      : docType;
 
-      const res = await fetch("/api/invoices/issue", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(invoicePayload),
-      });
+    // Emisión del Comprobante Electrónico SUNAT solo si el módulo está habilitado y es BOLETA o FACTURA
+    if (effectiveBillingPermission && (finalDocTypeToSend === "BOLETA" || finalDocTypeToSend === "FACTURA")) {
+      try {
+        setIsIssuingInvoice(true);
+        const invoicePayload = {
+          docType: finalDocTypeToSend,
+          items: items && items.length > 0 ? items : [{ name: orderTitle || "Consumo en Restaurante", price: total, quantity: 1 }],
+          customer: {
+            tipoDoc: finalDocTypeToSend === "FACTURA" ? ("ruc" as const) : docNumber.trim() ? ("dni" as const) : ("ninguno" as const),
+            numDoc: docNumber.trim(),
+            denominacion: clientDenominacion.trim() || customerName || "Cliente General",
+            direccion: clientAddress.trim(),
+          },
+          paymentMethod: selectedMethod,
+          orderTitle,
+        };
 
-      if (res.ok) {
-        const json = await res.json();
-        if (json.success && json.data) {
-          issuedInvoiceData = json.data;
-          setIssuedInvoice(json.data);
-          setIsReceiptModalOpen(true);
+        const res = await fetch("/api/invoices/issue", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(invoicePayload),
+        });
+
+        if (res.ok) {
+          const json = await res.json();
+          if (json.success && json.data) {
+            issuedInvoiceData = json.data;
+            setIssuedInvoice(json.data);
+            setIsReceiptModalOpen(true);
+          }
         }
+      } catch (e) {
+        console.error("Error al emitir comprobante SUNAT:", e);
+      } finally {
+        setIsIssuingInvoice(false);
       }
-    } catch (e) {
-      console.error("Error al emitir comprobante:", e);
-    } finally {
-      setIsIssuingInvoice(false);
     }
 
     await onConfirm({
       paymentMethod: selectedMethod,
-      docType,
+      docType: finalDocTypeToSend,
       cashReceived: selectedMethod === "Efectivo" ? cashNum : finalCashReceived,
       vuelto: selectedMethod === "Efectivo" ? vuelto : finalVuelto,
       referenceCode: finalReference,
       mixedDetails: mixedData,
       customerDoc: {
-        type: docType === "FACTURA" ? "ruc" : docType === "BOLETA" && docNumber.trim() ? "dni" : "ninguno",
+        type: finalDocTypeToSend === "FACTURA" ? "ruc" : finalDocTypeToSend === "BOLETA" && docNumber.trim() ? "dni" : "ninguno",
         number: docNumber.trim(),
         name: clientDenominacion.trim() || customerName || "Cliente General",
         address: clientAddress.trim(),
@@ -424,32 +511,52 @@ export default function ProcessPaymentModal({
 
             {/* Selector de Comprobante */}
             <div>
-              <label className="block text-xs font-bold text-stone-300 uppercase tracking-wider mb-2">
-                Tipo de Comprobante
-              </label>
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-xs font-bold text-stone-300 uppercase tracking-wider">
+                  Tipo de Comprobante
+                </label>
+                {!effectiveBillingPermission && (
+                  <span className="text-[10px] text-amber-400 font-bold flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
+                    <Lock size={10} /> SUNAT Inactiva
+                  </span>
+                )}
+              </div>
               <div className="grid grid-cols-3 gap-2">
                 {(["BOLETA", "FACTURA", "NTV"] as DocumentType[]).map((doc) => {
                   const active = docType === doc;
+                  const isBlocked = !effectiveBillingPermission && (doc === "BOLETA" || doc === "FACTURA");
+
                   return (
                     <button
                       key={doc}
                       type="button"
-                      onClick={() => setDocType(doc)}
-                      className={`py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all cursor-pointer flex flex-col items-center justify-center gap-0.5 ${
-                        active
+                      disabled={isBlocked}
+                      onClick={() => {
+                        if (!isBlocked) setDocType(doc);
+                      }}
+                      title={
+                        isBlocked
+                          ? "Módulo de Facturación SUNAT no habilitado en tu cuenta"
+                          : `Emitir ${doc === "NTV" ? "Nota de Venta" : doc}`
+                      }
+                      className={`py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all flex flex-col items-center justify-center gap-0.5 relative ${
+                        isBlocked
+                          ? "opacity-35 cursor-not-allowed bg-stone-950/40 text-stone-500 border-stone-800/80"
+                          : active
                           ? doc === "BOLETA"
-                            ? "bg-sky-500/20 text-sky-400 border-sky-500/50 shadow-md shadow-sky-500/10 font-extrabold"
+                            ? "bg-sky-500/20 text-sky-400 border-sky-500/50 shadow-md shadow-sky-500/10 font-extrabold cursor-pointer"
                             : doc === "FACTURA"
-                            ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/50 shadow-md shadow-emerald-500/10 font-extrabold"
-                            : "bg-amber-500/20 text-amber-400 border-amber-500/50 shadow-md shadow-amber-500/10 font-extrabold"
-                          : "bg-stone-950/70 text-stone-400 border-stone-800 hover:border-stone-700 hover:text-white"
+                            ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/50 shadow-md shadow-emerald-500/10 font-extrabold cursor-pointer"
+                            : "bg-amber-500/20 text-amber-400 border-amber-500/50 shadow-md shadow-amber-500/10 font-extrabold cursor-pointer"
+                          : "bg-stone-950/70 text-stone-400 border-stone-800 hover:border-stone-700 hover:text-white cursor-pointer"
                       }`}
                     >
-                      <span>
+                      <span className="flex items-center gap-1">
+                        {isBlocked && <Lock size={11} className="text-stone-500" />}
                         {doc === "NTV" ? "Nota Venta" : doc === "BOLETA" ? "Boleta Electrónica" : "Factura Electrónica"}
                       </span>
                       <span className="text-[10px] font-normal opacity-70">
-                        {doc === "NTV" ? "Sin IGV" : "SUNAT Ready"}
+                        {isBlocked ? "Requiere SUNAT" : doc === "NTV" ? "Sin IGV" : "SUNAT Ready"}
                       </span>
                     </button>
                   );
@@ -469,7 +576,9 @@ export default function ProcessPaymentModal({
                     <FileText className="w-4 h-4 text-amber-400" />
                   )}
                   <span>
-                    {docType === "FACTURA"
+                    {!effectiveBillingPermission
+                      ? "Datos del Cliente (Nota de Venta)"
+                      : docType === "FACTURA"
                       ? "Datos de la Empresa (Factura SUNAT)"
                       : docType === "BOLETA"
                       ? "Datos del Cliente (Boleta SUNAT)"
@@ -478,19 +587,36 @@ export default function ProcessPaymentModal({
                 </span>
                 <span
                   className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                    docType === "FACTURA"
+                    !effectiveBillingPermission
+                      ? "bg-stone-800 text-stone-400 border-stone-700"
+                      : docType === "FACTURA"
                       ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
                       : docType === "BOLETA"
                       ? "bg-sky-500/10 text-sky-400 border-sky-500/20"
                       : "bg-stone-800 text-stone-400 border-stone-700"
                   }`}
                 >
-                  {docType === "FACTURA" ? "RUC Obligatorio" : docType === "BOLETA" ? "DNI / Opcional < S/ 700" : "Interno"}
+                  {!effectiveBillingPermission
+                    ? "Interno"
+                    : docType === "FACTURA"
+                    ? "RUC Obligatorio"
+                    : docType === "BOLETA"
+                    ? "DNI / Opcional < S/ 700"
+                    : "Interno"}
                 </span>
               </div>
 
-              {/* Si es FACTURA o BOLETA: Barra de búsqueda con RENIEC/SUNAT */}
-              {docType !== "NTV" && docType !== "COTIZACIÓN" ? (
+              {!effectiveBillingPermission && (
+                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center gap-2 text-xs text-amber-300/90">
+                  <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>
+                    Facturación electrónica SUNAT desactivada para este negocio. Cobros registrados como Notas de Venta internas.
+                  </span>
+                </div>
+              )}
+
+              {/* Si es FACTURA o BOLETA y la facturación está habilitada: Barra de búsqueda con RENIEC/SUNAT */}
+              {effectiveBillingPermission && docType !== "NTV" && docType !== "COTIZACIÓN" ? (
                 <div className="space-y-2.5">
                   <div className="flex gap-2">
                     <div className="relative flex-1">
@@ -596,12 +722,20 @@ export default function ProcessPaymentModal({
                 </div>
               )}
 
-              {/* Desglose Tributario (Base + IGV 18%) */}
-              <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-800/80 text-stone-400 font-mono">
-                <span>Base Imponible: S/ {(total / 1.18).toFixed(2)}</span>
-                <span>I.G.V. (18%): S/ {(total - total / 1.18).toFixed(2)}</span>
-                <span className="font-bold text-amber-400">Total: S/ {total.toFixed(2)}</span>
-              </div>
+              {/* Desglose Tributario */}
+              {effectiveBillingPermission && (docType === "BOLETA" || docType === "FACTURA") ? (
+                <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-800/80 text-stone-400 font-mono">
+                  <span>Base Imponible: S/ {(total / 1.18).toFixed(2)}</span>
+                  <span>I.G.V. (18%): S/ {(total - total / 1.18).toFixed(2)}</span>
+                  <span className="font-bold text-amber-400">Total: S/ {total.toFixed(2)}</span>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-800/80 text-stone-400 font-mono">
+                  <span className="text-stone-400 font-semibold">Comprobante Interno (Sin IGV)</span>
+                  <span className="text-stone-500">I.G.V. (0%): No aplica</span>
+                  <span className="font-bold text-amber-400">Total a Cobrar: S/ {total.toFixed(2)}</span>
+                </div>
+              )}
             </div>
 
             {/* Selector de Métodos de Pago con Logos Oficiales */}
@@ -761,6 +895,18 @@ export default function ProcessPaymentModal({
                       min="0"
                       value={cashReceived}
                       onChange={(e) => setCashReceived(e.target.value)}
+                      onFocus={(e) => {
+                        if (cashReceived === total.toFixed(2) || cashReceived === "0" || cashReceived === "0.00") {
+                          setCashReceived("");
+                        } else {
+                          e.target.select();
+                        }
+                      }}
+                      onClick={() => {
+                        if (cashReceived === total.toFixed(2)) {
+                          setCashReceived("");
+                        }
+                      }}
                       placeholder="0.00"
                       className="w-32 pl-8 pr-3 py-2 bg-stone-900 border border-stone-700 rounded-xl text-white font-mono text-sm font-bold text-right focus:outline-none focus:border-amber-500"
                     />
@@ -928,6 +1074,18 @@ export default function ProcessPaymentModal({
                           min="0"
                           value={mixedCashReceived}
                           onChange={(e) => setMixedCashReceived(e.target.value)}
+                          onFocus={(e) => {
+                            if (mixedCashReceived === mixedCashRequired.toFixed(2) || mixedCashReceived === "0" || mixedCashReceived === "0.00") {
+                              setMixedCashReceived("");
+                            } else {
+                              e.target.select();
+                            }
+                          }}
+                          onClick={() => {
+                            if (mixedCashReceived === mixedCashRequired.toFixed(2)) {
+                              setMixedCashReceived("");
+                            }
+                          }}
                           className="w-24 pl-7 pr-2.5 py-1.5 bg-stone-900 border border-stone-700 rounded-lg text-white font-mono text-xs font-bold text-right focus:outline-none focus:border-emerald-500"
                         />
                       </div>
@@ -1201,9 +1359,15 @@ export default function ProcessPaymentModal({
         {/* ======================================================== */}
         <div className="px-6 py-4 border-t border-stone-800/80 bg-stone-950/70 flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-stone-400">
-            <ShieldCheck size={16} className="text-emerald-400 shrink-0" />
+            {effectiveBillingPermission ? (
+              <ShieldCheck size={16} className="text-emerald-400 shrink-0" />
+            ) : (
+              <FileText size={16} className="text-amber-400 shrink-0" />
+            )}
             <span>
-              {docType === "FACTURA"
+              {!effectiveBillingPermission
+                ? "Comprobante comercial interno de caja (Nota de Venta)"
+                : docType === "FACTURA"
                 ? "Emisión con Facturación Electrónica SUNAT"
                 : docType === "BOLETA"
                 ? "Emisión con Boleta Electrónica SUNAT"
@@ -1212,7 +1376,7 @@ export default function ProcessPaymentModal({
           </div>
 
           <div className="flex flex-col sm:flex-row items-center gap-2.5 w-full sm:w-auto">
-            {docType === "FACTURA" && (docNumber.trim().replace(/\D/g, "").length !== 11 || !clientDenominacion.trim()) && (
+            {effectiveBillingPermission && docType === "FACTURA" && (docNumber.trim().replace(/\D/g, "").length !== 11 || !clientDenominacion.trim()) && (
               <span className="text-[11px] text-amber-400 font-medium">
                 * Ingresa RUC (11 dígitos) y Razón Social
               </span>
@@ -1236,7 +1400,7 @@ export default function ProcessPaymentModal({
                   isIssuingInvoice ||
                   (selectedMethod === "Efectivo" && isCashInsufficient) ||
                   (selectedMethod === "Mixto" && (isMixedMismatch || isMixedCashInsufficient)) ||
-                  (docType === "FACTURA" && (docNumber.trim().replace(/\D/g, "").length !== 11 || !clientDenominacion.trim()))
+                  (effectiveBillingPermission && docType === "FACTURA" && (docNumber.trim().replace(/\D/g, "").length !== 11 || !clientDenominacion.trim()))
                 }
                 className="flex-1 sm:flex-none py-3 px-6 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 disabled:opacity-50 text-white font-black rounded-xl text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25 active:scale-[0.99] transition-all cursor-pointer"
               >

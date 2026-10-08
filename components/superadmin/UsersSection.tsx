@@ -276,27 +276,27 @@ export default function UsersSection() {
   };
 
   return (
-    <div className="space-y-5">
-      {/* Cabecera Principal (Matching Reference) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-4 sm:space-y-5">
+      {/* Cabecera Principal */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0">
               <Users size={18} />
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+            <h1 className="text-lg sm:text-2xl font-bold text-white tracking-tight">
               Gestión de Usuarios
             </h1>
           </div>
           <p className="text-xs text-stone-400 mt-1 max-w-2xl leading-relaxed">
-            Visualiza las empresas y dueños registrados. Despliega cada empresa para ver y administrar a sus colaboradores (cajeros, encargados y administradores).
+            Visualiza las empresas y dueños registrados. Despliega cada empresa para ver y administrar a sus colaboradores.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             onClick={fetchUsers}
-            className="p-2.5 rounded-xl bg-stone-900 border border-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
+            className="p-2 sm:p-2.5 rounded-xl bg-stone-900 border border-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
             title="Refrescar usuarios"
           >
             <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
@@ -304,7 +304,7 @@ export default function UsersSection() {
 
           <button
             onClick={() => setShowCreateModal(true)}
-            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center gap-2 shadow-lg shadow-blue-600/20 transition-all cursor-pointer"
+            className="px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs flex items-center gap-2 shadow-lg shadow-blue-600/20 transition-all cursor-pointer"
           >
             <UserPlus size={15} />
             <span>Crear Usuario</span>
@@ -313,8 +313,8 @@ export default function UsersSection() {
       </div>
 
       {/* Barra de Filtros (Buscador + Roles + Empresas) */}
-      <div className="p-3 rounded-2xl bg-[#0c1322] border border-stone-800 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-sm">
-        <div className="relative w-full sm:flex-1 max-w-md">
+      <div className="p-3 rounded-2xl bg-[#0c1322] border border-stone-800 flex flex-col sm:flex-row items-center justify-between gap-2.5 sm:gap-3 shadow-sm">
+        <div className="relative w-full sm:flex-1">
           <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-500" />
           <input
             type="text"
@@ -325,11 +325,11 @@ export default function UsersSection() {
           />
         </div>
 
-        <div className="flex items-center gap-2.5 w-full sm:w-auto">
+        <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
           <select
             value={roleFilter}
             onChange={(e) => setRoleFilter(e.target.value)}
-            className="px-3 py-2 bg-stone-950/80 border border-stone-800 rounded-xl text-xs text-stone-300 focus:outline-none focus:border-blue-500 cursor-pointer"
+            className="w-full sm:w-auto px-3 py-2 bg-stone-950/80 border border-stone-800 rounded-xl text-xs text-stone-300 focus:outline-none focus:border-blue-500 cursor-pointer"
           >
             <option value="all">Todos los roles</option>
             <option value="owner">Dueños</option>
@@ -342,7 +342,7 @@ export default function UsersSection() {
           <select
             value={accountFilter}
             onChange={(e) => setAccountFilter(e.target.value)}
-            className="px-3 py-2 bg-stone-950/80 border border-stone-800 rounded-xl text-xs text-stone-300 focus:outline-none focus:border-blue-500 cursor-pointer max-w-[200px] truncate"
+            className="w-full sm:w-auto px-3 py-2 bg-stone-950/80 border border-stone-800 rounded-xl text-xs text-stone-300 focus:outline-none focus:border-blue-500 cursor-pointer max-w-[200px] truncate"
           >
             <option value="all">Todas las Empresas</option>
             {accounts.map((a) => (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { useEffect, useState, useRef, Suspense } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
@@ -41,7 +41,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const { user, isLoggedIn, logout, isHydrated } = useAuthStore();
+  const { user, isLoggedIn, logout, isHydrated, setUser } = useAuthStore();
   const { status: subStatus, isBlocked, refetch: refetchSub } = useSubscriptionStatus();
   
   const [verifying, setVerifying] = useState(true);
@@ -52,60 +52,167 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false); // Móvil drawer
 
-  // Acordeón de Ventas (Tomar Pedido, POS, Pedidos, Cocina)
+  // Secciones del Menú Lateral
   const isVentasSection =
     pathname.startsWith("/admin/mesas") ||
     pathname.startsWith("/admin/pos") ||
     pathname.startsWith("/admin/orders") ||
     pathname.startsWith("/admin/kds") ||
     pathname.startsWith("/chef");
-  const [ventasOpen, setVentasOpen] = useState(isVentasSection);
 
-  // Acordeón de Finanzas (Caja, Egresos, Informes)
   const isFinanzasSection =
     pathname.startsWith("/admin/caja") ||
     pathname.startsWith("/admin/informes");
-  const [finanzasOpen, setFinanzasOpen] = useState(true);
 
-  // Acordeón de Carta / Menú
   const isMenuSection = pathname.startsWith("/admin/menu");
-  const [menuOpen, setMenuOpen] = useState(false);
 
-  // Slug de Tienda Online
-  const [storeSlug, setStoreSlug] = useState("quebravazo");
-
-  useEffect(() => {
-    const loadSlug = () => {
-      try {
-        const saved = localStorage.getItem("komi_store_settings");
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed?.slug) setStoreSlug(parsed.slug);
-        }
-      } catch {}
-      fetch("/api/admin/settings?key=komi_store_settings")
-        .then((r) => r.json())
-        .then((res) => {
-          if (res?.value?.slug) {
-            setStoreSlug(res.value.slug);
-          }
-        })
-        .catch(() => {});
-    };
-
-    loadSlug();
-    window.addEventListener("komi_store_settings_updated", loadSlug);
-    return () => window.removeEventListener("komi_store_settings_updated", loadSlug);
-  }, []);
-
-  // Acordeón de Configuración (Negocio, Tienda Online, Personal y Mesas)
   const isBusinessSettingsActive = pathname === "/admin/settings";
   const isStoreSettingsActive = pathname.startsWith("/admin/settings/store");
   const isMediaActive = pathname.startsWith("/admin/media");
   const isStaffActive = pathname.startsWith("/admin/staff");
   const isTablesConfigActive = pathname.startsWith("/admin/settings/tables") || pathname.startsWith("/admin/tables");
   const isSettingsSection = isBusinessSettingsActive || isStoreSettingsActive || isMediaActive || isStaffActive || isTablesConfigActive;
-  const [settingsOpen, setSettingsOpen] = useState(isSettingsSection);
+
+  type SidebarSectionKey = "ventas" | "menu" | "finanzas" | "settings";
+
+  // Determinar la sección que corresponde a la ruta actual
+  const getCurrentSection = (): SidebarSectionKey | null => {
+    if (
+      pathname.startsWith("/admin/mesas") ||
+      pathname.startsWith("/admin/pos") ||
+      pathname.startsWith("/admin/orders") ||
+      pathname.startsWith("/admin/kds") ||
+      pathname.startsWith("/chef")
+    ) return "ventas";
+    if (pathname.startsWith("/admin/menu")) return "menu";
+    if (pathname.startsWith("/admin/caja") || pathname.startsWith("/admin/informes")) return "finanzas";
+    if (
+      pathname === "/admin/settings" ||
+      pathname.startsWith("/admin/settings/store") ||
+      pathname.startsWith("/admin/media") ||
+      pathname.startsWith("/admin/staff") ||
+      pathname.startsWith("/admin/settings/tables") ||
+      pathname.startsWith("/admin/tables")
+    ) return "settings";
+    return null;
+  };
+
+  // Solo UNA sección puede estar abierta a la vez en el menú expandido (si se abre una, se cierra la otra)
+  const [openSection, setOpenSection] = useState<SidebarSectionKey | null>(() => getCurrentSection());
+
+  // Estado para el menú flotante / popover cuando la barra lateral está colapsada (Mini-Rail)
+  const [collapsedFlyout, setCollapsedFlyout] = useState<SidebarSectionKey | null>(null);
+  const flyoutCloseTimerRef = useRef<NodeJS.Timeout | null>(null);
+
+  const openFlyout = (sec: SidebarSectionKey) => {
+    if (!isCollapsed) return;
+    if (flyoutCloseTimerRef.current) {
+      clearTimeout(flyoutCloseTimerRef.current);
+      flyoutCloseTimerRef.current = null;
+    }
+    setCollapsedFlyout(sec);
+  };
+
+  const scheduleCloseFlyout = () => {
+    if (flyoutCloseTimerRef.current) {
+      clearTimeout(flyoutCloseTimerRef.current);
+    }
+    flyoutCloseTimerRef.current = setTimeout(() => {
+      setCollapsedFlyout(null);
+    }, 250);
+  };
+
+  const handleFlyoutNavigate = (href: string) => {
+    if (flyoutCloseTimerRef.current) {
+      clearTimeout(flyoutCloseTimerRef.current);
+      flyoutCloseTimerRef.current = null;
+    }
+    setCollapsedFlyout(null);
+    router.push(href);
+  };
+
+  useEffect(() => {
+    if (!collapsedFlyout) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      const target = e.target as HTMLElement;
+      if (!target.closest('[data-sidebar-flyout="true"]')) {
+        setCollapsedFlyout(null);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => {
+      document.removeEventListener("mousedown", handleOutsideClick);
+    };
+  }, [collapsedFlyout]);
+
+  // Sincronizar automáticamente la sección activa al cambiar de ruta
+  useEffect(() => {
+    const cur = getCurrentSection();
+    if (cur) {
+      setOpenSection(cur);
+    }
+  }, [pathname]);
+
+  const toggleSection = (sec: SidebarSectionKey) => {
+    setOpenSection((prev) => (prev === sec ? null : sec));
+  };
+
+  const ventasOpen = openSection === "ventas";
+  const menuOpen = openSection === "menu";
+  const finanzasOpen = openSection === "finanzas";
+  const settingsOpen = openSection === "settings";
+
+  // Slug y estado del módulo de Tienda Online (gestionado por Super Admin)
+  const [storeSlug, setStoreSlug] = useState("");
+  const [storeModuleActive, setStoreModuleActive] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    const loadStoreModuleAndSlug = async () => {
+      let currentSlug = "";
+      try {
+        const saved = localStorage.getItem("komi_store_settings");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed?.slug) {
+            currentSlug = parsed.slug;
+            setStoreSlug(parsed.slug);
+          }
+        }
+      } catch {}
+
+      try {
+        const effectiveSlug = currentSlug || user?.storeSlug || "";
+        const effectiveRestId = user?.restaurantId || user?.accountId || "";
+        const res = await fetch(
+          `/api/admin/modules/status?slug=${encodeURIComponent(effectiveSlug)}&restaurantId=${encodeURIComponent(effectiveRestId)}`
+        );
+        const json = await res.json();
+        if (json.ok && json.has_online_store !== undefined) {
+          setStoreModuleActive(Boolean(json.has_online_store));
+          if (json.slug && !currentSlug) {
+            setStoreSlug(json.slug);
+          }
+        }
+      } catch (err) {
+        console.warn("Could not load store module status", err);
+      }
+    };
+
+    loadStoreModuleAndSlug();
+
+    const handleSync = () => loadStoreModuleAndSlug();
+    window.addEventListener("komi_store_settings_updated", handleSync);
+    window.addEventListener("storage", (e) => {
+      if (e.key === "komi_store_settings_updated" || e.key === "komi_modules_updated_at") {
+        handleSync();
+      }
+    });
+
+    return () => {
+      window.removeEventListener("komi_store_settings_updated", handleSync);
+    };
+  }, [user?.storeSlug, user?.restaurantId, user?.accountId]);
+
 
   // Recordar preferencia de colapso en localStorage
   useEffect(() => {
@@ -126,7 +233,30 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   // Granular Tab Permissions Checker
   const canAccessTab = (tabPerm: string) => {
     if (!user) return true;
-    if (user.role === "owner" || user.role === "superadmin") return true;
+    if (user.role === "superadmin") return true;
+
+    // La Tienda Online requiere que el Super Admin haya habilitado el módulo para este restaurante
+    if (tabPerm === "tab.store") {
+      // 1. Si el Super Admin deshabilitó el módulo para la tienda, NADIE en la tienda puede acceder
+      if (storeModuleActive === false) {
+        return false;
+      }
+      // 2. Si el módulo está activo para la tienda:
+      if (storeModuleActive === true) {
+        if (user.role === "owner" || user.role === "admin") return true;
+        if (Array.isArray(user.permissions)) {
+          return user.permissions.includes("tab.store");
+        }
+        return true;
+      }
+      // 3. Mientras carga el estado del módulo desde el servidor:
+      if (Array.isArray(user.permissions)) {
+        return user.permissions.includes("tab.store");
+      }
+      return false;
+    }
+
+    if (user.role === "owner") return true;
     if (!user.permissions || user.permissions.length === 0) return true;
     return user.permissions.includes(tabPerm);
   };
@@ -169,6 +299,13 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
       .then((res) => {
         if (res.admin) {
           setAuthorized(true);
+          if (res.user?.permissions && user) {
+            const freshPerms = res.user.permissions;
+            const currentPerms = user.permissions || [];
+            if (JSON.stringify(freshPerms) !== JSON.stringify(currentPerms)) {
+              setUser({ ...user, permissions: freshPerms });
+            }
+          }
         } else if (res.error) {
           setVerifyError(true);
         } else {
@@ -358,7 +495,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* Navegación Principal Organizada Semánticamente */}
-        <nav className={`flex-1 py-3 space-y-1.5 overflow-y-auto overflow-x-hidden no-scrollbar ${isCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
+        <nav className={`flex-1 py-3 space-y-1.5 no-scrollbar ${isCollapsed ? "px-2 flex flex-col items-center overflow-visible" : "px-3 overflow-y-auto overflow-x-hidden"}`}>
           {/* 1. Dashboard */}
           {canAccessTab("tab.dashboard") && (
             <Link
@@ -377,17 +514,22 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
             </Link>
           )}
 
-          {/* 2. VENTAS (Acordeón: Tomar Pedido, Punto de Venta, Pedidos, Cocina) */}
+          {/* 2. VENTAS (Acordeón Exclusivo + Popover Flotante en modo Colapsado) */}
           {hasAnyVentasTab && (
-            <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+            <div
+              data-sidebar-flyout="true"
+              className={isCollapsed ? "w-full flex justify-center relative" : "w-full"}
+              onMouseEnter={() => openFlyout("ventas")}
+              onMouseLeave={scheduleCloseFlyout}
+            >
               <button
                 type="button"
                 onClick={() => {
                   if (isCollapsed) {
-                    setIsCollapsed(false);
-                    setVentasOpen(true);
+                    if (flyoutCloseTimerRef.current) clearTimeout(flyoutCloseTimerRef.current);
+                    setCollapsedFlyout((prev) => (prev === "ventas" ? null : "ventas"));
                   } else {
-                    setVentasOpen(!ventasOpen);
+                    toggleSection("ventas");
                   }
                 }}
                 title="Ventas (Mesas, POS, Pedidos, Cocina)"
@@ -415,7 +557,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 )}
               </button>
 
-              {/* Submenú de Ventas */}
+              {/* Submenú de Ventas (Modo Expandido) */}
               {!isCollapsed && ventasOpen && (
                 <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                   {canAccessTab("tab.mesas") && (
@@ -475,20 +617,111 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                   )}
                 </div>
               )}
+
+              {/* Flyout Flotante en Modo Colapsado */}
+              {isCollapsed && collapsedFlyout === "ventas" && (
+                <div
+                  data-sidebar-flyout="true"
+                  className="absolute left-full top-0 pl-2.5 z-[999] w-64 pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+                  onMouseEnter={() => openFlyout("ventas")}
+                  onMouseLeave={scheduleCloseFlyout}
+                >
+                  <div className="bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl p-2.5">
+                    <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider px-3 py-1.5 border-b border-stone-800/80 mb-1">
+                      Ventas
+                    </div>
+                    <div className="space-y-0.5">
+                      {canAccessTab("tab.mesas") && (
+                        <Link
+                          href="/admin/mesas"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleFlyoutNavigate("/admin/mesas");
+                          }}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isMesasActive
+                              ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <Utensils size={15} className={isMesasActive ? "text-amber-400" : "text-stone-400"} />
+                          <span>Tomar Pedido (Mesas)</span>
+                        </Link>
+                      )}
+                      {canAccessTab("tab.pos") && (
+                        <Link
+                          href="/admin/pos"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleFlyoutNavigate("/admin/pos");
+                          }}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isPosActive
+                              ? "bg-emerald-500/15 text-emerald-400 font-bold border border-emerald-500/20"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <Receipt size={15} className={isPosActive ? "text-emerald-400" : "text-stone-400"} />
+                          <span>Punto de Venta (POS)</span>
+                        </Link>
+                      )}
+                      {canAccessTab("tab.orders") && (
+                        <Link
+                          href="/admin/orders"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleFlyoutNavigate("/admin/orders");
+                          }}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isOrdersActive
+                              ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <ClipboardList size={15} className={isOrdersActive ? "text-amber-400" : "text-stone-400"} />
+                          <span>Historial de Pedidos</span>
+                        </Link>
+                      )}
+                      {canAccessTab("tab.kds") && (
+                        <Link
+                          href="/admin/kds"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleFlyoutNavigate("/admin/kds");
+                          }}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isKdsActive
+                              ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <CookingPot size={15} className={isKdsActive ? "text-orange-400" : "text-stone-400"} />
+                          <span>Cocina (KDS)</span>
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* 3. CARTA / MENÚ (Acordeón Desplegable con Productos, Categorías y Menú) */}
+          {/* 3. CARTA / MENÚ (Acordeón Exclusivo + Popover Flotante en modo Colapsado) */}
           {hasAnyMenuTab && (
-            <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+            <div
+              data-sidebar-flyout="true"
+              className={isCollapsed ? "w-full flex justify-center relative" : "w-full"}
+              onMouseEnter={() => openFlyout("menu")}
+              onMouseLeave={scheduleCloseFlyout}
+            >
               <button
                 type="button"
                 onClick={() => {
                   if (isCollapsed) {
-                    setIsCollapsed(false);
-                    setMenuOpen(true);
+                    if (flyoutCloseTimerRef.current) clearTimeout(flyoutCloseTimerRef.current);
+                    setCollapsedFlyout((prev) => (prev === "menu" ? null : "menu"));
                   } else {
-                    setMenuOpen(!menuOpen);
+                    toggleSection("menu");
                   }
                 }}
                 title="Carta (Productos, Categorías, Menú)"
@@ -516,7 +749,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 )}
               </button>
 
-              {/* Submenú de Carta */}
+              {/* Submenú de Carta (Modo Expandido) */}
               {!isCollapsed && menuOpen && (
                 <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                   {canAccessTab("tab.products") && (
@@ -562,20 +795,94 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                   )}
                 </div>
               )}
+
+              {/* Flyout Flotante en Modo Colapsado */}
+              {isCollapsed && collapsedFlyout === "menu" && (
+                <div
+                  data-sidebar-flyout="true"
+                  className="absolute left-full top-0 pl-2.5 z-[999] w-64 pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+                  onMouseEnter={() => openFlyout("menu")}
+                  onMouseLeave={scheduleCloseFlyout}
+                >
+                  <div className="bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl p-2.5">
+                    <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider px-3 py-1.5 border-b border-stone-800/80 mb-1">
+                      Carta & Menú
+                    </div>
+                    <div className="space-y-0.5">
+                      {canAccessTab("tab.products") && (
+                        <Link
+                          href="/admin/menu?tab=products"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleFlyoutNavigate("/admin/menu?tab=products");
+                          }}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isProductosActive
+                              ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <UtensilsCrossed size={15} className={isProductosActive ? "text-amber-400" : "text-stone-400"} />
+                          <span>Productos</span>
+                        </Link>
+                      )}
+                      {canAccessTab("tab.categories") && (
+                        <Link
+                          href="/admin/menu?tab=categories"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleFlyoutNavigate("/admin/menu?tab=categories");
+                          }}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isCategoriasActive
+                              ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <FolderTree size={15} className={isCategoriasActive ? "text-amber-400" : "text-stone-400"} />
+                          <span>Categorías</span>
+                        </Link>
+                      )}
+                      {canAccessTab("tab.menu_dia") && (
+                        <Link
+                          href="/admin/menu?tab=menu"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleFlyoutNavigate("/admin/menu?tab=menu");
+                          }}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isMenuTabActive
+                              ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <CalendarCheck size={15} className={isMenuTabActive ? "text-amber-400" : "text-stone-400"} />
+                          <span>Menú del Día & Horarios</span>
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* 4. FINANZAS (Acordeón Dedicado: Caja, Egresos, Informes) */}
+          {/* 4. FINANZAS (Acordeón Exclusivo + Popover Flotante en modo Colapsado) */}
           {canAccessTab("tab.caja") && (
-            <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+            <div
+              data-sidebar-flyout="true"
+              className={isCollapsed ? "w-full flex justify-center relative" : "w-full"}
+              onMouseEnter={() => openFlyout("finanzas")}
+              onMouseLeave={scheduleCloseFlyout}
+            >
               <button
                 type="button"
                 onClick={() => {
                   if (isCollapsed) {
-                    setIsCollapsed(false);
-                    setFinanzasOpen(true);
+                    if (flyoutCloseTimerRef.current) clearTimeout(flyoutCloseTimerRef.current);
+                    setCollapsedFlyout((prev) => (prev === "finanzas" ? null : "finanzas"));
                   } else {
-                    setFinanzasOpen(!finanzasOpen);
+                    toggleSection("finanzas");
                   }
                 }}
                 title="Finanzas (Caja, Egresos, Informes)"
@@ -605,7 +912,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 )}
               </button>
 
-              {/* Submenú de Finanzas */}
+              {/* Submenú de Finanzas (Modo Expandido) */}
               {!isCollapsed && finanzasOpen && (
                 <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                   <Link
@@ -645,20 +952,93 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                   </Link>
                 </div>
               )}
+
+              {/* Flyout Flotante en Modo Colapsado */}
+              {isCollapsed && collapsedFlyout === "finanzas" && (
+                <div
+                  data-sidebar-flyout="true"
+                  className="absolute left-full top-0 pl-2.5 z-[999] w-64 pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+                  onMouseEnter={() => openFlyout("finanzas")}
+                  onMouseLeave={scheduleCloseFlyout}
+                >
+                  <div className="bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl p-2.5">
+                    <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider px-3 py-1.5 border-b border-stone-800/80 mb-1">
+                      Finanzas
+                    </div>
+                    <div className="space-y-0.5">
+                      <Link
+                        href="/admin/caja"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleFlyoutNavigate("/admin/caja");
+                        }}
+                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                          isCajaActive && (!searchParams?.get("tab") || searchParams?.get("tab") === "dashboard")
+                            ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                            : "text-stone-300 hover:text-white hover:bg-stone-800"
+                        }`}
+                      >
+                        <Wallet size={15} className="text-blue-400" />
+                        <span>Caja</span>
+                      </Link>
+
+                      <Link
+                        href="/admin/caja?tab=egresos"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleFlyoutNavigate("/admin/caja?tab=egresos");
+                        }}
+                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                          isCajaActive && searchParams?.get("tab") === "egresos"
+                            ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                            : "text-stone-300 hover:text-white hover:bg-stone-800"
+                        }`}
+                      >
+                        <ArrowDownRight size={15} className="text-blue-400" />
+                        <span>Egresos</span>
+                      </Link>
+
+                      <Link
+                        href="/admin/informes"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          handleFlyoutNavigate("/admin/informes");
+                        }}
+                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                          isInformesActive
+                            ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                            : "text-stone-300 hover:text-white hover:bg-stone-800"
+                        }`}
+                      >
+                        <BarChart3 size={15} className="text-blue-400" />
+                        <span>Informes</span>
+                      </Link>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           )}
 
-          {/* 5. CONFIGURACIÓN (Acordeón con Negocio, Tienda Online, Personal y Mesas) */}
+          {/* 5. CONFIGURACIÓN (Acordeón Exclusivo + Popover Flotante en modo Colapsado) */}
           {hasAnyConfigTab && (
-            <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+            <div
+              data-sidebar-flyout="true"
+              className={isCollapsed ? "w-full flex justify-center relative" : "w-full"}
+              onMouseEnter={() => { if (isCollapsed) openFlyout("settings"); }}
+              onMouseLeave={() => { if (isCollapsed) scheduleCloseFlyout(); }}
+            >
               <button
                 type="button"
                 onClick={() => {
+                  if (flyoutCloseTimerRef.current) {
+                    clearTimeout(flyoutCloseTimerRef.current);
+                    flyoutCloseTimerRef.current = null;
+                  }
                   if (isCollapsed) {
-                    setIsCollapsed(false);
-                    setSettingsOpen(true);
+                    setCollapsedFlyout((prev) => (prev === "settings" ? null : "settings"));
                   } else {
-                    setSettingsOpen(!settingsOpen);
+                    toggleSection("settings");
                   }
                 }}
                 title="Configuración (Negocio, Tienda Online, Personal, Mesas)"
@@ -686,7 +1066,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 )}
               </button>
 
-              {/* Submenú de Configuración */}
+              {/* Submenú de Configuración (Modo Expandido) */}
               {!isCollapsed && settingsOpen && (
                 <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                   {canAccessTab("tab.settings") && (
@@ -754,6 +1134,92 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                       <span>Distribución de Mesas</span>
                     </Link>
                   )}
+                </div>
+              )}
+
+              {/* Flyout Flotante en Modo Colapsado */}
+              {isCollapsed && collapsedFlyout === "settings" && (
+                <div
+                  data-sidebar-flyout="true"
+                  className="absolute left-full top-0 pl-2.5 z-[999] w-64 pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
+                  onMouseEnter={() => openFlyout("settings")}
+                  onMouseLeave={scheduleCloseFlyout}
+                >
+                  <div className="bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl p-2.5">
+                    <div className="text-[10px] font-bold text-stone-400 uppercase tracking-wider px-3 py-1.5 border-b border-stone-800/80 mb-1">
+                      Configuración
+                    </div>
+                    <div className="space-y-0.5">
+                      {canAccessTab("tab.settings") && (
+                        <Link
+                          href="/admin/settings"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleFlyoutNavigate("/admin/settings");
+                          }}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isBusinessSettingsActive
+                              ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <Building2 size={15} className="text-amber-400" />
+                          <span>Datos del Negocio</span>
+                        </Link>
+                      )}
+                      {canAccessTab("tab.store") && (
+                        <Link
+                          href="/admin/settings/store"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleFlyoutNavigate("/admin/settings/store");
+                          }}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isStoreSettingsActive || isMediaActive
+                              ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <Store size={15} className="text-amber-400" />
+                          <span>Tienda Online</span>
+                        </Link>
+                      )}
+                      {canAccessTab("tab.staff") && (
+                        <Link
+                          href="/admin/staff"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleFlyoutNavigate("/admin/staff");
+                          }}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isStaffActive
+                              ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <Users size={15} className="text-amber-400" />
+                          <span>Personal / Usuarios</span>
+                        </Link>
+                      )}
+                      {canAccessTab("tab.settings") && (
+                        <Link
+                          href="/admin/settings/tables"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleFlyoutNavigate("/admin/settings/tables");
+                          }}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isTablesConfigActive
+                              ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <Grid2X2 size={15} className="text-amber-400" />
+                          <span>Distribución de Mesas</span>
+                        </Link>
+                      )}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>

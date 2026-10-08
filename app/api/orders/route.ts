@@ -47,12 +47,23 @@ export async function POST(request: Request) {
         customNotes ? `Notas: ${customNotes}` : ''
       ].filter(Boolean).join(' | ');
 
+      const normalizedItems = (payload.items || []).map((it: any) => {
+        if (it.skip_kitchen !== undefined && it.skip_kitchen !== null) return it;
+        const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+          String(it.title || '')
+        );
+        return {
+          ...it,
+          skip_kitchen: isBarOrSnack,
+        };
+      });
+
       const orderRecord = {
         waiter_id: defaultUserId,
         waiter_name: customerName,
         table_number: payload.tableNumber || (payload.type === 'DELIVERY' ? 'Delivery' : (payload.type === 'LLEVAR' ? 'Para Llevar' : 'Web')),
         order_type: payload.type === 'DELIVERY' ? 'delivery' : (payload.type === 'LLEVAR' ? 'llevar' : 'mesa'),
-        items: payload.items || [],
+        items: normalizedItems,
         subtotal: payload.subtotal || payload.total || 0,
         takeaway_charge: payload.taperCost !== undefined ? payload.taperCost : (payload.takeaway_charge !== undefined ? payload.takeaway_charge : 0),
         total: payload.total || 0,

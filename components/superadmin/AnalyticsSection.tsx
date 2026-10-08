@@ -74,60 +74,60 @@ export default function AnalyticsSection() {
       </div>
 
       {/* 4 KPIs Clave SaaS */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3.5">
         {/* MRR */}
-        <div className="p-4 rounded-2xl bg-stone-900/80 border border-stone-800">
-          <div className="flex items-center justify-between text-stone-400 text-xs uppercase font-semibold">
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-stone-900/80 border border-stone-800">
+          <div className="flex items-center justify-between text-stone-400 text-[11px] sm:text-xs uppercase font-semibold">
             <span>MRR (Mensual)</span>
-            <DollarSign size={16} className="text-amber-400" />
+            <DollarSign size={16} className="text-amber-400 shrink-0" />
           </div>
-          <p className="text-2xl sm:text-3xl font-black text-amber-400 mt-2">
+          <p className="text-xl sm:text-2xl lg:text-3xl font-black text-amber-400 mt-2 truncate">
             S/ {data?.mrr ? data.mrr.toLocaleString() : "0"}
           </p>
-          <span className="text-[11px] text-stone-500 block mt-1">
-            ARR: <strong className="text-stone-300">S/ {data?.arr ? data.arr.toLocaleString() : "0"}</strong> anual
+          <span className="text-[10px] sm:text-[11px] text-stone-500 block mt-1 truncate">
+            ARR: <strong className="text-stone-300">S/ {data?.arr ? data.arr.toLocaleString() : "0"}</strong>
           </span>
         </div>
 
         {/* Churn Rate */}
-        <div className="p-4 rounded-2xl bg-stone-900/80 border border-stone-800">
-          <div className="flex items-center justify-between text-stone-400 text-xs uppercase font-semibold">
-            <span>Churn Rate (Fuga)</span>
-            <Activity size={16} className="text-rose-400" />
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-stone-900/80 border border-stone-800">
+          <div className="flex items-center justify-between text-stone-400 text-[11px] sm:text-xs uppercase font-semibold">
+            <span>Churn Rate</span>
+            <Activity size={16} className="text-rose-400 shrink-0" />
           </div>
-          <p className="text-2xl sm:text-3xl font-black text-emerald-400 mt-2">
+          <p className="text-xl sm:text-2xl lg:text-3xl font-black text-emerald-400 mt-2">
             {data?.churnRate ?? 0}%
           </p>
-          <span className="text-[11px] text-emerald-500/80 block mt-1">
-            Excelente tasa de retención
+          <span className="text-[10px] sm:text-[11px] text-emerald-500/80 block mt-1 truncate">
+            Excelente retención
           </span>
         </div>
 
         {/* ARPU */}
-        <div className="p-4 rounded-2xl bg-stone-900/80 border border-stone-800">
-          <div className="flex items-center justify-between text-stone-400 text-xs uppercase font-semibold">
-            <span>ARPU (Ingreso / Cliente)</span>
-            <TrendingUp size={16} className="text-cyan-400" />
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-stone-900/80 border border-stone-800">
+          <div className="flex items-center justify-between text-stone-400 text-[11px] sm:text-xs uppercase font-semibold">
+            <span>ARPU (Ticket)</span>
+            <TrendingUp size={16} className="text-cyan-400 shrink-0" />
           </div>
-          <p className="text-2xl sm:text-3xl font-black text-cyan-400 mt-2">
+          <p className="text-xl sm:text-2xl lg:text-3xl font-black text-cyan-400 mt-2 truncate">
             S/ {data?.arpu ?? 0}
           </p>
-          <span className="text-[11px] text-stone-500 block mt-1">
-            Ticket promedio mensual
+          <span className="text-[10px] sm:text-[11px] text-stone-500 block mt-1 truncate">
+            Promedio mensual
           </span>
         </div>
 
         {/* Cuentas Activas / Totales */}
-        <div className="p-4 rounded-2xl bg-stone-900/80 border border-stone-800">
-          <div className="flex items-center justify-between text-stone-400 text-xs uppercase font-semibold">
-            <span>Cuentas Activas</span>
-            <Users size={16} className="text-purple-400" />
+        <div className="p-3.5 sm:p-4 rounded-2xl bg-stone-900/80 border border-stone-800">
+          <div className="flex items-center justify-between text-stone-400 text-[11px] sm:text-xs uppercase font-semibold">
+            <span>Cuentas</span>
+            <Users size={16} className="text-purple-400 shrink-0" />
           </div>
-          <p className="text-2xl sm:text-3xl font-black text-white mt-2">
+          <p className="text-xl sm:text-2xl lg:text-3xl font-black text-white mt-2 truncate">
             {data?.activeAccounts ?? 0} / {data?.totalAccounts ?? 0}
           </p>
-          <span className="text-[11px] text-stone-400 block mt-1">
-            Ratio de conversión saludable
+          <span className="text-[10px] sm:text-[11px] text-stone-400 block mt-1 truncate">
+            Ratio saludable
           </span>
         </div>
       </div>

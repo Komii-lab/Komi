@@ -21,6 +21,8 @@ export interface SaaSAccount {
   totalRevenue: number;
   productsCount: number;
   branchesCount: number;
+  has_online_store?: boolean;
+  has_billing_permission?: boolean;
 }
 
 export interface SaaSUser {
@@ -920,11 +922,20 @@ class SuperAdminService {
           .from('admin_users')
           .select('id, name, email, role, restaurant_id, phone:dni');
 
-        // 5. Configuración de contacto en site_settings para complementar
+        // 5. Configuración de contacto y módulos en site_settings para complementar
+        const modulesMap = await this.getSetting<Record<string, { has_online_store?: boolean; has_billing_permission?: boolean }>>(
+          'komi_saas_account_modules',
+          {}
+        );
         const restaurantSettings = await this.getSetting<any>('restaurant_settings', {});
 
         const accounts: SaaSAccount[] = restaurants.map(r => {
           const isQueBravazo = r.slug === 'quebravazo';
+          const mod = modulesMap[r.id] || modulesMap[r.slug] || {};
+          const isPlanStarter = (r.plan || '').toLowerCase().includes('starter') || r.plan === 'free';
+          const defaultOnlineStore = isQueBravazo ? true : isPlanStarter ? false : true;
+          const hasOnlineStore = mod.has_online_store !== undefined ? Boolean(mod.has_online_store) : defaultOnlineStore;
+          const hasBillingPermission = mod.has_billing_permission !== undefined ? Boolean(mod.has_billing_permission) : (isQueBravazo || r.plan === 'enterprise');
 
           // Filtrar ventas por restaurant_id estricto
           // Los pedidos antiguos con restaurant_id nulo corresponden exclusivamente al restaurante principal (quebravazo)
@@ -988,6 +999,8 @@ class SuperAdminService {
             totalRevenue: Math.round(totalRevenue * 100) / 100,
             productsCount,
             branchesCount: 1,
+            has_online_store: hasOnlineStore,
+            has_billing_permission: hasBillingPermission,
           };
         });
 
@@ -995,7 +1008,15 @@ class SuperAdminService {
         const combined = [...accounts];
         for (const ex of EXAMPLE_ACCOUNTS) {
           if (!existingSlugs.has(ex.slug)) {
-            combined.push(ex);
+            const mod = modulesMap[ex.id] || modulesMap[ex.slug] || {};
+            const isPlanStarter = ex.planId === 'plan_starter';
+            const hasOnlineStore = mod.has_online_store !== undefined ? Boolean(mod.has_online_store) : !isPlanStarter;
+            const hasBillingPermission = mod.has_billing_permission !== undefined ? Boolean(mod.has_billing_permission) : false;
+            combined.push({
+              ...ex,
+              has_online_store: hasOnlineStore,
+              has_billing_permission: hasBillingPermission,
+            });
           }
         }
         return combined;
@@ -1066,7 +1087,25 @@ class SuperAdminService {
     subscriptions.unshift(newSub);
     await this.saveSetting('komi_saas_subscriptions', subscriptions);
 
+    // 4. Inicializar módulos según el plan asignado
+    const isStarter = plan.slug === 'starter';
+    const initModules = {
+      has_online_store: !isStarter,
+      has_billing_permission: plan.slug === 'enterprise',
+    };
+    const modulesMap = await this.getSetting<Record<string, { has_online_store?: boolean; has_billing_permission?: boolean }>>(
+      'komi_saas_account_modules',
+      {}
+    );
+    modulesMap[newRestaurantId] = initModules;
+    modulesMap[data.slug.toLowerCase().trim()] = initModules;
+    await this.saveSetting('komi_saas_account_modules', modulesMap);
+    await this.saveSetting(`komi_account_modules_${newRestaurantId}`, initModules);
+    await this.saveSetting(`komi_account_modules_${data.slug.toLowerCase().trim()}`, initModules);
+
     memoryCache.invalidate('superadmin:*');
+    memoryCache.invalidate('settings:*');
+    memoryCache.invalidate('modules:*');
 
     return {
       id: newRestaurantId,
@@ -1132,7 +1171,129 @@ class SuperAdminService {
       }
     }
 
+    // Actualizar permisos de módulos (Tienda Online / Facturación)
+    if (data.has_online_store !== undefined || data.has_billing_permission !== undefined) {
+      const modulesMap = await this.getSetting<Record<string, { has_online_store?: boolean; has_billing_permission?: boolean }>>(
+        'komi_saas_account_modules',
+        {}
+      );
+
+      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId);
+      let targetRestId = accountId;
+      let effectiveSlug = (data.slug || '').trim().toLowerCase();
+
+      if (!isUuid) {
+        const { data: rFound } = await supabase.from('restaurants').select('id, slug').eq('slug', accountId).maybeSingle();
+        if (rFound?.id) {
+          targetRestId = rFound.id;
+          if (!effectiveSlug) effectiveSlug = rFound.slug;
+        }
+      } else if (!effectiveSlug) {
+        const { data: rFound } = await supabase.from('restaurants').select('id, slug').eq('id', accountId).maybeSingle();
+        if (rFound?.slug) effectiveSlug = rFound.slug;
+      }
+
+      const existingMod = modulesMap[accountId] || (effectiveSlug ? modulesMap[effectiveSlug] : {}) || {};
+      const updatedMod = {
+        ...existingMod,
+        ...(data.has_online_store !== undefined ? { has_online_store: Boolean(data.has_online_store) } : {}),
+        ...(data.has_billing_permission !== undefined ? { has_billing_permission: Boolean(data.has_billing_permission) } : {}),
+      };
+
+      modulesMap[accountId] = updatedMod;
+      if (effectiveSlug) {
+        modulesMap[effectiveSlug] = updatedMod;
+      }
+      if (accountId === 'quebravazo' || effectiveSlug === 'quebravazo') {
+        modulesMap['quebravazo'] = updatedMod;
+      }
+
+      await this.saveSetting('komi_saas_account_modules', modulesMap);
+      await this.saveSetting(`komi_account_modules_${accountId}`, updatedMod);
+      if (effectiveSlug) {
+        await this.saveSetting(`komi_account_modules_${effectiveSlug}`, updatedMod);
+      }
+
+      // Sincronizar también en komi_store_settings para coherencia total
+      if (data.has_online_store !== undefined) {
+        try {
+          const storeKeys = [
+            effectiveSlug ? `komi_store_settings_${effectiveSlug}` : null,
+            effectiveSlug === 'quebravazo' || accountId === 'quebravazo' ? 'komi_store_settings' : null,
+          ].filter(Boolean) as string[];
+
+          for (const sKey of storeKeys) {
+            const currentStore = await this.getSetting<any>(sKey, {});
+            if (currentStore && typeof currentStore === 'object') {
+              await this.saveSetting(sKey, {
+                ...currentStore,
+                has_online_store: Boolean(data.has_online_store),
+                ...(data.has_online_store === false ? { isOpen: false } : {}),
+              });
+            }
+          }
+        } catch (storeSyncErr) {
+          console.warn('[SuperAdmin] Warning updating store settings payload:', storeSyncErr);
+        }
+      }
+
+      // Sincronizar también en restaurant_sunat_settings para coherencia total
+      if (data.has_billing_permission !== undefined) {
+        try {
+          const sunatKeys = [
+            effectiveSlug ? `restaurant_sunat_settings_${effectiveSlug}` : null,
+            effectiveSlug === 'quebravazo' || accountId === 'quebravazo' ? 'restaurant_sunat_settings' : null,
+          ].filter(Boolean) as string[];
+
+          for (const sKey of sunatKeys) {
+            const currentSunat = await this.getSetting<any>(sKey, {});
+            if (currentSunat && typeof currentSunat === 'object') {
+              await this.saveSetting(sKey, {
+                ...currentSunat,
+                electronicBillingEnabled: Boolean(data.has_billing_permission),
+              });
+            }
+          }
+        } catch (sunatSyncErr) {
+          console.warn('[SuperAdmin] Warning updating sunat settings payload:', sunatSyncErr);
+        }
+      }
+
+      // Sincronizar permisos en admin_users para la pestaña tab.store
+      if (data.has_online_store !== undefined) {
+        try {
+          const isQueBravazo = effectiveSlug === 'quebravazo' || accountId === 'quebravazo';
+
+          let usersQuery = supabase.from('admin_users').select('id, permissions, role, email');
+          if (isQueBravazo) {
+            usersQuery = usersQuery.or(`restaurant_id.eq.${targetRestId},restaurant_id.is.null,email.eq.jupecho@quebravazo.pe`);
+          } else {
+            usersQuery = usersQuery.eq('restaurant_id', targetRestId);
+          }
+
+          const { data: usersToUpdate } = await usersQuery;
+
+          if (usersToUpdate && usersToUpdate.length > 0) {
+            for (const u of usersToUpdate) {
+              const currentPerms: string[] = Array.isArray(u.permissions) ? u.permissions : [];
+              let nextPerms = [...currentPerms];
+              if (data.has_online_store && !nextPerms.includes('tab.store')) {
+                nextPerms.push('tab.store');
+              } else if (!data.has_online_store) {
+                nextPerms = nextPerms.filter((p) => p !== 'tab.store');
+              }
+              await supabase.from('admin_users').update({ permissions: nextPerms }).eq('id', u.id);
+            }
+          }
+        } catch (permErr) {
+          console.warn('[SuperAdmin] Warning updating user permissions:', permErr);
+        }
+      }
+    }
+
     memoryCache.invalidate('superadmin:*');
+    memoryCache.invalidate('settings:*');
+    memoryCache.invalidate('modules:*');
     const accounts = await this.getAccounts();
     return accounts.find(a => a.id === accountId) || null;
   }

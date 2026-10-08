@@ -104,7 +104,19 @@ export async function GET(req: Request) {
       const yapeConfig = ownerYape && (ownerYape.qr_url || ownerYape.name)
         ? { qr_url: ownerYape.qr_url || globalConfig.qr_url || '', name: ownerYape.name || globalConfig.name || tenant.name }
         : globalConfig;
-      return { ...order, yape_config: yapeConfig };
+
+      const normalizedItems = (order.items || []).map((it: any) => {
+        if (it.skip_kitchen !== undefined && it.skip_kitchen !== null) return it;
+        const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+          String(it.title || '')
+        );
+        return {
+          ...it,
+          skip_kitchen: isBarOrSnack,
+        };
+      });
+
+      return { ...order, items: normalizedItems, yape_config: yapeConfig };
     });
 
     return NextResponse.json({ data: orders });
@@ -154,6 +166,17 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Faltan campos requeridos' }, { status: 400 });
     }
 
+    const normalizedItems = (items || []).map((it: any) => {
+      if (it.skip_kitchen !== undefined && it.skip_kitchen !== null) return it;
+      const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+        String(it.title || '')
+      );
+      return {
+        ...it,
+        skip_kitchen: isBarOrSnack,
+      };
+    });
+
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     let safeWaiterId: string | null = (waiter_id && uuidRegex.test(waiter_id)) ? waiter_id : null;
 
@@ -180,14 +203,14 @@ export async function POST(req: Request) {
     }
 
     const finalPaymentStatus = payment_status === 'paid' ? 'paid' : 'pending';
-    let status = explicitStatus || (finalPaymentStatus === 'paid' ? 'served' : needsKitchen(items) ? 'confirmed' : 'served');
+    let status = explicitStatus || (finalPaymentStatus === 'paid' ? 'served' : needsKitchen(normalizedItems) ? 'confirmed' : 'served');
     if (status === 'completed') status = 'served';
 
     const insertPayload: any = {
       waiter_name: waiter_name || 'Caja Principal',
       table_number: table_number || null,
       order_type,
-      items,
+      items: normalizedItems,
       subtotal,
       takeaway_charge: takeaway_charge || 0,
       total,

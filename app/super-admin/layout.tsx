@@ -39,7 +39,11 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const saved = localStorage.getItem("superadmin_sidebar_collapsed");
-    if (saved !== null) setIsCollapsed(saved === "true");
+    if (saved !== null) {
+      setIsCollapsed(saved === "true");
+    } else if (typeof window !== "undefined" && window.innerWidth >= 768 && window.innerWidth < 1024) {
+      setIsCollapsed(true);
+    }
   }, []);
 
   const toggleCollapsed = () => {
@@ -247,48 +251,75 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
       {/* Contenedor Principal */}
       <div className="flex-1 flex flex-col h-screen h-[100dvh] max-w-full overflow-hidden">
         {/* Barra Superior */}
-        <header className="h-14 lg:h-16 flex items-center gap-3 px-4 lg:px-6 border-b border-stone-800/80 bg-stone-950/80 backdrop-blur-md flex-shrink-0 shadow-sm z-30">
+        <header className="h-14 lg:h-16 pt-[env(safe-area-inset-top)] flex items-center gap-2 sm:gap-3 px-3 sm:px-4 lg:px-6 border-b border-stone-800/80 bg-stone-950/90 backdrop-blur-md flex-shrink-0 shadow-sm z-30">
           <button
             type="button"
             onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="p-2 -ml-1 rounded-lg text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors md:hidden cursor-pointer"
+            className="p-2 -ml-1 rounded-xl text-stone-400 hover:text-stone-200 hover:bg-stone-800 transition-colors md:hidden cursor-pointer shrink-0"
             aria-label={sidebarOpen ? 'Cerrar menú' : 'Abrir menú'}
           >
             {sidebarOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
 
-          <div className="flex items-center gap-2.5">
-            <span className="text-sm font-bold text-white tracking-tight">
-              Komi Multi-Tenant SaaS
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="text-xs sm:text-sm font-black text-white tracking-tight truncate">
+              Komi Multi-Tenant
             </span>
             <span className="text-stone-600 hidden sm:inline">•</span>
-            <span className="text-xs text-amber-400 font-semibold hidden sm:inline">
-              Centro de Mando 360°
+            <span className="text-[11px] sm:text-xs text-amber-400 font-bold hidden sm:inline whitespace-nowrap">
+              Centro 360°
             </span>
           </div>
 
           <div className="flex-1" />
 
-          {/* Estado de Seguridad */}
-          <div className="flex items-center gap-3">
-            <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-400 font-semibold">
+          {/* Estado de Seguridad y Enlaces Rápidos */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-400 font-semibold">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Cifrado Criptográfico Activo
+              Cifrado 360°
             </span>
 
             <Link
               href="/t/quebravazo"
               target="_blank"
-              className="hidden md:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold border border-stone-800 transition-colors"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white text-[11px] sm:text-xs font-semibold border border-stone-800 transition-colors"
             >
               <ExternalLink size={13} />
-              <span>Ver Tienda Demo</span>
+              <span className="hidden xs:inline sm:inline">Tienda Demo</span>
             </Link>
           </div>
         </header>
 
+        {/* Carrusel Táctil de Pestañas Rápidas para Móvil y PWA (Permite cambiar de sección con 1 toque) */}
+        <div className="md:hidden flex items-center gap-1.5 px-3 py-2 bg-stone-950/95 border-b border-stone-800/80 overflow-x-auto no-scrollbar scroll-smooth flex-shrink-0 z-20">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            const isActive = currentTab === item.id;
+            return (
+              <Link
+                key={item.id}
+                href={`/super-admin?tab=${item.id}`}
+                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+                  isActive
+                    ? "bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40 shadow-sm shadow-amber-500/10"
+                    : "text-stone-400 hover:text-white bg-stone-900/90 border border-stone-800/80"
+                }`}
+              >
+                <Icon size={13} className={isActive ? "text-amber-400" : "text-stone-400"} />
+                <span>{item.label}</span>
+                {item.tag && (
+                  <span className="text-[9px] font-bold px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                    {item.tag}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+        </div>
+
         {/* Área Scrolleable del Contenido Principal */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6 lg:p-8 pb-20 md:pb-8">
+        <main className="flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6 pb-[max(5.5rem,env(safe-area-inset-bottom))] md:pb-[max(2rem,env(safe-area-inset-bottom))]">
           {children}
         </main>
       </div>

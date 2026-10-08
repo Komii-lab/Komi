@@ -59,8 +59,8 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
   if (!accountId) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 select-none animate-in fade-in duration-200">
-      <div className="relative w-full max-w-4xl max-h-[90vh] bg-stone-900 border border-stone-700/80 rounded-3xl shadow-2xl overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 select-none animate-in fade-in duration-200">
+      <div className="relative w-full max-w-4xl max-h-[92dvh] bg-stone-900 border border-stone-700/80 rounded-3xl shadow-2xl overflow-hidden flex flex-col">
         {/* Cabecera HUD Alta Tecnología */}
         <div className="px-5 py-4 bg-gradient-to-r from-stone-900 via-stone-900/90 to-stone-850 border-b border-stone-800 flex items-center justify-between flex-shrink-0">
           <div className="flex items-center gap-3">

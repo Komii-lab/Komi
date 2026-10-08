@@ -71,6 +71,19 @@ export async function GET(req: Request) {
                   }
                 }
               }
+              if (key === 'komi_store_settings') {
+                const { data: modSetting } = await supabase
+                  .from('site_settings')
+                  .select('value')
+                  .eq('key', 'komi_saas_account_modules')
+                  .maybeSingle();
+                const modulesMap = modSetting?.value || {};
+                const tMod = modulesMap[targetSlug];
+                if (tMod?.has_online_store !== undefined) {
+                  val.has_online_store = Boolean(tMod.has_online_store);
+                  if (!tMod.has_online_store) val.isOpen = false;
+                }
+              }
 
               return { value: val };
             }
@@ -121,7 +134,26 @@ export async function GET(req: Request) {
           if (error && error.code !== 'PGRST116') {
             throw new Error(error.message);
           }
-          return { value: data?.value ?? null };
+
+          let returnVal = data?.value ?? null;
+          if (returnVal && key === 'komi_store_settings') {
+            const { data: modSetting } = await supabase
+              .from('site_settings')
+              .select('value')
+              .eq('key', 'komi_saas_account_modules')
+              .maybeSingle();
+            const modulesMap = modSetting?.value || {};
+            const qMod = modulesMap['quebravazo'] || modulesMap['3d3d5fba-ff21-49f7-9736-9c05a303bdab'];
+            if (qMod?.has_online_store !== undefined) {
+              returnVal = {
+                ...returnVal,
+                has_online_store: Boolean(qMod.has_online_store),
+                ...(qMod.has_online_store === false ? { isOpen: false } : {}),
+              };
+            }
+          }
+
+          return { value: returnVal };
         }
 
         const { data, error } = await supabase

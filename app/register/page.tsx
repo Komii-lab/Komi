@@ -32,7 +32,6 @@ export default function RegisterPage() {
     name: "",
     businessName: "",
     address: "",
-    slug: "",
     email: "",
     phone: "",
     dni: "",
@@ -57,39 +56,18 @@ export default function RegisterPage() {
     const res = await lookup(type, cleanDoc);
     if (res && res.name) {
       const bName = res.name;
-      const cleanSlug = bName
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]/g, "-")
-        .replace(/-+/g, "-")
-        .replace(/^-|-$/g, "")
-        .slice(0, 30) || "mi-restaurante";
-
       setFormData((prev) => ({
         ...prev,
         name: res.name,
         businessName: prev.businessName || bName,
         address: prev.address || res.address || "",
-        slug: prev.slug || cleanSlug,
       }));
     }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
-    setFormData((prev) => {
-      const updated = { ...prev, [name]: value };
-      if (name === "businessName" && !prev.slug) {
-        updated.slug = value
-          .toLowerCase()
-          .trim()
-          .replace(/[^a-z0-9]/g, "-")
-          .replace(/-+/g, "-")
-          .replace(/^-|-$/g, "")
-          .slice(0, 30);
-      }
-      return updated;
-    });
+    setFormData((prev) => ({ ...prev, [name]: value }));
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -111,12 +89,13 @@ export default function RegisterPage() {
 
     try {
       const finalBusinessName = formData.businessName.trim() || formData.name.trim() || "Mi Restaurante";
-      const cleanSlug = (formData.slug || finalBusinessName)
+      const cleanSlug = finalBusinessName
         .toLowerCase()
         .trim()
         .replace(/[^a-z0-9]/g, "-")
         .replace(/-+/g, "-")
-        .replace(/^-|-$/g, "") || "mi-restaurante";
+        .replace(/^-|-$/g, "")
+        .slice(0, 30) || "mi-restaurante";
 
       const finalAddress = formData.address.trim() || "Lima, Perú";
       const finalPhone = formData.phone.trim();
@@ -165,7 +144,7 @@ export default function RegisterPage() {
         updated_at: new Date().toISOString(),
       };
 
-      // b) Tienda Online & Delivery
+      // b) Tienda Online & Delivery (Desactivada por defecto hasta aprobación de Super Admin)
       const storePayload = {
         name: finalBusinessName,
         slug: cleanSlug,
@@ -173,11 +152,12 @@ export default function RegisterPage() {
         address: finalAddress,
         description: `Catálogo oficial de ${finalBusinessName}. Haz tus pedidos por delivery o para llevar.`,
         deliveryCost: 5.0,
-        allowDelivery: true,
-        allowTakeaway: true,
+        allowDelivery: false,
+        allowTakeaway: false,
         yapeNumber: cleanPhone,
         yapeHolder: finalBusinessName,
-        isOpen: true,
+        isOpen: false,
+        has_online_store: false,
         updated_at: new Date().toISOString(),
       };
 
@@ -596,36 +576,6 @@ export default function RegisterPage() {
                       className="w-full pl-10 pr-4 py-2.5 bg-stone-900/90 border border-stone-700/80 rounded-xl text-white text-xs sm:text-sm placeholder-stone-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all shadow-inner"
                     />
                   </div>
-                </div>
-
-                {/* Enlace de Tienda Online (Slug Automático) */}
-                <div className="p-3 bg-stone-900/80 border border-amber-500/30 rounded-2xl space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-stone-300 flex items-center gap-1.5">
-                      <Globe size={13} className="text-amber-400" />
-                      Tu Enlace de Tienda Web & Delivery
-                    </span>
-                    <span className="text-[10px] text-amber-400 font-semibold">Automático</span>
-                  </div>
-                  <div className="flex items-center bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs font-mono">
-                    <span className="text-stone-500 select-none">komi.pe/t/</span>
-                    <input
-                      name="slug"
-                      type="text"
-                      value={formData.slug}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          slug: e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, "").slice(0, 30),
-                        })
-                      }
-                      placeholder="mi-restaurante"
-                      className="bg-transparent text-amber-400 font-bold focus:outline-none flex-1 ml-0.5"
-                    />
-                  </div>
-                  <p className="text-[10px] text-stone-500">
-                    Tu carta digital con pedidos directos a WhatsApp estará disponible en este enlace.
-                  </p>
                 </div>
 
                 {/* Email */}

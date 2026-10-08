@@ -176,14 +176,42 @@ export async function POST(req: Request) {
               address: finalAddress,
               description: `Catálogo oficial de ${finalBusinessName}. Haz tus pedidos por delivery o para llevar.`,
               deliveryCost: 5.0,
-              allowDelivery: true,
-              allowTakeaway: true,
+              allowDelivery: false,
+              allowTakeaway: false,
               yapeNumber: finalPhone.replace(/\D/g, ''),
               yapeHolder: finalBusinessName,
-              isOpen: true,
+              isOpen: false,
+              has_online_store: false,
+            }
+          },
+          {
+            key: `komi_account_modules_${restaurantId}`,
+            value: {
+              has_online_store: false,
+              has_billing_permission: false,
+            }
+          },
+          {
+            key: `komi_account_modules_${cleanSlug}`,
+            value: {
+              has_online_store: false,
+              has_billing_permission: false,
             }
           }
         ], { onConflict: 'key' });
+
+        const { data: existingModData } = await supabase
+          .from('site_settings')
+          .select('value')
+          .eq('key', 'komi_saas_account_modules')
+          .maybeSingle();
+        const curModules = existingModData?.value || {};
+        curModules[restaurantId] = { has_online_store: false, has_billing_permission: false };
+        curModules[cleanSlug] = { has_online_store: false, has_billing_permission: false };
+        await supabase.from('site_settings').upsert({
+          key: 'komi_saas_account_modules',
+          value: curModules,
+        }, { onConflict: 'key' });
       } catch (settingsErr) {
         console.warn('Error guardando ajustes iniciales de restaurante:', settingsErr);
       }
@@ -191,6 +219,8 @@ export async function POST(req: Request) {
       // Invalidar cachés en memoria
       memoryCache.invalidate('tenant:*');
       memoryCache.invalidate('settings:*');
+      memoryCache.invalidate('modules:*');
+      memoryCache.invalidate('superadmin:*');
       memoryCache.invalidate('products:*');
       memoryCache.invalidate('categories:*');
 

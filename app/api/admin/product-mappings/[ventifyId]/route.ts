@@ -51,6 +51,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
       }
     }
 
+    const send_to_kitchen = body.send_to_kitchen !== undefined ? Boolean(body.send_to_kitchen) : undefined;
+
     const extra_data = {
       cost_price,
       suggested_price,
@@ -60,6 +62,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
       supplier: body.supplier || 'General',
       volume_pricing: body.volume_pricing || [],
       presentations: body.presentations || [],
+      ...(send_to_kitchen !== undefined ? { send_to_kitchen } : {}),
     };
 
     const updateData: Record<string, any> = {
@@ -80,6 +83,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
       extra_data,
       updated_at: new Date().toISOString(),
     };
+    if (send_to_kitchen !== undefined) {
+      updateData.send_to_kitchen = send_to_kitchen;
+    }
 
     const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ventifyId);
 
@@ -99,6 +105,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
       delete updateData.suggested_price;
       delete updateData.stock;
       delete updateData.barcode;
+      delete updateData.send_to_kitchen;
       delete updateData.extra_data;
 
       let fallbackQuery = supabase.from('product_mappings').update(updateData);

@@ -636,27 +636,77 @@ export default function POSSection() {
     address?: string;
   } | null>(null);
 
-  // Validación estricta para comprobantes fiscales SUNAT
-  const isBoletaEnabled = Boolean(
+  // Permiso de facturación electrónica SUNAT configurado por Super Admin
+  const [hasBillingPermission, setHasBillingPermission] = useState<boolean>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const stored = localStorage.getItem("komi_has_billing_permission");
+        if (stored !== null) return stored === "true";
+      } catch {}
+    }
+    return false;
+  });
+
+  useEffect(() => {
+    const fetchBillingStatus = async () => {
+      try {
+        let slug = "";
+        try {
+          const storeSettings = localStorage.getItem("komi_store_settings");
+          if (storeSettings) {
+            const parsed = JSON.parse(storeSettings);
+            slug = parsed?.slug || "";
+          }
+        } catch {}
+
+        const res = await fetch(`/api/admin/modules/status${slug ? `?slug=${encodeURIComponent(slug)}` : ""}`);
+        const data = await res.json();
+        if (data.ok && typeof data.has_billing_permission === "boolean") {
+          setHasBillingPermission(data.has_billing_permission);
+          localStorage.setItem("komi_has_billing_permission", String(data.has_billing_permission));
+          if (!data.has_billing_permission) {
+            setDocType((prev) => (prev === "BOLETA" || prev === "FACTURA" ? "NTV" : prev));
+          }
+        }
+      } catch {}
+    };
+
+    fetchBillingStatus();
+
+    const handleSync = () => fetchBillingStatus();
+    window.addEventListener("komi_store_settings_updated", handleSync);
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "komi_modules_updated_at" || e.key === "komi_has_billing_permission") {
+        fetchBillingStatus();
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener("komi_store_settings_updated", handleSync);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, []);
+
+  // Verificación de datos de cliente asignado
+  const hasAssignedDni = Boolean(
     assignedClientDoc &&
     (assignedClientDoc.type === 'dni' || assignedClientDoc.number?.length === 8) &&
     assignedClientDoc.number !== '00000000'
   );
 
-  const isFacturaEnabled = Boolean(
+  const hasAssignedRuc = Boolean(
     assignedClientDoc &&
     (assignedClientDoc.type === 'ruc' || assignedClientDoc.number?.length === 11) &&
     (assignedClientDoc.number?.startsWith('10') || assignedClientDoc.number?.startsWith('20'))
   );
 
-  // Auto-ajuste de tipo de comprobante según datos del cliente asignado
+  // Auto-ajuste de tipo de comprobante: si la facturación SUNAT no está habilitada, forzar NTV
   useEffect(() => {
-    if (docType === "BOLETA" && !isBoletaEnabled) {
-      setDocType("NTV");
-    } else if (docType === "FACTURA" && !isFacturaEnabled) {
+    if (!hasBillingPermission && (docType === "BOLETA" || docType === "FACTURA")) {
       setDocType("NTV");
     }
-  }, [docType, isBoletaEnabled, isFacturaEnabled]);
+  }, [hasBillingPermission, docType]);
 
   // Lista local de clientes para autocompletado instantáneo
   const [registeredClients, setRegisteredClients] = useState<Array<{
@@ -1203,17 +1253,20 @@ export default function POSSection() {
       (activeCustomerDoc.number?.startsWith('10') || activeCustomerDoc.number?.startsWith('20'))
     );
 
+    // Si la facturación SUNAT no está habilitada para el negocio, forzar NTV
+    if (!hasBillingPermission && (finalDocType === "BOLETA" || finalDocType === "FACTURA")) {
+      finalDocType = "NTV";
+    }
+
     if (isFastSale) {
       // Si es Venta Rápida y el comprobante seleccionado requiere datos fiscales no ingresados,
       // se ajusta automáticamente a NTV (Nota de Venta) para no bloquear la compra rápida.
-      if (finalDocType === "BOLETA" && !hasValidDni) {
-        finalDocType = "NTV";
-      } else if (finalDocType === "FACTURA" && !hasValidRuc) {
+      if (finalDocType === "FACTURA" && !hasValidRuc) {
         finalDocType = "NTV";
       }
-    } else {
-      if (finalDocType === "BOLETA" && !hasValidDni) {
-        showToast("error", "Para emitir Boleta debes asignar un cliente con DNI válido (8 dígitos).");
+    } else if (hasBillingPermission) {
+      if (finalDocType === "BOLETA" && total > 700 && !hasValidDni) {
+        showToast("error", "Normativa SUNAT: Boletas superiores a S/ 700.00 requieren DNI obligatorio.");
         return;
       }
       if (finalDocType === "FACTURA" && !hasValidRuc) {
@@ -1242,11 +1295,21 @@ export default function POSSection() {
       table_number: orderType === "mesa" ? tableNumber : null,
       order_type: orderType,
       items: cart.map((c) => {
-        const catKey = (c.product.category_slug || c.product.category || "").toLowerCase();
-        const catConfig = categoriesMap[catKey];
-        const sendToKitchen = catConfig !== undefined
-          ? catConfig.send_to_kitchen
-          : !/bebida|gaseosa|refresco|cerveza|trago|jugo|agua|vino|snack/i.test(catKey);
+        let sendToKitchen: boolean;
+        if (c.product.send_to_kitchen !== undefined && c.product.send_to_kitchen !== null) {
+          sendToKitchen = Boolean(c.product.send_to_kitchen);
+        } else {
+          const catKey = (c.product.category_slug || c.product.category || "").toLowerCase();
+          const catConfig = categoriesMap[catKey];
+          if (catConfig !== undefined && catConfig.send_to_kitchen !== undefined) {
+            sendToKitchen = Boolean(catConfig.send_to_kitchen);
+          } else {
+            const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+              `${c.product.title} ${catKey}`
+            );
+            sendToKitchen = !isBarOrSnack;
+          }
+        }
         return {
           product_id: c.product.id,
           title: c.product.title,
@@ -1348,9 +1411,9 @@ export default function POSSection() {
       {/* ============================================================== */}
       {/* --- LEFT & CENTER: SELECCIONAR PRODUCTOS (CATÁLOGO POS) --- */}
       {/* ============================================================== */}
-      <div className="w-full lg:w-1/2 flex-1 flex flex-col min-w-0 rounded-2xl border border-stone-800/80 bg-stone-900/60 overflow-hidden shadow-lg">
+      <div className="w-full lg:w-1/2 flex-1 flex flex-col min-w-0 min-h-0 rounded-2xl border border-stone-800/80 bg-stone-900/60 overflow-hidden shadow-lg">
         {/* Top Header Bar */}
-        <div className="p-4 bg-stone-900/60 border-b border-stone-800/80 sticky top-0 z-20 backdrop-blur-md space-y-3">
+        <div className="p-4 bg-stone-900/60 border-b border-stone-800/80 sticky top-0 z-20 backdrop-blur-md space-y-3 shrink-0">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             {/* Title with Cube Icon */}
             <div className="flex items-center gap-2.5">
@@ -1402,8 +1465,15 @@ export default function POSSection() {
             )}
           </div>
 
-          {/* Categories Pill Navigation */}
-          <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar text-xs">
+          {/* Categories Pill Navigation con Scroll Horizontal Natural por Rueda */}
+          <div
+            onWheel={(e) => {
+              if (e.deltaY !== 0) {
+                e.currentTarget.scrollLeft += e.deltaY;
+              }
+            }}
+            className="flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-thin scrollbar-thumb-stone-800 text-xs select-none touch-pan-x cursor-grab"
+          >
             {categories.map((cat) => {
               const active = selectedCategory === cat.slug;
               return (
@@ -1423,8 +1493,8 @@ export default function POSSection() {
           </div>
         </div>
 
-        {/* Product Cards Grid - 4 Columns */}
-        <div className="p-3 sm:p-4 flex-1">
+        {/* Product Cards Grid - Scrolleable verticalmente */}
+        <div className="p-3 sm:p-4 flex-1 overflow-y-auto min-h-0 overscroll-contain">
           {filteredProducts.length === 0 ? (
             <div className="py-24 text-center">
               <UtensilsCrossed size={36} className="mx-auto text-stone-600 mb-2" />
@@ -1508,7 +1578,7 @@ export default function POSSection() {
       {/* ============================================================== */}
       <div
         className={`w-full lg:w-1/2 flex-1 min-w-0 bg-stone-900/90 rounded-2xl border border-stone-800/80 flex flex-col h-full overflow-hidden shadow-xl ${
-          mobileCartOpen ? "fixed inset-0 z-50 rounded-none bg-stone-900" : "hidden lg:flex"
+          mobileCartOpen ? "fixed inset-0 z-50 rounded-none bg-stone-900 flex flex-col h-[100dvh] max-h-[100dvh]" : "hidden lg:flex"
         }`}
       >
         {/* Panel Header */}
@@ -1730,15 +1800,14 @@ export default function POSSection() {
             <div className="flex items-center gap-1 text-[10px] font-bold shrink-0">
               {(["BOLETA", "FACTURA", "NTV", "COTIZACIÓN"] as DocumentType[]).map((type) => {
                 const active = docType === type;
-                const isDocDisabled =
-                  (type === "BOLETA" && !isBoletaEnabled) ||
-                  (type === "FACTURA" && !isFacturaEnabled);
+                const isFiscal = type === "BOLETA" || type === "FACTURA";
+                const isDocDisabled = !hasBillingPermission && isFiscal;
 
                 const disabledTitle =
-                  type === "BOLETA" && !isBoletaEnabled
-                    ? "Para emitir Boleta debes asignar un cliente con DNI (8 dígitos)"
-                    : type === "FACTURA" && !isFacturaEnabled
-                    ? "Para emitir Factura debes asignar una empresa con RUC (11 dígitos)"
+                  !hasBillingPermission && isFiscal
+                    ? "Módulo de Facturación SUNAT no contratado para este negocio"
+                    : type === "FACTURA" && !hasAssignedRuc
+                    ? "Factura requiere RUC de 11 dígitos (haz clic para buscar o asignar)"
                     : `Emitir ${type === "NTV" ? "Nota de Venta" : type}`;
 
                 return (
@@ -1749,6 +1818,9 @@ export default function POSSection() {
                     onClick={() => {
                       if (!isDocDisabled) {
                         setDocType(type);
+                        if (type === "FACTURA" && !hasAssignedRuc) {
+                          setIsSearchClientInline(true);
+                        }
                       }
                     }}
                     title={disabledTitle}
@@ -2080,7 +2152,7 @@ export default function POSSection() {
     )}
 
         {/* Payment & Checkout Section (Bottom - Selector limpio sin botones redundantes) */}
-        <div className="p-3.5 bg-stone-950 border-t border-stone-800 space-y-2.5">
+        <div className="p-3.5 bg-stone-950 border-t border-stone-800 space-y-2.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
           {/* Grid de 2 Columnas: Detalle de Pago (Izquierda) + Total y Acciones (Derecha) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-start">
             {/* COLUMNA IZQUIERDA: Selector Dropdown + Inputs de Pago */}
@@ -2155,6 +2227,18 @@ export default function POSSection() {
                       min="0"
                       value={cashReceived}
                       onChange={(e) => setCashReceived(e.target.value)}
+                      onFocus={(e) => {
+                        if (parseFloat(cashReceived) === total || cashReceived === "0" || cashReceived === "0.00") {
+                          setCashReceived("");
+                        } else {
+                          e.target.select();
+                        }
+                      }}
+                      onClick={() => {
+                        if (parseFloat(cashReceived) === total) {
+                          setCashReceived("");
+                        }
+                      }}
                       placeholder="0.00"
                       className="flex-1 min-w-0 px-2.5 py-1.5 bg-stone-950 border border-stone-800 rounded-lg text-white font-mono text-xs text-right focus:outline-none focus:border-amber-500"
                     />
@@ -2383,7 +2467,7 @@ export default function POSSection() {
       {/* --- MOBILE FLOATING BAR (When on small screens) --- */}
       {/* ============================================================== */}
       {cart.length > 0 && !mobileCartOpen && (
-        <div className="lg:hidden fixed bottom-16 left-3 right-3 z-40">
+        <div className="lg:hidden fixed bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+4.25rem))] left-3 right-3 z-40">
           <button
             onClick={() => setMobileCartOpen(true)}
             className="w-full py-3.5 px-4 bg-amber-500 text-black font-bold rounded-2xl flex items-center justify-between shadow-2xl shadow-black/80 active:scale-95 transition-all"
@@ -2809,6 +2893,7 @@ export default function POSSection() {
         subtotal={subtotal}
         orderTitle={orderType === "mesa" ? `Mesa ${tableNumber}` : "Venta en Caja"}
         customerName={customerName}
+        hasBillingPermission={hasBillingPermission}
         initialCustomerDoc={assignedClientDoc}
         initialDocType={docType}
         initialPaymentMethod={paymentMethod}

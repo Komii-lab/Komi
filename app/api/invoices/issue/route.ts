@@ -1,11 +1,35 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { issueInvoice, IssueInvoiceInput } from '@/lib/services/billing.service';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { createAdminClient } from '@/lib/supabase/server';
 
 export async function POST(req: NextRequest) {
   try {
     const body: IssueInvoiceInput = await req.json();
     const tenant = await resolveTenantFromRequest(req);
+
+    // 0. Validar permisos de facturación electrónica SUNAT
+    if (body.docType === 'BOLETA' || body.docType === 'FACTURA') {
+      const supabase = createAdminClient();
+      const { data: modSetting } = await supabase
+        .from('site_settings')
+        .select('value')
+        .eq('key', 'komi_saas_account_modules')
+        .maybeSingle();
+
+      const modulesMap: Record<string, any> = modSetting?.value || {};
+      const targetSlug = tenant.slug || 'quebravazo';
+      const explicitMod = (tenant.id ? modulesMap[tenant.id] : undefined) ??
+                         modulesMap[targetSlug] ??
+                         (targetSlug === 'quebravazo' ? modulesMap['quebravazo'] : undefined);
+
+      if (explicitMod?.has_billing_permission === false) {
+        return NextResponse.json(
+          { success: false, error: 'La facturación electrónica SUNAT está desactivada para esta cuenta. Solo se permite emitir Nota de Venta.' },
+          { status: 403 }
+        );
+      }
+    }
 
     // 1. Validaciones básicas
     if (!body.docType || !['BOLETA', 'FACTURA', 'NTV'].includes(body.docType)) {

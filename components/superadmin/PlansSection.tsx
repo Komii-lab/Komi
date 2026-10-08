@@ -413,20 +413,20 @@ export default function PlansSection() {
         </div>
       </div>
 
-      {/* Grid de Planes */}
+      {/* Grid de Planes (1 col en móvil, 2 en tablet portrait, 3 en desktop medio, 4 en grande) */}
       {loading ? (
         <div className="py-20 flex flex-col items-center justify-center gap-3 text-stone-400">
           <div className="w-8 h-8 border-2 border-blue-500 border-t-transparent rounded-full animate-spin" />
           <p className="text-xs">Cargando planes tarifarios...</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
           {plans.map((p) => {
             const curr = currencySymbol(p.currency);
             return (
               <div
                 key={p.id}
-                className={`p-5 rounded-3xl border flex flex-col justify-between transition-all relative overflow-hidden ${
+                className={`p-4 sm:p-5 rounded-2xl sm:rounded-3xl border flex flex-col justify-between transition-all relative overflow-hidden ${
                   p.isDeprecated
                     ? "bg-stone-950/40 border-stone-800/80 opacity-60"
                     : p.isPopular
@@ -626,18 +626,18 @@ export default function PlansSection() {
       {/* MODAL DETALLADO DE CONTROL DE PLANES (CREAR & EDITAR)                     */}
       {/* ========================================================================= */}
       {modalMode && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
-          <div className="max-w-2xl w-full bg-[#0d111c] border border-[#202945] rounded-3xl shadow-2xl overflow-hidden my-6 animate-in fade-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
+          <div className="max-w-2xl w-full bg-[#0d111c] border border-[#202945] rounded-2xl sm:rounded-3xl shadow-2xl overflow-hidden my-4 sm:my-6 animate-in fade-in zoom-in-95 duration-200">
             {/* Cabecera del Modal */}
-            <div className="flex items-center justify-between px-6 py-5 border-b border-[#1e2640] bg-[#0f1424]">
+            <div className="flex items-center justify-between px-4 sm:px-6 py-3.5 sm:py-5 border-b border-[#1e2640] bg-[#0f1424]">
               <div>
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Layers size={20} className="text-blue-500" />
+                <h3 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+                  <Layers size={18} className="text-blue-500" />
                   {modalMode === 'create' ? "Crear Nuevo Plan" : `Editar Plan: ${formData.name}`}
                 </h3>
-                <p className="text-xs text-stone-400 mt-0.5">
+                <p className="text-[11px] sm:text-xs text-stone-400 mt-0.5">
                   {modalMode === 'create'
-                    ? "Crear un nuevo plan de suscripción con características y precios"
+                    ? "Crear plan de suscripción con límites y precios"
                     : "Configurar límites, módulos y precios del plan"}
                 </p>
               </div>
@@ -650,7 +650,7 @@ export default function PlansSection() {
             </div>
 
             {/* Formulario */}
-            <form onSubmit={handleSubmitPlan} className="p-6 space-y-6 max-h-[calc(88vh-8rem)] overflow-y-auto pr-3">
+            <form onSubmit={handleSubmitPlan} className="p-4 sm:p-6 space-y-4 sm:space-y-6 max-h-[calc(88dvh-6rem)] overflow-y-auto pr-2 sm:pr-3">
               {/* SECCIÓN 1: INFORMACIÓN BÁSICA */}
               <div className="bg-[#13192b]/70 border border-[#202945] rounded-2xl p-5 space-y-4">
                 <h4 className="text-sm font-bold text-white flex items-center gap-2">

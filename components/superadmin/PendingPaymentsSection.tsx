@@ -170,8 +170,8 @@ export default function PendingPaymentsSection() {
               </div>
 
               {/* Botones de Acción */}
-              <div className="pt-4 border-t border-stone-800/80 mt-4 flex items-center justify-between gap-2">
-                <span className={`text-[11px] font-bold uppercase px-2.5 py-1 rounded-full border ${
+              <div className="pt-3.5 border-t border-stone-800/80 mt-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <span className={`text-[11px] font-bold uppercase px-2.5 py-1 rounded-full border self-start ${
                   p.status === 'pending' ? 'bg-amber-500/15 text-amber-300 border-amber-500/30' :
                   p.status === 'approved' ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' :
                   'bg-rose-500/15 text-rose-400 border-rose-500/30'
@@ -181,17 +181,17 @@ export default function PendingPaymentsSection() {
                 </span>
 
                 {p.status === 'pending' && (
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 w-full sm:w-auto">
                     <button
                       onClick={() => handleAction(p.id, 'reject')}
-                      className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-rose-500/20 text-stone-300 hover:text-rose-400 text-xs font-semibold border border-stone-700 hover:border-rose-500/30 transition-all cursor-pointer"
+                      className="flex-1 sm:flex-none px-3.5 py-2 sm:py-1.5 rounded-xl bg-stone-800 hover:bg-rose-500/20 text-stone-300 hover:text-rose-400 text-xs font-semibold border border-stone-700 hover:border-rose-500/30 transition-all cursor-pointer text-center"
                     >
                       Rechazar
                     </button>
 
                     <button
                       onClick={() => handleAction(p.id, 'approve')}
-                      className="px-4 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs font-bold shadow-md shadow-emerald-500/20 transition-all flex items-center gap-1.5 cursor-pointer"
+                      className="flex-1 sm:flex-none px-4 py-2 sm:py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs font-bold shadow-md shadow-emerald-500/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer text-center"
                     >
                       <Check size={14} />
                       <span>Aprobar Pago</span>

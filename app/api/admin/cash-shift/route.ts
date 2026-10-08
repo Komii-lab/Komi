@@ -169,6 +169,14 @@ export async function GET(req: Request) {
     let cardSales = 0;
     let transferSales = 0;
     let totalSales = 0;
+    const waiterMap: Record<string, { name: string; count: number; total: number }> = {};
+    const methodCounts: Record<string, number> = {
+      efectivo: 0,
+      tarjeta: 0,
+      plin: 0,
+      yape: 0,
+      transferencia: 0,
+    };
 
     validOrders.forEach((o) => {
       const amount = Number(o.total) || 0;
@@ -177,19 +185,35 @@ export async function GET(req: Request) {
 
       if (pm.includes('efectivo') || pm === 'cash') {
         cashSales += amount;
+        methodCounts.efectivo += 1;
       } else if (pm.includes('plin')) {
         plinSales += amount;
+        methodCounts.plin += 1;
       } else if (pm.includes('yape')) {
         yapeSales += amount;
+        methodCounts.yape += 1;
       } else if (pm.includes('tarjeta') || pm.includes('culqi') || pm.includes('pos')) {
         cardSales += amount;
+        methodCounts.tarjeta += 1;
       } else if (pm.includes('transferencia')) {
         transferSales += amount;
+        methodCounts.transferencia += 1;
       } else {
         // Por defecto si no especifica
         cashSales += amount;
+        methodCounts.efectivo += 1;
       }
+
+      const rawWaiter = (o.waiter_name || '').trim();
+      const waiter = rawWaiter || 'Caja / Mostrador';
+      if (!waiterMap[waiter]) {
+        waiterMap[waiter] = { name: waiter, count: 0, total: 0 };
+      }
+      waiterMap[waiter].count += 1;
+      waiterMap[waiter].total += amount;
     });
+
+    const waiterSales = Object.values(waiterMap).sort((a, b) => b.total - a.total);
 
     // Egresos, adelantos e ingresos
     let totalEgresos = 0;
@@ -257,6 +281,7 @@ export async function GET(req: Request) {
         name: 'Efectivo',
         key: 'efectivo',
         amount: cashSales,
+        count: methodCounts.efectivo,
         percent: Math.round((cashSales / totalMethodsRevenue) * 100),
         color: '#10b981', // green
         enabled: !disabledMethodsMap['efectivo'],
@@ -265,6 +290,7 @@ export async function GET(req: Request) {
         name: 'CULQI / Tarjeta',
         key: 'tarjeta',
         amount: cardSales,
+        count: methodCounts.tarjeta,
         percent: Math.round((cardSales / totalMethodsRevenue) * 100),
         color: '#8b5cf6', // purple
         enabled: !disabledMethodsMap['tarjeta'],
@@ -273,6 +299,7 @@ export async function GET(req: Request) {
         name: 'Plin',
         key: 'plin',
         amount: plinSales,
+        count: methodCounts.plin,
         percent: Math.round((plinSales / totalMethodsRevenue) * 100),
         color: '#06b6d4', // cyan
         enabled: !disabledMethodsMap['plin'],
@@ -281,6 +308,7 @@ export async function GET(req: Request) {
         name: 'Yape',
         key: 'yape',
         amount: yapeSales,
+        count: methodCounts.yape,
         percent: Math.round((yapeSales / totalMethodsRevenue) * 100),
         color: '#a855f7', // violet
         enabled: !disabledMethodsMap['yape'],
@@ -289,6 +317,7 @@ export async function GET(req: Request) {
         name: 'Transferencia',
         key: 'transferencia',
         amount: transferSales,
+        count: methodCounts.transferencia,
         percent: Math.round((transferSales / totalMethodsRevenue) * 100),
         color: '#3b82f6', // blue
         enabled: !disabledMethodsMap['transferencia'],
@@ -345,6 +374,7 @@ export async function GET(req: Request) {
         depositosPedidos: 0,
       },
       paymentMethods: paymentMethodsSummary,
+      waiterSales,
       egresosList: currentMovements,
       allMovements,
       recentSales,
@@ -462,7 +492,7 @@ export async function POST(req: Request) {
       // Obtener ventas del turno filtradas por restaurante
       let ordersQuery = supabase
         .from('waiter_orders')
-        .select('total, payment_method, payment_status, status, restaurant_id, waiter_id')
+        .select('total, payment_method, payment_status, status, restaurant_id, waiter_id, waiter_name')
         .gte('created_at', activeShift.opened_at);
 
       if (isDefault) {
@@ -474,17 +504,45 @@ export async function POST(req: Request) {
       const { data: orders } = await ordersQuery;
 
       let cashSales = 0;
+      let yapeSales = 0;
+      let plinSales = 0;
+      let cardSales = 0;
+      let transferSales = 0;
       let totalSales = 0;
+      let salesCount = 0;
+      const waiterMap: Record<string, { name: string; count: number; total: number }> = {};
+
       (orders || []).forEach((o: any) => {
         if (o.payment_status === 'paid' || o.status === 'served') {
           const tot = Number(o.total) || 0;
           totalSales += tot;
+          salesCount += 1;
           const pm = String(o.payment_method || '').toLowerCase().trim();
           if (pm.includes('efectivo') || pm === 'cash' || !pm) {
             cashSales += tot;
+          } else if (pm.includes('plin')) {
+            plinSales += tot;
+          } else if (pm.includes('yape')) {
+            yapeSales += tot;
+          } else if (pm.includes('tarjeta') || pm.includes('culqi') || pm.includes('pos')) {
+            cardSales += tot;
+          } else if (pm.includes('transferencia')) {
+            transferSales += tot;
+          } else {
+            cashSales += tot;
           }
+
+          const rawWaiter = (o.waiter_name || '').trim();
+          const waiter = rawWaiter || 'Caja / Mostrador';
+          if (!waiterMap[waiter]) {
+            waiterMap[waiter] = { name: waiter, count: 0, total: 0 };
+          }
+          waiterMap[waiter].count += 1;
+          waiterMap[waiter].total += tot;
         }
       });
+
+      const waiterSales = Object.values(waiterMap).sort((a, b) => b.total - a.total);
 
       // Movimientos
       const { data: movementsSetting } = await supabase
@@ -518,6 +576,15 @@ export async function POST(req: Request) {
         difference,
         cash_sales: cashSales,
         total_sales: totalSales,
+        sales_count: salesCount,
+        payment_methods_breakdown: {
+          efectivo: cashSales,
+          yape: yapeSales,
+          plin: plinSales,
+          tarjeta: cardSales,
+          transferencia: transferSales,
+        },
+        waiter_sales: waiterSales,
         total_egresos: totalEgresos,
         total_ingresos: totalIngresos,
         closing_notes: notes,
