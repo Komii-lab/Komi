@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 export async function POST(request: Request) {
   try {
@@ -82,6 +83,65 @@ export async function POST(request: Request) {
       if (insertRes.error && insertRes.error.message.includes('restaurant_id')) {
         delete (orderRecord as any).restaurant_id;
         await supabase.from('waiter_orders').insert([orderRecord]);
+      }
+
+      // Descontar stock de los productos vendidos
+      if (Array.isArray(normalizedItems) && normalizedItems.length > 0) {
+        try {
+          for (const item of normalizedItems) {
+            const qty = Number(item.quantity) || 1;
+            const productId = item.product_id;
+            const itemTitle = String(item.title || '').trim();
+
+            let prodQuery = supabase
+              .from('product_mappings')
+              .select('id, ventify_id, title, stock, extra_data');
+
+            if (tenantId) {
+              prodQuery = prodQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+            }
+            if (productId) {
+              prodQuery = prodQuery.or(`id.eq.${productId},ventify_id.eq.${productId}`);
+            } else if (itemTitle) {
+              prodQuery = prodQuery.ilike('title', itemTitle);
+            }
+
+            const { data: matchedProds } = await prodQuery.limit(1);
+            let matchedProd = matchedProds?.[0];
+
+            if (!matchedProd && itemTitle) {
+              const { data: titleMatched } = await supabase
+                .from('product_mappings')
+                .select('id, ventify_id, title, stock, extra_data')
+                .ilike('title', itemTitle)
+                .limit(1);
+              matchedProd = titleMatched?.[0];
+            }
+
+            if (matchedProd) {
+              const currentStock = matchedProd.stock !== null && matchedProd.stock !== undefined
+                ? Number(matchedProd.stock)
+                : (matchedProd.extra_data?.stock !== undefined ? Number(matchedProd.extra_data.stock) : 50);
+
+              const newStock = Math.max(0, currentStock - qty);
+              const extraData = matchedProd.extra_data || {};
+
+              await supabase
+                .from('product_mappings')
+                .update({
+                  stock: newStock,
+                  extra_data: { ...extraData, stock: newStock },
+                  updated_at: new Date().toISOString(),
+                })
+                .eq('id', matchedProd.id);
+            }
+          }
+
+          memoryCache.invalidate(`products:catalog:${tenant.slug || tenantId}`);
+          memoryCache.invalidate('products:*');
+        } catch (stockErr) {
+          console.warn('Error descontando stock en orders route:', stockErr);
+        }
       }
     } catch (dbErr) {
       console.warn('Note: Could not insert to waiter_orders, continuing with memory orderId:', dbErr);

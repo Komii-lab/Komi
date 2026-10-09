@@ -51,6 +51,7 @@ export { DEFAULT_PAYMENT_CONFIG };
 export default function BusinessSettingsPage() {
   const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<"negocio" | "apariencia" | "comprobantes" | "tienda" | "pagos">("negocio");
+  const [hasOnlineStore, setHasOnlineStore] = useState<boolean>(true);
 
   // 1. Datos del Negocio
   const [businessName, setBusinessName] = useState(user?.restaurantName || "");
@@ -395,6 +396,40 @@ export default function BusinessSettingsPage() {
       });
     }
   }, [user?.storeSlug, (user as any)?.restaurantId, storeSlug]);
+
+  // Sincronización del estado del módulo de Tienda Online (Super Admin & Plan)
+  useEffect(() => {
+    const checkModuleStatus = async () => {
+      try {
+        const effectiveSlug = (storeSlug || user?.storeSlug || (user as any)?.restaurantId || getInitialSlug() || "").trim().toLowerCase();
+        const effectiveRestId = user?.restaurantId || (user as any)?.accountId || "";
+        const res = await fetch(`/api/admin/modules/status?slug=${encodeURIComponent(effectiveSlug)}&restaurantId=${encodeURIComponent(effectiveRestId)}`);
+        const json = await res.json();
+        if (json.ok && json.has_online_store !== undefined) {
+          const isStoreActive = Boolean(json.has_online_store);
+          setHasOnlineStore(isStoreActive);
+          if (!isStoreActive && activeTab === "tienda") {
+            setActiveTab("negocio");
+          }
+        }
+      } catch (e) {
+        console.warn("Could not check module status:", e);
+      }
+    };
+    checkModuleStatus();
+
+    const handleSync = () => checkModuleStatus();
+    window.addEventListener("komi_store_settings_updated", handleSync);
+    window.addEventListener("storage", (e) => {
+      if (e.key === "komi_store_settings_updated" || e.key === "komi_modules_updated_at") {
+        handleSync();
+      }
+    });
+
+    return () => {
+      window.removeEventListener("komi_store_settings_updated", handleSync);
+    };
+  }, [user?.storeSlug, (user as any)?.restaurantId, (user as any)?.accountId, storeSlug, activeTab]);
 
   // Consultar RUC emisor directamente a SUNAT con autocompletado de Razón Social, Dirección y Ubigeo
   const handleLookupSunat = async () => {
@@ -838,19 +873,21 @@ export default function BusinessSettingsPage() {
             Configuración del Negocio & Sistema
           </h1>
           <p className="text-stone-400 text-xs sm:text-sm mt-1">
-            Gestiona la información de tu establecimiento, logo, apariencia, tienda online y comprobantes de venta.
+            Gestiona la información de tu establecimiento, logo, apariencia{hasOnlineStore ? ", tienda online" : ""} y comprobantes de venta.
           </p>
         </div>
 
         <div className="flex items-center gap-2">
-          <Link
-            href={`/t/${effectiveStoreSlug}`}
-            target="_blank"
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white text-xs font-bold transition-all border border-stone-700 active:scale-95 cursor-pointer shadow-sm"
-          >
-            <ExternalLink size={15} />
-            <span>Ver Tienda Online</span>
-          </Link>
+          {hasOnlineStore && (
+            <Link
+              href={`/t/${effectiveStoreSlug}`}
+              target="_blank"
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white text-xs font-bold transition-all border border-stone-700 active:scale-95 cursor-pointer shadow-sm"
+            >
+              <ExternalLink size={15} />
+              <span>Ver Tienda Online</span>
+            </Link>
+          )}
           <button
             type="button"
             onClick={() => handleSaveAll()}
@@ -874,7 +911,7 @@ export default function BusinessSettingsPage() {
         </div>
       )}
 
-      {/* Pestañas de Navegación Superiores (Estilo similar a la imagen enviada) */}
+      {/* Pestañas de Navegación Superiores */}
       <div className="flex items-center gap-1.5 p-1.5 bg-stone-900/90 border border-stone-800 rounded-2xl overflow-x-auto text-xs font-semibold">
         <button
           type="button"
@@ -928,18 +965,20 @@ export default function BusinessSettingsPage() {
           <span>Métodos de Pago & POS</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setActiveTab("tienda")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === "tienda"
-              ? "bg-blue-600 text-white shadow-md font-bold"
-              : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-          }`}
-        >
-          <Store size={15} />
-          <span>Tienda Online & Slug</span>
-        </button>
+        {hasOnlineStore && (
+          <button
+            type="button"
+            onClick={() => setActiveTab("tienda")}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
+              activeTab === "tienda"
+                ? "bg-blue-600 text-white shadow-md font-bold"
+                : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+            }`}
+          >
+            <Store size={15} />
+            <span>Tienda Online & Slug</span>
+          </button>
+        )}
       </div>
 
       {/* CONTENIDO DE PESTAÑAS */}
@@ -1747,7 +1786,7 @@ export default function BusinessSettingsPage() {
       )}
 
       {/* 4. PESTAÑA: TIENDA ONLINE & SLUG */}
-      {activeTab === "tienda" && (
+      {activeTab === "tienda" && hasOnlineStore && (
         <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-6 animate-in fade-in duration-200">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">

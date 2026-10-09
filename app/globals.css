@@ -281,3 +281,21 @@ body {
   max-height: 100dvh;
 }
 
+/* ========== Estilos de Impresión de Tickets POS (80mm) ========== */
+@media print {
+  @page {
+    margin: 0;
+    size: 80mm auto;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  /* Ocultar botones, modales oscuros, sidebars y fondos durante impresión */
+  header, nav, aside, footer, button, .no-print {
+    display: none !important;
+  }
+}
+

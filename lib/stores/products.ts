@@ -9,6 +9,7 @@ interface ProductsState {
   loaded: boolean;
   init: (slugOrId?: string) => void;
   refresh: (slugOrId?: string) => void;
+  decreaseStock: (items: Array<{ id?: string; title?: string; quantity: number }>) => void;
 }
 
 let inFlightFetch: Promise<Product[]> | null = null;
@@ -50,5 +51,21 @@ export const useProductStore = create<ProductsState>((set, get) => ({
   },
   refresh: (slugOrId?: string) => {
     doFetch(set, slugOrId);
+  },
+  decreaseStock: (items: Array<{ id?: string; title?: string; quantity: number }>) => {
+    set((state) => ({
+      products: state.products.map((p) => {
+        const soldItem = items.find(
+          (it) => (it.id && (it.id === p.id || it.id === p.sku)) ||
+                  (it.title && it.title.trim().toLowerCase() === p.title.trim().toLowerCase())
+        );
+        if (!soldItem) return p;
+        const currentStock = p.stock !== undefined ? p.stock : 50;
+        return {
+          ...p,
+          stock: Math.max(0, currentStock - (soldItem.quantity || 1)),
+        };
+      }),
+    }));
   },
 }));

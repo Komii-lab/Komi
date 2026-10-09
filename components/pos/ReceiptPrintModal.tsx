@@ -1,9 +1,22 @@
 "use client";
 
-import React, { useRef } from 'react';
+import React, { useRef, useState } from 'react';
 import Image from 'next/image';
-import { X, Printer, CheckCircle, ShieldCheck, Download, Share2, Copy } from 'lucide-react';
+import { X, Printer, CheckCircle, ShieldCheck, Download, Camera } from 'lucide-react';
 import type { IssuedInvoice } from '@/lib/services/billing.service';
+import {
+  smartPrintTicket,
+  connectBluetoothPrinter,
+  connectUsbSerialPrinter,
+  getPrinterConnectionStatus,
+  isBluetoothSupported,
+  isUsbSerialSupported,
+} from '@/lib/escpos-printer';
+import {
+  downloadTicketImage,
+  shareTicketImageOrWhatsApp,
+  TicketData,
+} from '@/lib/ticket-printer';
 
 interface ReceiptPrintModalProps {
   isOpen: boolean;
@@ -13,11 +26,62 @@ interface ReceiptPrintModalProps {
 
 export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptPrintModalProps) {
   const ticketRef = useRef<HTMLDivElement>(null);
+  const [printerStatus, setPrinterStatus] = useState(() => getPrinterConnectionStatus());
+  const [isSharing, setIsSharing] = useState(false);
 
   if (!isOpen || !invoice) return null;
 
-  const handlePrint = () => {
-    window.print();
+  const getTicketData = (): TicketData => ({
+    orderId: invoice.formattedNumber || invoice.id,
+    restaurantName: invoice.emisor.nombreComercial || "QUEBRAVAZO!",
+    orderType: "mesa",
+    customerName: invoice.cliente.denominacion || "CLIENTE GENERAL",
+    customerDoc: invoice.cliente.numDoc,
+    docType: invoice.docType,
+    paymentMethod: invoice.paymentMethod,
+    createdAt: `${invoice.fechaEmision}T${invoice.horaEmision}`,
+    items: invoice.items.map((it) => ({
+      id: it.name,
+      title: it.name,
+      price: it.priceWithTax,
+      quantity: it.quantity,
+    })),
+    total: invoice.total,
+  });
+
+  const handlePrint = async () => {
+    await smartPrintTicket(getTicketData());
+  };
+
+  const handleDownload = async () => {
+    await downloadTicketImage(getTicketData());
+  };
+
+  const handleShareWhatsApp = async () => {
+    setIsSharing(true);
+    try {
+      await shareTicketImageOrWhatsApp(getTicketData());
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
+  const handleConnectBluetooth = async () => {
+    try {
+      await connectBluetoothPrinter();
+      setPrinterStatus(getPrinterConnectionStatus());
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handleConnectUsb = async () => {
+    try {
+      await connectUsbSerialPrinter();
+      setPrinterStatus(getPrinterConnectionStatus());
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
@@ -191,25 +255,82 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
           </div>
         </div>
 
-        {/* Botones de Acción */}
-        <div className="p-4 border-t border-stone-800 bg-stone-950/80 flex items-center justify-between gap-3 shrink-0">
+        {/* ESTADO Y VINCULACIÓN DIRECTA A TIQUETERA (BLUETOOTH / USB) */}
+        <div className="px-4 py-2 border-t border-stone-800 bg-stone-950/70 flex items-center justify-between text-[11px] text-stone-400 shrink-0">
+          <span className="flex items-center gap-1.5 truncate">
+            <span
+              className={`w-2 h-2 rounded-full shrink-0 ${
+                printerStatus.activeType !== "none" ? "bg-emerald-400 animate-pulse" : "bg-stone-500"
+              }`}
+            />
+            <span className="truncate">
+              {printerStatus.activeType === "bluetooth"
+                ? `BT: ${printerStatus.deviceName}`
+                : printerStatus.activeType === "usb"
+                ? "Tiquetera USB conectada"
+                : "Impresora: Sistema / Driver"}
+            </span>
+          </span>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {isBluetoothSupported() && (
+              <button
+                type="button"
+                onClick={handleConnectBluetooth}
+                className="text-amber-400 hover:text-amber-300 underline cursor-pointer text-[10.5px] font-bold"
+              >
+                Vincular Bluetooth
+              </button>
+            )}
+            {isUsbSerialSupported() && (
+              <button
+                type="button"
+                onClick={handleConnectUsb}
+                className="text-cyan-400 hover:text-cyan-300 underline cursor-pointer text-[10.5px] font-bold"
+              >
+                Vincular USB
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Botones de Acción (Exacto a Imagen 2) */}
+        <div className="p-3 border-t border-stone-800 bg-stone-950/90 grid grid-cols-4 gap-2 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-2.5 text-xs font-semibold text-stone-300 hover:text-white bg-stone-800 hover:bg-stone-700 rounded-xl transition-colors"
+            className="py-2.5 px-2 bg-white hover:bg-stone-100 text-stone-900 border border-stone-300 font-extrabold text-xs rounded-xl transition-all cursor-pointer text-center"
           >
             Cerrar
           </button>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={handlePrint}
-              className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold text-white bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 rounded-xl shadow-lg shadow-orange-600/30 transition-all cursor-pointer"
-            >
-              <Printer className="w-4 h-4" />
-              <span>Imprimir Ticket (80mm)</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={handleDownload}
+            className="py-2.5 px-2 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md shadow-blue-600/25"
+            title="Descargar comprobante en imagen PNG"
+          >
+            <Download size={14} />
+            <span>Descargar</span>
+          </button>
+          <button
+            type="button"
+            onClick={handlePrint}
+            className="py-2.5 px-2 bg-white hover:bg-stone-100 text-stone-900 border border-stone-300 font-extrabold text-xs rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer"
+            title="Imprimir ticket térmico directo o por sistema"
+          >
+            <Printer size={14} />
+            <span className="truncate">Imprimir</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleShareWhatsApp}
+            disabled={isSharing}
+            className="py-2.5 px-2 bg-blue-600 hover:bg-blue-500 active:scale-95 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md shadow-blue-600/25"
+            title="Enviar comprobante a WhatsApp"
+          >
+            <Camera size={14} />
+            <span>WhatsApp</span>
+          </button>
         </div>
       </div>
     </div>

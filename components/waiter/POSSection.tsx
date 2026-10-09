@@ -42,8 +42,32 @@ import {
   RefreshCw,
   Grid2X2,
   Save,
+  MessageSquare,
+  Send,
+  Download,
+  Camera,
+  Info,
 } from "lucide-react";
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
+import {
+  printThermalTicket,
+  sendTicketViaWhatsApp,
+  shareTicketImageOrWhatsApp,
+  downloadTicketImage,
+  getSavedClientsWithPhone,
+  saveClientWithPhone,
+  SavedClient,
+  TicketData,
+} from "@/lib/ticket-printer";
+import {
+  smartPrintTicket,
+  connectBluetoothPrinter,
+  connectUsbSerialPrinter,
+  getPrinterConnectionStatus,
+  isBluetoothSupported,
+  isUsbSerialSupported,
+} from "@/lib/escpos-printer";
+import RealisticThermalTicket from "@/components/pos/RealisticThermalTicket";
 
 // --- FALLBACK RESTAURANT DISHES ---
 const DEFAULT_RESTAURANT_PRODUCTS: Product[] = [
@@ -300,9 +324,9 @@ export default function POSSection() {
     } catch {}
   }, [tenantTarget, user]);
 
-  // Cart / Venta Actual State
+  // Cart / Venta Actual State (Predeterminado: siempre Para Llevar)
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [orderType, setOrderType] = useState<"mesa" | "llevar" | "delivery">("mesa");
+  const [orderType, setOrderType] = useState<"mesa" | "llevar" | "delivery">("llevar");
   const [tableNumber, setTableNumber] = useState("1");
   const [customerName, setCustomerName] = useState("Cliente sin registrar");
   const [docType, setDocType] = useState<DocumentType>("NTV");
@@ -340,9 +364,187 @@ export default function POSSection() {
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [lastCompletedOrder, setLastCompletedOrder] = useState<any>(null);
+  const [receiptWhatsAppPhone, setReceiptWhatsAppPhone] = useState<string>("");
+  const [showWhatsAppSelector, setShowWhatsAppSelector] = useState<boolean>(false);
+  const [savedClientsList, setSavedClientsList] = useState<SavedClient[]>([]);
+  // Sincronizar clientes con WhatsApp al abrir modal de ticket POS (Impresión únicamente manual al pulsar botón)
+  useEffect(() => {
+    if (isReceiptModalOpen && lastCompletedOrder) {
+      const clientsWithPhone = getSavedClientsWithPhone();
+      setSavedClientsList(clientsWithPhone);
+
+      const orderClientName = (lastCompletedOrder.customer_name || "").toLowerCase().trim();
+      const match = clientsWithPhone.find(
+        (c) =>
+          c.name.toLowerCase().trim() === orderClientName ||
+          (lastCompletedOrder.customer_phone && c.phone === lastCompletedOrder.customer_phone)
+      );
+
+      const phoneToUse = lastCompletedOrder.customer_phone || match?.phone || clientForm.phone || "";
+      setReceiptWhatsAppPhone(phoneToUse);
+    }
+  }, [isReceiptModalOpen, lastCompletedOrder, restaurantName]);
+
+  const [printerStatus, setPrinterStatus] = useState(() => getPrinterConnectionStatus());
+
+  const handleConnectBluetooth = async () => {
+    try {
+      const ok = await connectBluetoothPrinter();
+      setPrinterStatus(getPrinterConnectionStatus());
+      if (ok) {
+        showToast("success", "Tiquetera Bluetooth vinculada exitosamente");
+      }
+    } catch (e: any) {
+      showToast("error", `Error conectando Bluetooth: ${e?.message || e}`);
+    }
+  };
+
+  const handleConnectUsb = async () => {
+    try {
+      const ok = await connectUsbSerialPrinter();
+      setPrinterStatus(getPrinterConnectionStatus());
+      if (ok) {
+        showToast("success", "Tiquetera USB conectada exitosamente");
+      }
+    } catch (e: any) {
+      showToast("error", `Error conectando USB: ${e?.message || e}`);
+    }
+  };
+
+  const handleTriggerPrint = async () => {
+    if (!lastCompletedOrder) return;
+    const ticketData: TicketData = {
+      orderId: lastCompletedOrder.id,
+      restaurantName: restaurantName || "Komi Restobar",
+      tableNumber: lastCompletedOrder.table_number,
+      orderType: lastCompletedOrder.order_type,
+      customerName: lastCompletedOrder.customer_name,
+      customerPhone: receiptWhatsAppPhone || lastCompletedOrder.customer_phone,
+      customerDoc: lastCompletedOrder.customer_doc,
+      docType: lastCompletedOrder.doc_type,
+      paymentMethod: lastCompletedOrder.payment_method,
+      createdAt: lastCompletedOrder.created_at,
+      items: lastCompletedOrder.items,
+      total: lastCompletedOrder.total,
+      cashReceived: lastCompletedOrder.cash_received,
+      vuelto: lastCompletedOrder.vuelto,
+    };
+
+    const res = await smartPrintTicket(ticketData);
+    if (res.mode === "bluetooth") {
+      showToast("success", "¡Ticket impreso directamente por Bluetooth!");
+    } else if (res.mode === "usb") {
+      showToast("success", "¡Ticket impreso directamente por cable USB!");
+    } else {
+      showToast("info", "Enviando ticket a la impresora del sistema...");
+    }
+  };
+
+  const [isSharingReceiptImage, setIsSharingReceiptImage] = useState(false);
+
+  const handleShareReceiptImage = async (targetPhone?: string) => {
+    if (!lastCompletedOrder) return;
+    const phone = targetPhone !== undefined ? targetPhone : receiptWhatsAppPhone;
+
+    if (phone && lastCompletedOrder.customer_name && lastCompletedOrder.customer_name !== "Cliente General" && lastCompletedOrder.customer_name !== "Cliente sin registrar") {
+      saveClientWithPhone(lastCompletedOrder.customer_name, phone);
+      setSavedClientsList(getSavedClientsWithPhone());
+    }
+
+    setIsSharingReceiptImage(true);
+    try {
+      const res = await shareTicketImageOrWhatsApp(
+        {
+          orderId: lastCompletedOrder.id,
+          restaurantName: restaurantName || "Komi Restobar",
+          tableNumber: lastCompletedOrder.table_number,
+          orderType: lastCompletedOrder.order_type,
+          customerName: lastCompletedOrder.customer_name,
+          customerPhone: phone,
+          customerDoc: lastCompletedOrder.customer_doc,
+          docType: lastCompletedOrder.doc_type,
+          paymentMethod: lastCompletedOrder.payment_method,
+          createdAt: lastCompletedOrder.created_at,
+          items: lastCompletedOrder.items,
+          total: lastCompletedOrder.total,
+          cashReceived: lastCompletedOrder.cash_received,
+          vuelto: lastCompletedOrder.vuelto,
+        },
+        phone
+      );
+
+      if (res.mode === "copied") {
+        showToast("success", "📸 ¡Imagen copiada al portapapeles! Pega con Ctrl+V en WhatsApp");
+      } else if (res.mode === "shared") {
+        showToast("success", "¡Comprobante compartido correctamente!");
+      } else {
+        showToast("success", res.message || "Abriendo WhatsApp...");
+      }
+    } catch {
+      showToast("error", "No se pudo compartir la imagen del comprobante");
+    } finally {
+      setIsSharingReceiptImage(false);
+    }
+  };
+
+  const handleDownloadReceiptPNG = async () => {
+    if (!lastCompletedOrder) return;
+    try {
+      showToast("info", "Generando imagen del ticket...");
+      await downloadTicketImage({
+        orderId: lastCompletedOrder.id,
+        restaurantName: restaurantName || "Komi Restobar",
+        tableNumber: lastCompletedOrder.table_number,
+        orderType: lastCompletedOrder.order_type,
+        customerName: lastCompletedOrder.customer_name,
+        customerPhone: receiptWhatsAppPhone || lastCompletedOrder.customer_phone,
+        customerDoc: lastCompletedOrder.customer_doc,
+        docType: lastCompletedOrder.doc_type,
+        paymentMethod: lastCompletedOrder.payment_method,
+        createdAt: lastCompletedOrder.created_at,
+        items: lastCompletedOrder.items,
+        total: lastCompletedOrder.total,
+        cashReceived: lastCompletedOrder.cash_received,
+        vuelto: lastCompletedOrder.vuelto,
+      });
+      showToast("success", "¡Imagen PNG del comprobante descargada!");
+    } catch {
+      showToast("error", "Error al descargar imagen del ticket");
+    }
+  };
+
+  const handleSendWhatsApp = (targetPhone?: string) => {
+    if (!lastCompletedOrder) return;
+    const phone = targetPhone !== undefined ? targetPhone : receiptWhatsAppPhone;
+
+    if (phone && lastCompletedOrder.customer_name && lastCompletedOrder.customer_name !== "Cliente General" && lastCompletedOrder.customer_name !== "Cliente sin registrar") {
+      saveClientWithPhone(lastCompletedOrder.customer_name, phone);
+      setSavedClientsList(getSavedClientsWithPhone());
+    }
+
+    sendTicketViaWhatsApp(
+      {
+        orderId: lastCompletedOrder.id,
+        restaurantName: restaurantName || "Komi Restobar",
+        tableNumber: lastCompletedOrder.table_number,
+        orderType: lastCompletedOrder.order_type,
+        customerName: lastCompletedOrder.customer_name,
+        customerPhone: phone,
+        docType: lastCompletedOrder.doc_type,
+        paymentMethod: lastCompletedOrder.payment_method,
+        createdAt: lastCompletedOrder.created_at,
+        items: lastCompletedOrder.items,
+        total: lastCompletedOrder.total,
+      },
+      phone,
+      restaurantName || "Komi Restobar"
+    );
+
+    showToast("success", "Abriendo WhatsApp con el ticket...");
+  };
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error" | "info"; message: string } | null>(null);
 
   // Selector desplegable de método de pago (Dropup hacia arriba)
   const [isPaymentDropdownOpen, setIsPaymentDropdownOpen] = useState(false);
@@ -1008,7 +1210,7 @@ export default function POSSection() {
     showToast("success", `Cuenta de Mesa ${order.table_number || "Actual"} (S/${Number(order.total).toFixed(2)}) cargada a Caja.`);
   };
 
-  const showToast = (type: "success" | "error", message: string) => {
+  const showToast = (type: "success" | "error" | "info", message: string) => {
     setFeedback({ type, message });
     setTimeout(() => setFeedback(null), 3500);
   };
@@ -1055,6 +1257,9 @@ export default function POSSection() {
       setCart([]);
       setCashReceived("");
       setOrderNotes("");
+      setOrderType("llevar");
+      setCustomerName("Cliente sin registrar");
+      setAssignedClientDoc(null);
       setAssignedPendingOrderId(null);
       if (typeof window !== "undefined") {
         localStorage.removeItem("pos_current_cart_draft");
@@ -1095,7 +1300,12 @@ export default function POSSection() {
 
   const totalDifferent = cart.length;
 
-  // Change / Vuelto calculation
+  // Change / Vuelto calculation & cash validations
+  const cashNum = parseFloat(cashReceived) || 0;
+  const isCashProvided = cashReceived.trim() !== "";
+  const isCashMissing = !isCashProvided || cashNum <= 0;
+  const isCashInsufficient = isCashProvided && cashNum < total;
+
   const vuelto = useMemo(() => {
     const received = Number(cashReceived);
     if (isNaN(received) || received < total) return 0;
@@ -1180,38 +1390,96 @@ export default function POSSection() {
     );
   };
 
-  // Pause Order (switch between tables)
+  // Pause Order (soporta múltiples comandas en espera: llevar, contraentrega y mesas sin sobreescribir)
   const handlePauseOrder = () => {
     if (cart.length === 0) {
       showToast("error", "No hay productos en la comanda para pausar.");
       return;
     }
-    setPausedOrders((prev) => ({
+
+    const pauseId = `pause_${Date.now()}_${Math.floor(100 + Math.random() * 900)}`;
+    const currentOrderType = orderType;
+    const currentTableNumber = currentOrderType === "mesa" ? tableNumber : null;
+    const currentCustomer = customerName && customerName.trim() ? customerName.trim() : "Cliente sin registrar";
+
+    const newPausedOrder = {
+      id: pauseId,
+      orderType: currentOrderType,
+      tableNumber: currentTableNumber,
+      cart: [...cart],
+      customer: currentCustomer,
+      customerDoc: assignedClientDoc,
+      notes: orderNotes,
+      total: total,
+      pausedAt: new Date().toISOString(),
+    };
+
+    setPausedOrders((prev: any) => ({
       ...prev,
-      [tableNumber]: { cart, customer: customerName, notes: orderNotes },
+      [pauseId]: newPausedOrder,
     }));
+
     setCart([]);
     setCashReceived("");
     setOrderNotes("");
-    showToast("success", `Comanda de Mesa ${tableNumber} guardada en pausa.`);
+    setOrderType("llevar"); // Restablecer al predeterminado Llevar
+    setCustomerName("Cliente sin registrar");
+    setAssignedClientDoc(null);
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("pos_current_cart_draft");
+    }
+
+    const typeLabel =
+      currentOrderType === "mesa"
+        ? `Mesa ${currentTableNumber || "1"}`
+        : currentOrderType === "delivery"
+        ? "Contraentrega"
+        : "Para Llevar";
+
+    showToast("success", `Comanda (${typeLabel}) guardada en pausa.`);
   };
 
-  // Resume a paused table
-  const handleResumeOrder = (mesa: string) => {
-    const paused = pausedOrders[mesa];
+  // Reanudar comanda en pausa
+  const handleResumeOrder = (id: string) => {
+    const paused = (pausedOrders as any)[id];
     if (paused) {
-      setCart(paused.cart);
-      setTableNumber(mesa);
-      setCustomerName(paused.customer);
-      setOrderNotes(paused.notes);
-      setPausedOrders((prev) => {
+      setCart(paused.cart || []);
+      const restoredType = paused.orderType || (paused.tableNumber ? "mesa" : "llevar");
+      setOrderType(restoredType);
+      if (paused.tableNumber) {
+        setTableNumber(String(paused.tableNumber));
+      }
+      setCustomerName(paused.customer || "Cliente sin registrar");
+      if (paused.customerDoc) {
+        setAssignedClientDoc(paused.customerDoc);
+      }
+      setOrderNotes(paused.notes || "");
+      setPausedOrders((prev: any) => {
         const next = { ...prev };
-        delete next[mesa];
+        delete next[id];
         return next;
       });
       setIsPausedOrdersModalOpen(false);
-      showToast("success", `Comanda de Mesa ${mesa} reanudada.`);
+
+      const typeLabel =
+        restoredType === "mesa"
+          ? `Mesa ${paused.tableNumber || tableNumber}`
+          : restoredType === "delivery"
+          ? "Contraentrega"
+          : "Para Llevar";
+
+      showToast("success", `Comanda (${typeLabel}) reanudada en caja.`);
     }
+  };
+
+  // Descartar / eliminar comanda en pausa
+  const handleDeletePausedOrder = (id: string) => {
+    setPausedOrders((prev: any) => {
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    showToast("success", "Comanda pausada eliminada.");
   };
 
   // Process / Submit Order
@@ -1221,6 +1489,7 @@ export default function POSSection() {
       paymentMethod: PaymentMethod;
       docType: DocumentType;
       cashReceived?: number;
+      vuelto?: number;
       customerName?: string;
       customerDoc?: {
         type: 'dni' | 'ruc' | 'ninguno';
@@ -1280,6 +1549,22 @@ export default function POSSection() {
       return;
     }
 
+    if (finalMethod === "Efectivo" && isPaid) {
+      const parsedCash = paymentOverride?.cashReceived !== undefined
+        ? Number(paymentOverride.cashReceived)
+        : (parseFloat(cashReceived) || 0);
+
+      if (parsedCash <= 0) {
+        showToast("error", "Ingresa con cuánto efectivo paga el cliente (o presiona 'Exacto').");
+        return;
+      }
+      if (parsedCash < total) {
+        const missing = (total - parsedCash).toFixed(2);
+        showToast("error", `Efectivo insuficiente: El cliente entregó S/ ${parsedCash.toFixed(2)} y el total es S/ ${total.toFixed(2)} (Faltan S/ ${missing}).`);
+        return;
+      }
+    }
+
     setSubmitting(true);
 
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -1288,6 +1573,14 @@ export default function POSSection() {
     const resolvedCustomerName = paymentOverride?.customerName ||
       (activeCustomerDoc?.name) ||
       (customerName && customerName.trim() ? customerName.trim() : "Cliente General");
+
+    const parsedCashReceived = paymentOverride?.cashReceived !== undefined
+      ? Number(paymentOverride.cashReceived)
+      : (parseFloat(cashReceived) || 0);
+
+    const parsedVuelto = paymentOverride?.vuelto !== undefined
+      ? Number(paymentOverride.vuelto)
+      : (parsedCashReceived > total ? parsedCashReceived - total : 0);
 
     const orderPayload = {
       waiter_id: validWaiterId,
@@ -1322,6 +1615,10 @@ export default function POSSection() {
       takeaway_charge: takeawayCharge,
       total,
       customer_name: resolvedCustomerName,
+      customer_doc: activeCustomerDoc?.number || clientForm.docNumber || undefined,
+      customer_phone: clientForm.phone || undefined,
+      cash_received: parsedCashReceived > 0 ? parsedCashReceived : undefined,
+      vuelto: parsedCashReceived > 0 && parsedVuelto > 0 ? parsedVuelto : undefined,
       payment_method: finalMethod.toLowerCase(),
       payment_status: isPaid ? "paid" : "pending",
       doc_type: finalDocType,
@@ -1361,13 +1658,36 @@ export default function POSSection() {
         localStorage.removeItem("pos_current_cart_draft");
       }
 
+      // Descontar stock inmediatamente en memoria local (0 ms)
+      try {
+        useProductStore.getState().decreaseStock(
+          cart.map((c) => ({
+            id: c.product.id,
+            title: c.product.title,
+            quantity: c.quantity,
+          }))
+        );
+      } catch {}
+
+      // Abrir el comprobante de forma instantánea
       setLastCompletedOrder(completedOrder);
       setIsReceiptModalOpen(true);
       setCart([]);
       setCashReceived("");
       setOrderNotes("");
+      setOrderType("llevar");
+      setCustomerName("Cliente sin registrar");
+      setAssignedClientDoc(null);
       setMobileCartOpen(false);
       showToast("success", isFastSale ? "¡Venta rápida registrada y cobrada!" : "¡Venta cobrada exitosamente!");
+
+      // Sincronizar catálogo con el backend en segundo plano sin congelar la interfaz
+      try {
+        const tenantTarget = user?.storeSlug || user?.restaurantId || user?.accountId;
+        setTimeout(() => {
+          refreshProducts(tenantTarget);
+        }, 1200);
+      } catch {}
     } catch {
       // Offline fallback: save locally and show receipt
       const fallbackOrder = {
@@ -1380,11 +1700,26 @@ export default function POSSection() {
       if (typeof window !== "undefined") {
         localStorage.removeItem("pos_current_cart_draft");
       }
+
+      // Descontar stock localmente en modo fallback
+      try {
+        useProductStore.getState().decreaseStock(
+          cart.map((c) => ({
+            id: c.product.id,
+            title: c.product.title,
+            quantity: c.quantity,
+          }))
+        );
+      } catch {}
+
       setLastCompletedOrder(fallbackOrder);
       setIsReceiptModalOpen(true);
       setCart([]);
       setCashReceived("");
       setOrderNotes("");
+      setOrderType("llevar");
+      setCustomerName("Cliente sin registrar");
+      setAssignedClientDoc(null);
       setMobileCartOpen(false);
       showToast("success", "Comanda procesada exitosamente.");
     } finally {
@@ -1400,10 +1735,18 @@ export default function POSSection() {
           className={`fixed top-4 right-4 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-2xl border text-sm font-semibold transition-all animate-in fade-in slide-in-from-top-4 ${
             feedback.type === "success"
               ? "bg-stone-900 border-emerald-500/40 text-emerald-400"
+              : feedback.type === "info"
+              ? "bg-stone-900 border-sky-500/40 text-sky-400"
               : "bg-stone-900 border-rose-500/40 text-rose-400"
           }`}
         >
-          {feedback.type === "success" ? <Check size={16} /> : <AlertCircle size={16} />}
+          {feedback.type === "success" ? (
+            <Check size={16} />
+          ) : feedback.type === "info" ? (
+            <Info size={16} />
+          ) : (
+            <AlertCircle size={16} />
+          )}
           <span>{feedback.message}</span>
         </div>
       )}
@@ -1560,9 +1903,11 @@ export default function POSSection() {
                           S/{Number(p.price).toFixed(2)}
                         </span>
                       </div>
-                      <div className="mt-1 flex items-center gap-1.5 text-[10px] text-emerald-400 font-medium">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                        <span>Disponible: {p.stock || 99}</span>
+                      <div className="mt-1 flex items-center gap-1.5 text-[10px] font-medium">
+                        <span className={`w-1.5 h-1.5 rounded-full ${(p.stock !== undefined ? p.stock : 50) > 0 ? "bg-emerald-400" : "bg-rose-400"}`} />
+                        <span className={(p.stock !== undefined ? p.stock : 50) > 0 ? "text-emerald-400" : "text-rose-400 font-bold"}>
+                          {(p.stock !== undefined ? p.stock : 50) > 0 ? `Disponible: ${p.stock !== undefined ? p.stock : 50}` : "Agotado (0)"}
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -2217,42 +2562,100 @@ export default function POSSection() {
                 )}
               </div>
 
-              {/* Si es Efectivo: [ Monto ] [ Exacto ] Vuelto: S/0.00 */}
+              {/* Si es Efectivo: [ Monto ] [ Exacto ] Billetes rápidos y estado de vuelto/faltante */}
               {paymentMethod === "Efectivo" && (
-                <div className="bg-stone-900/80 p-2.5 rounded-xl border border-stone-800/80 space-y-2">
+                <div className={`p-2.5 rounded-xl border space-y-2 transition-all ${
+                  isCashInsufficient
+                    ? "bg-rose-950/30 border-rose-500/60 ring-1 ring-rose-500/30"
+                    : isCashMissing
+                    ? "bg-stone-900/80 border-amber-500/30"
+                    : "bg-stone-900/80 border-emerald-500/40"
+                }`}>
                   <div className="flex items-center gap-1.5">
-                    <input
-                      type="number"
-                      step="0.10"
-                      min="0"
-                      value={cashReceived}
-                      onChange={(e) => setCashReceived(e.target.value)}
-                      onFocus={(e) => {
-                        if (parseFloat(cashReceived) === total || cashReceived === "0" || cashReceived === "0.00") {
-                          setCashReceived("");
-                        } else {
-                          e.target.select();
-                        }
-                      }}
-                      onClick={() => {
-                        if (parseFloat(cashReceived) === total) {
-                          setCashReceived("");
-                        }
-                      }}
-                      placeholder="0.00"
-                      className="flex-1 min-w-0 px-2.5 py-1.5 bg-stone-950 border border-stone-800 rounded-lg text-white font-mono text-xs text-right focus:outline-none focus:border-amber-500"
-                    />
+                    <div className="relative flex-1 min-w-0">
+                      <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-500 font-mono text-xs">
+                        S/
+                      </span>
+                      <input
+                        type="number"
+                        step="0.10"
+                        min="0"
+                        value={cashReceived}
+                        onChange={(e) => setCashReceived(e.target.value)}
+                        onFocus={(e) => {
+                          if (parseFloat(cashReceived) === total || cashReceived === "0" || cashReceived === "0.00") {
+                            setCashReceived("");
+                          } else {
+                            e.target.select();
+                          }
+                        }}
+                        onClick={() => {
+                          if (parseFloat(cashReceived) === total) {
+                            setCashReceived("");
+                          }
+                        }}
+                        placeholder="0.00"
+                        className={`w-full pl-7 pr-2.5 py-1.5 bg-stone-950 border rounded-lg text-white font-mono text-xs text-right focus:outline-none ${
+                          isCashInsufficient
+                            ? "border-rose-500 focus:border-rose-400"
+                            : isCashMissing
+                            ? "border-stone-800 focus:border-amber-500"
+                            : "border-emerald-500/50 focus:border-emerald-400"
+                        }`}
+                      />
+                    </div>
                     <button
                       type="button"
                       onClick={handleSetExactCash}
-                      className="px-2.5 py-1.5 bg-stone-800 hover:bg-stone-700 text-[10px] text-stone-200 font-bold rounded-lg border border-stone-700 shrink-0 cursor-pointer"
+                      className="px-2.5 py-1.5 bg-stone-800 hover:bg-stone-700 text-[10px] text-amber-300 font-bold rounded-lg border border-stone-700 shrink-0 cursor-pointer"
+                      title="Cobrar monto exacto"
                     >
                       Exacto
                     </button>
                   </div>
-                  <div className="flex items-center justify-between text-xs px-1">
-                    <span className="text-stone-400">Vuelto:</span>
-                    <span className="font-mono font-bold text-emerald-400">S/{vuelto.toFixed(2)}</span>
+
+                  {/* Sugerencias de billetes rápidos */}
+                  <div className="flex items-center gap-1 flex-wrap">
+                    <span className="text-[10px] text-stone-500">Billetes:</span>
+                    {[10, 20, 50, 100]
+                      .filter((b) => b >= total)
+                      .slice(0, 3)
+                      .map((bill) => (
+                        <button
+                          key={bill}
+                          type="button"
+                          onClick={() => setCashReceived(bill.toFixed(2))}
+                          className="px-2 py-0.5 rounded bg-stone-950 hover:bg-stone-800 text-stone-300 hover:text-amber-400 text-[10px] font-mono border border-stone-800 cursor-pointer"
+                        >
+                          S/{bill}
+                        </button>
+                      ))}
+                  </div>
+
+                  {/* Estado del pago en efectivo: Falta / Vuelto */}
+                  <div className="flex items-center justify-between text-xs px-1 pt-1 border-t border-stone-800/60">
+                    <span className="text-stone-400">
+                      {isCashMissing
+                        ? "Estado:"
+                        : isCashInsufficient
+                        ? "Faltan para cobrar:"
+                        : "Vuelto a entregar:"}
+                    </span>
+                    <span
+                      className={`font-mono font-bold ${
+                        isCashMissing
+                          ? "text-amber-400 text-[11px]"
+                          : isCashInsufficient
+                          ? "text-rose-400 font-black"
+                          : "text-emerald-400 font-black"
+                      }`}
+                    >
+                      {isCashMissing
+                        ? "Ingresa efectivo recibido"
+                        : isCashInsufficient
+                        ? `Faltan S/ ${(total - cashNum).toFixed(2)}`
+                        : `S/ ${vuelto.toFixed(2)}`}
+                    </span>
                   </div>
                 </div>
               )}
@@ -2427,7 +2830,21 @@ export default function POSSection() {
               {paymentConfig.allowFastSale && (
                 <button
                   type="button"
-                  onClick={() => handleProcessOrder(true)}
+                  onClick={() => {
+                    if (paymentMethod === "Efectivo") {
+                      const parsedCash = parseFloat(cashReceived) || 0;
+                      if (!cashReceived.trim() || parsedCash <= 0) {
+                        showToast("error", "Ingresa con cuánto paga en efectivo o presiona 'Exacto'.");
+                        return;
+                      }
+                      if (parsedCash < total) {
+                        const missing = (total - parsedCash).toFixed(2);
+                        showToast("error", `Efectivo insuficiente: Faltan S/ ${missing} para completar el cobro.`);
+                        return;
+                      }
+                    }
+                    handleProcessOrder(true);
+                  }}
                   disabled={cart.length === 0 || submitting || (paymentMethod === "Mixto" && Math.abs(mixedDifference) > 0.01)}
                   className={`w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-md active:scale-[0.99] cursor-pointer ${
                     paymentMethod === "Mixto" && Math.abs(mixedDifference) > 0.01
@@ -2443,12 +2860,38 @@ export default function POSSection() {
               {/* Botón Principal: Cobrar S/XX.XX • DocType */}
               <button
                 type="button"
-                onClick={() => {
+                onClick={async () => {
+                  if (paymentMethod === "Efectivo") {
+                    const parsedCash = parseFloat(cashReceived) || 0;
+                    if (!cashReceived.trim() || parsedCash <= 0) {
+                      showToast("error", "Ingresa con cuánto paga el cliente en efectivo (o presiona 'Exacto').");
+                      return;
+                    }
+                    if (parsedCash < total) {
+                      const missing = (total - parsedCash).toFixed(2);
+                      showToast("error", `Monto insuficiente: El cliente entregó S/ ${parsedCash.toFixed(2)} de un total de S/ ${total.toFixed(2)} (Faltan S/ ${missing}).`);
+                      return;
+                    }
+                  }
+
                   if (paymentMethod === "Mixto" && Math.abs(mixedDifference) > 0.01) {
                     showToast("error", `La distribución del pago mixto (S/${mixedTotalEntered.toFixed(2)}) no coincide con el total (S/${total.toFixed(2)}).`);
                     return;
                   }
-                  setIsPaymentModalOpen(true);
+
+                  // Si el comprobante requiere datos fiscales obligatorios que aún no se ingresaron (SUNAT)
+                  const needsFiscalData = hasBillingPermission && (
+                    (docType === "FACTURA" && (!assignedClientDoc?.number || assignedClientDoc.number.length !== 11)) ||
+                    (docType === "BOLETA" && total > 700 && (!assignedClientDoc?.number || assignedClientDoc.number.length !== 8))
+                  );
+
+                  if (needsFiscalData) {
+                    setIsPaymentModalOpen(true);
+                  } else {
+                    // En el POS el cajero ya seleccionó el método de pago en el sidebar.
+                    // Procesa directamente y abre de inmediato el ticket emitido.
+                    await handleProcessOrder(false);
+                  }
                 }}
                 disabled={cart.length === 0 || submitting}
                 className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-blue-600/20 active:scale-[0.99] cursor-pointer"
@@ -2598,51 +3041,93 @@ export default function POSSection() {
       )}
 
       {/* ============================================================== */}
-      {/* --- MODAL: MESAS EN PAUSA --- */}
+      {/* --- MODAL: COMANDAS EN PAUSA --- */}
       {/* ============================================================== */}
       {isPausedOrdersModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-md p-5 shadow-2xl space-y-4">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-lg p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-stone-800 pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Pause size={16} className="text-amber-400" />
-                <span>Mesas en Pausa ({Object.keys(pausedOrders).length})</span>
+                <span>Comandas en Pausa ({Object.keys(pausedOrders).length})</span>
               </h3>
               <button
+                type="button"
                 onClick={() => setIsPausedOrdersModalOpen(false)}
-                className="text-stone-400 hover:text-white"
+                className="text-stone-400 hover:text-white cursor-pointer"
               >
                 <X size={16} />
               </button>
             </div>
 
             <div className="space-y-2.5 max-h-[60vh] overflow-y-auto">
-              {Object.entries(pausedOrders).map(([mesa, data]) => {
-                const mesaTotal = data.cart.reduce((s, i) => s + i.product.price * i.quantity, 0);
-                return (
-                  <div
-                    key={mesa}
-                    className="p-3 bg-stone-950 rounded-2xl border border-stone-800 flex items-center justify-between hover:border-amber-500/50 transition-colors"
-                  >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-white text-xs">Mesa {mesa}</span>
-                        <span className="text-[10px] text-stone-400">({data.customer})</span>
-                      </div>
-                      <span className="text-[11px] text-stone-500 block">
-                        {data.cart.length} platillos • S/{mesaTotal.toFixed(2)}
-                      </span>
-                    </div>
+              {Object.keys(pausedOrders).length === 0 ? (
+                <div className="p-6 text-center text-stone-500 text-xs">
+                  No hay comandas en pausa actualmente.
+                </div>
+              ) : (
+                Object.entries(pausedOrders).map(([id, data]: [string, any]) => {
+                  const itemsCount = data.cart?.reduce((acc: number, it: any) => acc + (it.quantity || 1), 0) || data.cart?.length || 0;
+                  const orderTotal = data.total !== undefined
+                    ? Number(data.total)
+                    : data.cart?.reduce((s: number, i: any) => s + (i.product?.price || 0) * (i.quantity || 1), 0) || 0;
 
-                    <button
-                      onClick={() => handleResumeOrder(mesa)}
-                      className="px-3 py-1.5 bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs rounded-xl"
+                  const isMesa = data.orderType === "mesa" || (data.tableNumber && !data.orderType);
+                  const isDelivery = data.orderType === "delivery";
+                  const typeLabel = isMesa
+                    ? `Mesa ${data.tableNumber || id}`
+                    : isDelivery
+                    ? "Contraentrega"
+                    : "Para Llevar";
+
+                  return (
+                    <div
+                      key={id}
+                      className="p-3 bg-stone-950 rounded-2xl border border-stone-800 flex items-center justify-between hover:border-amber-500/50 transition-colors gap-3"
                     >
-                      Reanudar
-                    </button>
-                  </div>
-                );
-              })}
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase border ${
+                              isMesa
+                                ? "bg-blue-500/15 border-blue-500/40 text-blue-400"
+                                : isDelivery
+                                ? "bg-purple-500/15 border-purple-500/40 text-purple-400"
+                                : "bg-amber-500/15 border-amber-500/40 text-amber-400"
+                            }`}
+                          >
+                            {typeLabel}
+                          </span>
+                          <span className="font-bold text-white text-xs truncate">
+                            {data.customer || "Cliente sin registrar"}
+                          </span>
+                        </div>
+                        <span className="text-[11px] text-stone-400 block">
+                          {itemsCount} platillo{itemsCount !== 1 ? "s" : ""} • <strong className="text-stone-200">S/ {orderTotal.toFixed(2)}</strong>
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleDeletePausedOrder(id)}
+                          className="p-2 bg-stone-900 hover:bg-rose-500/20 text-stone-400 hover:text-rose-400 rounded-xl transition cursor-pointer border border-stone-800"
+                          title="Descartar comanda pausada"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleResumeOrder(id)}
+                          className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-400 active:scale-95 text-black font-bold text-xs rounded-xl transition cursor-pointer shadow-sm"
+                        >
+                          Reanudar
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         </div>
@@ -2897,6 +3382,7 @@ export default function POSSection() {
         initialCustomerDoc={assignedClientDoc}
         initialDocType={docType}
         initialPaymentMethod={paymentMethod}
+        lockPaymentMethod={true}
         items={cart.map((i) => ({
           name: i.product.title,
           price: i.product.price,
@@ -2908,6 +3394,7 @@ export default function POSSection() {
             paymentMethod: data.paymentMethod as PaymentMethod,
             docType: data.docType,
             cashReceived: data.cashReceived,
+            vuelto: data.vuelto,
             customerName: data.customerDoc?.name,
             customerDoc: data.customerDoc,
             referenceCode: data.referenceCode,
@@ -2921,72 +3408,242 @@ export default function POSSection() {
       {/* --- MODAL: COMPROBANTE / TICKET POS EMITIDO --- */}
       {/* ============================================================== */}
       {isReceiptModalOpen && lastCompletedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-sm p-6 shadow-2xl flex flex-col space-y-4">
-            <div className="text-center space-y-1">
-              <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-2">
-                <Check size={24} strokeWidth={3} />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-4xl shadow-2xl flex flex-col max-h-[95vh] overflow-hidden my-auto">
+            {/* Cabecera del Modal */}
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-stone-800 bg-stone-950/70 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                  <Check size={20} strokeWidth={3} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+                    <span>¡Comprobante Emitido con Éxito!</span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">
+                      ID: {lastCompletedOrder.id}
+                    </span>
+                  </h3>
+                  <p className="text-xs text-amber-400 font-semibold">{restaurantName || "QUEBRAVAZO! Restobar"}</p>
+                </div>
               </div>
-              <h3 className="text-base font-extrabold text-white">¡Comprobante Emitido!</h3>
-              <p className="text-xs text-amber-400 font-semibold">{restaurantName}</p>
-              <p className="text-[11px] font-mono text-stone-500">ID: {lastCompletedOrder.id}</p>
-            </div>
-
-            {/* Ticket representation */}
-            <div className="bg-stone-950 p-4 rounded-2xl border border-stone-800 text-xs space-y-2 font-mono">
-              <div className="flex justify-between text-stone-400 text-[11px] pb-1 border-b border-stone-800">
-                <span>{lastCompletedOrder.doc_type || "NOTA DE VENTA"}</span>
-                <span>{new Date(lastCompletedOrder.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-              </div>
-              <div className="text-stone-300">
-                <span className="text-stone-500 block text-[10px]">CLIENTE:</span>
-                <span className="font-semibold">{lastCompletedOrder.customer_name || "Cliente sin registrar"}</span>
-              </div>
-              <div className="text-stone-300">
-                <span className="text-stone-500 block text-[10px]">UBICACIÓN:</span>
-                <span className="font-semibold">
-                  {lastCompletedOrder.order_type === "mesa" ? `Mesa ${lastCompletedOrder.table_number}` : "Para Llevar"}
-                </span>
-              </div>
-
-              {/* Items summary */}
-              <div className="pt-2 border-t border-stone-800 space-y-1">
-                {lastCompletedOrder.items.map((it: any, idx: number) => (
-                  <div key={idx} className="flex justify-between text-[11px]">
-                    <span className="truncate max-w-[180px]">{it.quantity}x {it.title}</span>
-                    <span>S/{(it.price * it.quantity).toFixed(2)}</span>
-                  </div>
-                ))}
-              </div>
-
-              <div className="pt-2 border-t border-stone-800 flex justify-between font-bold text-sm text-white">
-                <span>TOTAL:</span>
-                <span className="text-amber-400">S/{Number(lastCompletedOrder.total).toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between text-[11px] text-stone-400">
-                <span>Método:</span>
-                <span className="capitalize">{lastCompletedOrder.payment_method}</span>
-              </div>
-            </div>
-
-            {/* Modal Actions */}
-            <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => {
-                  window.print();
-                }}
-                className="py-2.5 bg-stone-800 hover:bg-stone-700 text-stone-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                onClick={() => setIsReceiptModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                title="Cerrar modal"
               >
-                <Printer size={14} />
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Contenido: 2 Columnas en PC (md:grid-cols-12), 1 Columna en Móvil */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-5 min-h-0">
+              {/* Columna Izquierda: Vista previa del Ticket Térmico Blanco 80mm */}
+              <div className="md:col-span-6 lg:col-span-5 flex flex-col items-center bg-stone-950/60 p-3 sm:p-4 rounded-2xl border border-stone-800/80 overflow-y-auto max-h-[60vh] md:max-h-[66vh]">
+                <p className="text-[11px] font-semibold text-stone-400 mb-2 flex items-center gap-1.5 self-start">
+                  <FileText size={13} className="text-amber-400" />
+                  <span>Vista previa de impresión (80mm)</span>
+                </p>
+                <RealisticThermalTicket
+                  data={{
+                    orderId: lastCompletedOrder.id,
+                    restaurantName: restaurantName || "Komi Restobar",
+                    tableNumber: lastCompletedOrder.table_number,
+                    orderType: lastCompletedOrder.order_type,
+                    customerName: lastCompletedOrder.customer_name,
+                    customerPhone: receiptWhatsAppPhone || lastCompletedOrder.customer_phone,
+                    customerDoc: lastCompletedOrder.customer_doc,
+                    docType: lastCompletedOrder.doc_type,
+                    paymentMethod: lastCompletedOrder.payment_method,
+                    createdAt: lastCompletedOrder.created_at,
+                    items: lastCompletedOrder.items,
+                    total: lastCompletedOrder.total,
+                    cashReceived: lastCompletedOrder.cash_received,
+                    vuelto: lastCompletedOrder.vuelto,
+                  }}
+                />
+              </div>
+
+              {/* Columna Derecha: Configuración de Destino WhatsApp y Tiquetera */}
+              <div className="md:col-span-6 lg:col-span-7 flex flex-col justify-between space-y-4">
+                <div className="space-y-4">
+                  {/* SECCIÓN WHATSAPP (Solo configuración de destino, SIN botón duplicado) */}
+                  <div className="p-4 bg-stone-950/80 rounded-2xl border border-emerald-500/30 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                        <Camera size={15} className="text-emerald-400" />
+                        Destino para Enviar a WhatsApp
+                      </span>
+                      {savedClientsList.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowWhatsAppSelector(!showWhatsAppSelector)}
+                          className="text-[11px] text-stone-400 hover:text-white underline cursor-pointer"
+                        >
+                          {showWhatsAppSelector ? "Ocultar clientes" : `Elegir cliente (${savedClientsList.length})`}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Botón rápido si el cliente actual ya tiene número registrado */}
+                    {(() => {
+                      const currentName = (lastCompletedOrder.customer_name || "").toLowerCase().trim();
+                      const matched = savedClientsList.find(
+                        (c) => c.name.toLowerCase().trim() === currentName && c.phone
+                      );
+                      if (!matched || !matched.phone) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setReceiptWhatsAppPhone(matched.phone || "")}
+                          className="w-full p-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer group"
+                        >
+                          <span className="truncate flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                            Usar número de <strong className="text-white">{matched.name}</strong>:
+                          </span>
+                          <span className="font-mono font-bold text-white shrink-0 ml-1 group-hover:underline">
+                            {matched.phone} ✓
+                          </span>
+                        </button>
+                      );
+                    })()}
+
+                    {/* Lista desplegable para elegir otros clientes guardados con WhatsApp */}
+                    {showWhatsAppSelector && savedClientsList.length > 0 && (
+                      <div className="space-y-1 max-h-36 overflow-y-auto p-1.5 bg-stone-900 rounded-xl border border-stone-800 text-xs">
+                        <span className="text-[10px] text-stone-500 block px-1.5 pt-0.5 uppercase font-bold">
+                          Clientes guardados:
+                        </span>
+                        {savedClientsList.map((c, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => {
+                              setReceiptWhatsAppPhone(c.phone || "");
+                              setShowWhatsAppSelector(false);
+                            }}
+                            className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-stone-800 text-stone-300 flex items-center justify-between transition-colors cursor-pointer"
+                          >
+                            <span className="truncate max-w-[190px] font-medium">{c.name}</span>
+                            <span className="font-mono text-emerald-400 text-[11px] font-bold">{c.phone}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Input de teléfono editable */}
+                    <div>
+                      <label className="block text-[11px] text-stone-400 mb-1 font-medium">
+                        Número de teléfono (con código o 9 dígitos):
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 text-xs font-bold font-mono">
+                          +51
+                        </span>
+                        <input
+                          type="tel"
+                          value={receiptWhatsAppPhone}
+                          onChange={(e) => setReceiptWhatsAppPhone(e.target.value)}
+                          placeholder="Ej: 999 888 777"
+                          className="w-full pl-12 pr-3 py-2.5 bg-stone-900 border border-stone-800 focus:border-emerald-500/60 rounded-xl text-xs text-white font-mono placeholder:text-stone-600 outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <p className="text-[10.5px] text-stone-400 leading-snug">
+                      💡 Al presionar el botón verde <strong>WhatsApp</strong> de abajo, se enviará la imagen del comprobante a este número.
+                    </p>
+                  </div>
+
+                  {/* ESTADO Y VINCULACIÓN DIRECTA A TIQUETERA (BLUETOOTH / USB) */}
+                  <div className="p-3.5 bg-stone-950/80 rounded-2xl border border-stone-800 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs text-stone-300 font-semibold">
+                      <span className="flex items-center gap-2">
+                        <Printer size={15} className="text-amber-400" />
+                        <span>Impresora / Tiquetera</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 text-[11px] font-normal text-stone-400">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            printerStatus.activeType !== "none" ? "bg-emerald-400 animate-pulse" : "bg-stone-500"
+                          }`}
+                        />
+                        <span>
+                          {printerStatus.activeType === "bluetooth"
+                            ? `BT: ${printerStatus.deviceName}`
+                            : printerStatus.activeType === "usb"
+                            ? "USB Conectado"
+                            : "Sistema / Driver"}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-0.5">
+                      {isBluetoothSupported() && (
+                        <button
+                          type="button"
+                          onClick={handleConnectBluetooth}
+                          className="flex-1 py-2 px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-amber-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700/60"
+                        >
+                          <span>📶 Vincular Bluetooth</span>
+                        </button>
+                      )}
+                      {isUsbSerialSupported() && (
+                        <button
+                          type="button"
+                          onClick={handleConnectUsb}
+                          className="flex-1 py-2 px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-cyan-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700/60"
+                        >
+                          <span>🔌 Vincular Cable USB</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-stone-500 hidden sm:block">
+                  Presiona <strong>Imprimir Ticket</strong> para enviar a la tiquetera física o <strong>Descargar</strong> para guardar la imagen.
+                </div>
+              </div>
+            </div>
+
+            {/* BOTONERA INFERIOR FIJA (STICKY FOOTER - SIEMPRE VISIBLE SIN SCROLL) */}
+            <div className="px-5 py-3.5 border-t border-stone-800 bg-stone-950/95 grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsReceiptModalOpen(false)}
+                className="py-2.5 px-3 bg-white hover:bg-stone-100 active:scale-98 text-stone-900 border border-stone-300 font-extrabold text-xs rounded-xl transition-all cursor-pointer text-center"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadReceiptPNG}
+                className="py-2.5 px-3 bg-blue-600 hover:bg-blue-500 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-blue-600/25"
+                title="Descargar comprobante en imagen PNG"
+              >
+                <Download size={14} />
+                <span>Descargar</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleTriggerPrint}
+                className="py-2.5 px-3 bg-amber-500 hover:bg-amber-400 active:scale-98 text-black font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-amber-500/25"
+                title="Imprimir ticket en tiquetera"
+              >
+                <Printer size={15} />
                 <span>Imprimir Ticket</span>
               </button>
               <button
                 type="button"
-                onClick={() => setIsReceiptModalOpen(false)}
-                className="py-2.5 bg-amber-500 hover:bg-amber-400 text-black font-extrabold rounded-xl text-xs transition-colors"
+                onClick={() => handleShareReceiptImage()}
+                disabled={isSharingReceiptImage}
+                className="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-emerald-600/25"
+                title="Enviar comprobante a WhatsApp"
               >
-                Nueva Comanda
+                <Camera size={14} />
+                <span>{isSharingReceiptImage ? "Enviando..." : "WhatsApp"}</span>
               </button>
             </div>
           </div>

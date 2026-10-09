@@ -34,8 +34,35 @@ import {
   CheckCircle,
   CreditCard,
   Building2,
-  Gift
+  Gift,
+  MessageSquare,
+  Send,
+  Smartphone,
+  Share2,
+  Download,
+  Camera,
+  FileDown,
+  Info
 } from "lucide-react";
+import {
+  printThermalTicket,
+  sendTicketViaWhatsApp,
+  shareTicketImageOrWhatsApp,
+  downloadTicketImage,
+  getSavedClientsWithPhone,
+  saveClientWithPhone,
+  SavedClient,
+  TicketData
+} from "@/lib/ticket-printer";
+import RealisticThermalTicket from "@/components/pos/RealisticThermalTicket";
+import {
+  smartPrintTicket,
+  connectBluetoothPrinter,
+  connectUsbSerialPrinter,
+  getPrinterConnectionStatus,
+  isBluetoothSupported,
+  isUsbSerialSupported,
+} from "@/lib/escpos-printer";
 
 // --- FALLBACK RESTAURANT DISHES ---
 const DEFAULT_RESTAURANT_PRODUCTS: Product[] = [
@@ -306,9 +333,185 @@ export default function TableOrderSection() {
 
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [lastCompletedOrder, setLastCompletedOrder] = useState<any>(null);
+  const [receiptWhatsAppPhone, setReceiptWhatsAppPhone] = useState<string>("");
+  const [showWhatsAppSelector, setShowWhatsAppSelector] = useState<boolean>(false);
+  const [savedClientsList, setSavedClientsList] = useState<SavedClient[]>([]);
+  // Sincronizar clientes con WhatsApp al abrir modal de ticket (Impresión únicamente manual al pulsar botón)
+  useEffect(() => {
+    if (isReceiptModalOpen && lastCompletedOrder) {
+      const clientsWithPhone = getSavedClientsWithPhone();
+      setSavedClientsList(clientsWithPhone);
+
+      const orderClientName = (lastCompletedOrder.customer_name || "").toLowerCase().trim();
+      const match = clientsWithPhone.find(
+        (c) =>
+          c.name.toLowerCase().trim() === orderClientName ||
+          (lastCompletedOrder.customer_phone && c.phone === lastCompletedOrder.customer_phone)
+      );
+
+      const phoneToUse = lastCompletedOrder.customer_phone || match?.phone || "";
+      setReceiptWhatsAppPhone(phoneToUse);
+    }
+  }, [isReceiptModalOpen, lastCompletedOrder, user?.restaurantName]);
+
+  const [printerStatus, setPrinterStatus] = useState(() => getPrinterConnectionStatus());
+
+  const handleConnectBluetooth = async () => {
+    showToast("info", "Buscando tiqueteras Bluetooth cercanas...");
+    const res = await connectBluetoothPrinter();
+    if (res.success) {
+      setPrinterStatus(getPrinterConnectionStatus());
+      showToast("success", `¡Conectado a ${res.deviceName}!`);
+    } else if (res.error) {
+      showToast("error", res.error);
+    }
+  };
+
+  const handleConnectUsb = async () => {
+    showToast("info", "Selecciona el puerto USB de la tiquetera...");
+    const res = await connectUsbSerialPrinter();
+    if (res.success) {
+      setPrinterStatus(getPrinterConnectionStatus());
+      showToast("success", "¡Tiquetera USB conectada!");
+    } else if (res.error) {
+      showToast("error", res.error);
+    }
+  };
+
+  const handleTriggerPrint = async () => {
+    if (!lastCompletedOrder) return;
+    const ticketData = {
+      orderId: lastCompletedOrder.id,
+      restaurantName: user?.restaurantName || "QUEBRAVAZO!",
+      tableNumber: lastCompletedOrder.table_number,
+      orderType: lastCompletedOrder.order_type,
+      customerName: lastCompletedOrder.customer_name,
+      customerPhone: receiptWhatsAppPhone || lastCompletedOrder.customer_phone,
+      customerDoc: lastCompletedOrder.customer_doc,
+      docType: lastCompletedOrder.doc_type,
+      paymentMethod: lastCompletedOrder.payment_method,
+      createdAt: lastCompletedOrder.created_at,
+      items: lastCompletedOrder.items,
+      total: lastCompletedOrder.total,
+      cashReceived: lastCompletedOrder.cash_received,
+      vuelto: lastCompletedOrder.vuelto,
+    };
+
+    const res = await smartPrintTicket(ticketData);
+    if (res.mode === "bluetooth") {
+      showToast("success", "¡Ticket impreso directamente por Bluetooth!");
+    } else if (res.mode === "usb") {
+      showToast("success", "¡Ticket impreso directamente por cable USB!");
+    } else {
+      showToast("info", "Enviando ticket a la impresora del sistema...");
+    }
+  };
+
+  const [isSharingReceiptImage, setIsSharingReceiptImage] = useState(false);
+
+  const handleShareReceiptImage = async (targetPhone?: string) => {
+    if (!lastCompletedOrder) return;
+    const phone = targetPhone !== undefined ? targetPhone : receiptWhatsAppPhone;
+
+    if (phone && lastCompletedOrder.customer_name && lastCompletedOrder.customer_name !== "Cliente sin registrar") {
+      saveClientWithPhone(lastCompletedOrder.customer_name, phone);
+      setSavedClientsList(getSavedClientsWithPhone());
+    }
+
+    setIsSharingReceiptImage(true);
+    try {
+      const res = await shareTicketImageOrWhatsApp(
+        {
+          orderId: lastCompletedOrder.id,
+          restaurantName: user?.restaurantName || "Komi Restobar",
+          tableNumber: lastCompletedOrder.table_number,
+          orderType: lastCompletedOrder.order_type,
+          customerName: lastCompletedOrder.customer_name,
+          customerPhone: phone,
+          customerDoc: lastCompletedOrder.customer_doc,
+          docType: lastCompletedOrder.doc_type,
+          paymentMethod: lastCompletedOrder.payment_method,
+          createdAt: lastCompletedOrder.created_at,
+          items: lastCompletedOrder.items,
+          total: lastCompletedOrder.total,
+          cashReceived: lastCompletedOrder.cash_received,
+          vuelto: lastCompletedOrder.vuelto,
+        },
+        phone
+      );
+
+      if (res.mode === "copied") {
+        showToast("success", "📸 ¡Imagen copiada al portapapeles! Pega con Ctrl+V en WhatsApp");
+      } else if (res.mode === "shared") {
+        showToast("success", "¡Comprobante compartido correctamente!");
+      } else {
+        showToast("success", res.message || "Abriendo WhatsApp...");
+      }
+    } catch {
+      showToast("error", "No se pudo compartir la imagen del comprobante");
+    } finally {
+      setIsSharingReceiptImage(false);
+    }
+  };
+
+  const handleDownloadReceiptPNG = async () => {
+    if (!lastCompletedOrder) return;
+    try {
+      showToast("info", "Generando imagen del ticket...");
+      await downloadTicketImage({
+        orderId: lastCompletedOrder.id,
+        restaurantName: user?.restaurantName || "Komi Restobar",
+        tableNumber: lastCompletedOrder.table_number,
+        orderType: lastCompletedOrder.order_type,
+        customerName: lastCompletedOrder.customer_name,
+        customerPhone: receiptWhatsAppPhone || lastCompletedOrder.customer_phone,
+        customerDoc: lastCompletedOrder.customer_doc,
+        docType: lastCompletedOrder.doc_type,
+        paymentMethod: lastCompletedOrder.payment_method,
+        createdAt: lastCompletedOrder.created_at,
+        items: lastCompletedOrder.items,
+        total: lastCompletedOrder.total,
+        cashReceived: lastCompletedOrder.cash_received,
+        vuelto: lastCompletedOrder.vuelto,
+      });
+      showToast("success", "¡Imagen PNG del comprobante descargada!");
+    } catch {
+      showToast("error", "Error al descargar imagen del ticket");
+    }
+  };
+
+  const handleSendWhatsApp = (targetPhone?: string) => {
+    if (!lastCompletedOrder) return;
+    const phone = targetPhone !== undefined ? targetPhone : receiptWhatsAppPhone;
+
+    if (phone && lastCompletedOrder.customer_name && lastCompletedOrder.customer_name !== "Cliente sin registrar") {
+      saveClientWithPhone(lastCompletedOrder.customer_name, phone);
+      setSavedClientsList(getSavedClientsWithPhone());
+    }
+
+    sendTicketViaWhatsApp(
+      {
+        orderId: lastCompletedOrder.id,
+        restaurantName: user?.restaurantName || "Komi Restobar",
+        tableNumber: lastCompletedOrder.table_number,
+        orderType: lastCompletedOrder.order_type,
+        customerName: lastCompletedOrder.customer_name,
+        customerPhone: phone,
+        docType: lastCompletedOrder.doc_type,
+        paymentMethod: lastCompletedOrder.payment_method,
+        createdAt: lastCompletedOrder.created_at,
+        items: lastCompletedOrder.items,
+        total: lastCompletedOrder.total,
+      },
+      phone,
+      user?.restaurantName || "Komi Restobar"
+    );
+
+    showToast("success", "Abriendo WhatsApp con el ticket...");
+  };
 
   const [submittingOrder, setSubmittingOrder] = useState(false);
-  const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [feedback, setFeedback] = useState<{ type: "success" | "error" | "info"; message: string } | null>(null);
 
   // Permiso de facturación electrónica SUNAT configurado por Super Admin
   const [hasBillingPermission, setHasBillingPermission] = useState<boolean>(() => {
@@ -362,7 +565,7 @@ export default function TableOrderSection() {
     };
   }, []);
 
-  const showToast = (type: "success" | "error", message: string) => {
+  const showToast = (type: "success" | "error" | "info", message: string) => {
     setFeedback({ type, message });
     setTimeout(() => setFeedback(null), 3500);
   };
@@ -958,14 +1161,21 @@ export default function TableOrderSection() {
         if (!res.ok) throw new Error();
       }
 
+      const finalCustomerName = (data as any)?.customerDoc?.name || customerName || "Cliente sin registrar";
+      const finalCustomerPhone = (data as any)?.customerDoc?.phone || "";
+
       const receiptPayload = {
         id: orderIdToPay || `ord_${Date.now()}`,
         table_number: orderType === "mesa" ? selectedTable : null,
         order_type: orderType,
-        customer_name: customerName,
+        customer_name: finalCustomerName,
+        customer_phone: finalCustomerPhone,
+        customer_doc: (data as any)?.customerDoc?.docNumber || "",
         total: totalCalculated,
         payment_method: finalMethod,
         doc_type: finalDocType,
+        cash_received: data?.cashReceived,
+        vuelto: data?.vuelto,
         created_at: new Date().toISOString(),
         items: [
           ...(existingOrder?.items || []),
@@ -976,6 +1186,10 @@ export default function TableOrderSection() {
           })),
         ],
       };
+
+      if (finalCustomerPhone && finalCustomerName && finalCustomerName !== "Cliente sin registrar") {
+        saveClientWithPhone(finalCustomerName, finalCustomerPhone);
+      }
 
       setLastCompletedOrder(receiptPayload);
       setIsPaymentModalOpen(false);
@@ -1007,10 +1221,18 @@ export default function TableOrderSection() {
           className={`fixed top-4 right-4 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-2xl border text-sm font-semibold transition-all animate-in fade-in slide-in-from-top-4 ${
             feedback.type === "success"
               ? "bg-stone-900 border-emerald-500/40 text-emerald-400"
+              : feedback.type === "info"
+              ? "bg-stone-900 border-sky-500/40 text-sky-400"
               : "bg-stone-900 border-rose-500/40 text-rose-400"
           }`}
         >
-          {feedback.type === "success" ? <Check size={16} /> : <AlertCircle size={16} />}
+          {feedback.type === "success" ? (
+            <Check size={16} />
+          ) : feedback.type === "info" ? (
+            <Info size={16} />
+          ) : (
+            <AlertCircle size={16} />
+          )}
           <span>{feedback.message}</span>
         </div>
       )}
@@ -2094,14 +2316,15 @@ export default function TableOrderSection() {
       {/* --- MODAL: NUEVO PEDIDO PARA LLEVAR --- */}
       {/* ========================================================================= */}
       {isTakeawayModalOpen && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-sm p-5 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-sm p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
             <div className="flex items-center justify-between border-b border-stone-800 pb-3">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <ShoppingBag size={16} className="text-amber-400" />
                 <span>Pedido Para Llevar</span>
               </h3>
               <button
+                type="button"
                 onClick={() => setIsTakeawayModalOpen(false)}
                 className="text-stone-400 hover:text-white cursor-pointer"
               >
@@ -2109,38 +2332,51 @@ export default function TableOrderSection() {
               </button>
             </div>
 
-            <div className="space-y-3">
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleStartTakeaway(takeawayClientInput);
+              }}
+              className="space-y-4"
+            >
               <div>
-                <label className="block text-xs font-semibold text-stone-300 mb-1">
+                <label className="block text-xs font-semibold text-stone-300 mb-1.5">
                   Nombre del Cliente (Opcional)
                 </label>
                 <input
                   type="text"
                   value={takeawayClientInput}
                   onChange={(e) => setTakeawayClientInput(e.target.value)}
-                  placeholder="Ej: Juan Pérez"
-                  className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500/50"
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleStartTakeaway(takeawayClientInput);
+                    }
+                  }}
+                  enterKeyHint="go"
+                  placeholder="Ej: Marlon o Cliente General"
+                  className="w-full px-3.5 py-3 bg-stone-950 border border-stone-800 focus:border-amber-500/60 rounded-2xl text-sm text-white focus:outline-none placeholder:text-stone-600 font-medium"
                   autoFocus
                 />
               </div>
-            </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setIsTakeawayModalOpen(false)}
-                className="px-3 py-2 text-xs font-semibold text-stone-400 hover:text-white cursor-pointer"
-              >
-                Cancelar
-              </button>
-              <button
-                type="button"
-                onClick={() => handleStartTakeaway(takeawayClientInput)}
-                className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs rounded-xl cursor-pointer"
-              >
-                Continuar al Menú
-              </button>
-            </div>
+              <div className="flex items-center justify-end gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setIsTakeawayModalOpen(false)}
+                  className="px-4 py-2.5 text-xs font-semibold text-stone-400 hover:text-white rounded-xl bg-stone-800 hover:bg-stone-700 cursor-pointer transition-colors"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 active:scale-95 text-black font-black text-xs rounded-xl shadow-lg shadow-amber-500/20 cursor-pointer flex items-center gap-1.5 transition-all"
+                >
+                  <span>Continuar al Menú</span>
+                  <span>➔</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
@@ -2166,80 +2402,242 @@ export default function TableOrderSection() {
       {/* --- MODAL: COMPROBANTE / TICKET EMITIDO --- */}
       {/* ========================================================================= */}
       {isReceiptModalOpen && lastCompletedOrder && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-sm p-6 shadow-2xl flex flex-col space-y-4">
-            <div className="text-center space-y-1">
-              <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto mb-2">
-                <Check size={24} strokeWidth={3} />
-              </div>
-              <h3 className="text-base font-extrabold text-white">¡Pago Confirmado!</h3>
-              <p className="text-xs text-stone-400">Komi Restobar</p>
-              <p className="text-[11px] font-mono text-stone-500">ID: {lastCompletedOrder.id}</p>
-            </div>
-
-            <div className="bg-stone-950 p-4 rounded-2xl border border-stone-800 text-xs space-y-2 font-mono">
-              <div className="flex justify-between text-stone-400 text-[11px] pb-1 border-b border-stone-800">
-                <span>{lastCompletedOrder.doc_type || "NOTA DE VENTA"}</span>
-                <span>
-                  {new Date(lastCompletedOrder.created_at).toLocaleTimeString([], {
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
-                </span>
-              </div>
-              <div className="text-stone-300">
-                <span className="text-stone-500 block text-[10px]">CLIENTE:</span>
-                <span className="font-semibold">
-                  {lastCompletedOrder.customer_name || "Cliente sin registrar"}
-                </span>
-              </div>
-              <div className="text-stone-300">
-                <span className="text-stone-500 block text-[10px]">UBICACIÓN:</span>
-                <span className="font-semibold">
-                  {lastCompletedOrder.order_type === "mesa"
-                    ? `Mesa ${lastCompletedOrder.table_number}`
-                    : "Para Llevar"}
-                </span>
-              </div>
-
-              <div className="pt-2 border-t border-stone-800 space-y-1">
-                {lastCompletedOrder.items.map((it: any, idx: number) => (
-                  <div key={idx} className="flex justify-between text-[11px]">
-                    <span className="truncate max-w-[180px]">
-                      {it.quantity}x {it.title}
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-4xl shadow-2xl flex flex-col max-h-[95vh] overflow-hidden my-auto">
+            {/* Cabecera del Modal */}
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-stone-800 bg-stone-950/70 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+                  <Check size={20} strokeWidth={3} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
+                    <span>¡Pago Confirmado y Comprobante Emitido!</span>
+                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">
+                      ID: {lastCompletedOrder.id}
                     </span>
-                    <span>S/{(it.price * it.quantity).toFixed(2)}</span>
-                  </div>
-                ))}
+                  </h3>
+                  <p className="text-xs text-amber-400 font-semibold">{user?.restaurantName || "QUEBRAVAZO! Restobar"}</p>
+                </div>
               </div>
-
-              <div className="pt-2 border-t border-stone-800 flex justify-between font-bold text-sm text-white">
-                <span>TOTAL:</span>
-                <span className="text-amber-400">
-                  S/{Number(lastCompletedOrder.total).toFixed(2)}
-                </span>
-              </div>
-              <div className="flex justify-between text-[11px] text-stone-400">
-                <span>Método:</span>
-                <span className="capitalize">{lastCompletedOrder.payment_method}</span>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 pt-1">
               <button
                 type="button"
-                onClick={() => window.print()}
-                className="py-2.5 bg-stone-800 hover:bg-stone-700 text-stone-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                onClick={() => setIsReceiptModalOpen(false)}
+                className="w-8 h-8 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                title="Cerrar modal"
               >
-                <Printer size={14} />
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Contenido: 2 Columnas en PC (md:grid-cols-12), 1 Columna en Móvil */}
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-5 min-h-0">
+              {/* Columna Izquierda: Vista previa del Ticket Térmico Blanco 80mm */}
+              <div className="md:col-span-6 lg:col-span-5 flex flex-col items-center bg-stone-950/60 p-3 sm:p-4 rounded-2xl border border-stone-800/80 overflow-y-auto max-h-[60vh] md:max-h-[66vh]">
+                <p className="text-[11px] font-semibold text-stone-400 mb-2 flex items-center gap-1.5 self-start">
+                  <FileText size={13} className="text-amber-400" />
+                  <span>Vista previa de impresión (80mm)</span>
+                </p>
+                <RealisticThermalTicket
+                  data={{
+                    orderId: lastCompletedOrder.id,
+                    restaurantName: user?.restaurantName || "Komi Restobar",
+                    tableNumber: lastCompletedOrder.table_number,
+                    orderType: lastCompletedOrder.order_type,
+                    customerName: lastCompletedOrder.customer_name,
+                    customerPhone: receiptWhatsAppPhone || lastCompletedOrder.customer_phone,
+                    customerDoc: lastCompletedOrder.customer_doc,
+                    docType: lastCompletedOrder.doc_type,
+                    paymentMethod: lastCompletedOrder.payment_method,
+                    createdAt: lastCompletedOrder.created_at,
+                    items: lastCompletedOrder.items,
+                    total: lastCompletedOrder.total,
+                    cashReceived: lastCompletedOrder.cash_received,
+                    vuelto: lastCompletedOrder.vuelto,
+                  }}
+                />
+              </div>
+
+              {/* Columna Derecha: Configuración de Destino WhatsApp y Tiquetera */}
+              <div className="md:col-span-6 lg:col-span-7 flex flex-col justify-between space-y-4">
+                <div className="space-y-4">
+                  {/* SECCIÓN WHATSAPP (Solo configuración de destino, SIN botón duplicado) */}
+                  <div className="p-4 bg-stone-950/80 rounded-2xl border border-emerald-500/30 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                        <Camera size={15} className="text-emerald-400" />
+                        Destino para Enviar a WhatsApp
+                      </span>
+                      {savedClientsList.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowWhatsAppSelector(!showWhatsAppSelector)}
+                          className="text-[11px] text-stone-400 hover:text-white underline cursor-pointer"
+                        >
+                          {showWhatsAppSelector ? "Ocultar clientes" : `Elegir cliente (${savedClientsList.length})`}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Botón rápido si el cliente actual ya tiene número registrado */}
+                    {(() => {
+                      const currentName = (lastCompletedOrder.customer_name || "").toLowerCase().trim();
+                      const matched = savedClientsList.find(
+                        (c) => c.name.toLowerCase().trim() === currentName && c.phone
+                      );
+                      if (!matched || !matched.phone) return null;
+                      return (
+                        <button
+                          type="button"
+                          onClick={() => setReceiptWhatsAppPhone(matched.phone || "")}
+                          className="w-full p-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center justify-between transition-colors cursor-pointer group"
+                        >
+                          <span className="truncate flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                            Usar número de <strong className="text-white">{matched.name}</strong>:
+                          </span>
+                          <span className="font-mono font-bold text-white shrink-0 ml-1 group-hover:underline">
+                            {matched.phone} ✓
+                          </span>
+                        </button>
+                      );
+                    })()}
+
+                    {/* Lista desplegable para elegir otros clientes guardados con WhatsApp */}
+                    {showWhatsAppSelector && savedClientsList.length > 0 && (
+                      <div className="space-y-1 max-h-36 overflow-y-auto p-1.5 bg-stone-900 rounded-xl border border-stone-800 text-xs">
+                        <span className="text-[10px] text-stone-500 block px-1.5 pt-0.5 uppercase font-bold">
+                          Clientes guardados:
+                        </span>
+                        {savedClientsList.map((c, i) => (
+                          <button
+                            key={i}
+                            type="button"
+                            onClick={() => {
+                              setReceiptWhatsAppPhone(c.phone || "");
+                              setShowWhatsAppSelector(false);
+                            }}
+                            className="w-full text-left px-2 py-1.5 rounded-lg hover:bg-stone-800 text-stone-300 flex items-center justify-between transition-colors cursor-pointer"
+                          >
+                            <span className="truncate max-w-[190px] font-medium">{c.name}</span>
+                            <span className="font-mono text-emerald-400 text-[11px] font-bold">{c.phone}</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Input de teléfono editable */}
+                    <div>
+                      <label className="block text-[11px] text-stone-400 mb-1 font-medium">
+                        Número de teléfono (con código o 9 dígitos):
+                      </label>
+                      <div className="relative">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 text-xs font-bold font-mono">
+                          +51
+                        </span>
+                        <input
+                          type="tel"
+                          value={receiptWhatsAppPhone}
+                          onChange={(e) => setReceiptWhatsAppPhone(e.target.value)}
+                          placeholder="Ej: 999 888 777"
+                          className="w-full pl-12 pr-3 py-2.5 bg-stone-900 border border-stone-800 focus:border-emerald-500/60 rounded-xl text-xs text-white font-mono placeholder:text-stone-600 outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <p className="text-[10.5px] text-stone-400 leading-snug">
+                      💡 Al presionar el botón verde <strong>WhatsApp</strong> de abajo, se enviará la imagen del comprobante a este número.
+                    </p>
+                  </div>
+
+                  {/* ESTADO Y VINCULACIÓN DIRECTA A TIQUETERA (BLUETOOTH / USB) */}
+                  <div className="p-3.5 bg-stone-950/80 rounded-2xl border border-stone-800 space-y-2.5">
+                    <div className="flex items-center justify-between text-xs text-stone-300 font-semibold">
+                      <span className="flex items-center gap-2">
+                        <Printer size={15} className="text-amber-400" />
+                        <span>Impresora / Tiquetera</span>
+                      </span>
+                      <span className="flex items-center gap-1.5 text-[11px] font-normal text-stone-400">
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            printerStatus.activeType !== "none" ? "bg-emerald-400 animate-pulse" : "bg-stone-500"
+                          }`}
+                        />
+                        <span>
+                          {printerStatus.activeType === "bluetooth"
+                            ? `BT: ${printerStatus.deviceName}`
+                            : printerStatus.activeType === "usb"
+                            ? "USB Conectado"
+                            : "Sistema / Driver"}
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2 pt-0.5">
+                      {isBluetoothSupported() && (
+                        <button
+                          type="button"
+                          onClick={handleConnectBluetooth}
+                          className="flex-1 py-2 px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-amber-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700/60"
+                        >
+                          <span>📶 Vincular Bluetooth</span>
+                        </button>
+                      )}
+                      {isUsbSerialSupported() && (
+                        <button
+                          type="button"
+                          onClick={handleConnectUsb}
+                          className="flex-1 py-2 px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-cyan-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700/60"
+                        >
+                          <span>🔌 Vincular Cable USB</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="text-[11px] text-stone-500 hidden sm:block">
+                  Presiona <strong>Imprimir Ticket</strong> para enviar a la tiquetera física o <strong>Descargar</strong> para guardar la imagen.
+                </div>
+              </div>
+            </div>
+
+            {/* BOTONERA INFERIOR FIJA (STICKY FOOTER - SIEMPRE VISIBLE SIN SCROLL) */}
+            <div className="px-5 py-3.5 border-t border-stone-800 bg-stone-950/95 grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsReceiptModalOpen(false)}
+                className="py-2.5 px-3 bg-white hover:bg-stone-100 active:scale-98 text-stone-900 border border-stone-300 font-extrabold text-xs rounded-xl transition-all cursor-pointer text-center"
+              >
+                Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadReceiptPNG}
+                className="py-2.5 px-3 bg-blue-600 hover:bg-blue-500 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-blue-600/25"
+                title="Descargar comprobante en imagen PNG"
+              >
+                <Download size={14} />
+                <span>Descargar</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleTriggerPrint}
+                className="py-2.5 px-3 bg-amber-500 hover:bg-amber-400 active:scale-98 text-black font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-amber-500/25"
+                title="Imprimir ticket en tiquetera"
+              >
+                <Printer size={15} />
                 <span>Imprimir Ticket</span>
               </button>
               <button
                 type="button"
-                onClick={() => setIsReceiptModalOpen(false)}
-                className="py-2.5 bg-amber-500 hover:bg-amber-400 text-black font-extrabold rounded-xl text-xs transition-colors cursor-pointer"
+                onClick={() => handleShareReceiptImage()}
+                disabled={isSharingReceiptImage}
+                className="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-emerald-600/25"
+                title="Enviar comprobante a WhatsApp"
               >
-                Finalizar
+                <Camera size={14} />
+                <span>{isSharingReceiptImage ? "Enviando..." : "WhatsApp"}</span>
               </button>
             </div>
           </div>

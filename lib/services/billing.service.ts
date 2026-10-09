@@ -145,10 +145,10 @@ export async function issueInvoice(input: IssueInvoiceInput, tenantSlug?: string
   }
 
   const emisor = {
-    ruc: savedSettings?.ruc || process.env.SUNAT_EMISOR_RUC || '20601234567',
-    razonSocial: savedSettings?.razonSocial || process.env.SUNAT_EMISOR_RAZON_SOCIAL || 'KOMI RESTAURANTES S.A.C.',
-    nombreComercial: savedSettings?.nombreComercial || process.env.SUNAT_EMISOR_NOMBRE_COMERCIAL || 'KOMI RESTOBAR',
-    direccion: savedSettings?.direccion || process.env.SUNAT_EMISOR_DIRECCION || 'AV. MARISCAL LA MAR 1120, MIRAFLORES, LIMA',
+    ruc: savedSettings?.ruc || process.env.SUNAT_EMISOR_RUC || '10410018531',
+    razonSocial: savedSettings?.razonSocial || process.env.SUNAT_EMISOR_RAZON_SOCIAL || 'QUE BRAVAZO! RESTOBAR E.I.R.L.',
+    nombreComercial: savedSettings?.nombreComercial || process.env.SUNAT_EMISOR_NOMBRE_COMERCIAL || 'QUEBRAVAZO!',
+    direccion: savedSettings?.direccion || process.env.SUNAT_EMISOR_DIRECCION || 'URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5',
   };
 
   // 2. Correlativo de serie

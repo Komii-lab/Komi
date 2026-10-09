@@ -63,6 +63,8 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     banner_url: tenant.banner_url || "/menú.webp",
   });
 
+  const [isStoreModuleActive, setIsStoreModuleActive] = useState<boolean | null>(null);
+
   useEffect(() => {
     // 1. Carga inmediata desde localStorage aislada por tienda
     try {
@@ -106,14 +108,21 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       console.warn("Could not read local store settings", e);
     }
 
-    // 2. Sincronización en tiempo real desde Supabase (store settings + restaurant settings + media)
+    // 2. Sincronización en tiempo real desde Supabase (store settings + restaurant settings + media + estado de módulo)
     const slugQuery = slug ? `&slug=${encodeURIComponent(slug)}` : "";
     Promise.all([
       fetch(`/api/admin/settings?key=komi_store_settings${slugQuery}`).then((r) => r.json()).catch(() => ({})),
       fetch(`/api/admin/settings?key=restaurant_settings${slugQuery}`).then((r) => r.json()).catch(() => ({})),
       fetch(`/api/admin/media${slug ? `?slug=${encodeURIComponent(slug)}` : ""}`).then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/admin/modules/status?slug=${encodeURIComponent(slug || "quebravazo")}`).then((r) => r.json()).catch(() => ({})),
     ])
-      .then(([storeRes, restRes, mediaRes]) => {
+      .then(([storeRes, restRes, mediaRes, moduleRes]) => {
+        if (moduleRes?.ok && moduleRes?.has_online_store !== undefined) {
+          setIsStoreModuleActive(Boolean(moduleRes.has_online_store));
+        } else {
+          setIsStoreModuleActive(true);
+        }
+
         let merged: any = {};
         if (restRes?.value) {
           const r = restRes.value;
@@ -410,6 +419,10 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
   // Enviar pedido a WhatsApp
   const handleSendWhatsAppOrder = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!storeConfig.isOpen) {
+      alert("El establecimiento se encuentra en pausa temporal y no está aceptando pedidos online en este momento.");
+      return;
+    }
     if (cartItems.length === 0) return;
 
     if (!customerName.trim()) {
@@ -546,6 +559,48 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     }
   };
 
+  // Si el módulo de tienda online está desactivado para este negocio
+  if (isStoreModuleActive === false) {
+    return (
+      <div className="min-h-screen bg-stone-950 text-white flex flex-col items-center justify-center p-6 text-center select-none">
+        <div className="max-w-md w-full bg-stone-900/80 border border-stone-800 rounded-3xl p-8 shadow-2xl space-y-6">
+          <div className="w-16 h-16 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center mx-auto">
+            <Store size={32} />
+          </div>
+          <div className="space-y-2">
+            <h1 className="text-xl font-black text-white">{storeConfig.name || "Restaurante"}</h1>
+            <p className="text-sm font-bold text-amber-400">Tienda Online no disponible</p>
+            <p className="text-xs text-stone-400 leading-relaxed">
+              Este establecimiento no tiene habilitada la tienda online en este momento.
+              Para consultar la carta o realizar pedidos, por favor comunícate directamente con el establecimiento.
+            </p>
+          </div>
+
+          {(storeConfig.whatsapp || tenant.phone) && (
+            <div className="pt-2">
+              <a
+                href={`https://wa.me/51${(storeConfig.whatsapp || tenant.phone || "").replace(/\D/g, "")}`}
+                target="_blank"
+                rel="noreferrer"
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs transition shadow-lg shadow-emerald-600/30 cursor-pointer"
+              >
+                <MessageCircle size={16} />
+                <span>Contactar por WhatsApp</span>
+              </a>
+            </div>
+          )}
+
+          {storeConfig.address && (
+            <p className="text-[11px] text-stone-500 flex items-center justify-center gap-1.5 pt-1">
+              <MapPin size={13} className="text-amber-500" />
+              <span>{storeConfig.address}</span>
+            </p>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-stone-950 text-stone-100 flex flex-col font-sans selection:bg-amber-500 selection:text-black antialiased">
       {/* 1. TOP BAR ULTRA LIMPIA (Branding Tienda + Compartir + Carrito Rápido) */}
@@ -573,9 +628,9 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
               <h2 className="text-sm font-bold text-white tracking-tight truncate leading-tight">
                 {storeConfig.name}
               </h2>
-              <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-400 font-medium leading-none">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                {storeConfig.isOpen ? "Abierto • Pedidos por WhatsApp" : "Pausado"}
+              <span className={`inline-flex items-center gap-1.5 text-[11px] font-medium leading-none ${storeConfig.isOpen ? "text-emerald-400" : "text-amber-400"}`}>
+                <span className={`w-1.5 h-1.5 rounded-full ${storeConfig.isOpen ? "bg-emerald-400 animate-pulse" : "bg-amber-400"}`} />
+                {storeConfig.isOpen ? "Abierto • Pedidos por WhatsApp" : "Pausado temporalmente"}
               </span>
             </div>
           </div>
@@ -619,6 +674,14 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
           </div>
         </div>
       </header>
+
+      {/* Banner de Aviso si la tienda está pausada */}
+      {!storeConfig.isOpen && (
+        <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2.5 text-center text-xs font-bold text-amber-300 flex items-center justify-center gap-2">
+          <Clock size={15} className="text-amber-400 shrink-0" />
+          <span>Tienda Pausada Temporalmente: En este momento el establecimiento no está recibiendo pedidos online.</span>
+        </div>
+      )}
 
       {/* 2. COVER / BRAND HERO HEADER (Estilo Uber Eats / PedidosYa) */}
       <section className="relative bg-gradient-to-b from-stone-900 to-stone-950 border-b border-stone-800/80">
@@ -1263,19 +1326,31 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 </div>
               </div>
 
-              {/* 7. Botón Principal Verde WhatsApp */}
-              <button
-                type="submit"
-                disabled={isSubmitting}
-                className="w-full py-4 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.99] text-white font-black text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-50"
-              >
-                <MessageCircle size={20} className="fill-white" />
-                <span>
-                  {isSubmitting
-                    ? "Abriendo WhatsApp..."
-                    : `Pedir por WhatsApp • S/ ${finalTotal.toFixed(2)}`}
-                </span>
-              </button>
+              {/* 7. Botón Principal Verde WhatsApp o Deshabilitado si está en Pausa */}
+              {storeConfig.isOpen ? (
+                <button
+                  type="submit"
+                  disabled={isSubmitting}
+                  className="w-full py-4 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.99] text-white font-black text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-50"
+                >
+                  <MessageCircle size={20} className="fill-white" />
+                  <span>
+                    {isSubmitting
+                      ? "Abriendo WhatsApp..."
+                      : `Pedir por WhatsApp • S/ ${finalTotal.toFixed(2)}`}
+                  </span>
+                </button>
+              ) : (
+                <div className="p-4 bg-stone-900 border border-amber-500/30 rounded-2xl text-center space-y-1.5">
+                  <p className="text-xs font-bold text-amber-400 flex items-center justify-center gap-1.5">
+                    <Clock size={15} />
+                    <span>Tienda Pausada Temporalmente</span>
+                  </p>
+                  <p className="text-[11px] text-stone-400">
+                    El establecimiento no está aceptando pedidos online en este momento.
+                  </p>
+                </div>
+              )}
             </form>
           </div>
         </div>

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 export async function GET(req: Request) {
   try {
@@ -206,10 +207,13 @@ export async function POST(req: Request) {
     let status = explicitStatus || (finalPaymentStatus === 'paid' ? 'served' : needsKitchen(normalizedItems) ? 'confirmed' : 'served');
     if (status === 'completed') status = 'served';
 
+    const finalOrderType = order_type === 'delivery' ? 'delivery' : order_type === 'mesa' ? 'mesa' : 'llevar';
+    const finalTableNumber = finalOrderType === 'mesa' ? (table_number || null) : null;
+
     const insertPayload: any = {
       waiter_name: waiter_name || 'Caja Principal',
-      table_number: table_number || null,
-      order_type,
+      table_number: finalTableNumber,
+      order_type: finalOrderType,
       items: normalizedItems,
       subtotal,
       takeaway_charge: takeaway_charge || 0,
@@ -245,8 +249,95 @@ export async function POST(req: Request) {
     }
 
     if (insertRes.error) return NextResponse.json({ error: insertRes.error.message }, { status: 500 });
+
+    // Descontar stock en segundo plano (asíncrono y en paralelo) para responder de inmediato
+    if (insertRes.data && Array.isArray(normalizedItems) && normalizedItems.length > 0) {
+      deductStockFromItems(supabase, tenantId, tenant?.slug, normalizedItems).catch((stockErr) => {
+        console.warn('Error en deducción asíncrona de stock:', stockErr);
+      });
+    }
+
     return NextResponse.json({ data: insertRes.data }, { status: 201 });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });
   }
 }
+
+async function deductStockFromItems(
+  supabase: any,
+  tenantId: string | null | undefined,
+  tenantSlug: string | null | undefined,
+  normalizedItems: any[]
+) {
+  try {
+    await Promise.all(
+      normalizedItems.map(async (item) => {
+        try {
+          const qty = Number(item.quantity) || 1;
+          const productId = item.product_id;
+          const itemTitle = String(item.title || '').trim();
+
+          // Buscar el producto en product_mappings
+          let prodQuery = supabase
+            .from('product_mappings')
+            .select('id, ventify_id, title, stock, extra_data');
+
+          if (tenantId) {
+            prodQuery = prodQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+          }
+
+          if (productId) {
+            prodQuery = prodQuery.or(`id.eq.${productId},ventify_id.eq.${productId}`);
+          } else if (itemTitle) {
+            prodQuery = prodQuery.ilike('title', itemTitle);
+          }
+
+          const { data: matchedProds } = await prodQuery.limit(1);
+          let matchedProd = matchedProds?.[0];
+
+          if (!matchedProd && itemTitle) {
+            const { data: titleMatched } = await supabase
+              .from('product_mappings')
+              .select('id, ventify_id, title, stock, extra_data')
+              .ilike('title', itemTitle)
+              .limit(1);
+            matchedProd = titleMatched?.[0];
+          }
+
+          if (matchedProd) {
+            const currentStock =
+              matchedProd.stock !== null && matchedProd.stock !== undefined
+                ? Number(matchedProd.stock)
+                : matchedProd.extra_data?.stock !== undefined
+                ? Number(matchedProd.extra_data.stock)
+                : 50;
+
+            const newStock = Math.max(0, currentStock - qty);
+            const extraData = matchedProd.extra_data || {};
+
+            await supabase
+              .from('product_mappings')
+              .update({
+                stock: newStock,
+                extra_data: {
+                  ...extraData,
+                  stock: newStock,
+                },
+                updated_at: new Date().toISOString(),
+              })
+              .eq('id', matchedProd.id);
+          }
+        } catch (itemErr) {
+          console.warn('Error descontando item individual de stock:', itemErr);
+        }
+      })
+    );
+
+    // Invalidar caché de productos para que las consultas posteriores reflejen el stock actualizado
+    memoryCache.invalidate(`products:catalog:${tenantSlug || tenantId}`);
+    memoryCache.invalidate('products:*');
+  } catch (err) {
+    console.warn('Error en deductStockFromItems:', err);
+  }
+}
+

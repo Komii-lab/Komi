@@ -52,6 +52,10 @@ export interface ProcessPaymentModalProps {
   } | null;
   initialDocType?: DocumentType;
   initialPaymentMethod?: PaymentMethodType;
+  /** Cuando es true, oculta el selector de método de pago (ya fue elegido en el POS) */
+  lockPaymentMethod?: boolean;
+  /** Efectivo pre-ingresado en el POS (para pre-cargar el campo de efectivo recibido) */
+  initialCashReceived?: number;
   items?: Array<{ name: string; price: number; quantity: number }>;
   onConfirm: (data: {
     paymentMethod: PaymentMethodType;
@@ -87,6 +91,8 @@ export default function ProcessPaymentModal({
   initialCustomerDoc = null,
   initialDocType = "NTV",
   initialPaymentMethod = "Efectivo",
+  lockPaymentMethod = false,
+  initialCashReceived,
   onConfirm,
   isSubmitting = false,
   items = [],
@@ -233,7 +239,7 @@ export default function ProcessPaymentModal({
         ? "NTV"
         : initialDocType;
       setDocType(initialDoc);
-      setCashReceived(total.toFixed(2));
+      setCashReceived(initialCashReceived !== undefined && initialCashReceived > 0 ? initialCashReceived.toFixed(2) : "");
       setReferenceCode("");
       if (initialCustomerDoc && initialCustomerDoc.number) {
         setDocNumber(initialCustomerDoc.number);
@@ -283,9 +289,10 @@ export default function ProcessPaymentModal({
 
   if (!isOpen) return null;
 
-  const cashNum = cashReceived === "" ? total : (parseFloat(cashReceived) || 0);
-  const vuelto = selectedMethod === "Efectivo" ? Math.max(0, cashNum - total) : 0;
-  const isCashInsufficient = selectedMethod === "Efectivo" && cashNum < total;
+  const isCashProvided = cashReceived.trim() !== "";
+  const cashNum = parseFloat(cashReceived) || 0;
+  const vuelto = selectedMethod === "Efectivo" && cashNum >= total ? Math.max(0, cashNum - total) : 0;
+  const isCashInsufficient = selectedMethod === "Efectivo" && (!isCashProvided || cashNum < total);
 
   // Cálculos para Pago Mixto
   const mixedNum1 = parseFloat(mixedAmount1) || 0;
@@ -739,6 +746,19 @@ export default function ProcessPaymentModal({
             </div>
 
             {/* Selector de Métodos de Pago con Logos Oficiales */}
+            {lockPaymentMethod ? (
+              /* Modo bloqueado: el método ya fue elegido en el POS */
+              <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-stone-950/70 border border-stone-800">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+                  <CheckCircle2 size={16} />
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Método de Pago Seleccionado</p>
+                  <p className="text-sm font-black text-white">{selectedMethod}</p>
+                </div>
+                <span className="ml-auto text-[10px] text-stone-500 italic">Elegido en el POS</span>
+              </div>
+            ) : (
             <div>
               <label className="block text-xs font-bold text-stone-300 uppercase tracking-wider mb-2">
                 Método de Pago
@@ -877,6 +897,8 @@ export default function ProcessPaymentModal({
                 )}
               </div>
             </div>
+            )}
+
 
             {/* Inputs complementarios según método */}
             {selectedMethod === "Efectivo" && (
@@ -946,7 +968,9 @@ export default function ProcessPaymentModal({
                       isCashInsufficient ? "text-rose-400" : "text-emerald-400"
                     }`}
                   >
-                    {isCashInsufficient ? `Faltan S/ ${(total - cashNum).toFixed(2)}` : `S/ ${vuelto.toFixed(2)}`}
+                    {isCashInsufficient
+                      ? (!isCashProvided ? "Ingresa efectivo" : `Faltan S/ ${(total - cashNum).toFixed(2)}`)
+                      : `S/ ${vuelto.toFixed(2)}`}
                   </span>
                 </div>
               </div>
