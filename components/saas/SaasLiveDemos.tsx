@@ -53,12 +53,12 @@ export default function SaasLiveDemos() {
     {
       id: "menu",
       badge: "Módulo Carta QR & Delivery",
-      badgeColor: "bg-sky-500/20 text-sky-400 border-sky-500/30",
+      badgeColor: "bg-amber-500/20 text-amber-400 border-amber-500/30",
       title: "Menú Digital & Delivery Propio",
       desc: "Observa la tienda online y carta QR interactiva que ven los clientes finales para pedir en el salón o solicitar delivery con Yape/Plin.",
       href: "/menu",
       icon: Store,
-      color: "from-sky-600 to-blue-600",
+      color: "from-amber-600 to-orange-600",
       stats: "0% comisiones de intermediarios",
       hint: "Escaneable mediante código QR en cada mesa",
       features: [

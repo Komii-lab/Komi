@@ -56,7 +56,7 @@ export const OrderPanel = ({ tableId }: OrderPanelProps) => {
   return (
     <div className="h-full flex flex-col bg-white lg:border-l border-gray-200 shadow-xl lg:shadow-none">
       {/* Header - Mesa Info - Compacto en móvil */}
-      <div className="bg-gradient-to-br from-blue-600 to-indigo-700 text-white p-3 lg:p-5 shadow-lg">
+      <div className="bg-gradient-to-br from-orange-500 to-amber-600 text-white p-3 lg:p-5 shadow-lg">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <div className="w-8 h-8 lg:w-10 lg:h-10 bg-white/20 rounded-lg flex items-center justify-center backdrop-blur-sm">
@@ -64,12 +64,12 @@ export const OrderPanel = ({ tableId }: OrderPanelProps) => {
             </div>
             <div>
               <h2 className="text-lg lg:text-2xl font-bold">Mesa {tableId}</h2>
-              <p className="text-xs text-blue-100 hidden lg:block">Comanda Actual</p>
+              <p className="text-xs text-orange-100 hidden lg:block">Comanda Actual</p>
             </div>
           </div>
           <div className="text-right">
             <div className="bg-white/20 backdrop-blur-sm rounded-lg px-2 py-1 lg:px-3 lg:py-1.5">
-              <p className="text-xs text-blue-100">Items</p>
+              <p className="text-xs text-orange-100">Items</p>
               <p className="text-base lg:text-xl font-bold">{itemCount}</p>
             </div>
           </div>
@@ -94,7 +94,7 @@ export const OrderPanel = ({ tableId }: OrderPanelProps) => {
                 className="bg-white rounded-lg lg:rounded-xl shadow-sm border border-gray-200 p-2 lg:p-3 hover:shadow-md transition-shadow"
               >
                 <div className="flex items-start gap-2">
-                  <div className="w-5 h-5 lg:w-6 lg:h-6 bg-blue-100 text-blue-700 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">
+                  <div className="w-5 h-5 lg:w-6 lg:h-6 bg-orange-100 text-orange-700 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">
                     {index + 1}
                   </div>
                   
@@ -110,7 +110,7 @@ export const OrderPanel = ({ tableId }: OrderPanelProps) => {
                     )}
                     
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs lg:text-sm font-bold text-blue-600">
+                      <span className="text-xs lg:text-sm font-bold text-orange-600">
                         S/ {item.price.toFixed(2)}
                       </span>
                       
@@ -168,7 +168,7 @@ export const OrderPanel = ({ tableId }: OrderPanelProps) => {
             </div>
             <div className="flex justify-between items-center pt-2 border-t border-gray-200">
               <span className="text-sm lg:text-base font-bold text-gray-900">TOTAL</span>
-              <span className="text-xl lg:text-2xl font-bold text-blue-600">
+              <span className="text-xl lg:text-2xl font-bold text-orange-600">
                 S/ {subtotal.toFixed(2)}
               </span>
             </div>

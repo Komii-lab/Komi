@@ -557,12 +557,12 @@ export default function CashRegisterSection() {
           </div>
 
           {/* CARD 2: VENTAS TOTALES */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-blue-500/40 transition-all">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-amber-500/40 transition-all">
             <div className="flex items-start justify-between">
               <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Ventas Totales
               </span>
-              <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center border border-blue-500/20">
+              <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20">
                 <ShoppingBag size={16} />
               </div>
             </div>
@@ -598,12 +598,12 @@ export default function CashRegisterSection() {
           </div>
 
           {/* CARD 4: TICKET PROMEDIO */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-blue-500/40 transition-all">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-orange-500/40 transition-all">
             <div className="flex items-start justify-between">
               <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Ticket Promedio
               </span>
-              <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center border border-blue-500/20">
+              <div className="w-8 h-8 rounded-lg bg-orange-500/10 text-orange-400 flex items-center justify-center border border-orange-500/20">
                 <Receipt size={16} />
               </div>
             </div>
@@ -618,12 +618,12 @@ export default function CashRegisterSection() {
           </div>
 
           {/* CARD 5: TIEMPO ACTIVO */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-blue-500/40 transition-all">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-purple-500/40 transition-all">
             <div className="flex items-start justify-between">
               <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Tiempo Activo
               </span>
-              <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center border border-blue-500/20">
+              <div className="w-8 h-8 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/20">
                 <Clock size={16} />
               </div>
             </div>
@@ -638,12 +638,12 @@ export default function CashRegisterSection() {
           </div>
 
           {/* CARD 6: RESERVAS HOY */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-blue-500/40 transition-all">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-amber-500/40 transition-all">
             <div className="flex items-start justify-between">
               <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Reservas Hoy
               </span>
-              <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center border border-blue-500/20">
+              <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20">
                 <Calendar size={16} />
               </div>
             </div>
@@ -658,12 +658,12 @@ export default function CashRegisterSection() {
           </div>
 
           {/* CARD 7: DEPÓSITOS RESERVAS */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-blue-500/40 transition-all">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-orange-500/40 transition-all">
             <div className="flex items-start justify-between">
               <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Depósitos Reservas
               </span>
-              <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center border border-blue-500/20">
+              <div className="w-8 h-8 rounded-lg bg-orange-500/10 text-orange-400 flex items-center justify-center border border-orange-500/20">
                 <Calendar size={16} />
               </div>
             </div>
@@ -768,7 +768,7 @@ export default function CashRegisterSection() {
             <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-6 shadow-sm space-y-3">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center">
                     <ArrowDownRight size={18} />
                   </div>
                   <div>
@@ -827,11 +827,11 @@ export default function CashRegisterSection() {
                       className="p-3 rounded-xl bg-stone-950/60 border border-stone-800/80 hover:border-stone-700 flex items-center justify-between transition-all cursor-pointer group"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0 border border-blue-500/20">
+                        <div className="w-8 h-8 rounded-lg bg-orange-500/10 text-orange-400 flex items-center justify-center shrink-0 border border-orange-500/20">
                           <Receipt size={14} />
                         </div>
                         <div className="min-w-0">
-                          <div className="font-bold text-white text-xs truncate group-hover:text-blue-400 transition-colors">
+                          <div className="font-bold text-white text-xs truncate group-hover:text-orange-400 transition-colors">
                             {sale.code}
                           </div>
                           <div className="text-[10px] text-stone-400 truncate">
@@ -875,7 +875,7 @@ export default function CashRegisterSection() {
                 placeholder="Buscar por código, cliente..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-blue-500"
+                className="w-full pl-9 pr-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
               />
             </div>
           </div>
@@ -906,7 +906,7 @@ export default function CashRegisterSection() {
                       </span>
                     </td>
                     <td className="py-3 px-3">
-                      <span className="px-2 py-0.5 rounded-full bg-blue-500/10 text-blue-400 border border-blue-500/20 text-[10px] font-bold uppercase">
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-bold uppercase">
                         {sale.payment_method}
                       </span>
                     </td>
@@ -955,14 +955,14 @@ export default function CashRegisterSection() {
                   }}
                   className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
                     inlineType === "egreso"
-                      ? "bg-[#131b2e] border-blue-500 shadow-md shadow-blue-900/20"
+                      ? "bg-[#1f1610] border-amber-500 shadow-md shadow-amber-500/10"
                       : "bg-[#0b0e14]/60 border-stone-800/80 hover:border-stone-700 text-stone-400"
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
                     <div
                       className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                        inlineType === "egreso" ? "bg-blue-600 text-white" : "bg-stone-800 text-stone-400"
+                        inlineType === "egreso" ? "bg-amber-500 text-black font-bold" : "bg-stone-800 text-stone-400"
                       }`}
                     >
                       <ArrowDownRight size={15} />
@@ -989,14 +989,14 @@ export default function CashRegisterSection() {
                   }}
                   className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
                     inlineType === "adelanto"
-                      ? "bg-[#131b2e] border-blue-500 shadow-md shadow-blue-900/20"
+                      ? "bg-[#1f1610] border-amber-500 shadow-md shadow-amber-500/10"
                       : "bg-[#0b0e14]/60 border-stone-800/80 hover:border-stone-700 text-stone-400"
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
                     <div
                       className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                        inlineType === "adelanto" ? "bg-blue-600 text-white" : "bg-stone-800 text-stone-400"
+                        inlineType === "adelanto" ? "bg-amber-500 text-black font-bold" : "bg-stone-800 text-stone-400"
                       }`}
                     >
                       <Users size={15} />
@@ -1023,14 +1023,14 @@ export default function CashRegisterSection() {
                   }}
                   className={`w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
                     inlineType === "ingreso"
-                      ? "bg-[#131b2e] border-blue-500 shadow-md shadow-blue-900/20"
+                      ? "bg-[#1f1610] border-amber-500 shadow-md shadow-amber-500/10"
                       : "bg-[#0b0e14]/60 border-stone-800/80 hover:border-stone-700 text-stone-400"
                   }`}
                 >
                   <div className="flex items-center gap-2.5">
                     <div
                       className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
-                        inlineType === "ingreso" ? "bg-blue-600 text-white" : "bg-stone-800 text-stone-400"
+                        inlineType === "ingreso" ? "bg-amber-500 text-black font-bold" : "bg-stone-800 text-stone-400"
                       }`}
                     >
                       <ArrowUpRight size={15} />
@@ -1061,7 +1061,7 @@ export default function CashRegisterSection() {
                     placeholder="0.00"
                     value={inlineAmount}
                     onChange={(e) => setInlineAmount(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-[#0b0e14] border border-stone-800 rounded-xl text-sm font-mono font-bold text-white placeholder-stone-600 focus:outline-none focus:border-blue-500 transition-colors"
+                    className="w-full px-3.5 py-2.5 bg-[#0b0e14] border border-stone-800 rounded-xl text-sm font-mono font-bold text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 transition-colors"
                   />
                 </div>
 
@@ -1071,7 +1071,7 @@ export default function CashRegisterSection() {
                   <select
                     value={inlineCategory}
                     onChange={(e) => setInlineCategory(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-[#0b0e14] border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500 transition-colors"
+                    className="w-full px-3.5 py-2.5 bg-[#0b0e14] border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500 transition-colors"
                   >
                     {inlineType === "egreso" && (
                       <>
@@ -1113,7 +1113,7 @@ export default function CashRegisterSection() {
                     <select
                       value={inlineReceiptType}
                       onChange={(e) => setInlineReceiptType(e.target.value)}
-                      className="w-full px-3 py-2.5 bg-[#0b0e14] border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-blue-500 transition-colors"
+                      className="w-full px-3 py-2.5 bg-[#0b0e14] border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500 transition-colors"
                     >
                       <option value="Sin comprobante">Sin comprobante</option>
                       <option value="Boleta">Boleta</option>
@@ -1129,7 +1129,7 @@ export default function CashRegisterSection() {
                       placeholder="Opcional"
                       value={inlineReceiptNumber}
                       onChange={(e) => setInlineReceiptNumber(e.target.value)}
-                      className="w-full px-3 py-2.5 bg-[#0b0e14] border border-stone-800 rounded-xl text-xs text-white placeholder-stone-600 focus:outline-none focus:border-blue-500 transition-colors"
+                      className="w-full px-3 py-2.5 bg-[#0b0e14] border border-stone-800 rounded-xl text-xs text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 transition-colors"
                     />
                   </div>
                 </div>
@@ -1149,7 +1149,7 @@ export default function CashRegisterSection() {
                     }
                     value={inlineDetail}
                     onChange={(e) => setInlineDetail(e.target.value)}
-                    className="w-full px-3.5 py-2.5 bg-[#0b0e14] border border-stone-800 rounded-xl text-xs text-white placeholder-stone-600 focus:outline-none focus:border-blue-500 transition-colors"
+                    className="w-full px-3.5 py-2.5 bg-[#0b0e14] border border-stone-800 rounded-xl text-xs text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 transition-colors"
                   />
                 </div>
 
@@ -1157,7 +1157,7 @@ export default function CashRegisterSection() {
                 <button
                   type="submit"
                   disabled={submittingInline}
-                  className="w-full mt-2 py-3 px-4 bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-bold text-xs rounded-xl transition-all shadow-lg shadow-blue-900/30 disabled:opacity-50 cursor-pointer"
+                  className="w-full mt-2 py-3 px-4 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-[0.99] text-black font-extrabold text-xs rounded-xl transition-all shadow-lg shadow-orange-500/20 disabled:opacity-50 cursor-pointer"
                 >
                   {submittingInline
                     ? "Registrando..."
@@ -1189,7 +1189,7 @@ export default function CashRegisterSection() {
                   onClick={() => setHistoryFilter(tab)}
                   className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-semibold capitalize transition-all cursor-pointer ${
                     historyFilter === tab
-                      ? "bg-blue-600 text-white shadow-sm"
+                      ? "bg-amber-500 text-black font-bold shadow-sm"
                       : "text-stone-400 hover:text-white hover:bg-stone-800/50"
                   }`}
                 >
@@ -1451,7 +1451,7 @@ export default function CashRegisterSection() {
               </div>
               <div className="p-2.5 rounded-xl bg-stone-900/80 border border-stone-800">
                 <span className="text-[10px] uppercase font-bold text-stone-400 block tracking-wider">Medios Digitales</span>
-                <span className="text-base font-extrabold text-blue-400 font-mono">
+                <span className="text-base font-extrabold text-purple-400 font-mono">
                   S/{Math.max(0, summary.totalSales - (paymentMethods.find((p) => p.key === "efectivo")?.amount || 0)).toFixed(2)}
                 </span>
                 <span className="text-[10px] text-stone-500 block">Yape, Plin, Tarj., etc.</span>
@@ -1477,7 +1477,7 @@ export default function CashRegisterSection() {
                 onClick={() => setCloseModalTab("metodos")}
                 className={`pb-2.5 px-3 text-xs font-bold transition-all border-b-2 flex items-center gap-1.5 ${
                   closeModalTab === "metodos"
-                    ? "border-blue-500 text-blue-400"
+                    ? "border-purple-500 text-purple-400"
                     : "border-transparent text-stone-400 hover:text-stone-200"
                 }`}
               >
@@ -1549,7 +1549,7 @@ export default function CashRegisterSection() {
                       <button
                         type="button"
                         onClick={() => setCountedCashInput(summary.totalInCash.toFixed(2))}
-                        className="text-[11px] text-blue-400 hover:text-blue-300 underline font-medium"
+                        className="text-[11px] text-amber-400 hover:text-amber-300 underline font-medium"
                       >
                         Copiar esperado (S/{summary.totalInCash.toFixed(2)})
                       </button>
@@ -1622,7 +1622,7 @@ export default function CashRegisterSection() {
                               {m.key === "efectivo" ? (
                                 <Wallet size={13} className="text-emerald-400" />
                               ) : (
-                                <CreditCard size={13} className="text-blue-400" />
+                                <CreditCard size={13} className="text-purple-400" />
                               )}
                               {m.name || m.key}
                             </span>
@@ -1634,7 +1634,7 @@ export default function CashRegisterSection() {
                             <div className="w-full bg-stone-800 rounded-full h-1.5 overflow-hidden">
                               <div
                                 className={`h-1.5 rounded-full ${
-                                  m.key === "efectivo" ? "bg-emerald-500" : "bg-blue-500"
+                                  m.key === "efectivo" ? "bg-emerald-500" : "bg-purple-500"
                                 }`}
                                 style={{ width: `${Math.min(100, Math.max(0, Number(pct)))}%` }}
                               />
@@ -1743,7 +1743,7 @@ export default function CashRegisterSection() {
           <div className="bg-stone-900 border border-stone-800 rounded-2xl max-w-md w-full p-6 space-y-4 shadow-2xl animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between pb-2 border-b border-stone-800">
               <div className="flex items-center gap-2">
-                <Receipt className="text-blue-400" size={20} />
+                <Receipt className="text-orange-400" size={20} />
                 <h3 className="text-base font-bold text-white">{selectedSale.code}</h3>
               </div>
               <button
@@ -1766,7 +1766,7 @@ export default function CashRegisterSection() {
               </div>
               <div className="flex justify-between text-stone-400">
                 <span>Método de Pago:</span>
-                <span className="font-bold uppercase text-blue-400">{selectedSale.payment_method}</span>
+                <span className="font-bold uppercase text-amber-400">{selectedSale.payment_method}</span>
               </div>
               <div className="flex justify-between text-stone-400">
                 <span>Cajero / Atendido por:</span>

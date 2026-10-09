@@ -7,6 +7,7 @@ export default function ChefDespachosPage() {
     <div className="w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
       <AdminOrders
         showNavButtons={false}
+        onlyCurrentUser={false}
         title="Historial de Despachos"
         subtitle="Registro y auditoría de comandas despachadas y órdenes de cocina."
       />

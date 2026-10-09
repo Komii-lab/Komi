@@ -43,7 +43,7 @@ export default function SaasHeader() {
       icon: Smartphone,
       label: "Mesero",
       desc: "Toma de pedidos en mesa",
-      color: "bg-blue-500/20 text-blue-400",
+      color: "bg-amber-500/20 text-amber-400",
     },
     {
       href: "/demos?role=cashier",

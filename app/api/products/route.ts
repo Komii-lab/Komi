@@ -40,7 +40,7 @@ export async function GET(req: Request) {
           categoriesQuery = categoriesQuery.eq('restaurant_id', tenantId);
         }
 
-        const [productsRes, categoriesRes, settingsRes] = await Promise.all([
+        const [productsRes, categoriesRes, settingsRes, productSettingsRes] = await Promise.all([
           productsQuery
             .order('display_order', { ascending: true })
             .order('created_at', { ascending: false }),
@@ -50,6 +50,11 @@ export async function GET(req: Request) {
             .from('site_settings')
             .select('value')
             .eq('key', 'category_kitchen_settings')
+            .maybeSingle(),
+          supabase
+            .from('site_settings')
+            .select('value')
+            .eq('key', 'product_kitchen_settings')
             .maybeSingle(),
         ]);
 
@@ -71,9 +76,10 @@ export async function GET(req: Request) {
         }
 
         const savedOverrides = (settingsRes.data?.value as Record<string, { charges_taper?: boolean; send_to_kitchen?: boolean }>) || {};
+        const savedProductOverrides = (productSettingsRes.data?.value as Record<string, boolean>) || {};
 
         const categoriesMap = new Map((categoriesRes.data || []).map((c: any) => {
-          const isBeverage = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino/i.test(
+          const isBeverage = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack/i.test(
             `${c.name || ''} ${c.slug || ''}`
           );
           const override = savedOverrides[c.id] || savedOverrides[c.slug] || {};
@@ -100,7 +106,8 @@ export async function GET(req: Request) {
           const catSlug = cat?.slug || null;
 
           const extra = item.extra_data || {};
-          const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+          const titleLower = String(item.title || '').trim().toLowerCase();
+          const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina|cuzque[ñn]a|cusque[ñn]a|pilsen|cristal|corona|heineken|trident|chicle|sublime|triangulo|inka corn|inka chips|lays|pringles|doritos?|chizitos?|tortees|fanta|sprite|coca|inka kola|monster|red bull|powerade|gatorade|san mateo|san luis|cielo|socosani|whisky|ron|vodka|tequila|pisco/i.test(
             `${catName} ${catSlug || ''} ${item.title || ''}`
           );
 
@@ -109,14 +116,31 @@ export async function GET(req: Request) {
               ? Boolean(cat.charges_taper)
               : !isBarOrSnack;
 
-          const send_to_kitchen =
-            item.send_to_kitchen !== undefined && item.send_to_kitchen !== null
-              ? Boolean(item.send_to_kitchen)
-              : extra.send_to_kitchen !== undefined && extra.send_to_kitchen !== null
-              ? Boolean(extra.send_to_kitchen)
-              : cat?.send_to_kitchen !== undefined && cat?.send_to_kitchen !== null
-              ? Boolean(cat.send_to_kitchen)
-              : !isBarOrSnack;
+          // 1. Prioridad: Overrides explícitos por producto (site_settings)
+          const productOverride =
+            savedProductOverrides[item.id] !== undefined
+              ? savedProductOverrides[item.id]
+              : item.ventify_id && savedProductOverrides[item.ventify_id] !== undefined
+              ? savedProductOverrides[item.ventify_id]
+              : savedProductOverrides[titleLower] !== undefined
+              ? savedProductOverrides[titleLower]
+              : undefined;
+
+          let send_to_kitchen: boolean;
+          if (productOverride !== undefined) {
+            send_to_kitchen = Boolean(productOverride);
+          } else if (item.send_to_kitchen !== undefined && item.send_to_kitchen !== null) {
+            send_to_kitchen = Boolean(item.send_to_kitchen);
+          } else if (extra.send_to_kitchen !== undefined && extra.send_to_kitchen !== null) {
+            send_to_kitchen = Boolean(extra.send_to_kitchen);
+          } else if (isBarOrSnack) {
+            // Si es bebida, cerveza, snack o golosina sin configuración explícita, siempre es despacho directo
+            send_to_kitchen = false;
+          } else if (cat?.send_to_kitchen !== undefined && cat?.send_to_kitchen !== null) {
+            send_to_kitchen = Boolean(cat.send_to_kitchen);
+          } else {
+            send_to_kitchen = true;
+          }
 
           return {
             id: item.ventify_id || item.id,

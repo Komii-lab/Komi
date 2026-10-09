@@ -869,7 +869,7 @@ export default function BusinessSettingsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-            <Building2 className="w-7 h-7 text-blue-500" />
+            <Building2 className="w-7 h-7 text-amber-500" />
             Configuración del Negocio & Sistema
           </h1>
           <p className="text-stone-400 text-xs sm:text-sm mt-1">
@@ -892,9 +892,9 @@ export default function BusinessSettingsPage() {
             type="button"
             onClick={() => handleSaveAll()}
             disabled={isSaving}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold text-xs shadow-lg shadow-blue-600/30 transition-all cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-95 text-black font-extrabold text-xs shadow-lg shadow-amber-500/25 transition-all cursor-pointer disabled:opacity-50"
           >
-            {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+            {isSaving ? <Loader2 size={16} className="animate-spin text-black" /> : <Save size={16} className="text-black" />}
             <span>{isSaving ? "Guardando..." : "Guardar Cambios"}</span>
           </button>
         </div>
@@ -918,7 +918,7 @@ export default function BusinessSettingsPage() {
           onClick={() => setActiveTab("negocio")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
             activeTab === "negocio"
-              ? "bg-blue-600 text-white shadow-md font-bold"
+              ? "bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
               : "text-stone-400 hover:text-white hover:bg-stone-800/60"
           }`}
         >
@@ -931,7 +931,7 @@ export default function BusinessSettingsPage() {
           onClick={() => setActiveTab("apariencia")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
             activeTab === "apariencia"
-              ? "bg-blue-600 text-white shadow-md font-bold"
+              ? "bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
               : "text-stone-400 hover:text-white hover:bg-stone-800/60"
           }`}
         >
@@ -944,7 +944,7 @@ export default function BusinessSettingsPage() {
           onClick={() => setActiveTab("comprobantes")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
             activeTab === "comprobantes"
-              ? "bg-blue-600 text-white shadow-md font-bold"
+              ? "bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
               : "text-stone-400 hover:text-white hover:bg-stone-800/60"
           }`}
         >
@@ -957,7 +957,7 @@ export default function BusinessSettingsPage() {
           onClick={() => setActiveTab("pagos")}
           className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
             activeTab === "pagos"
-              ? "bg-blue-600 text-white shadow-md font-bold"
+              ? "bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
               : "text-stone-400 hover:text-white hover:bg-stone-800/60"
           }`}
         >
@@ -971,7 +971,7 @@ export default function BusinessSettingsPage() {
             onClick={() => setActiveTab("tienda")}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
               activeTab === "tienda"
-                ? "bg-blue-600 text-white shadow-md font-bold"
+                ? "bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
                 : "text-stone-400 hover:text-white hover:bg-stone-800/60"
             }`}
           >
@@ -988,7 +988,7 @@ export default function BusinessSettingsPage() {
         <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-6 animate-in fade-in duration-200">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-              <Building2 className="w-5 h-5 text-blue-500" />
+              <Building2 className="w-5 h-5 text-amber-500" />
               Información del Negocio
             </h2>
             <p className="text-xs text-stone-400 mt-0.5">
@@ -1006,7 +1006,7 @@ export default function BusinessSettingsPage() {
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
                 placeholder="Ej. Que Bravazo! Restobar"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -1019,7 +1019,7 @@ export default function BusinessSettingsPage() {
                 value={rucNit}
                 onChange={(e) => setRucNit(e.target.value)}
                 placeholder="Ej. 20608945123"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -1032,7 +1032,7 @@ export default function BusinessSettingsPage() {
                 value={shortDescription}
                 onChange={(e) => setShortDescription(e.target.value)}
                 placeholder="Ej. Hamburguesas artesanales, broaster, alitas y la mejor barra de tragos."
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -1045,7 +1045,7 @@ export default function BusinessSettingsPage() {
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Ej. Urb. Los Jardines de San Andrés, Pisco, Ica"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -1058,7 +1058,7 @@ export default function BusinessSettingsPage() {
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 placeholder="Ej. +51 946 826 535"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -1071,7 +1071,7 @@ export default function BusinessSettingsPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="contacto@minegocio.com"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -1084,7 +1084,7 @@ export default function BusinessSettingsPage() {
                 value={website}
                 onChange={(e) => setWebsite(e.target.value)}
                 placeholder="https://www.minegocio.com"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
           </div>
@@ -1098,7 +1098,7 @@ export default function BusinessSettingsPage() {
           <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-6">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                <Palette className="w-5 h-5 text-blue-500" />
+                <Palette className="w-5 h-5 text-amber-500" />
                 Personalización de Apariencia
               </h2>
               <p className="text-xs text-stone-400 mt-0.5">
@@ -1140,7 +1140,7 @@ export default function BusinessSettingsPage() {
                     value={logoUrl}
                     onChange={(e) => setLogoUrl(e.target.value)}
                     placeholder="https://... o /logo.png"
-                    className="flex-1 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500 text-xs"
+                    className="flex-1 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 text-xs"
                   />
                   <input
                     type="file"
@@ -1195,68 +1195,70 @@ export default function BusinessSettingsPage() {
               </div>
             </div>
 
-            {/* URL y Vista previa de Portada / Banner de la Tienda */}
-            <div className="pt-2 border-t border-stone-800/80">
-              <label className="block text-stone-300 font-semibold mb-1.5 text-xs">
-                Banner / Portada de la Tienda Online
-              </label>
-              <div className="flex items-center gap-2 mb-3 text-xs">
-                <input
-                  type="text"
-                  value={bannerUrl}
-                  onChange={(e) => setBannerUrl(e.target.value)}
-                  placeholder="https://... o /Fondo restaurante.png"
-                  className="flex-1 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
-                />
-                <input
-                  type="file"
-                  ref={bannerInputRef}
-                  onChange={handleUploadBanner}
-                  accept="image/*"
-                  className="hidden"
-                />
-                <button
-                  type="button"
-                  onClick={() => bannerInputRef.current?.click()}
-                  disabled={isUploadingBanner}
-                  className="px-3 py-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                >
-                  {isUploadingBanner ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-                  <span>Subir Portada</span>
-                </button>
-                {bannerUrl && (
+            {/* URL y Vista previa de Portada / Banner de la Tienda (solo si el negocio tiene activo el módulo) */}
+            {hasOnlineStore && (
+              <div className="pt-2 border-t border-stone-800/80">
+                <label className="block text-stone-300 font-semibold mb-1.5 text-xs">
+                  Banner / Portada de la Tienda Online
+                </label>
+                <div className="flex items-center gap-2 mb-3 text-xs">
+                  <input
+                    type="text"
+                    value={bannerUrl}
+                    onChange={(e) => setBannerUrl(e.target.value)}
+                    placeholder="https://... o /Fondo restaurante.png"
+                    className="flex-1 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
+                  />
+                  <input
+                    type="file"
+                    ref={bannerInputRef}
+                    onChange={handleUploadBanner}
+                    accept="image/*"
+                    className="hidden"
+                  />
                   <button
                     type="button"
-                    onClick={() => setBannerUrl("")}
-                    className="px-3 py-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-xl font-bold transition-colors cursor-pointer shrink-0"
+                    onClick={() => bannerInputRef.current?.click()}
+                    disabled={isUploadingBanner}
+                    className="px-3 py-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                   >
-                    Remover
+                    {isUploadingBanner ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+                    <span>Subir Portada</span>
                   </button>
-                )}
-              </div>
+                  {bannerUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setBannerUrl("")}
+                      className="px-3 py-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-xl font-bold transition-colors cursor-pointer shrink-0"
+                    >
+                      Remover
+                    </button>
+                  )}
+                </div>
 
-              {/* Vista previa de Portada */}
-              <div className="relative h-32 sm:h-40 w-full bg-stone-950/70 border border-dashed border-stone-800 rounded-2xl overflow-hidden flex items-center justify-center">
-                {bannerUrl ? (
-                  <Image
-                    src={bannerUrl}
-                    alt="Banner Preview"
-                    fill
-                    className="object-cover opacity-80"
-                    unoptimized
-                  />
-                ) : (
-                  <span className="text-xs text-stone-500">Sin imagen de portada</span>
-                )}
+                {/* Vista previa de Portada */}
+                <div className="relative h-32 sm:h-40 w-full bg-stone-950/70 border border-dashed border-stone-800 rounded-2xl overflow-hidden flex items-center justify-center">
+                  {bannerUrl ? (
+                    <Image
+                      src={bannerUrl}
+                      alt="Banner Preview"
+                      fill
+                      className="object-cover opacity-80"
+                      unoptimized
+                    />
+                  ) : (
+                    <span className="text-xs text-stone-500">Sin imagen de portada</span>
+                  )}
+                </div>
               </div>
-            </div>
+            )}
           </div>
 
           {/* Card: Configuración Regional y Localización (Idéntica a imagen 4) */}
           <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-6">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                <Globe className="w-5 h-5 text-blue-500" />
+                <Globe className="w-5 h-5 text-amber-500" />
                 Configuración Regional y Localización
               </h2>
               <p className="text-xs text-stone-400 mt-0.5">
@@ -1270,7 +1272,7 @@ export default function BusinessSettingsPage() {
                 <select
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
-                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-500 cursor-pointer"
                 >
                   <option value="PEN (S/) — Sol Peruano">PEN (S/) — Sol Peruano</option>
                   <option value="USD ($) — Dólar Americano">USD ($) — Dólar Americano</option>
@@ -1283,7 +1285,7 @@ export default function BusinessSettingsPage() {
                 <select
                   value={language}
                   onChange={(e) => setLanguage(e.target.value)}
-                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-500 cursor-pointer"
                 >
                   <option value="Español">Español</option>
                   <option value="English">English</option>
@@ -1295,7 +1297,7 @@ export default function BusinessSettingsPage() {
                 <select
                   value={timeZone}
                   onChange={(e) => setTimeZone(e.target.value)}
-                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-500 cursor-pointer"
                 >
                   <option value="America/Lima (UTC-5, Perú)">America/Lima (UTC-5, Perú)</option>
                   <option value="America/Bogota (UTC-5, Colombia)">America/Bogota (UTC-5, Colombia)</option>
@@ -1309,7 +1311,7 @@ export default function BusinessSettingsPage() {
                 <select
                   value={dateFormat}
                   onChange={(e) => setDateFormat(e.target.value)}
-                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-blue-500 cursor-pointer"
+                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-500 cursor-pointer"
                 >
                   <option value="Dia/Mes/Año (dd/MM/yyyy)">Dia/Mes/Año (dd/MM/yyyy)</option>
                   <option value="Año/Mes/Día (yyyy-MM-dd)">Año/Mes/Día (yyyy-MM-dd)</option>
@@ -1328,7 +1330,7 @@ export default function BusinessSettingsPage() {
             {/* Cabecera */}
             <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-2">
               <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400">
+                <div className="p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
                   <Receipt className="w-6 h-6" />
                 </div>
                 <div>
@@ -1376,7 +1378,7 @@ export default function BusinessSettingsPage() {
                   </div>
                   <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
                     <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Serie Boletas</span>
-                    <span className="font-mono font-bold text-blue-400 text-sm">{serieBoleta || "B001"}</span>
+                    <span className="font-mono font-bold text-amber-400 text-sm">{serieBoleta || "B001"}</span>
                   </div>
                   <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
                     <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Serie Facturas</span>
@@ -1456,7 +1458,7 @@ export default function BusinessSettingsPage() {
                 <select
                   value={sunatAfectacionIgv}
                   onChange={(e) => setSunatAfectacionIgv(e.target.value)}
-                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white font-medium text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
+                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white font-medium text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
                 >
                   <option value="10">Gravado - Operación Onerosa (IGV 18%) (Estándar Restobar)</option>
                   <option value="20">Exonerado - Operación Onerosa (Ley 27037 Amazonía / Selva)</option>
@@ -1482,7 +1484,7 @@ export default function BusinessSettingsPage() {
                     onClick={() => setTicketPaperWidth("80mm")}
                     className={`p-3.5 rounded-2xl border text-left transition flex items-center justify-between cursor-pointer ${
                       ticketPaperWidth === "80mm"
-                        ? "bg-blue-600/15 border-blue-500 text-white"
+                        ? "bg-amber-500/15 border-amber-500 text-white"
                         : "bg-stone-950/60 border-stone-800 text-stone-400 hover:border-stone-700"
                     }`}
                   >
@@ -1490,7 +1492,7 @@ export default function BusinessSettingsPage() {
                       <span className="font-bold text-xs text-white block">80mm (Estándar Restobar)</span>
                       <span className="text-[10px] text-stone-400">Impresoras térmicas de caja y cocina</span>
                     </div>
-                    {ticketPaperWidth === "80mm" && <Check size={16} className="text-blue-400" />}
+                    {ticketPaperWidth === "80mm" && <Check size={16} className="text-amber-400" />}
                   </button>
 
                   <button
@@ -1498,7 +1500,7 @@ export default function BusinessSettingsPage() {
                     onClick={() => setTicketPaperWidth("58mm")}
                     className={`p-3.5 rounded-2xl border text-left transition flex items-center justify-between cursor-pointer ${
                       ticketPaperWidth === "58mm"
-                        ? "bg-blue-600/15 border-blue-500 text-white"
+                        ? "bg-amber-500/15 border-amber-500 text-white"
                         : "bg-stone-950/60 border-stone-800 text-stone-400 hover:border-stone-700"
                     }`}
                   >
@@ -1506,7 +1508,7 @@ export default function BusinessSettingsPage() {
                       <span className="font-bold text-xs text-white block">58mm (Portátil / Pequeña)</span>
                       <span className="text-[10px] text-stone-400">Impresoras móviles bluetooth o compactas</span>
                     </div>
-                    {ticketPaperWidth === "58mm" && <Check size={16} className="text-blue-400" />}
+                    {ticketPaperWidth === "58mm" && <Check size={16} className="text-amber-400" />}
                   </button>
                 </div>
                 <p className="text-[11px] text-stone-500 mt-1.5">
@@ -1596,7 +1598,7 @@ export default function BusinessSettingsPage() {
                     value={ticketFooter}
                     onChange={(e) => setTicketFooter(e.target.value)}
                     placeholder="¡GRACIAS POR SU PREFERENCIA! VUELVA PRONTO."
-                    className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                    className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
                   />
                 </div>
 
@@ -1609,7 +1611,7 @@ export default function BusinessSettingsPage() {
                     value={ticketLegal}
                     onChange={(e) => setTicketLegal(e.target.value)}
                     placeholder="Representación Impresa de la Boleta / Factura Electrónica"
-                    className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                    className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
                   />
                 </div>
               </div>
@@ -1620,14 +1622,14 @@ export default function BusinessSettingsPage() {
           <div className="lg:col-span-5 bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 flex flex-col items-center sticky top-6 h-fit">
             <div className="w-full flex items-center justify-between text-stone-400 font-semibold text-xs mb-3">
               <div className="flex items-center gap-1.5">
-                <Printer size={14} className="text-blue-400" />
+                <Printer size={14} className="text-amber-400" />
                 <span>Simulación de Ticket ({ticketPaperWidth})</span>
               </div>
               <span
                 className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                   billingMode === "production"
                     ? "bg-emerald-500/20 text-emerald-400"
-                    : "bg-blue-500/20 text-blue-400"
+                    : "bg-amber-500/20 text-amber-400 border border-amber-500/30"
                 }`}
               >
                 {billingMode === "production" ? "SUNAT PROD" : "SIMULADOR"}
@@ -1790,7 +1792,7 @@ export default function BusinessSettingsPage() {
         <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-6 animate-in fade-in duration-200">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-              <Store className="w-5 h-5 text-blue-500" />
+              <Store className="w-5 h-5 text-amber-500" />
               Tienda Digital & Enlace de Venta
             </h2>
             <p className="text-xs text-stone-400 mt-0.5">
@@ -1873,7 +1875,7 @@ export default function BusinessSettingsPage() {
                 value={deliveryCost}
                 onChange={(e) => setDeliveryCost(e.target.value)}
                 placeholder="5.00"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -1884,7 +1886,7 @@ export default function BusinessSettingsPage() {
                 value={yapeNumber}
                 onChange={(e) => setYapeNumber(e.target.value)}
                 placeholder="946826535"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -1895,7 +1897,7 @@ export default function BusinessSettingsPage() {
                 value={yapeHolder}
                 onChange={(e) => setYapeHolder(e.target.value)}
                 placeholder="Que Bravazo! Restobar"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -1924,7 +1926,7 @@ export default function BusinessSettingsPage() {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                <CreditCard className="w-5 h-5 text-blue-500" />
+                <CreditCard className="w-5 h-5 text-amber-500" />
                 Métodos de Pago y Terminales
               </h2>
               <p className="text-xs text-stone-400 mt-0.5">
@@ -1937,9 +1939,9 @@ export default function BusinessSettingsPage() {
                 type="button"
                 onClick={handleSavePaymentSettings}
                 disabled={isSavingPayments}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-bold text-xs shadow-lg shadow-blue-600/30 transition-all cursor-pointer disabled:opacity-50"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-95 text-black font-extrabold text-xs shadow-lg shadow-amber-500/25 transition-all cursor-pointer disabled:opacity-50"
               >
-                {isSavingPayments ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+                {isSavingPayments ? <Loader2 size={16} className="animate-spin text-black" /> : <Save size={16} className="text-black" />}
                 <span>{isSavingPayments ? "Guardando..." : "Guardar Métodos de Pago"}</span>
               </button>
               <span className="text-[11px] text-stone-500 flex items-center gap-1">
@@ -1972,7 +1974,7 @@ export default function BusinessSettingsPage() {
                   onChange={(e) => setPaymentSettings((prev) => ({ ...prev, allowMixed: e.target.checked }))}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                <div className="w-11 h-6 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
               </label>
             </div>
 
@@ -1989,7 +1991,7 @@ export default function BusinessSettingsPage() {
                   onChange={(e) => setPaymentSettings((prev) => ({ ...prev, allowFastSale: e.target.checked }))}
                   className="sr-only peer"
                 />
-                <div className="w-11 h-6 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                <div className="w-11 h-6 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
               </label>
             </div>
 
@@ -1999,7 +2001,7 @@ export default function BusinessSettingsPage() {
               <select
                 value={paymentSettings.defaultMethod}
                 onChange={(e) => setPaymentSettings((prev) => ({ ...prev, defaultMethod: e.target.value }))}
-                className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-blue-500 cursor-pointer"
+                className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs font-semibold focus:outline-none focus:border-amber-500 cursor-pointer"
               >
                 {paymentSettings.methods.filter((m) => m.enabled).map((m) => (
                   <option key={m.id} value={m.name}>
@@ -2042,7 +2044,7 @@ export default function BusinessSettingsPage() {
                     onClick={handleAddTerminalPOS}
                     className="px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-200 hover:text-white text-xs font-bold flex items-center gap-1.5 transition border border-stone-800 cursor-pointer"
                   >
-                    <Plus size={14} className="text-blue-400" />
+                    <Plus size={14} className="text-amber-400" />
                     <span>+ Terminal POS</span>
                   </button>
                   <button
@@ -2088,7 +2090,7 @@ export default function BusinessSettingsPage() {
                               </span>
                             )}
                             {isTerminal && (
-                              <span className="px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20 text-[10px] font-bold shrink-0">
+                              <span className="px-2 py-0.5 rounded-md bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-bold shrink-0">
                                 Terminal POS
                               </span>
                             )}
@@ -2108,7 +2110,7 @@ export default function BusinessSettingsPage() {
                               type="text"
                               value={method.name}
                               onChange={(e) => updatePaymentMethod(method.id, { name: e.target.value })}
-                              className="w-full bg-stone-900 border border-stone-800 rounded-lg px-2.5 py-1 text-xs font-bold text-white focus:outline-none focus:border-blue-500 truncate"
+                              className="w-full bg-stone-900 border border-stone-800 rounded-lg px-2.5 py-1 text-xs font-bold text-white focus:outline-none focus:border-amber-500 truncate"
                             />
                           </div>
 
@@ -2122,7 +2124,7 @@ export default function BusinessSettingsPage() {
                                 onChange={(e) => updatePaymentMethod(method.id, { enabled: e.target.checked })}
                                 className="sr-only peer"
                               />
-                              <div className="w-9 h-5 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-600"></div>
+                              <div className="w-9 h-5 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-500"></div>
                             </label>
                             {!isCash && (
                               <button
@@ -2148,7 +2150,7 @@ export default function BusinessSettingsPage() {
                               <select
                                 value={method.reportCategory}
                                 onChange={(e) => updatePaymentMethod(method.id, { reportCategory: e.target.value as any })}
-                                className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
+                                className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
                               >
                                 <option value="efectivo">Suma a Efectivo</option>
                                 <option value="digital">Suma a Digital</option>
@@ -2174,7 +2176,7 @@ export default function BusinessSettingsPage() {
                                     onChange={(e) =>
                                       updatePaymentMethod(method.id, { commission: parseFloat(e.target.value) || 0 })
                                     }
-                                    className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs font-mono focus:outline-none focus:border-blue-500"
+                                    className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs font-mono focus:outline-none focus:border-amber-500"
                                   />
                                 </div>
                                 <div>
@@ -2186,7 +2188,7 @@ export default function BusinessSettingsPage() {
                                     onChange={(e) =>
                                       updatePaymentMethod(method.id, { reportCategory: e.target.value as any })
                                     }
-                                    className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
+                                    className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
                                   >
                                     <option value="digital">Suma a Digital</option>
                                     <option value="efectivo">Suma a Efectivo</option>
@@ -2230,7 +2232,7 @@ export default function BusinessSettingsPage() {
                                       updatePaymentMethod(method.id, { phoneOrHolder: e.target.value })
                                     }
                                     placeholder="Número / titular (opcional)"
-                                    className="flex-1 min-w-0 px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs placeholder-stone-600 focus:outline-none focus:border-blue-500"
+                                    className="flex-1 min-w-0 px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs placeholder-stone-600 focus:outline-none focus:border-amber-500"
                                   />
                                 </div>
                               </div>
@@ -2246,7 +2248,7 @@ export default function BusinessSettingsPage() {
                                     onClick={() => updatePaymentMethod(method.id, { commissionRule: "negocio" })}
                                     className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition text-center cursor-pointer ${
                                       method.commissionRule === "negocio"
-                                        ? "bg-blue-600 text-white shadow-xs"
+                                        ? "bg-amber-500 text-black shadow-xs font-bold"
                                         : "text-stone-400 hover:text-white"
                                     }`}
                                   >
@@ -2257,7 +2259,7 @@ export default function BusinessSettingsPage() {
                                     onClick={() => updatePaymentMethod(method.id, { commissionRule: "cliente" })}
                                     className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition text-center cursor-pointer ${
                                       method.commissionRule === "cliente"
-                                        ? "bg-blue-600 text-white shadow-xs"
+                                        ? "bg-amber-500 text-black shadow-xs font-bold"
                                         : "text-stone-400 hover:text-white"
                                     }`}
                                   >
@@ -2288,7 +2290,7 @@ export default function BusinessSettingsPage() {
                                       updatePaymentMethod(method.id, { provider: e.target.value })
                                     }
                                     placeholder="Culqi"
-                                    className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-blue-500"
+                                    className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-amber-500"
                                   />
                                 </div>
                                 <div>
@@ -2302,7 +2304,7 @@ export default function BusinessSettingsPage() {
                                       updatePaymentMethod(method.id, { terminalName: e.target.value })
                                     }
                                     placeholder="CULQI"
-                                    className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-blue-500"
+                                    className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-amber-500"
                                   />
                                 </div>
                               </div>
@@ -2320,7 +2322,7 @@ export default function BusinessSettingsPage() {
                                     onChange={(e) =>
                                       updatePaymentMethod(method.id, { commission: parseFloat(e.target.value) || 0 })
                                     }
-                                    className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs font-mono focus:outline-none focus:border-blue-500"
+                                    className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs font-mono focus:outline-none focus:border-amber-500"
                                   />
                                 </div>
                                 <div>
@@ -2332,7 +2334,7 @@ export default function BusinessSettingsPage() {
                                     onChange={(e) =>
                                       updatePaymentMethod(method.id, { reportCategory: e.target.value as any })
                                     }
-                                    className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
+                                    className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
                                   >
                                     <option value="tarjeta">Suma a Tarjeta</option>
                                     <option value="digital">Suma a Digital</option>
@@ -2353,7 +2355,7 @@ export default function BusinessSettingsPage() {
                                     onClick={() => updatePaymentMethod(method.id, { commissionRule: "negocio" })}
                                     className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition text-center cursor-pointer ${
                                       method.commissionRule === "negocio"
-                                        ? "bg-blue-600 text-white shadow-xs"
+                                        ? "bg-amber-500 text-black shadow-xs font-bold"
                                         : "text-stone-400 hover:text-white"
                                     }`}
                                   >
@@ -2364,7 +2366,7 @@ export default function BusinessSettingsPage() {
                                     onClick={() => updatePaymentMethod(method.id, { commissionRule: "cliente" })}
                                     className={`py-1.5 px-2 rounded-lg text-[11px] font-bold transition text-center cursor-pointer ${
                                       method.commissionRule === "cliente"
-                                        ? "bg-blue-600 text-white shadow-xs"
+                                        ? "bg-amber-500 text-black shadow-xs font-bold"
                                         : "text-stone-400 hover:text-white"
                                     }`}
                                   >
@@ -2391,7 +2393,7 @@ export default function BusinessSettingsPage() {
                                 onChange={(e) =>
                                   updatePaymentMethod(method.id, { reportCategory: e.target.value as any })
                                 }
-                                className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
+                                className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
                               >
                                 <option value="tarjeta">Suma a Tarjeta</option>
                                 <option value="digital">Suma a Digital</option>
@@ -2411,7 +2413,7 @@ export default function BusinessSettingsPage() {
                                 onChange={(e) =>
                                   updatePaymentMethod(method.id, { reportCategory: e.target.value as any })
                                 }
-                                className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-blue-500 cursor-pointer"
+                                className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
                               >
                                 <option value="creditos">Suma a Créditos</option>
                                 <option value="efectivo">Suma a Efectivo</option>
@@ -2430,15 +2432,15 @@ export default function BusinessSettingsPage() {
       )}
 
 
-      {/* BOTÓN INFERIOR DE GUARDADO (Estilo idéntico a imagen 4 con color azul) */}
+      {/* BOTÓN INFERIOR DE GUARDADO */}
       <div className="flex justify-end pt-4">
         <button
           type="button"
           onClick={() => handleSaveAll()}
           disabled={isSaving}
-          className="px-6 py-3 rounded-2xl bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-xl shadow-blue-600/30 transition-all cursor-pointer disabled:opacity-50"
+          className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-[0.99] text-black font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-xl shadow-amber-500/25 transition-all cursor-pointer disabled:opacity-50"
         >
-          {isSaving ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
+          {isSaving ? <Loader2 size={16} className="animate-spin text-black" /> : <Save size={16} className="text-black" />}
           <span>{isSaving ? "Guardando..." : "Guardar Configuración"}</span>
         </button>
       </div>

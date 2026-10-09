@@ -43,7 +43,7 @@ export const WaiterMenu = ({ products }: WaiterMenuProps) => {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Buscar platillo..."
-              className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all"
+              className="w-full pl-10 pr-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent transition-all"
             />
           </div>
 
@@ -53,7 +53,7 @@ export const WaiterMenu = ({ products }: WaiterMenuProps) => {
               onClick={() => setMenuFilter('all')}
               className={`flex-shrink-0 px-4 py-2 rounded-lg text-sm font-semibold transition-all ${
                 menuFilter === 'all'
-                  ? 'bg-gradient-to-r from-blue-500 to-indigo-600 text-white shadow-md'
+                  ? 'bg-gradient-to-r from-orange-500 to-amber-600 text-white shadow-md'
                   : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
               }`}
             >
@@ -93,8 +93,8 @@ export const WaiterMenu = ({ products }: WaiterMenuProps) => {
               onClick={() => setSelectedCategory(null)}
               className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
                 selectedCategory === null
-                  ? 'bg-blue-500 text-white shadow-md'
-                  : 'bg-white border border-gray-300 text-gray-700 hover:border-blue-300'
+                  ? 'bg-orange-500 text-white shadow-md'
+                  : 'bg-white border border-gray-300 text-gray-700 hover:border-orange-300'
               }`}
             >
               Todos
@@ -105,8 +105,8 @@ export const WaiterMenu = ({ products }: WaiterMenuProps) => {
                 onClick={() => setSelectedCategory(category)}
                 className={`flex-shrink-0 px-3 py-1.5 rounded-full text-xs font-medium transition-all ${
                   selectedCategory === category
-                    ? 'bg-blue-500 text-white shadow-md'
-                    : 'bg-white border border-gray-300 text-gray-700 hover:border-blue-300'
+                    ? 'bg-orange-500 text-white shadow-md'
+                    : 'bg-white border border-gray-300 text-gray-700 hover:border-orange-300'
                 }`}
               >
                 {category}
@@ -123,7 +123,7 @@ export const WaiterMenu = ({ products }: WaiterMenuProps) => {
               <button
                 onClick={() => setViewMode('grid')}
                 className={`p-1.5 rounded transition-colors ${
-                  viewMode === 'grid' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500'
+                  viewMode === 'grid' ? 'bg-white shadow-sm text-orange-600' : 'text-gray-500'
                 }`}
               >
                 <Grid3x3 className="w-4 h-4" />
@@ -131,7 +131,7 @@ export const WaiterMenu = ({ products }: WaiterMenuProps) => {
               <button
                 onClick={() => setViewMode('list')}
                 className={`p-1.5 rounded transition-colors ${
-                  viewMode === 'list' ? 'bg-white shadow-sm text-blue-600' : 'text-gray-500'
+                  viewMode === 'list' ? 'bg-white shadow-sm text-orange-600' : 'text-gray-500'
                 }`}
               >
                 <List className="w-4 h-4" />

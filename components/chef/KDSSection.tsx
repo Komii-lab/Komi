@@ -122,8 +122,17 @@ export default function KDSSection() {
     }
   }
 
+  function isKitchenItem(item: OrderItem): boolean {
+    if (item.skip_kitchen === true) return false;
+    const isDirectDispatch = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina|cuzque[ñn]a|cusque[ñn]a|pilsen|cristal|corona|heineken|trident|chicle|sublime|triangulo|inka corn|inka chips|lays|pringles|doritos?|chizitos?|tortees|fanta|sprite|coca|inka kola|monster|red bull|powerade|gatorade|san mateo|san luis|cielo|socosani|whisky|ron|vodka|tequila|pisco/i.test(
+      String(item.title || '')
+    );
+    if (isDirectDispatch) return false;
+    return true;
+  }
+
   function isNoKitchenOrder(order: WaiterOrder): boolean {
-    const kitchenItems = order.items.filter((item) => !item.skip_kitchen);
+    const kitchenItems = order.items.filter(isKitchenItem);
     return kitchenItems.length === 0;
   }
 
@@ -211,11 +220,11 @@ export default function KDSSection() {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
           {activeSection.items.map((order) => {
-            const kitchenItems = order.items.filter((i) => !i.skip_kitchen);
-            const nonKitchenItems = order.items.filter((i) => i.skip_kitchen);
+            const kitchenItems = order.items.filter(isKitchenItem);
+            const nonKitchenItems = order.items.filter((i) => !isKitchenItem(i));
             const totalQty = kitchenItems.reduce((s, i) => s + i.quantity, 0);
             const statusColor =
-              order.status === "pending" || order.status === "confirmed" ? "border-l-blue-500" :
+              order.status === "pending" || order.status === "confirmed" ? "border-l-orange-500" :
               order.status === "preparing" ? "border-l-amber-500" :
               "border-l-green-500";
             const time = timeSince(order.created_at);
@@ -229,7 +238,7 @@ export default function KDSSection() {
                 {/* Status top indicator */}
                 <div className="absolute top-0 right-0 w-16 h-16 overflow-hidden">
                   <div className={`absolute -top-3 -right-3 w-8 h-8 rotate-45 ${
-                    order.status === "pending" || order.status === "confirmed" ? "bg-blue-500/10" :
+                    order.status === "pending" || order.status === "confirmed" ? "bg-orange-500/15" :
                     order.status === "preparing" ? "bg-amber-500/10" : "bg-green-500/10"
                   }`} />
                 </div>
@@ -297,7 +306,7 @@ export default function KDSSection() {
                     {selectedOrder.order_type === "mesa" ? `Mesa ${selectedOrder.table_number || "?"}` : "Para llevar"}
                   </h3>
                   <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded ${
-                    selectedOrder.status === "pending" || selectedOrder.status === "confirmed" ? "text-blue-400 bg-blue-500/10" :
+                    selectedOrder.status === "pending" || selectedOrder.status === "confirmed" ? "text-orange-400 bg-orange-500/10" :
                     selectedOrder.status === "preparing" ? "text-amber-400 bg-amber-500/10" :
                     "text-green-400 bg-green-500/10"
                   }`}>
@@ -312,7 +321,7 @@ export default function KDSSection() {
                   </span>
                   {selectedOrder.payment_method && (
                     <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium capitalize ${
-                      selectedOrder.payment_method === "yape" ? "bg-blue-500/10 text-blue-400" : "bg-emerald-500/10 text-emerald-400"
+                      selectedOrder.payment_method === "yape" ? "bg-purple-500/10 text-purple-400" : "bg-emerald-500/10 text-emerald-400"
                     }`}>
                       {selectedOrder.payment_method === "yape" ? <QrCode size={9} /> : <DollarSign size={9} />}
                       {selectedOrder.payment_method}
@@ -328,8 +337,8 @@ export default function KDSSection() {
             {/* Items */}
             <div className="flex-1 overflow-y-auto p-4 space-y-2">
               {(() => {
-                const modalKitchenItems = selectedOrder.items.filter((i) => !i.skip_kitchen);
-                const modalBarItems = selectedOrder.items.filter((i) => i.skip_kitchen);
+                const modalKitchenItems = selectedOrder.items.filter(isKitchenItem);
+                const modalBarItems = selectedOrder.items.filter((i) => !isKitchenItem(i));
                 return (
                   <>
                     <div className="flex items-center gap-1.5 text-[11px] font-bold text-orange-400 uppercase tracking-wider mb-2">
@@ -391,7 +400,7 @@ export default function KDSSection() {
               <div className="flex justify-between text-xs sm:text-sm font-bold mb-3">
                 <span className="text-stone-400">Total a preparar en cocina</span>
                 <span className="text-amber-400 font-extrabold">
-                  {selectedOrder.items.filter((i) => !i.skip_kitchen).reduce((s, i) => s + i.quantity, 0)} {selectedOrder.items.filter((i) => !i.skip_kitchen).reduce((s, i) => s + i.quantity, 0) === 1 ? 'platillo' : 'platillos'}
+                  {selectedOrder.items.filter(isKitchenItem).reduce((s, i) => s + i.quantity, 0)} {selectedOrder.items.filter(isKitchenItem).reduce((s, i) => s + i.quantity, 0) === 1 ? 'platillo' : 'platillos'}
                 </span>
               </div>
               {/* Actions */}

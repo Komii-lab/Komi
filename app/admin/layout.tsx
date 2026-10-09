@@ -16,6 +16,7 @@ import {
   ExternalLink,
   LogOut,
   ChevronDown,
+  ChevronUp,
   Menu,
   X,
   AlertTriangle,
@@ -51,6 +52,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   // Estado de colapso de la barra lateral (Mini-rail vs Expandido)
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false); // Móvil drawer
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
 
   // Secciones del Menú Lateral
   const isVentasSection =
@@ -483,7 +485,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={toggleCollapsed}
                 title="Expandir menú lateral"
-                className="p-2 rounded-xl border-2 border-blue-500/70 bg-blue-500/10 text-blue-400 hover:bg-blue-500/20 transition-all cursor-pointer shadow-sm shadow-blue-500/20"
+                className="p-2 rounded-xl border-2 border-orange-500/70 bg-orange-500/10 text-orange-400 hover:bg-orange-500/20 transition-all cursor-pointer shadow-sm shadow-orange-500/20"
               >
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <rect width="18" height="18" x="3" y="3" rx="3" />
@@ -503,11 +505,11 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               title="Dashboard"
               className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
                 isDashboardActive
-                  ? "bg-blue-600/20 text-blue-400 shadow-sm border border-blue-500/30 font-bold"
+                  ? "bg-orange-500/15 text-orange-400 shadow-sm border border-orange-500/30 font-bold"
                   : "text-stone-400 hover:text-white hover:bg-stone-800/50"
               } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
             >
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isDashboardActive ? "bg-blue-500/20 text-blue-400" : "text-stone-400 group-hover:text-white"}`}>
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isDashboardActive ? "bg-orange-500/20 text-orange-400" : "text-stone-400 group-hover:text-white"}`}>
                 <LayoutDashboard size={19} />
               </div>
               {!isCollapsed && <span>Dashboard</span>}
@@ -888,13 +890,13 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 title="Finanzas (Caja, Egresos, Informes)"
                 className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
                   isFinanzasSection
-                    ? "bg-blue-600/15 text-blue-400 border border-blue-500/30 font-bold"
+                    ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
                     : "text-stone-400 hover:text-white hover:bg-stone-800/50"
                 } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
               >
                 <div
                   className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                    isFinanzasSection ? "bg-blue-500/20 text-blue-400" : "text-stone-400"
+                    isFinanzasSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
                   }`}
                 >
                   <Coins size={19} />
@@ -919,11 +921,11 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                     href="/admin/caja"
                     className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
                       isCajaActive && (!searchParams?.get("tab") || searchParams?.get("tab") === "dashboard")
-                        ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                        ? "bg-amber-500/20 text-amber-400 font-bold border border-amber-500/20"
                         : "text-stone-400 hover:text-white hover:bg-stone-800/60"
                     }`}
                   >
-                    <Wallet size={14} className={isCajaActive && (!searchParams?.get("tab") || searchParams?.get("tab") === "dashboard") ? "text-blue-400" : "text-stone-500"} />
+                    <Wallet size={14} className={isCajaActive && (!searchParams?.get("tab") || searchParams?.get("tab") === "dashboard") ? "text-amber-400" : "text-stone-500"} />
                     <span>Caja</span>
                   </Link>
 
@@ -931,11 +933,11 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                     href="/admin/caja?tab=egresos"
                     className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
                       isCajaActive && searchParams?.get("tab") === "egresos"
-                        ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                        ? "bg-amber-500/20 text-amber-400 font-bold border border-amber-500/20"
                         : "text-stone-400 hover:text-white hover:bg-stone-800/60"
                     }`}
                   >
-                    <ArrowDownRight size={14} className={isCajaActive && searchParams?.get("tab") === "egresos" ? "text-blue-400" : "text-stone-500"} />
+                    <ArrowDownRight size={14} className={isCajaActive && searchParams?.get("tab") === "egresos" ? "text-amber-400" : "text-stone-500"} />
                     <span>Egresos</span>
                   </Link>
 
@@ -943,11 +945,11 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                     href="/admin/informes"
                     className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
                       isInformesActive
-                        ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                        ? "bg-amber-500/20 text-amber-400 font-bold border border-amber-500/20"
                         : "text-stone-400 hover:text-white hover:bg-stone-800/60"
                     }`}
                   >
-                    <BarChart3 size={14} className={isInformesActive ? "text-blue-400" : "text-stone-500"} />
+                    <BarChart3 size={14} className={isInformesActive ? "text-amber-400" : "text-stone-500"} />
                     <span>Informes</span>
                   </Link>
                 </div>
@@ -974,11 +976,11 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                         }}
                         className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                           isCajaActive && (!searchParams?.get("tab") || searchParams?.get("tab") === "dashboard")
-                            ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                            ? "bg-amber-500/20 text-amber-400 font-bold border border-amber-500/20"
                             : "text-stone-300 hover:text-white hover:bg-stone-800"
                         }`}
                       >
-                        <Wallet size={15} className="text-blue-400" />
+                        <Wallet size={15} className="text-amber-400" />
                         <span>Caja</span>
                       </Link>
 
@@ -990,11 +992,11 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                         }}
                         className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                           isCajaActive && searchParams?.get("tab") === "egresos"
-                            ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                            ? "bg-amber-500/20 text-amber-400 font-bold border border-amber-500/20"
                             : "text-stone-300 hover:text-white hover:bg-stone-800"
                         }`}
                       >
-                        <ArrowDownRight size={15} className="text-blue-400" />
+                        <ArrowDownRight size={15} className="text-amber-400" />
                         <span>Egresos</span>
                       </Link>
 
@@ -1006,11 +1008,11 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                         }}
                         className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
                           isInformesActive
-                            ? "bg-blue-600/20 text-blue-400 font-bold border border-blue-500/20"
+                            ? "bg-amber-500/20 text-amber-400 font-bold border border-amber-500/20"
                             : "text-stone-300 hover:text-white hover:bg-stone-800"
                         }`}
                       >
-                        <BarChart3 size={15} className="text-blue-400" />
+                        <BarChart3 size={15} className="text-amber-400" />
                         <span>Informes</span>
                       </Link>
                     </div>
@@ -1251,54 +1253,92 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           )}
         </nav>
 
-        {/* Sección Inferior del Sidebar (Perfil de Usuario y Logout) */}
-        <div className={`border-t border-stone-800/80 flex-shrink-0 bg-stone-950/90 ${isCollapsed ? "p-2 flex flex-col items-center gap-2" : "p-3 sm:p-3.5 space-y-2"} pb-[max(1rem,env(safe-area-inset-bottom))]`}>
-          {/* Tarjeta de Usuario */}
-          <div
-            className={`rounded-2xl bg-stone-900/90 border border-stone-800 flex items-center gap-2.5 ${
+        {/* Sección Inferior del Sidebar (Perfil de Usuario y Popover Mi Cuenta) */}
+        <div className={`relative border-t border-stone-800/80 flex-shrink-0 bg-stone-950/90 ${isCollapsed ? "p-2 flex flex-col items-center" : "p-3 sm:p-3.5"} pb-[max(1rem,env(safe-area-inset-bottom))]`}>
+          {/* Menú Desplegable "Mi Cuenta" */}
+          {accountMenuOpen && (
+            <>
+              {/* Backdrop para cerrar con clic afuera */}
+              <div
+                className="fixed inset-0 z-40"
+                onClick={() => setAccountMenuOpen(false)}
+              />
+              <div className={`absolute bottom-full mb-2 z-50 bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl p-1.5 animate-in fade-in slide-in-from-bottom-2 duration-150 ${
+                isCollapsed ? "left-2 w-56" : "left-3 right-3 sm:left-3.5 sm:right-3.5"
+              }`}>
+                <div className="px-3 py-2 border-b border-stone-800/70 mb-1">
+                  <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+                    Mi Cuenta
+                  </p>
+                  <p className="text-xs font-semibold text-white truncate mt-0.5">
+                    {user?.name || user?.email}
+                  </p>
+                </div>
+
+                <Link
+                  href="/admin/configuracion"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    setSidebarOpen(false);
+                  }}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    pathname.startsWith("/admin/configuracion")
+                      ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                      : "text-stone-300 hover:text-white hover:bg-stone-800/80"
+                  }`}
+                >
+                  <Settings size={15} className="text-stone-400" />
+                  <span>Configuración</span>
+                </Link>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAccountMenuOpen(false);
+                    logout();
+                    router.push("/login");
+                  }}
+                  className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 hover:text-white hover:bg-rose-600/90 transition-all cursor-pointer mt-1"
+                >
+                  <LogOut size={15} />
+                  <span>Salir</span>
+                </button>
+              </div>
+            </>
+          )}
+
+          {/* Tarjeta de Usuario Trigger */}
+          <button
+            type="button"
+            onClick={() => setAccountMenuOpen(!accountMenuOpen)}
+            title="Mi Cuenta"
+            className={`rounded-2xl bg-stone-900/90 hover:bg-stone-800/90 border border-stone-800 hover:border-amber-500/30 transition-all flex items-center gap-2.5 cursor-pointer text-left ${
               isCollapsed ? "w-11 h-11 justify-center p-0" : "p-2.5 w-full"
-            }`}
+            } ${accountMenuOpen ? "border-amber-500/50 bg-stone-800/80 ring-1 ring-amber-500/30" : ""}`}
           >
             <div className="w-8 h-8 rounded-full bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0 font-bold text-xs">
               {user?.name?.charAt(0) || user?.email?.charAt(0) || "A"}
             </div>
 
             {!isCollapsed && (
-              <div className="flex-1 min-w-0">
-                <p className="text-xs text-white font-semibold truncate leading-tight">
-                  {user?.name || user?.email}
-                </p>
-                <p className="text-[10px] text-stone-400 font-medium truncate mt-0.5">
-                  {user?.role === "owner" ? "Dueño / Propietario" : user?.role === "superadmin" ? "Super Admin" : "Administrador"}
-                </p>
-              </div>
+              <>
+                <div className="flex-1 min-w-0">
+                  <p className="text-xs text-white font-semibold truncate leading-tight">
+                    {user?.name || user?.email}
+                  </p>
+                  <p className="text-[10px] text-stone-400 font-medium truncate mt-0.5">
+                    {user?.role === "owner" ? "Dueño / Propietario" : user?.role === "superadmin" ? "Super Admin" : "Administrador"}
+                  </p>
+                </div>
+                <ChevronUp
+                  size={15}
+                  className={`text-stone-400 transition-transform duration-200 shrink-0 ${
+                    accountMenuOpen ? "rotate-180 text-amber-400" : ""
+                  }`}
+                />
+              </>
             )}
-          </div>
-
-          {/* Botón Cerrar Sesión prominente, accesible y 100% visible */}
-          {!isCollapsed && (
-            <button
-              type="button"
-              onClick={() => { logout(); router.push("/login"); }}
-              className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold text-rose-400 hover:text-white bg-rose-500/10 hover:bg-rose-600 border border-rose-500/25 transition-all shadow-sm cursor-pointer active:scale-[0.98]"
-              title="Cerrar sesión"
-            >
-              <LogOut size={15} className="shrink-0" />
-              <span>Cerrar Sesión</span>
-            </button>
-          )}
-
-          {/* Botón de logout en modo colapsado */}
-          {isCollapsed && (
-            <button
-              type="button"
-              onClick={() => { logout(); router.push("/login"); }}
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-rose-400 bg-rose-500/10 hover:bg-rose-600 hover:text-white border border-rose-500/20 transition-all cursor-pointer"
-              title="Cerrar sesión"
-            >
-              <LogOut size={16} />
-            </button>
-          )}
+          </button>
         </div>
       </aside>
 

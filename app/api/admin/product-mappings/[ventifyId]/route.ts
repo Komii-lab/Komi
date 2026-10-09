@@ -100,13 +100,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
     let { data, error } = await query.select().maybeSingle();
 
     if (error) {
-      // Reintentar sin las columnas opcionales en caso de no estar migradas
-      delete updateData.cost_price;
-      delete updateData.suggested_price;
-      delete updateData.stock;
-      delete updateData.barcode;
+      // Reintentar sin la columna send_to_kitchen si no está migrada en la tabla, pero conservando extra_data
       delete updateData.send_to_kitchen;
-      delete updateData.extra_data;
 
       let fallbackQuery = supabase.from('product_mappings').update(updateData);
       if (isUUID) {
@@ -115,13 +110,55 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
         fallbackQuery = fallbackQuery.eq('ventify_id', ventifyId);
       }
 
-      const fallback = await fallbackQuery.select().maybeSingle();
+      let fallback = await fallbackQuery.select().maybeSingle();
+
+      if (fallback.error) {
+        // Si aún falla por columnas adicionales no migradas, quitar columnas opcionales
+        delete updateData.cost_price;
+        delete updateData.suggested_price;
+        delete updateData.stock;
+        delete updateData.barcode;
+        delete updateData.extra_data;
+
+        let minimalQuery = supabase.from('product_mappings').update(updateData);
+        if (isUUID) {
+          minimalQuery = minimalQuery.or(`ventify_id.eq.${ventifyId},id.eq.${ventifyId}`);
+        } else {
+          minimalQuery = minimalQuery.eq('ventify_id', ventifyId);
+        }
+        fallback = await minimalQuery.select().maybeSingle();
+      }
 
       if (fallback.error) {
         console.error('Error updating product_mapping:', fallback.error);
         return NextResponse.json({ error: fallback.error.message }, { status: 500 });
       }
       data = fallback.data;
+    }
+
+    // Persistir configuración de despacho a cocina en site_settings para máxima robustez
+    if (send_to_kitchen !== undefined) {
+      try {
+        const { data: currentSettings } = await supabase
+          .from('site_settings')
+          .select('value')
+          .eq('key', 'product_kitchen_settings')
+          .maybeSingle();
+
+        const currentMap = (currentSettings?.value as Record<string, boolean>) || {};
+        currentMap[ventifyId] = send_to_kitchen;
+        if (body.title) {
+          currentMap[body.title.trim().toLowerCase()] = send_to_kitchen;
+        }
+
+        await supabase.from('site_settings').upsert({
+          key: 'product_kitchen_settings',
+          value: currentMap,
+          updated_at: new Date().toISOString(),
+        });
+      } catch (settingsErr) {
+        console.warn('Could not save product_kitchen_settings in site_settings:', settingsErr);
+      }
     }
 
     // Si no existió registro para actualizar, hacer upsert

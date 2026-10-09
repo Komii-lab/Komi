@@ -306,7 +306,7 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
           <button
             type="button"
             onClick={handleDownload}
-            className="py-2.5 px-2 bg-blue-600 hover:bg-blue-500 active:scale-95 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md shadow-blue-600/25"
+            className="py-2.5 px-2 bg-stone-800 hover:bg-stone-700 active:scale-95 text-white border border-stone-700 font-extrabold text-xs rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md"
             title="Descargar comprobante en imagen PNG"
           >
             <Download size={14} />
@@ -315,7 +315,7 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
           <button
             type="button"
             onClick={handlePrint}
-            className="py-2.5 px-2 bg-white hover:bg-stone-100 text-stone-900 border border-stone-300 font-extrabold text-xs rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer"
+            className="py-2.5 px-2 bg-orange-500 hover:bg-orange-400 active:scale-95 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md shadow-orange-500/25"
             title="Imprimir ticket térmico directo o por sistema"
           >
             <Printer size={14} />
@@ -325,7 +325,7 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
             type="button"
             onClick={handleShareWhatsApp}
             disabled={isSharing}
-            className="py-2.5 px-2 bg-blue-600 hover:bg-blue-500 active:scale-95 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md shadow-blue-600/25"
+            className="py-2.5 px-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md shadow-emerald-600/25"
             title="Enviar comprobante a WhatsApp"
           >
             <Camera size={14} />

@@ -20,7 +20,7 @@ interface Category {
 const BASE_MENU_TYPES = [
   { value: "criollo", label: "Criollo", color: "bg-amber-500/10 text-amber-400" },
   { value: "rapida", label: "Rápida", color: "bg-orange-500/10 text-orange-400" },
-  { value: "ambos", label: "Ambos", color: "bg-blue-500/10 text-blue-400" },
+  { value: "ambos", label: "Ambos", color: "bg-purple-500/10 text-purple-400" },
 ];
 
 function getMenuStyle(value: string, extraTypes: { value: string; label: string; color: string }[] = []) {
@@ -348,7 +348,7 @@ export default function AdminCategories() {
                           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-bold border transition-all cursor-pointer ${
                             cat.send_to_kitchen !== false
                               ? "bg-orange-500/10 text-orange-400 border-orange-500/30 hover:bg-orange-500/20"
-                              : "bg-blue-500/10 text-blue-400 border-blue-500/30 hover:bg-blue-500/20"
+                              : "bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20"
                           }`}
                         >
                           {cat.send_to_kitchen !== false ? (
@@ -537,7 +537,7 @@ export default function AdminCategories() {
                     onClick={() => setForm({ ...form, send_to_kitchen: false })}
                     className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                       !form.send_to_kitchen
-                        ? "bg-blue-500/15 border-blue-500 text-white shadow-sm ring-1 ring-blue-500/50"
+                        ? "bg-emerald-500/15 border-emerald-500 text-white shadow-sm ring-1 ring-emerald-500/50"
                         : "bg-stone-900 border-stone-700 text-stone-400 hover:text-white"
                     }`}
                   >

@@ -190,8 +190,8 @@ export default function AdminOrdersSection({
   const isAdmin = user?.role === "admin" || user?.role === "owner";
   const isChef = user?.role === "chef";
   const shouldHideFinancials = hideFinancials ?? isChef;
-  // Si onlyCurrentUser no fue especificado, es true para meseros/cajeros/personal y false solo para admin/dueño
-  const filterByCurrentUser = onlyCurrentUser !== undefined ? onlyCurrentUser : !isAdmin;
+  // Si onlyCurrentUser no fue especificado, es true para meseros/cajeros/personal y false para admin, dueño y cocinero
+  const filterByCurrentUser = onlyCurrentUser !== undefined ? onlyCurrentUser : (!isAdmin && !isChef);
 
   const defaultTitle = filterByCurrentUser ? "Historial de Mis Ventas" : "Historial de Transacciones";
   const defaultSubtitle = filterByCurrentUser
@@ -651,14 +651,14 @@ export default function AdminOrdersSection({
             <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
               {isChef ? "COMANDAS ATENDIDAS" : "TRANSACCIONES"}
             </p>
-            <p className="text-2xl sm:text-3xl font-extrabold text-blue-400 mt-1">
+            <p className="text-2xl sm:text-3xl font-extrabold text-orange-400 mt-1">
               {stats.count}
             </p>
             <p className="text-xs text-stone-500 mt-0.5">
               {isChef ? "Despachadas con éxito" : "Encontradas"}
             </p>
           </div>
-          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center">
             {isChef ? <CookingPot size={20} /> : <History size={20} />}
           </div>
         </div>
@@ -766,11 +766,11 @@ export default function AdminOrdersSection({
                         <span
                           className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold uppercase tracking-wider ${
                             method === "yape"
-                              ? "bg-sky-500/10 text-sky-400 border border-sky-500/20"
-                              : method === "plin"
                               ? "bg-purple-500/10 text-purple-400 border border-purple-500/20"
+                              : method === "plin"
+                              ? "bg-teal-500/10 text-teal-400 border border-teal-500/20"
                               : method === "tarjeta"
-                              ? "bg-blue-500/10 text-blue-400 border border-blue-500/20"
+                              ? "bg-violet-500/10 text-violet-400 border border-violet-500/20"
                               : method === "mixto"
                               ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
                               : "bg-stone-800 text-stone-300 border border-stone-700"

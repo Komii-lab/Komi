@@ -540,7 +540,7 @@ export default function TablesConfigSection() {
               </div>
               <div className="h-8 w-px bg-stone-800" />
               <div>
-                <span className="block text-2xl font-black text-blue-400 font-mono">
+                <span className="block text-2xl font-black text-amber-400 font-mono">
                   {uniqueZones.length || 1}
                 </span>
                 <span className="text-[11px] text-stone-400 font-medium">

@@ -2,7 +2,7 @@
   "name": "Komi — Gestión de Restaurante & POS",
   "short_name": "Komi POS",
   "description": "Catálogo digital, comandero móvil, cocina KDS y punto de venta en tiempo real.",
-  "start_url": "/",
+  "start_url": "/login",
   "scope": "/",
   "display": "standalone",
   "background_color": "#0a0a0a",

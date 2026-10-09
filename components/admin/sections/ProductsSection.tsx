@@ -681,7 +681,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
               </p>
             )}
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
+          <div className="w-12 h-12 rounded-2xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center">
             <Package size={22} />
           </div>
         </div>

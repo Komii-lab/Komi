@@ -60,9 +60,9 @@ const ROLES: Role[] = [
     label: "Mesero",
     sublabel: "Toma de pedidos",
     icon: UtensilsCrossed,
-    color: "text-blue-400",
-    bgColor: "bg-blue-500/10",
-    borderColor: "border-blue-500/40",
+    color: "text-amber-400",
+    bgColor: "bg-amber-500/10",
+    borderColor: "border-amber-500/40",
   },
   {
     key: "cashier",
@@ -168,7 +168,21 @@ function ScaledScreen({
 }
 
 // ---------------------------------------------------------------------------
-// Laptop Frame  (screen: 860×540, renders content at 1280px wide)
+// Window width hook for responsive frame sizing
+// ---------------------------------------------------------------------------
+function useWindowWidth() {
+  const [width, setWidth] = useState<number>(1200);
+  useEffect(() => {
+    const handleResize = () => setWidth(window.innerWidth);
+    setWidth(window.innerWidth);
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, []);
+  return width;
+}
+
+// ---------------------------------------------------------------------------
+// Laptop Frame  (screen: responsive up to 860×540, renders content at 1280px wide)
 // ---------------------------------------------------------------------------
 function LaptopFrame({
   children,
@@ -177,16 +191,20 @@ function LaptopFrame({
   children: React.ReactNode;
   onExpand: () => void;
 }) {
-  const SCREEN_W = 860;
-  const SCREEN_H = 540;
+  const winWidth = useWindowWidth();
+  const SCREEN_W = Math.max(280, Math.min(860, winWidth - 36));
+  const SCREEN_H = Math.round((SCREEN_W / 860) * 540);
   const NATURAL_W = 1280;
+  const bezelW = Math.min(winWidth - 16, SCREEN_W + 24);
+  const baseW = Math.min(winWidth - 8, SCREEN_W + 80);
+  const footW = Math.min(SCREEN_W * 0.4, 300);
 
   return (
-    <div className="flex flex-col items-center select-none">
+    <div className="flex flex-col items-center select-none max-w-full overflow-hidden px-1">
       {/* Screen bezel */}
       <div
-        className="relative bg-stone-800 rounded-t-2xl border border-stone-600 border-b-0 p-2 shadow-2xl"
-        style={{ width: SCREEN_W + 24 }}
+        className="relative bg-stone-800 rounded-t-2xl border border-stone-600 border-b-0 p-2 shadow-2xl max-w-full"
+        style={{ width: bezelW }}
       >
         {/* Top bar */}
         <div className="flex items-center justify-between px-2 mb-2">
@@ -210,19 +228,19 @@ function LaptopFrame({
       </div>
       {/* Base */}
       <div
-        className="bg-stone-700 rounded-b-lg border border-stone-600 border-t-0"
-        style={{ width: SCREEN_W + 80, height: 14 }}
+        className="bg-stone-700 rounded-b-lg border border-stone-600 border-t-0 max-w-full"
+        style={{ width: baseW, height: 14 }}
       />
       <div
-        className="bg-stone-600 rounded-b-xl"
-        style={{ width: 300, height: 7 }}
+        className="bg-stone-600 rounded-b-xl max-w-full"
+        style={{ width: footW, height: 7 }}
       />
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Tablet Frame  (screen: 420×580, renders content at 768px wide)
+// Tablet Frame  (screen: responsive up to 420×580, renders content at 768px wide)
 // ---------------------------------------------------------------------------
 function TabletFrame({
   children,
@@ -231,15 +249,17 @@ function TabletFrame({
   children: React.ReactNode;
   onExpand: () => void;
 }) {
-  const SCREEN_W = 420;
-  const SCREEN_H = 580;
+  const winWidth = useWindowWidth();
+  const SCREEN_W = Math.max(260, Math.min(420, winWidth - 48));
+  const SCREEN_H = Math.round((SCREEN_W / 420) * 580);
   const NATURAL_W = 768;
+  const shellW = Math.min(winWidth - 16, SCREEN_W + 36);
 
   return (
-    <div className="relative flex flex-col items-center select-none">
+    <div className="relative flex flex-col items-center select-none max-w-full px-1">
       <div
-        className="relative bg-stone-800 rounded-[36px] border-[6px] border-stone-600 shadow-2xl flex flex-col items-center py-5 px-4"
-        style={{ width: SCREEN_W + 36, minHeight: SCREEN_H + 70 }}
+        className="relative bg-stone-800 rounded-[36px] border-[6px] border-stone-600 shadow-2xl flex flex-col items-center py-5 px-3 max-w-full"
+        style={{ width: shellW, minHeight: SCREEN_H + 70 }}
       >
         {/* Camera */}
         <div className="w-2.5 h-2.5 rounded-full bg-stone-600 mb-3 shrink-0" />
@@ -262,6 +282,7 @@ function TabletFrame({
   );
 }
 
+// ---------------------------------------------------------------------------
 // Mobile Frame  (screen: 280×590, renders content at 640px wide)
 // ---------------------------------------------------------------------------
 function MobileFrame({
@@ -271,15 +292,17 @@ function MobileFrame({
   children: React.ReactNode;
   onExpand: () => void;
 }) {
-  const SCREEN_W = 280;
-  const SCREEN_H = 590;
+  const winWidth = useWindowWidth();
+  const SCREEN_W = Math.max(240, Math.min(280, winWidth - 48));
+  const SCREEN_H = Math.round((SCREEN_W / 280) * 590);
   const NATURAL_W = 640;
+  const shellW = Math.min(winWidth - 16, SCREEN_W + 36);
 
   return (
-    <div className="relative flex flex-col items-center select-none">
+    <div className="relative flex flex-col items-center select-none max-w-full px-1">
       <div
-        className="relative bg-stone-800 rounded-[48px] border-[6px] border-stone-600 shadow-2xl flex flex-col items-center py-4 px-2"
-        style={{ width: SCREEN_W + 36, minHeight: SCREEN_H + 80 }}
+        className="relative bg-stone-800 rounded-[48px] border-[6px] border-stone-600 shadow-2xl flex flex-col items-center py-4 px-2 max-w-full"
+        style={{ width: shellW, minHeight: SCREEN_H + 80 }}
       >
         {/* Notch */}
         <div className="w-20 h-5 rounded-b-2xl bg-stone-900 mb-3 shrink-0 flex items-center justify-center">
@@ -329,7 +352,8 @@ function DeviceModal({
     return () => document.removeEventListener("keydown", onKey);
   }, [isOpen, onClose]);
 
-  if (!isOpen) return null;
+  const winWidth = useWindowWidth();
+  const maxAvailableModalW = Math.max(260, winWidth - 36);
 
   // Each device: screenW/H = the modal's visible screen area, naturalW = what content renders at
   const cfg: Record<DeviceKey, {
@@ -337,17 +361,29 @@ function DeviceModal({
     bezelW: number; rounded: string; bezel: string;
   }> = {
     laptop: {
-      screenW: 1100, screenH: 660, naturalW: 1280,
-      bezelW: 1124, rounded: "rounded-2xl", bezel: "p-3",
+      screenW: Math.min(1100, maxAvailableModalW),
+      screenH: Math.round((Math.min(1100, maxAvailableModalW) / 1100) * 660),
+      naturalW: 1280,
+      bezelW: Math.min(1124, maxAvailableModalW + 24),
+      rounded: "rounded-2xl",
+      bezel: "p-3",
     },
     tablet: {
-      screenW: 560, screenH: 780, naturalW: 768,
-      bezelW: 600, rounded: "rounded-[40px]", bezel: "p-5",
+      screenW: Math.min(560, maxAvailableModalW),
+      screenH: Math.round((Math.min(560, maxAvailableModalW) / 560) * 780),
+      naturalW: 768,
+      bezelW: Math.min(600, maxAvailableModalW + 36),
+      rounded: "rounded-[40px]",
+      bezel: "p-4 sm:p-5",
     },
     mobile: {
       // Same ratio as small frame (640→186), scaled up: 640→390 (scale 0.61)
-      screenW: 390, screenH: 740, naturalW: 640,
-      bezelW: 440, rounded: "rounded-[52px]", bezel: "p-3",
+      screenW: Math.min(390, maxAvailableModalW),
+      screenH: Math.round((Math.min(390, maxAvailableModalW) / 390) * 740),
+      naturalW: 640,
+      bezelW: Math.min(440, maxAvailableModalW + 36),
+      rounded: "rounded-[52px]",
+      bezel: "p-3",
     },
   };
 
@@ -466,6 +502,13 @@ function DemosPageContent() {
       setActiveRole(roleParam);
     }
   }, [roleParam]);
+
+  // Default to mobile view on small screens for ideal mobile experience
+  useEffect(() => {
+    if (typeof window !== "undefined" && window.innerWidth < 768) {
+      setActiveDevice("mobile");
+    }
+  }, []);
 
   const openModal = useCallback(() => setModalOpen(true), []);
   const closeModal = useCallback(() => setModalOpen(false), []);

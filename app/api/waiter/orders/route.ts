@@ -107,13 +107,19 @@ export async function GET(req: Request) {
         : globalConfig;
 
       const normalizedItems = (order.items || []).map((it: any) => {
-        if (it.skip_kitchen !== undefined && it.skip_kitchen !== null) return it;
-        const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+        const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina|cuzque[ñn]a|cusque[ñn]a|pilsen|cristal|corona|heineken|trident|chicle|sublime|triangulo|inka corn|inka chips|lays|pringles|doritos?|chizitos?|tortees|fanta|sprite|coca|inka kola|monster|red bull|powerade|gatorade|san mateo|san luis|cielo|socosani|whisky|ron|vodka|tequila|pisco/i.test(
           String(it.title || '')
         );
+        const skip =
+          it.send_to_kitchen === false
+            ? true
+            : it.skip_kitchen !== undefined && it.skip_kitchen !== null
+            ? Boolean(it.skip_kitchen)
+            : isBarOrSnack;
+
         return {
           ...it,
-          skip_kitchen: isBarOrSnack,
+          skip_kitchen: skip,
         };
       });
 
@@ -168,13 +174,19 @@ export async function POST(req: Request) {
     }
 
     const normalizedItems = (items || []).map((it: any) => {
-      if (it.skip_kitchen !== undefined && it.skip_kitchen !== null) return it;
-      const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
+      const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina|cuzque[ñn]a|cusque[ñn]a|pilsen|cristal|corona|heineken|trident|chicle|sublime|triangulo|inka corn|inka chips|lays|pringles|doritos?|chizitos?|tortees|fanta|sprite|coca|inka kola|monster|red bull|powerade|gatorade|san mateo|san luis|cielo|socosani|whisky|ron|vodka|tequila|pisco/i.test(
         String(it.title || '')
       );
+      const skip =
+        it.send_to_kitchen === false
+          ? true
+          : it.skip_kitchen !== undefined && it.skip_kitchen !== null
+          ? Boolean(it.skip_kitchen)
+          : isBarOrSnack;
+
       return {
         ...it,
-        skip_kitchen: isBarOrSnack,
+        skip_kitchen: skip,
       };
     });
 

@@ -21,7 +21,7 @@ export default function SaasFeatures() {
     },
     {
       icon: Smartphone,
-      color: "from-blue-500 to-cyan-500",
+      color: "from-orange-500 to-amber-600",
       title: "Cero Inversión en Hardware",
       desc: "No compres costosas terminales táctiles de miles de soles. El sistema funciona en cualquier smartphone, tablet o laptop que tu equipo ya posee."
     },

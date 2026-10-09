@@ -36,7 +36,7 @@ export default function AdminUnifiedMenu() {
         {/* Bloque 2: Horarios de Menú y Carta */}
         <div className="xl:col-span-7 bg-stone-900 border border-stone-800 rounded-2xl p-5 sm:p-6 shadow-md">
           <div className="flex items-center gap-2.5 mb-5 pb-3 border-b border-stone-800">
-            <div className="w-9 h-9 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center">
               <Clock size={18} />
             </div>
             <div>

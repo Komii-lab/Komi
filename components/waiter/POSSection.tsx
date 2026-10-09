@@ -1588,19 +1588,21 @@ export default function POSSection() {
       table_number: orderType === "mesa" ? tableNumber : null,
       order_type: orderType,
       items: cart.map((c) => {
+        const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina|cuzque[ñn]a|cusque[ñn]a|pilsen|cristal|corona|heineken|trident|chicle|sublime|triangulo|inka corn|inka chips|lays|pringles|doritos?|chizitos?|tortees|fanta|sprite|coca|inka kola|monster|red bull|powerade|gatorade|san mateo|san luis|cielo|socosani|whisky|ron|vodka|tequila|pisco/i.test(
+          `${c.product.title} ${(c.product.category_slug || c.product.category || "")}`
+        );
         let sendToKitchen: boolean;
         if (c.product.send_to_kitchen !== undefined && c.product.send_to_kitchen !== null) {
           sendToKitchen = Boolean(c.product.send_to_kitchen);
+        } else if (isBarOrSnack) {
+          sendToKitchen = false;
         } else {
           const catKey = (c.product.category_slug || c.product.category || "").toLowerCase();
           const catConfig = categoriesMap[catKey];
           if (catConfig !== undefined && catConfig.send_to_kitchen !== undefined) {
             sendToKitchen = Boolean(catConfig.send_to_kitchen);
           } else {
-            const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
-              `${c.product.title} ${catKey}`
-            );
-            sendToKitchen = !isBarOrSnack;
+            sendToKitchen = true;
           }
         }
         return {
@@ -1608,6 +1610,7 @@ export default function POSSection() {
           title: c.product.title,
           price: c.product.price,
           quantity: c.quantity,
+          send_to_kitchen: sendToKitchen,
           skip_kitchen: !sendToKitchen,
         };
       }),
@@ -1963,7 +1966,7 @@ export default function POSSection() {
               >
                 {orderType === "mesa" ? (
                   <>
-                    <UtensilsCrossed size={12} className="text-blue-400" />
+                    <UtensilsCrossed size={12} className="text-orange-400" />
                     <span>Mesa</span>
                   </>
                 ) : orderType === "llevar" ? (
@@ -1989,10 +1992,10 @@ export default function POSSection() {
                       setIsOrderTypeDropdownOpen(false);
                     }}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 text-left hover:bg-stone-800 transition cursor-pointer ${
-                      orderType === "mesa" ? "text-blue-400 bg-blue-500/10 font-bold" : "text-stone-200"
+                      orderType === "mesa" ? "text-orange-400 bg-orange-500/10 font-bold" : "text-stone-200"
                     }`}
                   >
-                    <UtensilsCrossed size={14} className="text-blue-400" />
+                    <UtensilsCrossed size={14} className="text-orange-400" />
                     <div>
                       <div className="font-bold">Comer en Mesa</div>
                       <div className="text-[10px] text-stone-400">Mesa {tableNumber}</div>
@@ -2094,14 +2097,14 @@ export default function POSSection() {
                 }
               }}
               className={`w-full sm:w-[320px] max-w-[320px] shrink-0 flex items-center justify-between px-3 py-1.5 bg-stone-950 border rounded-xl text-xs transition text-left cursor-pointer group shadow-inner ${
-                isSearchClientInline ? "border-blue-500 ring-1 ring-blue-500/50" : "border-stone-800 hover:border-stone-700"
+                isSearchClientInline ? "border-amber-500 ring-1 ring-amber-500/50" : "border-stone-800 hover:border-stone-700"
               }`}
             >
               <div className="flex items-center gap-2 truncate">
                 <Search size={13} className="text-stone-500 shrink-0 group-hover:text-amber-400 transition-colors" />
                 {assignedClientDoc ? (
                   <span className="font-bold text-white text-[11px] truncate flex items-center gap-1">
-                    <User size={12} className="text-blue-400 shrink-0" />
+                    <User size={12} className="text-amber-400 shrink-0" />
                     <span className="truncate">{assignedClientDoc.name}</span>
                     <span className="text-[10px] text-stone-400 font-mono">({assignedClientDoc.number})</span>
                   </span>
@@ -2199,7 +2202,7 @@ export default function POSSection() {
             <div className="w-full sm:w-[320px] max-w-[320px] space-y-3 flex-1 flex flex-col">
               <div className="flex items-center justify-between pb-1">
                 <h3 className="text-sm font-bold text-white tracking-tight flex items-center gap-2">
-                <Search size={15} className="text-blue-400" />
+                <Search size={15} className="text-amber-400" />
                 <span>Buscar Cliente</span>
               </h3>
               <button
@@ -2239,7 +2242,7 @@ export default function POSSection() {
                   }
                 }}
                 placeholder="Buscar por nombre, DNI, teléfono o email..."
-                className="w-full pl-10 pr-9 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-white text-xs placeholder-stone-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all font-mono"
+                className="w-full pl-10 pr-9 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-white text-xs placeholder-stone-500 focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500 transition-all font-mono"
               />
               {searchClientQuery && (
                 <button
@@ -2258,10 +2261,10 @@ export default function POSSection() {
             {/* Buscando en RENIEC o SUNAT (Exacto a Imagen 3) */}
             {isLookingUpPosClient && (
               <div className="flex items-center gap-2 text-xs text-stone-400 py-2.5 px-3 bg-stone-950/60 rounded-xl border border-stone-800/80 animate-pulse">
-                <Loader2 className="w-3.5 h-3.5 animate-spin text-blue-400" />
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-400" />
                 <span>
                   Buscando <strong className="text-white font-mono">{searchClientQuery.replace(/\D/g, "")}</strong> en{" "}
-                  <strong className="text-blue-400">
+                  <strong className="text-amber-400">
                     {searchClientQuery.replace(/\D/g, "").length === 11 ? "SUNAT" : "RENIEC"}
                   </strong>...
                 </span>
@@ -2270,9 +2273,9 @@ export default function POSSection() {
 
             {/* Resultado Encontrado en Vivo de RENIEC/SUNAT (Exacto a Imagen 2 y 4) */}
             {lookupPosData && !isLookingUpPosClient && (
-              <div className="p-3 rounded-2xl bg-blue-500/10 border border-blue-500/30 flex items-center justify-between gap-3 animate-in fade-in duration-200">
+              <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between gap-3 animate-in fade-in duration-200">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-full bg-blue-600/20 border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0">
+                  <div className="w-8 h-8 rounded-full bg-amber-500/20 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
                     {lookupPosData.type === "ruc" ? <Building2 size={16} /> : <User size={16} />}
                   </div>
                   <div className="min-w-0">
@@ -2281,7 +2284,7 @@ export default function POSSection() {
                     </h4>
                     <p className="text-[10px] text-stone-400 font-medium">
                       {lookupPosData.type === "ruc" ? "RUC" : "DNI"}: {lookupPosData.number} ·{" "}
-                      <span className="text-blue-300 font-bold">
+                      <span className="text-amber-300 font-bold">
                         {lookupPosData.type === "ruc" ? "SUNAT" : "RENIEC"}
                       </span>
                     </p>
@@ -2297,7 +2300,7 @@ export default function POSSection() {
                       address: lookupPosData.address,
                     });
                   }}
-                  className="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 text-white font-bold rounded-xl text-xs shrink-0 transition cursor-pointer shadow-md shadow-blue-600/20"
+                  className="px-3 py-1.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black font-extrabold rounded-xl text-xs shrink-0 transition cursor-pointer shadow-md shadow-amber-500/20"
                 >
                   Crear y asignar
                 </button>
@@ -2338,11 +2341,11 @@ export default function POSSection() {
                     className="p-2.5 bg-stone-950 hover:bg-stone-800/80 border border-stone-800 hover:border-stone-700 rounded-xl flex items-center justify-between gap-2.5 cursor-pointer transition group"
                   >
                     <div className="flex items-center gap-2.5 truncate">
-                      <div className="w-8 h-8 rounded-full bg-blue-500/10 text-blue-400 flex items-center justify-center shrink-0 text-xs">
+                      <div className="w-8 h-8 rounded-full bg-amber-500/10 text-amber-400 flex items-center justify-center shrink-0 text-xs">
                         {c.docType === "ruc" ? <Building2 size={14} /> : <User size={14} />}
                       </div>
                       <div className="truncate">
-                        <p className="text-xs font-bold text-white uppercase truncate group-hover:text-blue-300 transition-colors">
+                        <p className="text-xs font-bold text-white uppercase truncate group-hover:text-amber-300 transition-colors">
                           {c.name}
                         </p>
                         <p className="text-[10px] text-stone-400 font-mono">
@@ -2351,7 +2354,7 @@ export default function POSSection() {
                         <p className="text-[9px] text-stone-500">0 compras • S/0.00 gastado</p>
                       </div>
                     </div>
-                    <span className="text-[11px] font-bold text-blue-400 group-hover:text-blue-300 hover:underline shrink-0">
+                    <span className="text-[11px] font-bold text-amber-400 group-hover:text-amber-300 hover:underline shrink-0">
                       Asignar
                     </span>
                   </div>
@@ -2359,7 +2362,7 @@ export default function POSSection() {
               </div>
             )}
 
-            {/* Botón Principal: Crear Nuevo Cliente (Azul) */}
+            {/* Botón Principal: Crear Nuevo Cliente */}
             <button
               type="button"
               onClick={() => {
@@ -2367,7 +2370,7 @@ export default function POSSection() {
                 setClientForm({ name: "", docNumber: searchClientQuery.replace(/\D/g, ""), phone: "" });
                 setIsAddClientModalOpen(true);
               }}
-              className="w-full py-2.5 px-4 bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition shadow-md shadow-blue-600/20 active:scale-[0.99] cursor-pointer mt-auto"
+              className="w-full py-2.5 px-4 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 transition shadow-md shadow-amber-500/20 active:scale-[0.99] cursor-pointer mt-auto"
             >
               <Plus size={15} />
               <span>Crear Nuevo Cliente</span>
@@ -2511,7 +2514,7 @@ export default function POSSection() {
                     isPaymentDropdownOpen
                       ? "border-amber-500/80 ring-1 ring-amber-500/40"
                       : paymentMethod === "Mixto"
-                      ? "border-blue-500 ring-1 ring-blue-500/50"
+                      ? "border-amber-500 ring-1 ring-amber-500/50"
                       : "border-stone-800 hover:border-stone-700"
                   }`}
                 >
@@ -2662,7 +2665,7 @@ export default function POSSection() {
 
               {/* Si es Mixto: Exacto a Imagen 2 */}
               {paymentMethod === "Mixto" && (
-                <div className="bg-stone-900/90 p-3 rounded-2xl border border-blue-500/30 space-y-2.5 shadow-lg">
+                <div className="bg-stone-900/90 p-3 rounded-2xl border border-amber-500/30 space-y-2.5 shadow-lg">
                   <div className="text-xs font-bold text-white flex items-center justify-between">
                     <span>Distribución del pago (Total: S/{total.toFixed(2)})</span>
                   </div>
@@ -2674,7 +2677,7 @@ export default function POSSection() {
                         <select
                           value={line.method}
                           onChange={(e) => updateMixedLineMethod(line.id, e.target.value as any)}
-                          className="flex-1 min-w-0 bg-stone-950 border border-stone-800 rounded-xl px-2 py-1.5 text-xs text-white focus:outline-none focus:border-blue-500 font-medium"
+                          className="flex-1 min-w-0 bg-stone-950 border border-stone-800 rounded-xl px-2 py-1.5 text-xs text-white focus:outline-none focus:border-amber-500 font-medium"
                         >
                           <option value="Efectivo">Efectivo</option>
                           <option value="Yape">Yape</option>
@@ -2691,7 +2694,7 @@ export default function POSSection() {
                             value={line.amountRaw !== undefined ? line.amountRaw : line.amount === 0 ? "" : line.amount}
                             onChange={(e) => updateMixedLineAmount(line.id, e.target.value)}
                             placeholder="0.00"
-                            className="w-full px-2 py-1.5 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white font-mono text-right focus:outline-none focus:border-blue-500"
+                            className="w-full px-2 py-1.5 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white font-mono text-right focus:outline-none focus:border-amber-500"
                           />
                         </div>
 
@@ -2894,9 +2897,9 @@ export default function POSSection() {
                   }
                 }}
                 disabled={cart.length === 0 || submitting}
-                className="w-full py-2.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-extrabold rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-blue-600/20 active:scale-[0.99] cursor-pointer"
+                className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-50 text-black font-black rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-amber-500/25 active:scale-[0.99] cursor-pointer"
               >
-                <Receipt size={14} />
+                <Receipt size={14} className="text-black" />
                 <span>
                   Cobrar S/{total.toFixed(2)} • {docType === "NTV" ? "NTV" : docType === "BOLETA" ? "BOL" : docType === "FACTURA" ? "FAC" : "COT"}
                 </span>
@@ -3090,7 +3093,7 @@ export default function POSSection() {
                           <span
                             className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase border ${
                               isMesa
-                                ? "bg-blue-500/15 border-blue-500/40 text-blue-400"
+                                ? "bg-orange-500/15 border-orange-500/40 text-orange-400"
                                 : isDelivery
                                 ? "bg-purple-500/15 border-purple-500/40 text-purple-400"
                                 : "bg-amber-500/15 border-amber-500/40 text-amber-400"
@@ -3620,7 +3623,7 @@ export default function POSSection() {
               <button
                 type="button"
                 onClick={handleDownloadReceiptPNG}
-                className="py-2.5 px-3 bg-blue-600 hover:bg-blue-500 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-blue-600/25"
+                className="py-2.5 px-3 bg-stone-800 hover:bg-stone-700 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700 shadow-sm"
                 title="Descargar comprobante en imagen PNG"
               >
                 <Download size={14} />

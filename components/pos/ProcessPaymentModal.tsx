@@ -679,7 +679,7 @@ export default function ProcessPaymentModal({
                         </span>
                       )}
                       {lookupData.condicion && (
-                        <span className="bg-blue-500/15 text-blue-400 px-2 py-0.5 rounded font-bold">
+                        <span className="bg-amber-500/15 text-amber-400 border border-amber-500/25 px-2 py-0.5 rounded font-bold">
                           {lookupData.condicion}
                         </span>
                       )}
@@ -861,16 +861,16 @@ export default function ProcessPaymentModal({
                     onClick={() => setSelectedMethod("Tarjeta")}
                     className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
                       selectedMethod === "Tarjeta"
-                        ? "bg-blue-950/40 border-blue-500 text-white shadow-lg shadow-blue-500/15 ring-1 ring-blue-500/50"
+                        ? "bg-purple-950/40 border-purple-500 text-white shadow-lg shadow-purple-500/15 ring-1 ring-purple-500/50"
                         : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
                     }`}
                   >
-                    <div className="w-10 h-10 rounded-xl bg-blue-500/20 border border-blue-500/30 text-blue-400 flex items-center justify-center shrink-0">
+                    <div className="w-10 h-10 rounded-xl bg-purple-500/20 border border-purple-500/30 text-purple-400 flex items-center justify-center shrink-0">
                       <CreditCard size={20} />
                     </div>
                     <div className="min-w-0">
                       <h4 className="text-xs font-black tracking-tight text-white">Tarjeta</h4>
-                      <p className="text-[10px] text-blue-300/80 font-medium truncate">POS / CULQI</p>
+                      <p className="text-[10px] text-purple-300/80 font-medium truncate">POS / CULQI</p>
                     </div>
                   </button>
                 )}
@@ -1262,7 +1262,7 @@ export default function ProcessPaymentModal({
                           </div>
                         )}
                         {mixedMethod1 === "Efectivo" && <Banknote size={18} className="text-emerald-400" />}
-                        {mixedMethod1 === "Tarjeta" && <CreditCard size={18} className="text-blue-400" />}
+                        {mixedMethod1 === "Tarjeta" && <CreditCard size={18} className="text-purple-400" />}
                         <span className="text-xs font-bold text-white">{mixedMethod1}</span>
                       </div>
                       <span className="text-sm font-black font-mono text-amber-400">
@@ -1283,7 +1283,7 @@ export default function ProcessPaymentModal({
                           </div>
                         )}
                         {mixedMethod2 === "Efectivo" && <Banknote size={18} className="text-emerald-400" />}
-                        {mixedMethod2 === "Tarjeta" && <CreditCard size={18} className="text-blue-400" />}
+                        {mixedMethod2 === "Tarjeta" && <CreditCard size={18} className="text-purple-400" />}
                         <span className="text-xs font-bold text-white">{mixedMethod2}</span>
                       </div>
                       <span className="text-sm font-black font-mono text-amber-400">
@@ -1358,7 +1358,7 @@ export default function ProcessPaymentModal({
             ) : (
               /* PANEL DE TARJETA / OTROS */
               <div className="flex-1 bg-stone-950 border border-stone-800 rounded-3xl p-5 flex flex-col items-center justify-center text-center space-y-4">
-                <div className="w-16 h-16 rounded-3xl bg-blue-500/10 border border-blue-500/25 text-blue-400 flex items-center justify-center shadow-lg shadow-blue-500/10">
+                <div className="w-16 h-16 rounded-3xl bg-purple-500/10 border border-purple-500/25 text-purple-400 flex items-center justify-center shadow-lg shadow-purple-500/10">
                   <CreditCard size={32} />
                 </div>
                 <div>

@@ -948,19 +948,21 @@ export default function TableOrderSection() {
         const combinedItems = [
           ...existingOrder.items,
           ...cart.map((c) => {
+            const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina|cuzque[ñn]a|cusque[ñn]a|pilsen|cristal|corona|heineken|trident|chicle|sublime|triangulo|inka corn|inka chips|lays|pringles|doritos?|chizitos?|tortees|fanta|sprite|coca|inka kola|monster|red bull|powerade|gatorade|san mateo|san luis|cielo|socosani|whisky|ron|vodka|tequila|pisco/i.test(
+              `${c.product.title} ${(c.product.category_slug || c.product.category || "")}`
+            );
             let sendToKitchen: boolean;
             if (c.product.send_to_kitchen !== undefined && c.product.send_to_kitchen !== null) {
               sendToKitchen = Boolean(c.product.send_to_kitchen);
+            } else if (isBarOrSnack) {
+              sendToKitchen = false;
             } else {
               const catKey = (c.product.category_slug || c.product.category || "").toLowerCase();
               const catConfig = categoriesMap[catKey];
               if (catConfig !== undefined && catConfig.send_to_kitchen !== undefined) {
                 sendToKitchen = Boolean(catConfig.send_to_kitchen);
               } else {
-                const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
-                  `${c.product.title} ${catKey}`
-                );
-                sendToKitchen = !isBarOrSnack;
+                sendToKitchen = true;
               }
             }
             return {
@@ -969,6 +971,7 @@ export default function TableOrderSection() {
               price: c.product.price,
               quantity: c.quantity,
               notes: c.itemNotes || orderNotes || undefined,
+              send_to_kitchen: sendToKitchen,
               skip_kitchen: !sendToKitchen,
             };
           }),
@@ -999,19 +1002,21 @@ export default function TableOrderSection() {
           table_number: orderType === "mesa" ? selectedTable : null,
           order_type: orderType,
           items: cart.map((c) => {
+            const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina|cuzque[ñn]a|cusque[ñn]a|pilsen|cristal|corona|heineken|trident|chicle|sublime|triangulo|inka corn|inka chips|lays|pringles|doritos?|chizitos?|tortees|fanta|sprite|coca|inka kola|monster|red bull|powerade|gatorade|san mateo|san luis|cielo|socosani|whisky|ron|vodka|tequila|pisco/i.test(
+              `${c.product.title} ${(c.product.category_slug || c.product.category || "")}`
+            );
             let sendToKitchen: boolean;
             if (c.product.send_to_kitchen !== undefined && c.product.send_to_kitchen !== null) {
               sendToKitchen = Boolean(c.product.send_to_kitchen);
+            } else if (isBarOrSnack) {
+              sendToKitchen = false;
             } else {
               const catKey = (c.product.category_slug || c.product.category || "").toLowerCase();
               const catConfig = categoriesMap[catKey];
               if (catConfig !== undefined && catConfig.send_to_kitchen !== undefined) {
                 sendToKitchen = Boolean(catConfig.send_to_kitchen);
               } else {
-                const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
-                  `${c.product.title} ${catKey}`
-                );
-                sendToKitchen = !isBarOrSnack;
+                sendToKitchen = true;
               }
             }
             return {
@@ -1020,6 +1025,7 @@ export default function TableOrderSection() {
               price: c.product.price,
               quantity: c.quantity,
               notes: c.itemNotes || orderNotes || undefined,
+              send_to_kitchen: sendToKitchen,
               skip_kitchen: !sendToKitchen,
             };
           }),
@@ -1090,19 +1096,21 @@ export default function TableOrderSection() {
           table_number: orderType === "mesa" ? selectedTable : null,
           order_type: orderType,
           items: cart.map((c) => {
+            const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina|cuzque[ñn]a|cusque[ñn]a|pilsen|cristal|corona|heineken|trident|chicle|sublime|triangulo|inka corn|inka chips|lays|pringles|doritos?|chizitos?|tortees|fanta|sprite|coca|inka kola|monster|red bull|powerade|gatorade|san mateo|san luis|cielo|socosani|whisky|ron|vodka|tequila|pisco/i.test(
+              `${c.product.title} ${(c.product.category_slug || c.product.category || "")}`
+            );
             let sendToKitchen: boolean;
             if (c.product.send_to_kitchen !== undefined && c.product.send_to_kitchen !== null) {
               sendToKitchen = Boolean(c.product.send_to_kitchen);
+            } else if (isBarOrSnack) {
+              sendToKitchen = false;
             } else {
               const catKey = (c.product.category_slug || c.product.category || "").toLowerCase();
               const catConfig = categoriesMap[catKey];
               if (catConfig !== undefined && catConfig.send_to_kitchen !== undefined) {
                 sendToKitchen = Boolean(catConfig.send_to_kitchen);
               } else {
-                const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
-                  `${c.product.title} ${catKey}`
-                );
-                sendToKitchen = !isBarOrSnack;
+                sendToKitchen = true;
               }
             }
             return {
@@ -1110,6 +1118,7 @@ export default function TableOrderSection() {
               title: c.product.title,
               price: c.product.price,
               quantity: c.quantity,
+              send_to_kitchen: sendToKitchen,
               skip_kitchen: !sendToKitchen,
             };
           }),
@@ -2614,7 +2623,7 @@ export default function TableOrderSection() {
               <button
                 type="button"
                 onClick={handleDownloadReceiptPNG}
-                className="py-2.5 px-3 bg-blue-600 hover:bg-blue-500 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-blue-600/25"
+                className="py-2.5 px-3 bg-stone-800 hover:bg-stone-700 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700 shadow-sm"
                 title="Descargar comprobante en imagen PNG"
               >
                 <Download size={14} />
