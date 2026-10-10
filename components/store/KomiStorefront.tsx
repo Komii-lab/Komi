@@ -1259,7 +1259,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                     onClick={() => setPaymentMethod("transferencia")}
                     className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
                       paymentMethod === "transferencia"
-                        ? "bg-blue-500/15 border-blue-500 text-blue-400 font-bold"
+                        ? "bg-orange-500/15 border-orange-500 text-orange-400 font-bold"
                         : "bg-stone-950/60 border-stone-800 text-stone-400"
                     }`}
                   >

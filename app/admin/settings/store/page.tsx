@@ -13,7 +13,7 @@ import {
   Smartphone,
   Save,
   Globe,
-  Sparkles,
+  Palette,
   Loader2,
   Upload,
   ImageIcon,
@@ -509,7 +509,7 @@ function StoreSettingsContent() {
           <div className="space-y-1">
             <div className="flex items-center gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-400 uppercase tracking-wider">
-                <Sparkles size={13} />
+                <Globe size={13} />
                 Enlace Oficial de tu Tienda
               </span>
               <span
@@ -790,7 +790,7 @@ function StoreSettingsContent() {
                   <div className="pt-2 border-t border-stone-800/80 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-stone-300 flex items-center gap-1.5">
-                        <Sparkles size={14} className="text-amber-400" />
+                        <Palette size={14} className="text-amber-400" />
                         Elige una Portada Predeterminada del Sistema:
                       </span>
                       <button
@@ -915,7 +915,7 @@ function StoreSettingsContent() {
             {/* Card: Opciones de Entrega y Delivery */}
             <div className="p-5 sm:p-6 rounded-2xl bg-stone-900 border border-stone-800 shadow-md space-y-4">
               <div className="flex items-center gap-2.5 pb-3 border-b border-stone-800">
-                <div className="w-8 h-8 rounded-xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center">
                   <Bike size={16} />
                 </div>
                 <h3 className="text-sm font-bold text-white">Modalidades de Entrega</h3>

@@ -265,12 +265,12 @@ export default function PaymentConfigModal({
             {/* SECCIÓN 2: CUENTA BANCARIA / TRANSFERENCIA */}
             <div className={`p-4 sm:p-5 rounded-2xl border transition-all ${
               bankActive 
-                ? "bg-blue-950/20 border-blue-500/40" 
+                ? "bg-orange-950/20 border-orange-500/40" 
                 : "bg-stone-950/40 border-stone-800"
             }`}>
               <div className="flex items-center justify-between pb-3 border-b border-stone-800/80 mb-4">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-xl bg-blue-500/20 text-blue-300 flex items-center justify-center font-bold text-xs">
+                  <div className="w-8 h-8 rounded-xl bg-orange-500/20 text-orange-300 flex items-center justify-center font-bold text-xs">
                     🏦
                   </div>
                   <div>
@@ -281,13 +281,13 @@ export default function PaymentConfigModal({
 
                 {/* Switch Banco */}
                 <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <span className={`text-xs font-bold ${bankActive ? "text-blue-400" : "text-stone-500"}`}>
+                  <span className={`text-xs font-bold ${bankActive ? "text-orange-400" : "text-stone-500"}`}>
                     {bankActive ? "Habilitado" : "Deshabilitado"}
                   </span>
                   <div
                     onClick={() => setBankActive(!bankActive)}
                     className={`w-11 h-6 flex items-center rounded-full p-1 cursor-pointer transition-colors duration-200 ease-in-out ${
-                      bankActive ? "bg-blue-600" : "bg-stone-800"
+                      bankActive ? "bg-orange-500" : "bg-stone-800"
                     }`}
                   >
                     <div
@@ -313,7 +313,7 @@ export default function PaymentConfigModal({
                         onChange={(e) => setBankName(e.target.value)}
                         placeholder="Banco de Crédito del Perú (BCP)"
                         required={bankActive}
-                        className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white text-xs outline-none focus:border-blue-500"
+                        className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white text-xs outline-none focus:border-orange-500"
                       />
                       <datalist id="common-banks">
                         {COMMON_BANKS.map((b) => (
@@ -332,7 +332,7 @@ export default function PaymentConfigModal({
                         onChange={(e) => setBankHolder(e.target.value)}
                         placeholder="Marlon Pecho / Empresa S.A.C."
                         required={bankActive}
-                        className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white text-xs outline-none focus:border-blue-500"
+                        className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white text-xs outline-none focus:border-orange-500"
                       />
                     </div>
                   </div>
@@ -348,7 +348,7 @@ export default function PaymentConfigModal({
                         onChange={(e) => setBankAccount(e.target.value)}
                         placeholder="194-98471203-0-45"
                         required={bankActive}
-                        className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white font-mono text-xs outline-none focus:border-blue-500"
+                        className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white font-mono text-xs outline-none focus:border-orange-500"
                       />
                     </div>
 
@@ -361,7 +361,7 @@ export default function PaymentConfigModal({
                         value={bankCci}
                         onChange={(e) => setBankCci(e.target.value)}
                         placeholder="002-194-009847120304-58"
-                        className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white font-mono text-xs outline-none focus:border-blue-500"
+                        className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white font-mono text-xs outline-none focus:border-orange-500"
                       />
                     </div>
                   </div>
@@ -414,13 +414,13 @@ export default function PaymentConfigModal({
                 )}
 
                 {bankActive && (
-                  <div className="p-2.5 rounded-xl bg-stone-900 border border-blue-500/30 flex items-center justify-between text-xs">
+                  <div className="p-2.5 rounded-xl bg-stone-900 border border-orange-500/30 flex items-center justify-between text-xs">
                     <div>
-                      <span className="text-[10px] font-bold text-blue-400 uppercase block">{bankName}</span>
+                      <span className="text-[10px] font-bold text-orange-400 uppercase block">{bankName}</span>
                       <span className="font-mono font-bold text-white text-[11px]">Cuenta: {bankAccount || "Por definir"}</span>
                       {bankCci && <span className="font-mono text-[10px] text-stone-400 block">CCI: {bankCci}</span>}
                     </div>
-                    <span className="px-2 py-0.5 rounded text-[10px] bg-blue-500/20 text-blue-300 font-bold">Activo</span>
+                    <span className="px-2 py-0.5 rounded text-[10px] bg-orange-500/20 text-orange-300 font-bold">Activo</span>
                   </div>
                 )}
 

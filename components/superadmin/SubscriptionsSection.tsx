@@ -386,7 +386,7 @@ export default function SubscriptionsSection() {
                   <div className="flex items-center gap-1.5">
                     <button
                       onClick={() => handleOpenSunat(sub.accountId)}
-                      className="p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/30 transition-colors cursor-pointer"
+                      className="p-2 rounded-xl bg-orange-500/10 text-orange-400 border border-orange-500/30 transition-colors cursor-pointer"
                       title="SUNAT"
                     >
                       <Receipt size={15} />
@@ -527,7 +527,7 @@ export default function SubscriptionsSection() {
                         {/* CONFIGURAR SUNAT */}
                         <button
                           onClick={() => handleOpenSunat(sub.accountId)}
-                          className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/30 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 border border-orange-500/30 transition-colors cursor-pointer"
                           title="Configuración Fiscal SUNAT"
                         >
                           <Receipt size={14} />
@@ -767,7 +767,7 @@ export default function SubscriptionsSection() {
                     setEditingSub(null);
                     handleOpenSunat(accId);
                   }}
-                  className="px-3 py-2 rounded-xl text-blue-400 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                  className="px-3 py-2 rounded-xl text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                 >
                   <Receipt size={14} />
                   <span>Configurar SUNAT</span>

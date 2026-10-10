@@ -15,7 +15,7 @@ import {
   RefreshCw,
   ShoppingBag,
   Layers,
-  Sparkles
+  Compass
 } from "lucide-react";
 import Link from "next/link";
 
@@ -108,7 +108,7 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
         <div className="p-3 sm:p-4 rounded-2xl bg-stone-900/80 border border-stone-800 relative overflow-hidden group hover:border-stone-700 transition-all">
           <div className="flex items-center justify-between gap-1">
             <span className="text-[10px] sm:text-xs font-bold text-stone-400 uppercase tracking-wider truncate">Tiendas Registradas</span>
-            <div className="p-1.5 sm:p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20 shrink-0">
+            <div className="p-1.5 sm:p-2 rounded-xl bg-orange-500/10 text-orange-400 border border-orange-500/20 shrink-0">
               <Building2 size={16} />
             </div>
           </div>
@@ -192,8 +192,8 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
               <span className="flex items-center gap-1.5 text-amber-400 font-semibold">
                 <span className="w-2.5 h-2.5 rounded-full bg-amber-400" /> MRR
               </span>
-              <span className="flex items-center gap-1.5 text-blue-400 font-semibold">
-                <span className="w-2.5 h-2.5 rounded-full bg-blue-400" /> GMV
+              <span className="flex items-center gap-1.5 text-emerald-400 font-semibold">
+                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" /> GMV
               </span>
             </div>
           </div>
@@ -218,7 +218,7 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
                       {/* Barra GMV */}
                       <div
                         style={{ height: `${gmvHeight}%` }}
-                        className="w-1/3 bg-gradient-to-t from-blue-500/40 to-blue-400 rounded-t-md transition-all duration-500 group-hover:brightness-125 relative"
+                        className="w-1/3 bg-gradient-to-t from-emerald-500/40 to-emerald-400 rounded-t-md transition-all duration-500 group-hover:brightness-125 relative"
                         title={`GMV ${item.month}: S/ ${item.gmv.toLocaleString()}`}
                       />
                     </div>
@@ -251,7 +251,7 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
         <div className="md:col-span-1 p-4 sm:p-5 rounded-2xl sm:rounded-3xl bg-stone-900/80 border border-stone-800 space-y-3 sm:space-y-4 flex flex-col justify-between">
           <div>
             <div className="flex items-center gap-2">
-              <Sparkles size={16} className="text-amber-400" />
+              <Compass size={16} className="text-amber-400" />
               <h3 className="text-sm font-bold text-white tracking-tight">Acciones Rápidas 360°</h3>
             </div>
             <p className="text-xs text-stone-400 mt-1">Navegación directa a los módulos principales</p>
@@ -262,7 +262,7 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
                 className="w-full p-3 rounded-2xl bg-stone-950/80 hover:bg-stone-800/80 border border-stone-800 flex items-center justify-between text-xs text-stone-200 transition-all cursor-pointer"
               >
                 <div className="flex items-center gap-2.5">
-                  <Building2 size={16} className="text-blue-400" />
+                  <Building2 size={16} className="text-orange-400" />
                   <span className="font-semibold">Gestionar Tiendas y Empresas</span>
                 </div>
                 <ArrowUpRight size={14} className="text-stone-500" />

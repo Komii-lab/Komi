@@ -443,13 +443,13 @@ export default function SunatBillingModal({
                   onClick={() => setBillingMode("mock")}
                   className={`p-3 rounded-xl border text-left cursor-pointer transition ${
                     billingMode === "mock"
-                      ? 'bg-blue-600/15 border-blue-500 text-white font-bold'
+                      ? 'bg-amber-600/15 border-amber-500 text-white font-bold'
                       : 'bg-stone-900 border-stone-800 text-stone-400'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1">
                     <span className="text-xs">Modo Simulador</span>
-                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300">Pruebas</span>
+                    <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300">Pruebas</span>
                   </div>
                   <p className="text-[10px] text-stone-400 font-normal">Correlativos y QR simulados para entrenamiento sin valor tributario.</p>
                 </button>

@@ -170,18 +170,34 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const loadStoreModuleAndSlug = async () => {
-      let currentSlug = "";
-      try {
-        const saved = localStorage.getItem("komi_store_settings");
-        if (saved) {
-          const parsed = JSON.parse(saved);
-          if (parsed?.slug) {
-            currentSlug = parsed.slug;
-            setStoreSlug(parsed.slug);
-          }
-        }
-      } catch {}
+      // 1. Prioridad: el storeSlug asignado a la cuenta del usuario autenticado
+      let currentSlug = (user?.storeSlug || "").trim();
 
+      // 2. Si no viene en el user, intentar localStorage específico por tenant o genérico solo si coincide
+      if (!currentSlug) {
+        try {
+          if (user?.restaurantId) {
+            const savedTenant = localStorage.getItem(`komi_store_settings_${user.restaurantId}`);
+            if (savedTenant) {
+              const parsed = JSON.parse(savedTenant);
+              if (parsed?.slug) currentSlug = parsed.slug;
+            }
+          }
+          if (!currentSlug) {
+            const saved = localStorage.getItem("komi_store_settings");
+            if (saved) {
+              const parsed = JSON.parse(saved);
+              if (parsed?.slug) currentSlug = parsed.slug;
+            }
+          }
+        } catch {}
+      }
+
+      if (currentSlug) {
+        setStoreSlug(currentSlug);
+      }
+
+      // 3. Consultar a la API de módulos con el identificador real del restaurante
       try {
         const effectiveSlug = currentSlug || user?.storeSlug || "";
         const effectiveRestId = user?.restaurantId || user?.accountId || "";
@@ -189,9 +205,12 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           `/api/admin/modules/status?slug=${encodeURIComponent(effectiveSlug)}&restaurantId=${encodeURIComponent(effectiveRestId)}`
         );
         const json = await res.json();
-        if (json.ok && json.has_online_store !== undefined) {
-          setStoreModuleActive(Boolean(json.has_online_store));
-          if (json.slug && !currentSlug) {
+        if (json.ok) {
+          if (json.has_online_store !== undefined) {
+            setStoreModuleActive(Boolean(json.has_online_store));
+          }
+          // Si el backend conoce el slug real de este restaurante, actualizarlo de inmediato
+          if (json.slug) {
             setStoreSlug(json.slug);
           }
         }
@@ -1099,7 +1118,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                         <span>Tienda Online</span>
                       </Link>
                       <Link
-                        href={`/t/${storeSlug || "quebravazo"}`}
+                        href={`/t/${user?.storeSlug || storeSlug || "quebravazo"}`}
                         target="_blank"
                         title="Ver Tienda Online en pestaña nueva"
                         className="p-2 rounded-xl text-stone-400 hover:text-amber-400 hover:bg-stone-800/80 transition-colors"
@@ -1276,13 +1295,13 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 </div>
 
                 <Link
-                  href="/admin/configuracion"
+                  href="/admin/settings"
                   onClick={() => {
                     setAccountMenuOpen(false);
                     setSidebarOpen(false);
                   }}
                   className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    pathname.startsWith("/admin/configuracion")
+                    pathname.startsWith("/admin/settings") || pathname.startsWith("/admin/configuracion")
                       ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
                       : "text-stone-300 hover:text-white hover:bg-stone-800/80"
                   }`}
@@ -1384,7 +1403,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* ÚNICA ÁREA SCROLLEABLE */}
-        <main className={`flex-1 relative ${isPosActive || isMesasActive ? "overflow-hidden p-0" : "overflow-y-auto p-4 sm:p-6 lg:p-8 pb-20 md:pb-8"}`}>
+        <main className={`flex-1 relative ${isPosActive || isMesasActive ? "overflow-hidden p-0" : "overflow-y-auto p-3 sm:p-5 lg:p-6 xl:p-8 pb-20 md:pb-8"}`}>
           {verifyError && !authorized && (
             <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-3">
               <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />

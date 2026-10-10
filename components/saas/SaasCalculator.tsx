@@ -1,11 +1,21 @@
 "use client";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import Link from "next/link";
 import { Calculator, ArrowRight, DollarSign, TrendingUp, UtensilsCrossed } from "lucide-react";
 
+// Formato consistente independiente del locale del servidor/cliente
+const formatNumber = (num: number): string => {
+  return new Intl.NumberFormat("es-PE").format(num);
+};
+
 export default function SaasCalculator() {
+  const [mounted, setMounted] = useState(false);
   const [ordersPerMonth, setOrdersPerMonth] = useState<number>(400);
   const [avgTicket, setAvgTicket] = useState<number>(45);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   const { thirdPartyCommission, saasCost, monthlySavings, annualSavings } = useMemo(() => {
     const totalVolume = ordersPerMonth * avgTicket;
@@ -48,8 +58,11 @@ export default function SaasCalculator() {
               <div className="space-y-3 pt-2">
                 <div className="flex flex-wrap justify-between items-center gap-2 text-sm">
                   <span className="font-semibold text-neutral-200">Pedidos de delivery al mes:</span>
-                  <span className="font-mono font-bold text-orange-400 text-sm sm:text-base bg-orange-500/10 px-2.5 sm:px-3 py-1 rounded-md border border-orange-500/20 shrink-0">
-                    {ordersPerMonth.toLocaleString()} pedidos
+                  <span
+                    suppressHydrationWarning
+                    className="font-mono font-bold text-orange-400 text-sm sm:text-base bg-orange-500/10 px-2.5 sm:px-3 py-1 rounded-md border border-orange-500/20 shrink-0"
+                  >
+                    {mounted ? formatNumber(ordersPerMonth) : ordersPerMonth} pedidos
                   </span>
                 </div>
                 <input
@@ -72,7 +85,10 @@ export default function SaasCalculator() {
               <div className="space-y-3 pt-2">
                 <div className="flex flex-wrap justify-between items-center gap-2 text-sm">
                   <span className="font-semibold text-neutral-200">Ticket promedio por pedido:</span>
-                  <span className="font-mono font-bold text-amber-400 text-sm sm:text-base bg-amber-500/10 px-2.5 sm:px-3 py-1 rounded-md border border-amber-500/20 shrink-0">
+                  <span
+                    suppressHydrationWarning
+                    className="font-mono font-bold text-amber-400 text-sm sm:text-base bg-amber-500/10 px-2.5 sm:px-3 py-1 rounded-md border border-amber-500/20 shrink-0"
+                  >
                     S/ {avgTicket.toFixed(2)}
                   </span>
                 </div>
@@ -98,14 +114,20 @@ export default function SaasCalculator() {
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-sm border-b border-neutral-800 pb-3">
                   <span className="text-neutral-400">Comisiones estimadas a apps (27%):</span>
-                  <span className="font-mono font-bold text-red-400 text-base line-through shrink-0">
-                    - S/ {thirdPartyCommission.toLocaleString()} / mes
+                  <span
+                    suppressHydrationWarning
+                    className="font-mono font-bold text-red-400 text-base line-through shrink-0"
+                  >
+                    - S/ {mounted ? formatNumber(thirdPartyCommission) : thirdPartyCommission} / mes
                   </span>
                 </div>
 
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 sm:gap-2 text-sm border-b border-neutral-800 pb-3">
                   <span className="text-neutral-400">Costo mensual Komi SaaS:</span>
-                  <span className="font-mono font-bold text-white text-base shrink-0">
+                  <span
+                    suppressHydrationWarning
+                    className="font-mono font-bold text-white text-base shrink-0"
+                  >
                     S/ {saasCost} / mes fijo
                   </span>
                 </div>
@@ -117,11 +139,14 @@ export default function SaasCalculator() {
                   <TrendingUp className="w-4 h-4" />
                   Tu Ahorro Neto Mensual
                 </p>
-                <div className="text-4xl sm:text-5xl font-heading font-black text-emerald-300">
-                  S/ {monthlySavings.toLocaleString()}
+                <div
+                  suppressHydrationWarning
+                  className="text-4xl sm:text-5xl font-heading font-black text-emerald-300"
+                >
+                  S/ {mounted ? formatNumber(monthlySavings) : monthlySavings}
                 </div>
-                <p className="text-xs text-emerald-200/80">
-                  ¡Ahorras aproximadamente <strong className="text-white">S/ {annualSavings.toLocaleString()}</strong> al año en comisiones!
+                <p suppressHydrationWarning className="text-xs text-emerald-200/80">
+                  ¡Ahorras aproximadamente <strong className="text-white">S/ {mounted ? formatNumber(annualSavings) : annualSavings}</strong> al año en comisiones!
                 </p>
               </div>
 

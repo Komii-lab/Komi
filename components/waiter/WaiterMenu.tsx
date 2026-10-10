@@ -71,7 +71,7 @@ export const WaiterMenu = ({ products }: WaiterMenuProps) => {
               }`}
             >
               <span className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4" />
+                <UtensilsCrossed className="w-4 h-4" />
                 Menú del Día
               </span>
             </button>

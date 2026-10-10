@@ -29,7 +29,7 @@ import {
   Layers,
   ArrowUpRight,
   Clock,
-  Sparkles,
+  Package,
 } from "lucide-react";
 
 type ReportTab = "cierres" | "ventas" | "inventario" | "movimientos" | "personal" | "pnl" | "analisis";
@@ -89,10 +89,20 @@ interface ClosedShift {
   closing_notes?: string;
 }
 
+const formatLocalDate = (d: Date): string => {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+};
+
 export default function CentroDeReportesPage() {
   const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<ReportTab>("cierres");
   const [loading, setLoading] = useState(true);
+
+  // Atajo rápido activo
+  const [activeQuickRange, setActiveQuickRange] = useState<string>("semana");
 
   // Tenant targeting
   const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
@@ -110,10 +120,10 @@ export default function CentroDeReportesPage() {
   const [startDate, setStartDate] = useState<string>(() => {
     const d = new Date();
     d.setDate(d.getDate() - 7);
-    return d.toISOString().split("T")[0];
+    return formatLocalDate(d);
   });
   const [endDate, setEndDate] = useState<string>(() => {
-    return new Date().toISOString().split("T")[0];
+    return formatLocalDate(new Date());
   });
 
   // Filtros secundarios
@@ -199,35 +209,38 @@ export default function CentroDeReportesPage() {
     return { start, end };
   }, [startDate, endDate]);
 
-  // Atajos rápidos de fechas
+  // Atajos rápidos de fechas (utilizando fechas locales sin desfasaje horario UTC)
   const setQuickRange = (type: "hoy" | "ayer" | "semana" | "mes" | "mes_anterior" | "ano") => {
+    setActiveQuickRange(type);
     const now = new Date();
-    const todayStr = now.toISOString().split("T")[0];
+    const todayStr = formatLocalDate(now);
 
     if (type === "hoy") {
       setStartDate(todayStr);
       setEndDate(todayStr);
     } else if (type === "ayer") {
-      const y = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-      const yStr = y.toISOString().split("T")[0];
+      const y = new Date();
+      y.setDate(y.getDate() - 1);
+      const yStr = formatLocalDate(y);
       setStartDate(yStr);
       setEndDate(yStr);
     } else if (type === "semana") {
-      const s = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      setStartDate(s.toISOString().split("T")[0]);
+      const s = new Date();
+      s.setDate(s.getDate() - 7);
+      setStartDate(formatLocalDate(s));
       setEndDate(todayStr);
     } else if (type === "mes") {
       const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-      setStartDate(startOfMonth.toISOString().split("T")[0]);
+      setStartDate(formatLocalDate(startOfMonth));
       setEndDate(todayStr);
     } else if (type === "mes_anterior") {
       const startPrev = new Date(now.getFullYear(), now.getMonth() - 1, 1);
       const endPrev = new Date(now.getFullYear(), now.getMonth(), 0);
-      setStartDate(startPrev.toISOString().split("T")[0]);
-      setEndDate(endPrev.toISOString().split("T")[0]);
+      setStartDate(formatLocalDate(startPrev));
+      setEndDate(formatLocalDate(endPrev));
     } else if (type === "ano") {
       const startYear = new Date(now.getFullYear(), 0, 1);
-      setStartDate(startYear.toISOString().split("T")[0]);
+      setStartDate(formatLocalDate(startYear));
       setEndDate(todayStr);
     }
   };
@@ -532,6 +545,19 @@ export default function CentroDeReportesPage() {
     document.body.removeChild(link);
   };
 
+  // Exportar a formato compatible nativo Excel (.xls/.csv BOM)
+  const exportTabExcel = (filename: string, rows: string[]) => {
+    const csvContent = "\uFEFF" + rows.join("\r\n");
+    const blob = new Blob([csvContent], { type: "application/vnd.ms-excel;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.setAttribute("download", `${filename}_${startDate}_${endDate}.xls`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
   const handleExportCierresCSV = () => {
     const rows = [
       "ID Sesión;Fecha Cierre;Cajero;Efectivo Inicial (S/);Efectivo Esperado (S/);Efectivo Contado (S/);Diferencia (S/);Ventas Totales (S/);Egresos (S/);Notas",
@@ -540,6 +566,16 @@ export default function CentroDeReportesPage() {
       }),
     ];
     exportTabCSV("reporte_cierres_z", rows);
+  };
+
+  const handleExportCierresExcel = () => {
+    const rows = [
+      "ID Sesión;Fecha Cierre;Cajero;Efectivo Inicial (S/);Efectivo Esperado (S/);Efectivo Contado (S/);Diferencia (S/);Ventas Totales (S/);Egresos (S/);Notas",
+      ...filteredClosedShifts.map((s) => {
+        return `"${s.id}";"${s.closed_at}";"${s.cashier_name}";${s.initial_amount};${s.expected_cash};${s.counted_cash};${s.difference};${s.total_sales};${s.total_egresos};"${s.closing_notes || ""}"`;
+      }),
+    ];
+    exportTabExcel("reporte_cierres_z", rows);
   };
 
   const handleExportVentasCSV = () => {
@@ -553,6 +589,17 @@ export default function CentroDeReportesPage() {
     exportTabCSV("reporte_ventas", rows);
   };
 
+  const handleExportVentasExcel = () => {
+    const rows = [
+      "Fecha;Comandas;Efectivo (S/);Digital (S/);Ticket Promedio (S/);Total (S/)",
+      ...ventasByDay.map((d) => {
+        const avg = d.ordersCount > 0 ? (d.total / d.ordersCount).toFixed(2) : "0.00";
+        return `"${d.dateLabel}";${d.ordersCount};${d.cash.toFixed(2)};${d.digital.toFixed(2)};${avg};${d.total.toFixed(2)}`;
+      }),
+    ];
+    exportTabExcel("reporte_ventas", rows);
+  };
+
   const handleExportEgresosCSV = () => {
     const rows = [
       "Fecha;Tipo;Concepto / Motivo;Categoría;Responsable;Comprobante;Monto (S/)",
@@ -561,6 +608,16 @@ export default function CentroDeReportesPage() {
       }),
     ];
     exportTabCSV("reporte_egresos_movimientos", rows);
+  };
+
+  const handleExportEgresosExcel = () => {
+    const rows = [
+      "Fecha;Tipo;Concepto / Motivo;Categoría;Responsable;Comprobante;Monto (S/)",
+      ...filteredMovements.map((m) => {
+        return `"${m.created_at}";"${m.type}";"${m.reason}";"${m.category}";"${m.responsible}";"${m.receipt_type || ""} ${m.receipt_number || ""}";${m.amount}`;
+      }),
+    ];
+    exportTabExcel("reporte_egresos_movimientos", rows);
   };
 
   const handleExportPnLCSV = () => {
@@ -575,32 +632,84 @@ export default function CentroDeReportesPage() {
     exportTabCSV("reporte_pnl_utilidad", rows);
   };
 
+  const handleExportPnLExcel = () => {
+    const rows = [
+      "Concepto;Monto (S/);% sobre Ventas",
+      `"Ventas Totales";${pnlData.revenue.toFixed(2)};100.0%`,
+      `"Otros Ingresos";${pnlData.otherIncomes.toFixed(2)};${((pnlData.otherIncomes / (pnlData.revenue || 1)) * 100).toFixed(1)}%`,
+      `"Egresos y Compras de Caja";-${pnlData.expenses.toFixed(2)};-${((pnlData.expenses / (pnlData.revenue || 1)) * 100).toFixed(1)}%`,
+      `"Adelantos de Personal";-${pnlData.salaryAdvances.toFixed(2)};-${((pnlData.salaryAdvances / (pnlData.revenue || 1)) * 100).toFixed(1)}%`,
+      `"UTILIDAD OPERATIVA NETA";${pnlData.netProfit.toFixed(2)};${pnlData.margin.toFixed(1)}%`,
+    ];
+    exportTabExcel("reporte_pnl_utilidad", rows);
+  };
+
+  const handleExportInventarioCSV = () => {
+    const rows = [
+      "Ranking;Plato / Bebida;Categoría;Unidades Vendidas;Precio Promedio (S/);Recaudación (S/);% sobre Ventas",
+      ...dishesRanking.map((p, idx) => {
+        return `${idx + 1};"${p.title}";"${p.category}";${p.quantity};${p.avgPrice.toFixed(2)};${p.revenue.toFixed(2)};${p.share.toFixed(1)}%`;
+      }),
+    ];
+    exportTabCSV("reporte_inventario_platos", rows);
+  };
+
+  const handleExportInventarioExcel = () => {
+    const rows = [
+      "Ranking;Plato / Bebida;Categoría;Unidades Vendidas;Precio Promedio (S/);Recaudación (S/);% sobre Ventas",
+      ...dishesRanking.map((p, idx) => {
+        return `${idx + 1};"${p.title}";"${p.category}";${p.quantity};${p.avgPrice.toFixed(2)};${p.revenue.toFixed(2)};${p.share.toFixed(1)}%`;
+      }),
+    ];
+    exportTabExcel("reporte_inventario_platos", rows);
+  };
+
+  const handleExportPersonalCSV = () => {
+    const rows = [
+      "Colaborador;Comandas Atendidas;Ticket Promedio (S/);Total Vendido (S/);% sobre Ventas",
+      ...waitersBreakdown.map((w) => {
+        return `"${w.waiter}";${w.count};${w.avgTicket.toFixed(2)};${w.revenue.toFixed(2)};${w.share.toFixed(1)}%`;
+      }),
+    ];
+    exportTabCSV("reporte_personal_mozos", rows);
+  };
+
+  const handleExportPersonalExcel = () => {
+    const rows = [
+      "Colaborador;Comandas Atendidas;Ticket Promedio (S/);Total Vendido (S/);% sobre Ventas",
+      ...waitersBreakdown.map((w) => {
+        return `"${w.waiter}";${w.count};${w.avgTicket.toFixed(2)};${w.revenue.toFixed(2)};${w.share.toFixed(1)}%`;
+      }),
+    ];
+    exportTabExcel("reporte_personal_mozos", rows);
+  };
+
   return (
-    <div className="w-full max-w-7xl mx-auto space-y-6 pb-20 print:p-0 print:space-y-4">
-      {/* Título Principal */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+    <div className="w-full space-y-5 sm:space-y-6 pb-20 print:p-0 print:space-y-4">
+      {/* Título Principal y Acciones */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl md:text-3xl font-black text-white tracking-tight">
+          <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight">
             Centro de Reportes
           </h1>
-          <p className="text-xs md:text-sm text-stone-400 mt-1">
+          <p className="text-xs sm:text-sm text-stone-400 mt-0.5">
             Análisis y reportes detallados de tu negocio
           </p>
         </div>
 
-        {/* Botón de recarga rápida */}
-        <div className="flex items-center gap-2 print:hidden">
+        {/* Botón de recarga rápida y exportación/impresión */}
+        <div className="flex items-center gap-2 print:hidden shrink-0">
           <button
             onClick={loadData}
             disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-stone-800 text-stone-300 text-xs font-semibold border border-[#1E293B] transition-colors disabled:opacity-50"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-stone-800 text-stone-300 text-xs font-semibold border border-[#1E293B] transition-colors disabled:opacity-50 cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-blue-400" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-orange-400" : ""}`} />
             <span>Actualizar</span>
           </button>
           <button
             onClick={() => window.print()}
-            className="flex items-center gap-2 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-lg shadow-blue-900/30 transition-all"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-lg shadow-orange-950/30 transition-all cursor-pointer"
           >
             <Printer className="w-3.5 h-3.5" />
             <span>Imprimir</span>
@@ -608,58 +717,37 @@ export default function CentroDeReportesPage() {
         </div>
       </div>
 
-      {/* Barra de Pestañas Superior (Cápsula igual a la referencia) */}
-      <div className="bg-[#0D1527]/80 border border-[#1E293B] p-1.5 rounded-2xl flex items-center gap-1.5 overflow-x-auto scrollbar-none print:hidden">
-        {[
-          { id: "cierres", label: "Cierres Z", icon: FileText },
-          { id: "ventas", label: "Ventas", icon: TrendingUp },
-          { id: "inventario", label: "Platos & Carta", icon: Utensils },
-          { id: "movimientos", label: "Movimientos", icon: ArrowDownRight },
-          { id: "personal", label: "Personal & Mozos", icon: Users },
-          { id: "pnl", label: "P&L", icon: Scale },
-          { id: "analisis", label: "Análisis", icon: PieChart },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const isActive = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as ReportTab)}
-              className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${
-                isActive
-                  ? "bg-blue-600 text-white shadow-md shadow-blue-600/30 font-extrabold"
-                  : "text-stone-400 hover:text-white hover:bg-stone-800/60 font-semibold"
-              }`}
-            >
-              <Icon className="w-3.5 h-3.5" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Atajos de Fecha rápidos para todas las vistas */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 text-xs print:hidden">
-        <span className="text-stone-500 font-bold uppercase text-[10px] tracking-wider shrink-0 flex items-center gap-1">
-          <Calendar className="w-3 h-3 text-blue-400" />
-          Rango:
-        </span>
-        {[
-          { id: "hoy", label: "Hoy" },
-          { id: "ayer", label: "Ayer" },
-          { id: "semana", label: "7 días" },
-          { id: "mes", label: "Este Mes" },
-          { id: "mes_anterior", label: "Mes Ant." },
-          { id: "ano", label: "Año" },
-        ].map((q) => (
-          <button
-            key={q.id}
-            onClick={() => setQuickRange(q.id as any)}
-            className="px-2.5 py-1 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-400 hover:text-white border border-stone-800/80 text-[11px] font-medium transition-colors"
-          >
-            {q.label}
-          </button>
-        ))}
+      {/* Barra de Pestañas Superior (Optimizada para Móvil, Tablet horizontal y vertical) */}
+      {/* Barra de Pestañas Centrada (Píldora centrada exactamente como en la referencia visual) */}
+      <div className="w-full flex justify-center items-center print:hidden pt-1 pb-2">
+        <div className="inline-flex items-center gap-1 sm:gap-1.5 p-1.5 rounded-full bg-[#0D1527]/90 border border-[#1E293B] shadow-md max-w-full overflow-x-auto no-scrollbar">
+          {[
+            { id: "cierres", label: "Cierres Z", icon: FileText },
+            { id: "ventas", label: "Ventas", icon: TrendingUp },
+            { id: "inventario", label: "Inventario", icon: Package },
+            { id: "movimientos", label: "Movimientos", icon: ArrowDownRight },
+            { id: "personal", label: "Clientes", icon: Users },
+            { id: "pnl", label: "P&L", icon: Scale },
+            { id: "analisis", label: "Análisis", icon: PieChart },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id as ReportTab)}
+                className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer select-none ${
+                  isActive
+                    ? "bg-orange-500 text-white shadow-md shadow-orange-500/30 font-bold scale-[1.02]"
+                    : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       {/* ========================================================= */}
@@ -667,7 +755,7 @@ export default function CentroDeReportesPage() {
       {/* ========================================================= */}
       {activeTab === "cierres" && (
         <div className="space-y-6">
-          {/* 4 KPI Cards (Screenshot 1) */}
+          {/* 4 KPI Cards (Screenshot de referencia) */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
             {/* Sesiones en Página */}
             <div className="bg-[#0D1527]/70 border border-[#1E293B] rounded-2xl p-4 md:p-5">
@@ -675,7 +763,7 @@ export default function CentroDeReportesPage() {
                 {cierresKpis.sessionsCount}
               </div>
               <div className="text-xs text-stone-400 mt-1 font-medium">
-                Sesiones en Período
+                Sesiones en Página
               </div>
             </div>
 
@@ -723,7 +811,7 @@ export default function CentroDeReportesPage() {
             {/* Header del Bloque */}
             <div>
               <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-blue-400" />
+                <FileText className="w-4 h-4 text-orange-400" />
                 <h2 className="text-base font-bold text-white">
                   Reportes de Cierre de Caja (Z)
                 </h2>
@@ -733,8 +821,8 @@ export default function CentroDeReportesPage() {
               </p>
             </div>
 
-            {/* Filtros: Buscar, Desde, Hasta, Sucursal */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+            {/* Filtros: Buscar, Desde, Hasta, Sucursal (Exacto a la referencia visual) */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div>
                 <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
                   Buscar
@@ -745,8 +833,8 @@ export default function CentroDeReportesPage() {
                     type="text"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    placeholder="ID sesión, cajero, o nota..."
-                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs pl-8 pr-3 py-2 rounded-xl focus:outline-none focus:border-blue-500"
+                    placeholder="ID sesión, cajero, sucursal o id reporte"
+                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs pl-8 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
                   />
                 </div>
               </div>
@@ -755,24 +843,34 @@ export default function CentroDeReportesPage() {
                 <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
                   Desde
                 </label>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3 py-2 rounded-xl focus:outline-none focus:border-blue-500"
-                />
+                <div className="relative">
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => {
+                      setStartDate(e.target.value);
+                      setActiveQuickRange("");
+                    }}
+                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  />
+                </div>
               </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
                   Hasta
                 </label>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3 py-2 rounded-xl focus:outline-none focus:border-blue-500"
-                />
+                <div className="relative">
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => {
+                      setEndDate(e.target.value);
+                      setActiveQuickRange("");
+                    }}
+                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  />
+                </div>
               </div>
 
               <div>
@@ -782,7 +880,7 @@ export default function CentroDeReportesPage() {
                 <select
                   value={selectedBranch}
                   onChange={(e) => setSelectedBranch(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3 py-2 rounded-xl focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 >
                   <option value="all">Todas las Sucursales</option>
                   <option value="main">Local Principal (Pisco)</option>
@@ -790,42 +888,95 @@ export default function CentroDeReportesPage() {
               </div>
             </div>
 
-            {/* Botones de Exportar Egresos del rango */}
-            <div className="flex items-center gap-2 pt-1">
-              <span className="text-xs text-stone-400 font-medium">Exportar reportes Z:</span>
-              <button
-                onClick={handleExportCierresCSV}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors"
-              >
-                <Download className="w-3 h-3 text-emerald-400" />
-                <span>CSV</span>
-              </button>
-              <button
-                onClick={handleExportCierresCSV}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors"
-              >
-                <Download className="w-3 h-3 text-sky-400" />
-                <span>Excel</span>
-              </button>
+            {/* Fila de Exportación y Atajos de Rango (Exacto a la referencia visual) */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-stone-400 font-medium">Exportar egresos del rango:</span>
+                <button
+                  type="button"
+                  onClick={handleExportEgresosCSV}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-emerald-400" />
+                  <span>CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportEgresosExcel}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-amber-400" />
+                  <span>Excel</span>
+                </button>
+
+                <div className="h-4 w-px bg-stone-800 mx-1 hidden sm:block" />
+
+                <span className="text-xs text-stone-400 font-medium hidden sm:inline">Reportes Z:</span>
+                <button
+                  type="button"
+                  onClick={handleExportCierresCSV}
+                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-orange-400" />
+                  <span>Z (CSV)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportCierresExcel}
+                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-orange-400" />
+                  <span>Z (Excel)</span>
+                </button>
+              </div>
+
+              {/* Atajos Rápidos de Rango */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <span className="text-[10px] uppercase font-bold text-stone-500 shrink-0">Rápido:</span>
+                {[
+                  { id: "hoy", label: "Hoy" },
+                  { id: "ayer", label: "Ayer" },
+                  { id: "semana", label: "7 días" },
+                  { id: "mes", label: "Este Mes" },
+                  { id: "mes_anterior", label: "Mes Ant." },
+                  { id: "ano", label: "Año" },
+                ].map((q) => {
+                  const isSelected = activeQuickRange === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setQuickRange(q.id as any)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
+                        isSelected
+                          ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
+                          : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                      }`}
+                    >
+                      {q.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {/* Contenido / Estado Vacío o Tabla */}
+            {/* Contenido / Estado Vacío o Tabla (Exacto a la referencia visual) */}
             {filteredClosedShifts.length === 0 ? (
-              <div className="border border-dashed border-[#1E293B] rounded-2xl p-12 text-center flex flex-col items-center justify-center space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-stone-800/40 text-stone-400 flex items-center justify-center">
-                  <FileText className="w-6 h-6" />
+              <div className="border border-dashed border-[#1E293B] rounded-2xl p-8 sm:p-14 text-center flex flex-col items-center justify-center space-y-3">
+                <div className="w-14 h-14 rounded-2xl bg-stone-800/40 text-stone-400 flex items-center justify-center mb-1">
+                  <FileText className="w-7 h-7" />
                 </div>
-                <h3 className="text-sm font-bold text-white">
+                <h3 className="text-base font-bold text-white">
                   No hay reportes Z disponibles
                 </h3>
-                <p className="text-xs text-stone-400 max-w-sm">
-                  Los reportes Z aparecerán aquí cuando generes cierres de caja desde el módulo de finanzas o dashboard.
+                <p className="text-xs sm:text-sm text-stone-400 max-w-md">
+                  Los reportes Z aparecerán aquí cuando generes cierres de caja desde el dashboard.
                 </p>
                 <Link
-                  href="/admin/caja"
-                  className="mt-2 inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition-all shadow-md shadow-blue-600/25"
+                  href="/admin"
+                  className="mt-3 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold transition-all shadow-lg shadow-orange-500/25 cursor-pointer"
                 >
-                  Ir al Control de Caja
+                  Ir al Dashboard
                 </Link>
               </div>
             ) : (
@@ -891,7 +1042,7 @@ export default function CentroDeReportesPage() {
                               onClick={() => setSelectedShift(s)}
                               className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold transition-colors flex items-center gap-1 mx-auto"
                             >
-                              <Eye className="w-3 h-3 text-blue-400" />
+                              <Eye className="w-3 h-3 text-orange-400" />
                               <span>Ver Z</span>
                             </button>
                           </td>
@@ -915,7 +1066,7 @@ export default function CentroDeReportesPage() {
             {/* Header del Bloque */}
             <div>
               <div className="flex items-center gap-2">
-                <TrendingUp className="w-4 h-4 text-blue-400" />
+                <TrendingUp className="w-4 h-4 text-orange-400" />
                 <h2 className="text-base font-bold text-white">Reportes de Ventas</h2>
               </div>
               <p className="text-xs text-stone-400 mt-0.5">
@@ -923,32 +1074,8 @@ export default function CentroDeReportesPage() {
               </p>
             </div>
 
-            {/* Filtros: Fecha Inicio, Fecha Fin, Canal, Botón Generar Reporte */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3 items-end">
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
-                  Fecha Inicio
-                </label>
-                <input
-                  type="date"
-                  value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3 py-2 rounded-xl focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
-                  Fecha Fin
-                </label>
-                <input
-                  type="date"
-                  value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3 py-2 rounded-xl focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
+            {/* Filtros: Canal, Desde, Hasta, Botón Generar Reporte */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 items-end">
               <div>
                 <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
                   Canal
@@ -956,7 +1083,7 @@ export default function CentroDeReportesPage() {
                 <select
                   value={selectedChannel}
                   onChange={(e) => setSelectedChannel(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3 py-2 rounded-xl focus:outline-none focus:border-blue-500"
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 >
                   <option value="all">Todos los canales</option>
                   <option value="mesa">Salón (Mesas)</option>
@@ -966,13 +1093,96 @@ export default function CentroDeReportesPage() {
               </div>
 
               <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Desde
+                </label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setActiveQuickRange("");
+                  }}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Hasta
+                </label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setActiveQuickRange("");
+                  }}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                />
+              </div>
+
+              <div>
                 <button
+                  type="button"
                   onClick={() => setGeneratedVentas(true)}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-lg shadow-blue-600/30 transition-all"
+                  className="w-full h-[41px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-lg shadow-orange-500/30 transition-all cursor-pointer"
                 >
                   <BarChart3 className="w-3.5 h-3.5" />
                   <span>Generar Reporte</span>
                 </button>
+              </div>
+            </div>
+
+            {/* Fila de Exportación y Atajos de Rango */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-[#1E293B]/60">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-stone-400 font-medium">Exportar ventas del rango:</span>
+                <button
+                  type="button"
+                  onClick={handleExportVentasCSV}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-emerald-400" />
+                  <span>CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportVentasExcel}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-amber-400" />
+                  <span>Excel</span>
+                </button>
+              </div>
+
+              {/* Atajos Rápidos de Rango */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <span className="text-[10px] uppercase font-bold text-stone-500 shrink-0">Rápido:</span>
+                {[
+                  { id: "hoy", label: "Hoy" },
+                  { id: "ayer", label: "Ayer" },
+                  { id: "semana", label: "7 días" },
+                  { id: "mes", label: "Este Mes" },
+                  { id: "mes_anterior", label: "Mes Ant." },
+                  { id: "ano", label: "Año" },
+                ].map((q) => {
+                  const isSelected = activeQuickRange === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setQuickRange(q.id as any)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
+                        isSelected
+                          ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
+                          : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                      }`}
+                    >
+                      {q.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -1107,12 +1317,113 @@ export default function CentroDeReportesPage() {
           <div className="bg-[#0D1527]/60 border border-[#1E293B] rounded-2xl p-5 md:p-6 space-y-5">
             <div>
               <div className="flex items-center gap-2">
-                <Utensils className="w-4 h-4 text-blue-400" />
-                <h2 className="text-base font-bold text-white">Platos & Carta (Demanda e Ingresos)</h2>
+                <Package className="w-4 h-4 text-orange-400" />
+                <h2 className="text-base font-bold text-white">Inventario & Platos de la Carta</h2>
               </div>
               <p className="text-xs text-stone-400 mt-0.5">
                 Ranking de platos con mayor volumen de venta y contribución al negocio
               </p>
+            </div>
+
+            {/* Filtros: Buscar, Desde, Hasta */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Buscar Plato / Bebida
+                </label>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-stone-500" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Filtrar por nombre o categoría..."
+                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs pl-8 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Desde
+                </label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setActiveQuickRange("");
+                  }}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Hasta
+                </label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setActiveQuickRange("");
+                  }}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {/* Fila de Exportación y Atajos de Rango */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-[#1E293B]/60">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-stone-400 font-medium">Exportar platos del rango:</span>
+                <button
+                  type="button"
+                  onClick={handleExportInventarioCSV}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-emerald-400" />
+                  <span>CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportInventarioExcel}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-amber-400" />
+                  <span>Excel</span>
+                </button>
+              </div>
+
+              {/* Atajos Rápidos de Rango */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <span className="text-[10px] uppercase font-bold text-stone-500 shrink-0">Rápido:</span>
+                {[
+                  { id: "hoy", label: "Hoy" },
+                  { id: "ayer", label: "Ayer" },
+                  { id: "semana", label: "7 días" },
+                  { id: "mes", label: "Este Mes" },
+                  { id: "mes_anterior", label: "Mes Ant." },
+                  { id: "ano", label: "Año" },
+                ].map((q) => {
+                  const isSelected = activeQuickRange === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setQuickRange(q.id as any)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
+                        isSelected
+                          ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
+                          : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                      }`}
+                    >
+                      {q.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {dishesRanking.length === 0 ? (
@@ -1137,7 +1448,7 @@ export default function CentroDeReportesPage() {
                     {dishesRanking.map((p, idx) => (
                       <tr key={p.title} className="hover:bg-stone-800/30">
                         <td className="py-3 px-4 text-center font-bold text-stone-500">
-                          {idx + 1}
+                           {idx + 1}
                         </td>
                         <td className="py-3 px-4 font-bold text-white whitespace-nowrap">
                           {p.title}
@@ -1147,7 +1458,7 @@ export default function CentroDeReportesPage() {
                             {p.category}
                           </span>
                         </td>
-                        <td className="py-3 px-4 text-center font-black text-blue-400">
+                        <td className="py-3 px-4 text-center font-black text-orange-400">
                           {p.quantity}
                         </td>
                         <td className="py-3 px-4 text-right text-stone-400">
@@ -1228,25 +1539,130 @@ export default function CentroDeReportesPage() {
           </div>
 
           <div className="bg-[#0D1527]/60 border border-[#1E293B] rounded-2xl p-5 md:p-6 space-y-5">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <ArrowDownRight className="w-4 h-4 text-orange-400" />
+                <h2 className="text-base font-bold text-white">Historial de Movimientos de Caja</h2>
+              </div>
+              <p className="text-xs text-stone-400 mt-0.5">
+                Salidas y entradas registradas durante los turnos de atención
+              </p>
+            </div>
+
+            {/* Filtros: Buscar, Desde, Hasta, Tipo de Movimiento */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
               <div>
-                <div className="flex items-center gap-2">
-                  <ArrowDownRight className="w-4 h-4 text-blue-400" />
-                  <h2 className="text-base font-bold text-white">Historial de Movimientos de Caja</h2>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Buscar
+                </label>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-stone-500" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Motivo, categoría o responsable..."
+                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs pl-8 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
+                  />
                 </div>
-                <p className="text-xs text-stone-400 mt-0.5">
-                  Salidas registradas durante los turnos de atención
-                </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Desde
+                </label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setActiveQuickRange("");
+                  }}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Hasta
+                </label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setActiveQuickRange("");
+                  }}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Tipo de Movimiento
+                </label>
+                <select
+                  value={movementTypeFilter}
+                  onChange={(e) => setMovementTypeFilter(e.target.value)}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                >
+                  <option value="all">Todos los movimientos</option>
+                  <option value="egreso">Egresos / Gastos</option>
+                  <option value="ingreso">Ingresos a Caja</option>
+                  <option value="adelanto">Adelantos de Sueldo</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Fila de Exportación y Atajos de Rango */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-[#1E293B]/60">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-stone-400 font-medium">Exportar egresos del rango:</span>
                 <button
+                  type="button"
                   onClick={handleExportEgresosCSV}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B]"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-emerald-400" />
-                  <span>Exportar CSV</span>
+                  <span>CSV</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={handleExportEgresosExcel}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-amber-400" />
+                  <span>Excel</span>
+                </button>
+              </div>
+
+              {/* Atajos Rápidos de Rango */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <span className="text-[10px] uppercase font-bold text-stone-500 shrink-0">Rápido:</span>
+                {[
+                  { id: "hoy", label: "Hoy" },
+                  { id: "ayer", label: "Ayer" },
+                  { id: "semana", label: "7 días" },
+                  { id: "mes", label: "Este Mes" },
+                  { id: "mes_anterior", label: "Mes Ant." },
+                  { id: "ano", label: "Año" },
+                ].map((q) => {
+                  const isSelected = activeQuickRange === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setQuickRange(q.id as any)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
+                        isSelected
+                          ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
+                          : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                      }`}
+                    >
+                      {q.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
@@ -1315,12 +1731,113 @@ export default function CentroDeReportesPage() {
           <div className="bg-[#0D1527]/60 border border-[#1E293B] rounded-2xl p-5 md:p-6 space-y-5">
             <div>
               <div className="flex items-center gap-2">
-                <Users className="w-4 h-4 text-blue-400" />
+                <Users className="w-4 h-4 text-orange-400" />
                 <h2 className="text-base font-bold text-white">Productividad de Personal & Mozos</h2>
               </div>
               <p className="text-xs text-stone-400 mt-0.5">
                 Volumen de atención y ventas generadas por cada colaborador
               </p>
+            </div>
+
+            {/* Filtros: Buscar, Desde, Hasta */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Buscar Colaborador
+                </label>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-stone-500" />
+                  <input
+                    type="text"
+                    value={searchTerm}
+                    onChange={(e) => setSearchTerm(e.target.value)}
+                    placeholder="Filtrar por nombre de mozo..."
+                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs pl-8 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Desde
+                </label>
+                <input
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setActiveQuickRange("");
+                  }}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Hasta
+                </label>
+                <input
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setActiveQuickRange("");
+                  }}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {/* Fila de Exportación y Atajos de Rango */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-[#1E293B]/60">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-stone-400 font-medium">Exportar personal del rango:</span>
+                <button
+                  type="button"
+                  onClick={handleExportPersonalCSV}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-emerald-400" />
+                  <span>CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportPersonalExcel}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-amber-400" />
+                  <span>Excel</span>
+                </button>
+              </div>
+
+              {/* Atajos Rápidos de Rango */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <span className="text-[10px] uppercase font-bold text-stone-500 shrink-0">Rápido:</span>
+                {[
+                  { id: "hoy", label: "Hoy" },
+                  { id: "ayer", label: "Ayer" },
+                  { id: "semana", label: "7 días" },
+                  { id: "mes", label: "Este Mes" },
+                  { id: "mes_anterior", label: "Mes Ant." },
+                  { id: "ano", label: "Año" },
+                ].map((q) => {
+                  const isSelected = activeQuickRange === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setQuickRange(q.id as any)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
+                        isSelected
+                          ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
+                          : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                      }`}
+                    >
+                      {q.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {waitersBreakdown.length === 0 ? (
@@ -1363,7 +1880,7 @@ export default function CentroDeReportesPage() {
                           <div className="flex items-center gap-2">
                             <div className="flex-1 bg-stone-800 h-1.5 rounded-full overflow-hidden">
                               <div
-                                className="bg-blue-500 h-full rounded-full"
+                                className="bg-orange-500 h-full rounded-full"
                                 style={{ width: `${Math.min(100, w.share)}%` }}
                               />
                             </div>
@@ -1391,7 +1908,7 @@ export default function CentroDeReportesPage() {
             {/* Header */}
             <div>
               <div className="flex items-center gap-2">
-                <Scale className="w-4 h-4 text-blue-400" />
+                <Scale className="w-4 h-4 text-orange-400" />
                 <h2 className="text-base font-bold text-white">Utilidad neta (P&L)</h2>
               </div>
               <p className="text-xs text-stone-400 mt-0.5">
@@ -1402,7 +1919,7 @@ export default function CentroDeReportesPage() {
             {/* Banner Informativo Exacto (Screenshot 3) */}
             <div className="p-4 rounded-xl bg-[#080E1A] border border-[#1E293B] text-xs text-stone-300 space-y-1.5">
               <div className="font-bold text-white flex items-center gap-1.5">
-                <AlertCircle className="w-4 h-4 text-blue-400 shrink-0" />
+                <AlertCircle className="w-4 h-4 text-orange-400 shrink-0" />
                 <span>Por qué no cuadra con Ventas Totales ni con Total en Caja</span>
               </div>
               <p className="text-stone-400 text-[11px] leading-relaxed">
@@ -1411,57 +1928,99 @@ export default function CentroDeReportesPage() {
             </div>
 
             {/* Filtros de P&L */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 items-end">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-end">
               <div>
                 <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
-                  Fecha inicio
+                  Desde
                 </label>
                 <input
                   type="date"
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3 py-2 rounded-xl focus:outline-none focus:border-blue-500"
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setActiveQuickRange("");
+                  }}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
-                  Fecha fin
+                  Hasta
                 </label>
                 <input
                   type="date"
                   value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3 py-2 rounded-xl focus:outline-none focus:border-blue-500"
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setActiveQuickRange("");
+                  }}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
               <div>
                 <button
+                  type="button"
                   onClick={() => setGeneratedPnL(true)}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-lg shadow-blue-600/30 transition-all"
+                  className="w-full h-[41px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-lg shadow-orange-500/30 transition-all cursor-pointer"
                 >
+                  <Scale className="w-3.5 h-3.5" />
                   <span>Calcular P&L</span>
                 </button>
               </div>
             </div>
 
-            {/* Botones de Exportar P&L (Screenshot 3) */}
-            <div className="flex items-center gap-2 flex-wrap pt-1">
-              <button
-                onClick={handleExportPnLCSV}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B]"
-              >
-                <Download className="w-3 h-3 text-emerald-400" />
-                <span>P&L CSV</span>
-              </button>
-              <button
-                onClick={handleExportPnLCSV}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B]"
-              >
-                <Download className="w-3 h-3 text-sky-400" />
-                <span>P&L Excel</span>
-              </button>
+            {/* Fila de Exportación y Atajos de Rango */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-[#1E293B]/60">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-stone-400 font-medium">Exportar P&L del rango:</span>
+                <button
+                  type="button"
+                  onClick={handleExportPnLCSV}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-emerald-400" />
+                  <span>CSV</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExportPnLExcel}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                >
+                  <Download className="w-3 h-3 text-amber-400" />
+                  <span>Excel</span>
+                </button>
+              </div>
+
+              {/* Atajos Rápidos de Rango */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                <span className="text-[10px] uppercase font-bold text-stone-500 shrink-0">Rápido:</span>
+                {[
+                  { id: "hoy", label: "Hoy" },
+                  { id: "ayer", label: "Ayer" },
+                  { id: "semana", label: "7 días" },
+                  { id: "mes", label: "Este Mes" },
+                  { id: "mes_anterior", label: "Mes Ant." },
+                  { id: "ano", label: "Año" },
+                ].map((q) => {
+                  const isSelected = activeQuickRange === q.id;
+                  return (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setQuickRange(q.id as any)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
+                        isSelected
+                          ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
+                          : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                      }`}
+                    >
+                      {q.label}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* Estado de Resultados Card */}
@@ -1534,7 +2093,7 @@ export default function CentroDeReportesPage() {
           <div className="bg-[#0D1527]/60 border border-[#1E293B] rounded-2xl p-5 md:p-6 space-y-5">
             <div>
               <div className="flex items-center gap-2">
-                <PieChart className="w-4 h-4 text-blue-400" />
+                <PieChart className="w-4 h-4 text-orange-400" />
                 <h2 className="text-base font-bold text-white">Análisis Avanzado</h2>
               </div>
               <p className="text-xs text-stone-400 mt-0.5">
@@ -1542,41 +2101,77 @@ export default function CentroDeReportesPage() {
               </p>
             </div>
 
-            {/* Filtros: Fecha Inicio, Fecha Fin, Generar Análisis (Screenshot 4) */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 items-end">
+            {/* Filtros: Desde, Hasta, Generar Análisis */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 items-end">
               <div>
                 <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
-                  Fecha Inicio
+                  Desde
                 </label>
                 <input
                   type="date"
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3 py-2 rounded-xl focus:outline-none focus:border-blue-500"
+                  onChange={(e) => {
+                    setStartDate(e.target.value);
+                    setActiveQuickRange("");
+                  }}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
               <div>
                 <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
-                  Fecha Fin
+                  Hasta
                 </label>
                 <input
                   type="date"
                   value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3 py-2 rounded-xl focus:outline-none focus:border-blue-500"
+                  onChange={(e) => {
+                    setEndDate(e.target.value);
+                    setActiveQuickRange("");
+                  }}
+                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
               <div>
                 <button
+                  type="button"
                   onClick={() => setGeneratedAnalisis(true)}
-                  className="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold shadow-lg shadow-blue-600/30 transition-all"
+                  className="w-full h-[41px] flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-lg shadow-orange-500/30 transition-all cursor-pointer"
                 >
                   <BarChart3 className="w-3.5 h-3.5" />
                   <span>Generar Análisis</span>
                 </button>
               </div>
+            </div>
+
+            {/* Fila de Atajos de Rango */}
+            <div className="flex items-center justify-end gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-[#1E293B]/60">
+              <span className="text-[10px] uppercase font-bold text-stone-500 shrink-0">Rápido:</span>
+              {[
+                { id: "hoy", label: "Hoy" },
+                { id: "ayer", label: "Ayer" },
+                { id: "semana", label: "7 días" },
+                { id: "mes", label: "Este Mes" },
+                { id: "mes_anterior", label: "Mes Ant." },
+                { id: "ano", label: "Año" },
+              ].map((q) => {
+                const isSelected = activeQuickRange === q.id;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => setQuickRange(q.id as any)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
+                      isSelected
+                        ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
+                        : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                    }`}
+                  >
+                    {q.label}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Contenido / Dashboard Ejecutivo */}
@@ -1657,7 +2252,7 @@ export default function CentroDeReportesPage() {
                             </div>
                             <div className="w-full bg-stone-800 h-2 rounded-full overflow-hidden">
                               <div
-                                className="bg-blue-500 h-full rounded-full"
+                                className="bg-orange-500 h-full rounded-full"
                                 style={{ width: `${pct}%` }}
                               />
                             </div>
@@ -1689,14 +2284,14 @@ export default function CentroDeReportesPage() {
           <div className="relative w-full max-w-md bg-[#0D1527] border border-[#1E293B] rounded-2xl p-6 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#1E293B] pb-3">
               <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-blue-400" />
+                <FileText className="w-4 h-4 text-orange-400" />
                 <h3 className="text-sm font-bold text-white">
                   Reporte Z: #{selectedShift.id.slice(-6).toUpperCase()}
                 </h3>
               </div>
               <button
                 onClick={() => setSelectedShift(null)}
-                className="text-stone-400 hover:text-white"
+                className="text-stone-400 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -1771,7 +2366,7 @@ export default function CentroDeReportesPage() {
             <div className="pt-2">
               <button
                 onClick={() => window.print()}
-                className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs"
+                className="w-full flex items-center justify-center gap-2 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs cursor-pointer shadow-lg shadow-orange-500/20"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Imprimir Comprobante Z</span>

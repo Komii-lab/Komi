@@ -485,7 +485,7 @@ export default function TablesConfigSection() {
               onClick={handleApplyTotalCount}
               className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-400 text-xs font-bold transition-colors cursor-pointer"
             >
-              <Sparkles size={14} />
+              <Check size={14} />
               <span>Aplicar cantidad ({totalCountInput} mesas)</span>
             </button>
 

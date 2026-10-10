@@ -70,6 +70,21 @@ const nextConfig: NextConfig = {
         destination: '/politicas-de-cookies',
         permanent: true,
       },
+      {
+        source: '/admin/configuracion',
+        destination: '/admin/settings',
+        permanent: false,
+      },
+      {
+        source: '/configuracion',
+        destination: '/admin/settings',
+        permanent: false,
+      },
+      {
+        source: '/owner/configuracion',
+        destination: '/admin/settings',
+        permanent: false,
+      },
     ];
   },
 };

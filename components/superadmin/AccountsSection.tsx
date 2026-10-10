@@ -379,7 +379,7 @@ export default function AccountsSection() {
                         setSunatAccount(acc);
                         setShowSunatModal(true);
                       }}
-                      className="p-2 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/30 transition-colors cursor-pointer"
+                      className="p-2 rounded-xl bg-orange-500/10 text-orange-400 border border-orange-500/30 transition-colors cursor-pointer"
                       title="Configuración SUNAT"
                     >
                       <Receipt size={15} />
@@ -547,7 +547,7 @@ export default function AccountsSection() {
                             setSunatAccount(acc);
                             setShowSunatModal(true);
                           }}
-                          className="p-1.5 rounded-lg bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 border border-blue-500/30 transition-colors cursor-pointer"
+                          className="p-1.5 rounded-lg bg-orange-500/10 hover:bg-orange-500/20 text-orange-400 border border-orange-500/30 transition-colors cursor-pointer"
                           title="Configuración Fiscal SUNAT"
                         >
                           <Receipt size={14} />

@@ -23,7 +23,7 @@ import {
   AlertCircle,
   ArrowUpRight,
   ArrowDownRight,
-  Sparkles,
+  Zap,
   RefreshCw,
   PieChart,
   Store,
@@ -32,6 +32,7 @@ import {
   Utensils,
   Receipt,
   Minus,
+  Layers,
 } from "lucide-react";
 
 interface OrderItem {
@@ -65,6 +66,7 @@ export default function AdminDashboard() {
   const [categories, setCategories] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
   const [cashShiftData, setCashShiftData] = useState<any>(null);
+  const [tablesData, setTablesData] = useState<any>(null);
 
   // EL FILTRO POR DEFECTO SIEMPRE DEBE SER "HOY"
   const [timePeriod, setTimePeriod] = useState<"hoy" | "semana" | "mes" | "ano">("hoy");
@@ -92,11 +94,12 @@ export default function AdminDashboard() {
       if (tenantTarget) headers['x-restaurant-id'] = tenantTarget;
       const qs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
 
-      const [ordersRes, catRes, prodRes, cashRes] = await Promise.all([
+      const [ordersRes, catRes, prodRes, cashRes, tablesRes] = await Promise.all([
         fetch(`/api/admin/orders${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
         fetch(`/api/admin/categories${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
         fetch(`/api/products${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
         fetch(`/api/admin/cash-shift${qs}`, { headers }).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/admin/tables${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: null })),
       ]);
 
       setOrders(ordersRes.data || []);
@@ -104,6 +107,9 @@ export default function AdminDashboard() {
       setProducts(prodRes.data || []);
       if (cashRes?.data || cashRes?.summary) {
         setCashShiftData(cashRes.data || cashRes);
+      }
+      if (tablesRes?.data) {
+        setTablesData(tablesRes.data);
       }
     } catch (e) {
       console.error("Error fetching dashboard data:", e);
@@ -551,6 +557,125 @@ export default function AdminDashboard() {
 
   const maxProductRevenue = Math.max(...computedMetrics.topProductsList.map((p) => p.revenue), 1);
 
+  // Configuración de mesas del local
+  const allTables = useMemo(() => {
+    if (tablesData?.tables && Array.isArray(tablesData.tables) && tablesData.tables.length > 0) {
+      return tablesData.tables.filter((t: any) => t.is_active !== false);
+    }
+    const total = Number(tablesData?.total_tables) || 12;
+    return Array.from({ length: total }, (_, i) => ({
+      id: `table_${i + 1}`,
+      number: String(i + 1),
+      label: `Mesa ${i + 1}`,
+      capacity: 4,
+      zone: "Salón Principal",
+      is_active: true,
+    }));
+  }, [tablesData]);
+
+  // Mapa de mesas con pedidos activos en tiempo real
+  const occupiedTablesMap = useMemo(() => {
+    const map = new Map<string, ActiveOrder>();
+    orders.forEach((o) => {
+      if (o.table_number && o.status !== "completed" && o.status !== "cancelled" && !o.archived) {
+        map.set(String(o.table_number), o);
+      }
+    });
+    return map;
+  }, [orders]);
+
+  const occupiedCount = allTables.filter((t: any) => occupiedTablesMap.has(String(t.number))).length;
+  const freeCount = Math.max(0, allTables.length - occupiedCount);
+  const occupancyPercent = allTables.length > 0 ? Math.round((occupiedCount / allTables.length) * 100) : 0;
+
+  // Cálculo inteligente de comensales / personas aprox. que visitaron el local
+  const visitorMetrics = useMemo(() => {
+    const salonOrders = filteredOrders.filter((o) => {
+      if (o.status === "cancelled") return false;
+      return Boolean(o.table_number || o.order_type === "mesa" || o.order_type === "salon" || !o.order_type);
+    });
+
+    let totalEstimatedPersons = 0;
+    let totalDishesCount = 0;
+    let totalDrinksCount = 0;
+    const tablesServedSet = new Set<string>();
+
+    salonOrders.forEach((order) => {
+      if (order.table_number) {
+        tablesServedSet.add(String(order.table_number));
+      }
+
+      let explicitPersons = 0;
+      if ((order as any).covers && Number((order as any).covers) > 0) {
+        explicitPersons = Number((order as any).covers);
+      } else if ((order as any).diners && Number((order as any).diners) > 0) {
+        explicitPersons = Number((order as any).diners);
+      } else if (order.notes) {
+        const match = order.notes.match(/(\d+)\s*(personas|comensales|pax|pers)/i);
+        if (match && Number(match[1]) > 0 && Number(match[1]) <= 20) {
+          explicitPersons = Number(match[1]);
+        }
+      }
+
+      if (explicitPersons > 0) {
+        totalEstimatedPersons += explicitPersons;
+      } else {
+        let foodItems = 0;
+        let drinkItems = 0;
+
+        order.items?.forEach((item) => {
+          const titleLower = (item.title || "").toLowerCase();
+          const isDrink =
+            titleLower.includes("gaseosa") ||
+            titleLower.includes("bebida") ||
+            titleLower.includes("cerveza") ||
+            titleLower.includes("chicha") ||
+            titleLower.includes("limonada") ||
+            titleLower.includes("agua") ||
+            titleLower.includes("jugo") ||
+            titleLower.includes("trago") ||
+            titleLower.includes("coctel") ||
+            titleLower.includes("chilcano") ||
+            titleLower.includes("pisco");
+
+          if (isDrink) {
+            drinkItems += item.quantity || 1;
+          } else {
+            foodItems += item.quantity || 1;
+          }
+        });
+
+        totalDishesCount += foodItems;
+        totalDrinksCount += drinkItems;
+
+        let estimatedOrderPersons = 1;
+        if (foodItems > 0) {
+          // Un comensal típicamente pide 1 plato principal
+          estimatedOrderPersons = Math.max(1, foodItems);
+        } else if (drinkItems > 0) {
+          estimatedOrderPersons = Math.max(1, Math.ceil(drinkItems / 1.5));
+        } else {
+          estimatedOrderPersons = 1;
+        }
+
+        totalEstimatedPersons += estimatedOrderPersons;
+      }
+    });
+
+    const uniqueTables = tablesServedSet.size || salonOrders.length;
+    const avgPersonsPerTable =
+      uniqueTables > 0 ? (totalEstimatedPersons / uniqueTables).toFixed(1) : "0";
+
+    return {
+      totalEstimatedPersons,
+      uniqueTables,
+      totalComandas: salonOrders.length,
+      totalDishesCount,
+      totalDrinksCount,
+      avgPersonsPerTable,
+    };
+  }, [filteredOrders]);
+
   return (
     <div className="space-y-6 w-full pb-16 font-sans">
       {/* ========================================================================= */}
@@ -558,7 +683,7 @@ export default function AdminDashboard() {
       {/* ========================================================================= */}
       {showWelcomeBanner && (
         <div
-          className={`relative rounded-3xl bg-gradient-to-r from-blue-700 via-blue-600 to-indigo-700 p-6 sm:p-8 text-white shadow-xl shadow-blue-900/20 overflow-hidden transition-all duration-700 ease-in-out ${
+          className={`relative rounded-3xl bg-gradient-to-r from-orange-600 via-amber-600 to-orange-700 p-6 sm:p-8 text-white shadow-xl shadow-orange-950/20 overflow-hidden transition-all duration-700 ease-in-out ${
             bannerFading
               ? "opacity-0 -translate-y-4 max-h-0 py-0 mb-0 pointer-events-none scale-95"
               : "opacity-100 max-h-96 scale-100"
@@ -574,18 +699,18 @@ export default function AdminDashboard() {
           </button>
 
           <div className="absolute -right-16 -top-16 w-80 h-80 bg-white/10 rounded-full blur-3xl pointer-events-none" />
-          <div className="absolute right-1/3 -bottom-20 w-64 h-64 bg-indigo-500/20 rounded-full blur-2xl pointer-events-none" />
+          <div className="absolute right-1/3 -bottom-20 w-64 h-64 bg-amber-500/20 rounded-full blur-2xl pointer-events-none" />
 
           <div className="relative z-10 space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md border border-white/20 text-xs font-bold text-white/90">
-              <Sparkles size={13} className="text-amber-300 fill-amber-300" />
+              <Zap size={13} className="text-amber-200 fill-amber-200" />
               <span>Dashboard en Vivo</span>
             </div>
 
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black tracking-tight text-white drop-shadow-sm">
               ¡Bienvenido, {user?.name || "Administrador"}!
             </h1>
-            <p className="text-xs sm:text-sm text-blue-100/90 font-medium max-w-2xl">
+            <p className="text-xs sm:text-sm text-orange-100/90 font-medium max-w-2xl">
               Panel en tiempo real con las ventas del día, estado de caja, inventario y pedidos.
             </p>
           </div>
@@ -669,7 +794,7 @@ export default function AdminDashboard() {
             <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
               Ventas
             </span>
-            <div className="w-8 h-8 rounded-full bg-blue-500/10 text-blue-400 flex items-center justify-center font-bold text-xs border border-blue-500/20">
+            <div className="w-8 h-8 rounded-full bg-orange-500/10 text-orange-400 flex items-center justify-center font-bold text-xs border border-orange-500/20">
               S/
             </div>
           </div>
@@ -821,6 +946,203 @@ export default function AdminDashboard() {
       </div>
 
       {/* ========================================================================= */}
+      {/* 3.5. SALÓN EN VIVO & AFORO / COMENSALES ESTIMADOS (ESPECÍFICO PARA EL DUEÑO) */}
+      {/* ========================================================================= */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* PANEL 1: ESTADO DE MESAS EN VIVO */}
+        <div className="lg:col-span-7 bg-stone-900/90 border border-stone-800/90 rounded-3xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between pb-3 border-b border-stone-800/80">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-orange-500/10 text-orange-400 flex items-center justify-center shrink-0">
+                  <Utensils size={16} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white tracking-tight flex items-center gap-2">
+                    <span>Estado de Mesas en Salón</span>
+                    <span className="flex h-2 w-2 relative">
+                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                      <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+                    </span>
+                  </h3>
+                  <p className="text-xs text-stone-400 mt-0.5">Ocupación del salón en tiempo real</p>
+                </div>
+              </div>
+
+              <Link
+                href="/waiter"
+                className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <span>Ver Salón</span>
+                <ArrowUpRight size={13} />
+              </Link>
+            </div>
+
+            {/* Métricas de Ocupación */}
+            <div className="grid grid-cols-3 gap-3 my-4">
+              <div className="p-3 rounded-2xl bg-stone-950/80 border border-stone-800/80">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
+                  Mesas Libres
+                </span>
+                <div className="text-2xl font-black text-emerald-400 font-mono mt-0.5 flex items-baseline gap-1">
+                  <span>{freeCount}</span>
+                  <span className="text-[11px] font-semibold text-emerald-500/80">libres</span>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-stone-950/80 border border-stone-800/80">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
+                  Mesas Ocupadas
+                </span>
+                <div className="text-2xl font-black text-amber-400 font-mono mt-0.5 flex items-baseline gap-1">
+                  <span>{occupiedCount}</span>
+                  <span className="text-[11px] font-semibold text-amber-500/80">en servicio</span>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-stone-950/80 border border-stone-800/80">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
+                  % Ocupación
+                </span>
+                <div className="text-2xl font-black text-white font-mono mt-0.5 flex items-baseline gap-1">
+                  <span>{occupancyPercent}%</span>
+                  <span className="text-[11px] font-semibold text-stone-400">del aforo</span>
+                </div>
+              </div>
+            </div>
+
+            {/* Barra de Progreso de Aforo */}
+            <div className="space-y-1.5 mb-4">
+              <div className="flex justify-between text-[11px] font-semibold">
+                <span className="text-stone-400">Capacidad: {allTables.length} mesas registradas</span>
+                <span className={occupiedCount > 0 ? "text-amber-400 font-bold" : "text-stone-400"}>
+                  {occupiedCount} de {allTables.length} mesas activas
+                </span>
+              </div>
+              <div className="w-full bg-stone-800 h-2 rounded-full overflow-hidden">
+                <div
+                  className="bg-gradient-to-r from-emerald-500 via-amber-500 to-orange-500 h-full rounded-full transition-all duration-500"
+                  style={{ width: `${Math.min(100, Math.max(8, occupancyPercent))}%` }}
+                />
+              </div>
+            </div>
+
+            {/* Grid Visual de Mesas */}
+            <div className="space-y-2">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-stone-500">
+                Distribución rápida de mesas
+              </span>
+              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
+                {allTables.map((table: any) => {
+                  const activeOrder = occupiedTablesMap.get(String(table.number));
+                  const isOccupied = !!activeOrder;
+                  return (
+                    <div
+                      key={table.id || table.number}
+                      className={`p-2 rounded-xl border text-center transition-all ${
+                        isOccupied
+                          ? "bg-amber-500/10 border-amber-500/40 text-amber-300 shadow-sm shadow-amber-500/10"
+                          : "bg-stone-950/60 border-stone-800 text-stone-400 hover:border-stone-700"
+                      }`}
+                      title={
+                        isOccupied
+                          ? `Mesa ${table.number} - Ocupada: S/${Number(activeOrder?.total || 0).toFixed(2)} (${activeOrder?.items?.length || 0} ítems)`
+                          : `Mesa ${table.number} - Libre`
+                      }
+                    >
+                      <div className="flex items-center justify-between gap-1 mb-0.5">
+                        <span className="text-xs font-bold text-white">M-{table.number}</span>
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            isOccupied ? "bg-amber-400 animate-pulse" : "bg-emerald-400"
+                          }`}
+                        />
+                      </div>
+                      <span className="text-[10px] block truncate font-medium">
+                        {isOccupied ? `S/${Number(activeOrder?.total || 0).toFixed(0)}` : "Libre"}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* PANEL 2: PERSONAS / COMENSALES ESTIMADOS */}
+        <div className="lg:col-span-5 bg-stone-900/90 border border-stone-800/90 rounded-3xl p-5 sm:p-6 shadow-sm flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between pb-3 border-b border-stone-800/80">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center shrink-0">
+                  <Users size={16} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white tracking-tight">
+                    Visitantes Estimados ({timePeriod === "hoy" ? "Hoy" : "Período"})
+                  </h3>
+                  <p className="text-xs text-stone-400 mt-0.5">Aforo y comensales calculados</p>
+                </div>
+              </div>
+
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 font-bold uppercase">
+                Estimación en Salón
+              </span>
+            </div>
+
+            {/* Gran Indicador de Personas Aprox */}
+            <div className="my-4 p-4 rounded-2xl bg-gradient-to-br from-stone-950 via-stone-950 to-stone-900 border border-stone-800/90 flex items-center justify-between">
+              <div>
+                <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider block">
+                  Personas Aprox. que Visitaron el Local
+                </span>
+                <div className="text-4xl sm:text-5xl font-black text-amber-400 font-mono tracking-tight mt-1 flex items-baseline gap-2">
+                  <span>~{visitorMetrics.totalEstimatedPersons}</span>
+                  <span className="text-sm font-semibold text-stone-300">comensales</span>
+                </div>
+              </div>
+
+              <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                <Users size={28} />
+              </div>
+            </div>
+
+            {/* Desglose Métrico de Cálculo */}
+            <div className="grid grid-cols-3 gap-2.5 text-center mb-4">
+              <div className="p-2.5 rounded-xl bg-stone-950/60 border border-stone-800/80">
+                <span className="text-[10px] font-semibold text-stone-400 block">Comandas Salón</span>
+                <span className="text-sm font-black text-white font-mono mt-0.5 block">
+                  {visitorMetrics.totalComandas}
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-stone-950/60 border border-stone-800/80">
+                <span className="text-[10px] font-semibold text-stone-400 block">Prom. por Mesa</span>
+                <span className="text-sm font-black text-amber-400 font-mono mt-0.5 block">
+                  ~{visitorMetrics.avgPersonsPerTable} pers.
+                </span>
+              </div>
+
+              <div className="p-2.5 rounded-xl bg-stone-950/60 border border-stone-800/80">
+                <span className="text-[10px] font-semibold text-stone-400 block">Platos Servidos</span>
+                <span className="text-sm font-black text-emerald-400 font-mono mt-0.5 block">
+                  {visitorMetrics.totalDishesCount} platos
+                </span>
+              </div>
+            </div>
+
+            {/* Explicación Transparente del Cálculo */}
+            <div className="p-3 rounded-2xl bg-stone-950/40 border border-stone-800/60 text-[11px] text-stone-400 flex items-start gap-2">
+              <AlertCircle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+              <p className="leading-relaxed">
+                Calculado a partir de lo que pidieron por mesa ({visitorMetrics.totalDishesCount} platos principales y {visitorMetrics.totalDrinksCount} bebidas) estimando comensales según platos fuertes y rotación de salón.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ========================================================================= */}
       {/* 4. ROW DE TENDENCIA DE VENTAS (SPLINE ÁREA CHART) + MÉTODOS DE PAGO */}
       {/* ========================================================================= */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
@@ -829,7 +1151,7 @@ export default function AdminDashboard() {
           <div className="flex items-center justify-between">
             <div>
               <div className="flex items-center gap-2">
-                <div className="w-7 h-7 rounded-lg bg-blue-500/10 text-blue-400 flex items-center justify-center">
+                <div className="w-7 h-7 rounded-lg bg-orange-500/10 text-orange-400 flex items-center justify-center">
                   <TrendingUp size={15} />
                 </div>
                 <h3 className="text-sm font-bold text-white tracking-tight">Tendencia de Ventas</h3>
@@ -1024,7 +1346,7 @@ export default function AdminDashboard() {
         <div className="bg-stone-900/90 border border-stone-800/90 rounded-3xl p-5 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Sparkles size={16} className="text-amber-400" />
+              <Layers size={16} className="text-amber-400" />
               <h3 className="text-sm font-bold text-white tracking-tight">Salud de Inventario</h3>
             </div>
             <Link
@@ -1158,7 +1480,7 @@ export default function AdminDashboard() {
                     <div className="w-full h-1.5 bg-stone-800 rounded-full overflow-hidden">
                       <div
                         className={`h-full rounded-full transition-all duration-500 ${
-                          rank === 1 ? "bg-amber-500" : rank === 2 ? "bg-blue-500" : "bg-orange-500"
+                          rank === 1 ? "bg-amber-500" : rank === 2 ? "bg-orange-500" : "bg-stone-600"
                         }`}
                         style={{ width: `${percent}%` }}
                       />
@@ -1268,7 +1590,7 @@ export default function AdminDashboard() {
               <h3 className="text-sm font-bold text-white tracking-tight">Ventas por Día</h3>
               <p className="text-xs text-stone-400 mt-0.5">Histórico real de los últimos 7 días calendario</p>
             </div>
-            <div className="w-8 h-8 rounded-full bg-blue-500/10 text-blue-400 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-full bg-orange-500/10 text-orange-400 flex items-center justify-center">
               <Clock size={16} />
             </div>
           </div>
@@ -1283,7 +1605,7 @@ export default function AdminDashboard() {
                   <div
                     className={`w-full rounded-xl transition-all ${
                       col.value > 0
-                        ? "bg-gradient-to-t from-blue-600 to-indigo-400 group-hover:from-blue-500 group-hover:to-indigo-300"
+                        ? "bg-gradient-to-t from-orange-600 to-amber-400 group-hover:from-orange-500 group-hover:to-amber-300"
                         : "bg-stone-800"
                     }`}
                     style={{ height: `${col.heightPercent}%` }}
@@ -1304,7 +1626,7 @@ export default function AdminDashboard() {
               <h3 className="text-sm font-bold text-white tracking-tight">Ventas por Categoría</h3>
               <p className="text-xs text-stone-400 mt-0.5">Distribución real de ingresos</p>
             </div>
-            <div className="w-8 h-8 rounded-full bg-blue-500/10 text-blue-400 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-full bg-amber-500/10 text-amber-400 flex items-center justify-center">
               <PieChart size={16} />
             </div>
           </div>

@@ -500,7 +500,7 @@ export default function RegisterPage() {
                         </span>
                       )}
                       {lookupData.condicion && (
-                        <span className="bg-blue-500/15 text-blue-400 px-2 py-0.5 rounded font-bold">
+                        <span className="bg-amber-500/15 text-amber-400 px-2 py-0.5 rounded font-bold">
                           {lookupData.condicion}
                         </span>
                       )}

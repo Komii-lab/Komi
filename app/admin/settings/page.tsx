@@ -16,7 +16,6 @@ import {
   Globe,
   Loader2,
   Copy,
-  Sparkles,
   Printer,
   ChevronRight,
   ShieldCheck,

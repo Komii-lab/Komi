@@ -1218,7 +1218,7 @@ export default function AdminStaffPage() {
                         <button
                           type="button"
                           onClick={handleResetToRolePermissions}
-                          className="text-[11px] text-blue-400 hover:text-blue-300 hover:underline shrink-0 font-medium cursor-pointer"
+                          className="text-[11px] text-orange-400 hover:text-orange-300 hover:underline shrink-0 font-medium cursor-pointer"
                         >
                           Restablecer por defecto
                         </button>
@@ -1273,7 +1273,7 @@ export default function AdminStaffPage() {
                                         <div
                                           className={`w-4 h-4 rounded-full flex items-center justify-center transition-all ${
                                             isChecked
-                                              ? "bg-blue-600 border border-blue-500 text-white shadow-sm shadow-blue-500/30"
+                                              ? "bg-orange-500 border border-orange-500 text-white shadow-sm shadow-orange-500/30"
                                               : "border border-stone-600 bg-transparent group-hover:border-stone-400"
                                           }`}
                                         >

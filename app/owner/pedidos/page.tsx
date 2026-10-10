@@ -39,7 +39,7 @@ interface Order {
 
 const STATUS_MAP: Record<string, { label: string; color: string; badge: string }> = {
   pending: { label: "Pendiente", color: "text-yellow-400", badge: "bg-yellow-500/10 text-yellow-400" },
-  confirmed: { label: "En cocina", color: "text-blue-400", badge: "bg-blue-500/10 text-blue-400" },
+  confirmed: { label: "En cocina", color: "text-orange-400", badge: "bg-orange-500/10 text-orange-400" },
   preparing: { label: "Preparando", color: "text-amber-400", badge: "bg-amber-500/10 text-amber-400" },
   served: { label: "Listo para servir", color: "text-green-400", badge: "bg-green-500/10 text-green-400" },
   cancelled: { label: "Cancelado", color: "text-rose-400", badge: "bg-rose-500/10 text-rose-400" },
@@ -210,7 +210,7 @@ export default function OwnerAllOrdersPage() {
                     <div className="flex items-center gap-2">
                       {order.payment_method && (
                         <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium capitalize ${
-                          order.payment_method === "yape" ? "bg-blue-500/10 text-blue-400" : "bg-emerald-500/10 text-emerald-400"
+                          order.payment_method === "yape" ? "bg-purple-500/10 text-purple-400" : "bg-emerald-500/10 text-emerald-400"
                         }`}>
                           {order.payment_method === "yape" ? <QrCode size={9} /> : <DollarSign size={9} />}
                           {order.payment_method}

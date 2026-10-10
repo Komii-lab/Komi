@@ -405,7 +405,7 @@ export default function PlansSection() {
 
           <button
             onClick={openCreateModal}
-            className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-blue-600/20 transition-all cursor-pointer hover:scale-[1.02] active:scale-[0.98]"
+            className="px-4 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs flex items-center gap-2 shadow-lg shadow-orange-500/20 transition-all cursor-pointer hover:scale-[1.02] active:scale-[0.98]"
           >
             <Plus size={16} />
             <span>Crear Nuevo Plan</span>
@@ -1001,7 +1001,7 @@ export default function PlansSection() {
                   </label>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                    <label className={`flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${formData.modules.waiterApp ? 'bg-blue-600/15 border-blue-500/40 text-blue-200' : 'bg-[#0a0e1a] border-[#26304d] text-stone-400'}`}>
+                    <label className={`flex items-center gap-2.5 p-2.5 rounded-xl border cursor-pointer transition-all ${formData.modules.waiterApp ? 'bg-orange-600/15 border-orange-500/40 text-orange-200' : 'bg-[#0a0e1a] border-[#26304d] text-stone-400'}`}>
                       <input
                         type="checkbox"
                         checked={formData.modules.waiterApp}
@@ -1009,7 +1009,7 @@ export default function PlansSection() {
                           ...formData,
                           modules: { ...formData.modules, waiterApp: e.target.checked }
                         })}
-                        className="rounded text-blue-500 shrink-0"
+                        className="rounded text-orange-500 shrink-0"
                       />
                       <Smartphone size={15} className="shrink-0" />
                       <span className="text-xs font-medium">Comandero Móvil</span>
@@ -1204,7 +1204,7 @@ export default function PlansSection() {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-bold text-xs shadow-lg shadow-blue-600/30 transition-all cursor-pointer hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
+                  className="px-6 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-bold text-xs shadow-lg shadow-orange-500/30 transition-all cursor-pointer hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
                 >
                   {isSubmitting ? "Guardando..." : modalMode === 'create' ? "Crear Plan" : "Actualizar Plan"}
                 </button>

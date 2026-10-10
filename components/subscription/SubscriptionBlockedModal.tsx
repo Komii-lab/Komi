@@ -17,7 +17,7 @@ import {
   Lock,
   ChevronDown,
   Building2,
-  Sparkles
+  ShieldCheck,
 } from "lucide-react";
 import { SubscriptionAccessStatus } from "@/lib/services/subscription-guard";
 
@@ -119,7 +119,7 @@ export default function SubscriptionBlockedModal({
 
           <div className="flex items-center justify-between py-2.5">
             <span className="text-stone-400 font-medium flex items-center gap-1.5">
-              <Sparkles size={14} className="text-amber-400" />
+              <ShieldCheck size={14} className="text-amber-400" />
               Plan Contratado
             </span>
             <span className="text-amber-400 font-bold">{statusData.planName}</span>
