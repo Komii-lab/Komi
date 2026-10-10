@@ -266,8 +266,14 @@ export default function CashRegisterSection() {
       });
       if (res.ok) {
         setShowOpenModal(false);
+        setIsOpen(true);
         await fetchCashData();
+      } else {
+        const errJson = await res.json().catch(() => ({}));
+        alert(errJson.error || "Error al abrir la caja. Por favor intenta de nuevo.");
       }
+    } catch (err: any) {
+      alert("Error de conexión al abrir caja: " + (err.message || "Error desconocido"));
     } finally {
       setSubmitting(false);
     }
@@ -316,8 +322,15 @@ export default function CashRegisterSection() {
         setShowCloseModal(false);
         setCountedCashInput("");
         setClosingNotesInput("");
+        setIsOpen(false);
+        setActiveShift(null);
         await fetchCashData();
+      } else {
+        const errJson = await res.json().catch(() => ({}));
+        alert(errJson.error || "Error al cerrar la caja. Por favor verifica los datos e intenta de nuevo.");
       }
+    } catch (err: any) {
+      alert("Error de conexión al cerrar caja: " + (err.message || "Error desconocido"));
     } finally {
       setSubmitting(false);
     }

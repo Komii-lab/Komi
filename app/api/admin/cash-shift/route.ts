@@ -56,28 +56,8 @@ export async function GET(req: Request) {
       .maybeSingle();
 
     let activeShift: CashShift | null = shiftSetting?.value ?? null;
-
-    // Si no hay turno activo registrado, pero no se ha cerrado la caja hoy, auto-activamos la caja abierta
-    if (!activeShift) {
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-
-      const lastClosedAt = lastClosedShift?.closed_at ? new Date(lastClosedShift.closed_at) : null;
-      const closedToday = lastClosedAt && lastClosedAt >= todayStart;
-
-      if (!closedToday) {
-        activeShift = {
-          id: `shift_${Date.now()}`,
-          status: 'open',
-          opened_at: todayStart.toISOString(),
-          initial_amount: 0,
-          cashier_name: isDefault ? 'Caja Principal' : `Caja ${tenant.name}`,
-          notes: 'Turno activo',
-        };
-        await supabase
-          .from('site_settings')
-          .upsert({ key: activeShiftKey, value: activeShift }, { onConflict: 'key' });
-      }
+    if (activeShift && activeShift.status !== 'open') {
+      activeShift = null;
     }
 
     // 3. Obtener movimientos manuales (egresos, ingresos, adelantos)
@@ -319,7 +299,7 @@ export async function GET(req: Request) {
         amount: transferSales,
         count: methodCounts.transferencia,
         percent: Math.round((transferSales / totalMethodsRevenue) * 100),
-        color: '#3b82f6', // blue
+        color: '#f59e0b', // amber
         enabled: !disabledMethodsMap['transferencia'],
       },
     ];
@@ -484,9 +464,18 @@ export async function POST(req: Request) {
         .eq('key', activeShiftKey)
         .maybeSingle();
 
-      const activeShift: CashShift | null = shiftSetting?.value ?? null;
-      if (!activeShift) {
-        return NextResponse.json({ error: 'No hay turno activo para cerrar' }, { status: 400 });
+      let activeShift: CashShift | null = shiftSetting?.value ?? null;
+      if (!activeShift || activeShift.status !== 'open') {
+        const todayStart = new Date();
+        todayStart.setHours(0, 0, 0, 0);
+        activeShift = {
+          id: `shift_${Date.now()}`,
+          status: 'open',
+          opened_at: todayStart.toISOString(),
+          initial_amount: 0,
+          cashier_name: isDefault ? 'Caja Principal' : `Caja ${tenant.name}`,
+          notes: 'Turno de caja',
+        };
       }
 
       // Obtener ventas del turno filtradas por restaurante
@@ -498,7 +487,17 @@ export async function POST(req: Request) {
       if (isDefault) {
         ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
       } else {
-        ordersQuery = ordersQuery.eq('restaurant_id', tenantId);
+        const { data: restUsers } = await supabase
+          .from('admin_users')
+          .select('id')
+          .eq('restaurant_id', tenantId);
+
+        const userIds = (restUsers || []).map((u: any) => u.id).filter(Boolean);
+        if (userIds.length > 0) {
+          ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},waiter_id.in.(${userIds.join(',')})`);
+        } else {
+          ordersQuery = ordersQuery.eq('restaurant_id', tenantId);
+        }
       }
 
       const { data: orders } = await ordersQuery;
@@ -590,7 +589,7 @@ export async function POST(req: Request) {
         closing_notes: notes,
       };
 
-      // Guardar en histórico de turnos cerrados
+      // Guardar en histórico de turnos cerrados (evitando duplicados por id)
       const { data: closedShiftsSetting } = await supabase
         .from('site_settings')
         .select('value')
@@ -598,16 +597,18 @@ export async function POST(req: Request) {
         .maybeSingle();
 
       const closedShifts = Array.isArray(closedShiftsSetting?.value) ? closedShiftsSetting.value : [];
-      const updatedClosedShifts = [closedRecord, ...closedShifts];
+      const filteredExisting = closedShifts.filter((cs: any) => cs.id !== closedRecord.id);
+      const updatedClosedShifts = [closedRecord, ...filteredExisting];
 
       await supabase
         .from('site_settings')
         .upsert({ key: closedShiftsKey, value: updatedClosedShifts }, { onConflict: 'key' });
 
-      // Eliminar el turno activo
+      // Eliminar el turno activo de la base de datos
       await supabase
         .from('site_settings')
-        .upsert({ key: activeShiftKey, value: null }, { onConflict: 'key' });
+        .delete()
+        .eq('key', activeShiftKey);
 
       return NextResponse.json({ success: true, closedShift: closedRecord });
     }

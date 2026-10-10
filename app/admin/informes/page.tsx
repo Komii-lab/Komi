@@ -156,7 +156,13 @@ export default function CentroDeReportesPage() {
 
       // Turnos cerrados
       if (Array.isArray(cashShiftRes?.closedShifts)) {
-        setClosedShifts(cashShiftRes.closedShifts);
+        const seenIds = new Set<string>();
+        const unique = cashShiftRes.closedShifts.filter((s: any) => {
+          if (!s?.id || seenIds.has(s.id)) return false;
+          seenIds.add(s.id);
+          return true;
+        });
+        setClosedShifts(unique);
       }
 
       // Movimientos

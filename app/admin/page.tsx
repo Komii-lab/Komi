@@ -86,8 +86,8 @@ export default function AdminDashboard() {
   }, []);
 
   // Fetch real data from database
-  const fetchData = async () => {
-    setLoading(true);
+  const fetchData = async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
       const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
       const headers: Record<string, string> = {};
@@ -114,7 +114,7 @@ export default function AdminDashboard() {
     } catch (e) {
       console.error("Error fetching dashboard data:", e);
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   };
 
@@ -122,6 +122,10 @@ export default function AdminDashboard() {
 
   useEffect(() => {
     fetchData();
+    const interval = setInterval(() => {
+      fetchData(true);
+    }, 10000);
+    return () => clearInterval(interval);
   }, [tenantTarget]);
 
   // Filtrado reactivo de comandas según el período y sucursal seleccionada
@@ -251,7 +255,17 @@ export default function AdminDashboard() {
 
     const activeTablesSet = new Set(
       orders
-        .filter((o) => o.table_number && o.payment_status !== "paid" && o.status !== "cancelled" && !o.archived)
+        .filter((o) => {
+          const isSalonOrder = o.order_type !== "llevar" && o.order_type !== "delivery";
+          return Boolean(
+            o.table_number &&
+            isSalonOrder &&
+            o.payment_status !== "paid" &&
+            o.status !== "cancelled" &&
+            o.status !== "completed" &&
+            !o.archived
+          );
+        })
         .map((o) => String(o.table_number))
     );
     const activeTablesCount = activeTablesSet.size;
@@ -577,8 +591,13 @@ export default function AdminDashboard() {
   const occupiedTablesMap = useMemo(() => {
     const map = new Map<string, ActiveOrder>();
     orders.forEach((o) => {
-      if (o.table_number && o.status !== "completed" && o.status !== "cancelled" && !o.archived) {
-        map.set(String(o.table_number), o);
+      const isSalonOrder = o.order_type !== "llevar" && o.order_type !== "delivery";
+      const isUnpaid = o.payment_status !== "paid";
+      const isActive = o.status !== "completed" && o.status !== "cancelled" && !o.archived;
+      if (o.table_number && isSalonOrder && isUnpaid && isActive) {
+        if (!map.has(String(o.table_number))) {
+          map.set(String(o.table_number), o);
+        }
       }
     });
     return map;
@@ -774,7 +793,7 @@ export default function AdminDashboard() {
 
           {/* Botón Refrescar */}
           <button
-            onClick={fetchData}
+            onClick={() => fetchData()}
             disabled={loading}
             className="p-2 rounded-2xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer shadow-sm"
             title="Actualizar datos"
