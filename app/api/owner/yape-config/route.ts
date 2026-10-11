@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
 export async function GET(req: Request) {
   try {
@@ -28,8 +29,21 @@ export async function GET(req: Request) {
 
 export async function PUT(req: Request) {
   try {
+    const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'superadmin'] });
+    if (!auth.authorized || !auth.user) {
+      return unauthorizedAdminResponse(auth.error || 'Se requiere rol de owner o superadmin.');
+    }
+
     const { userId, qr_url, name } = await req.json();
     if (!userId) return NextResponse.json({ error: 'userId requerido' }, { status: 400 });
+
+    // Validar que el usuario autenticado solo pueda modificar su propio QR (si no es superadmin)
+    if (!auth.user.isSuperAdmin && auth.user.uid !== userId) {
+      return NextResponse.json(
+        { error: 'Solo puedes modificar tu propia configuración de Yape' },
+        { status: 403 }
+      );
+    }
 
     const supabase = createAdminClient();
     const { data: user, error: userError } = await supabase
@@ -39,7 +53,7 @@ export async function PUT(req: Request) {
       .single();
 
     if (userError || !user) return NextResponse.json({ error: 'Usuario no encontrado' }, { status: 404 });
-    if (user.role !== 'owner') {
+    if (user.role !== 'owner' && !auth.user.isSuperAdmin) {
       return NextResponse.json({ error: 'Solo los dueños pueden configurar su propio Yape' }, { status: 403 });
     }
 

@@ -1,10 +1,23 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { EXAMPLE_ACCOUNTS, EXAMPLE_USERS } from '@/lib/services/superadmin.service';
+import { verifySuperAdminAuth, unauthorizedResponse } from '@/lib/services/superadmin-auth';
 import bcrypt from 'bcryptjs';
 
-export async function POST() {
+export async function POST(req: Request) {
   try {
+    if (process.env.NODE_ENV === 'production') {
+      return NextResponse.json(
+        { ok: false, error: 'Endpoint de semillero deshabilitado en entorno de producción.' },
+        { status: 403 }
+      );
+    }
+
+    const auth = await verifySuperAdminAuth(req);
+    if (!auth.authorized) {
+      return unauthorizedResponse(auth.error || 'Se requieren privilegios de Super Administrador.');
+    }
+
     const supabase = createAdminClient();
     const defaultPasswordHash = await bcrypt.hash('123456', 10);
 
@@ -81,6 +94,6 @@ export async function POST() {
   }
 }
 
-export async function GET() {
-  return POST();
+export async function GET(req: Request) {
+  return POST(req);
 }

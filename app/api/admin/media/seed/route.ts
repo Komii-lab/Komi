@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { verifySuperAdminAuth, unauthorizedResponse } from '@/lib/services/superadmin-auth';
 
 const DEFAULT_MEDIA = [
   { type: 'video', url: '/HAMBURGUESAS - HORIZONTAL.mp4', alt_text: 'Video hero horizontal - Hamburguesas', section: 'hero', display_order: 0, is_active: true },
@@ -12,7 +13,19 @@ const DEFAULT_MEDIA = [
   { type: 'image', url: '/personaje presentando_sinfondo.png', alt_text: 'Personaje promocional', section: 'promo', display_order: 0, is_active: true },
 ];
 
-export async function POST() {
+export async function POST(req: Request) {
+  if (process.env.NODE_ENV === 'production') {
+    return NextResponse.json(
+      { ok: false, error: 'Endpoint de semillero deshabilitado en entorno de producción.' },
+      { status: 403 }
+    );
+  }
+
+  const auth = await verifySuperAdminAuth(req);
+  if (!auth.authorized) {
+    return unauthorizedResponse(auth.error || 'Se requieren privilegios de Super Administrador.');
+  }
+
   const supabase = createAdminClient();
 
   const { error: delError } = await supabase.from('media').delete().neq('id', '00000000-0000-0000-0000-000000000000');
