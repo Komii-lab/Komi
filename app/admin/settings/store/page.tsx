@@ -479,7 +479,7 @@ function StoreSettingsContent() {
               rel="noreferrer"
               className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer"
             >
-              <MessageCircle size={16} />
+              <Image src="/Wspicono.png" alt="WhatsApp" width={18} height={18} className="w-4 h-4 object-contain shrink-0" />
               <span>Solicitar Activación por WhatsApp</span>
             </a>
             <Link
@@ -666,7 +666,7 @@ function StoreSettingsContent() {
                     Número de WhatsApp para Pedidos *
                   </label>
                   <div className="flex items-center bg-stone-950 border border-stone-800 rounded-xl px-3 py-2 text-xs">
-                    <MessageCircle size={15} className="text-emerald-400 mr-2 shrink-0" />
+                    <Image src="/Wspicono.png" alt="WhatsApp" width={16} height={16} className="w-4 h-4 object-contain mr-2 shrink-0" />
                     <input
                       type="tel"
                       required

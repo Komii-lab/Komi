@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import Navbar from "@/components/shared/Navbar";
 import { Toast } from "@/components/ui/Toast";
+import { KomiDialog } from "@/components/ui/KomiDialog";
 import { GlobalCartDrawer } from "@/components/shared/GlobalCartDrawer";
 import { useProductStore } from "@/lib/stores/products";
 
@@ -33,15 +34,14 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
                    pathname?.startsWith('/delivery/checkout') ||
                    pathname?.startsWith('/demos');
 
-  const isMenu = pathname === '/menu';
-  
   return (
     <>
       {!noNavbar && <Navbar />}
-      <main className={noNavbar || isHome ? '' : `pb-20 md:pb-0 ${isMenu ? '' : 'md:pt-16'}`}>
+      <main className={noNavbar || isHome ? '' : 'pb-20 md:pb-0 md:pt-16'}>
         {children}
       </main>
       <Toast />
+      <KomiDialog />
       {!isHome && !isKomiStore && !isInternalApp && <GlobalCartDrawer />}
     </>
   );

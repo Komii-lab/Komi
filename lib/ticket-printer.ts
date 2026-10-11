@@ -1050,7 +1050,7 @@ ${itemsList}
 💰 *TOTAL PAGADO: S/ ${Number(data.total).toFixed(2)}*
 💳 *Método de Pago:* ${data.paymentMethod || "Efectivo"}
 ━━━━━━━━━━━━━━━━━━━━━━
-¡Muchas gracias por su preferencia! 🙏✨`;
+¡Muchas gracias por su preferencia! 🙏`;
 }
 
 /**

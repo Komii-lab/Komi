@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
 import {
   ShieldAlert,
@@ -250,7 +251,7 @@ export default function SubscriptionBlockedModal({
             rel="noopener noreferrer"
             className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-sm transition-all shadow-lg shadow-emerald-500/20 active:scale-98 cursor-pointer"
           >
-            <Phone size={17} />
+            <Image src="/Wspicono.png" alt="WhatsApp" width={18} height={18} className="w-[18px] h-[18px] object-contain shrink-0" />
             <span>Contactar Soporte para Renovar / Reactivar</span>
             <ExternalLink size={14} className="opacity-75" />
           </a>

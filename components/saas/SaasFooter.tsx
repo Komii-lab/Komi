@@ -56,7 +56,7 @@ export default function SaasFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/menu" className="hover:text-orange-400 transition-colors flex items-center gap-1.5">
+                <Link href="/t/quebravazo" className="hover:text-orange-400 transition-colors flex items-center gap-1.5">
                   <Store className="w-3.5 h-3.5 text-neutral-500" />
                   Carta Digital QR
                 </Link>

@@ -20,7 +20,6 @@ import {
   ChevronDown,
   Menu,
   X,
-  Sparkles,
   ExternalLink,
   Receipt,
   Image as ImageIcon,

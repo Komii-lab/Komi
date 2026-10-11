@@ -14,6 +14,7 @@ export interface Product {
   category_slug?: string; // Slug de la categoría local mapeada
   charges_taper?: boolean; // Si este producto cobra táper/empaque (+S/ 1.00)
   send_to_kitchen?: boolean; // Si se despacha a la cocina o comanda directa
+  is_addon?: boolean; // Si este producto es un adicional / salsa / extra para completar pedidos
   description?: string;
   stock: number;
   featured?: boolean;  // Producto destacado

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { 
   Layers, 
   Plus, 
@@ -13,7 +14,6 @@ import {
   Building2, 
   Package, 
   DollarSign, 
-  Sparkles,
   AlertTriangle,
   Smartphone,
   ChefHat,
@@ -1123,7 +1123,7 @@ export default function PlansSection() {
                         })}
                         className="rounded text-emerald-500 shrink-0"
                       />
-                      <MessageCircle size={15} className="shrink-0" />
+                      <Image src="/Wspicono.png" alt="WhatsApp" width={16} height={16} className="w-4 h-4 object-contain shrink-0" />
                       <span className="text-xs font-medium">Soporte WhatsApp</span>
                     </label>
                   </div>

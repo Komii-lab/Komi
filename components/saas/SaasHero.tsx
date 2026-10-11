@@ -168,7 +168,7 @@ export default function SaasHero() {
                   href={
                     activeTab === 'waiter' ? '/waiter' :
                     activeTab === 'chef' ? '/chef' :
-                    activeTab === 'menu' ? '/menu' : '/owner'
+                    activeTab === 'menu' ? '/t/quebravazo' : '/owner'
                   }
                   className="text-xs font-semibold text-orange-400 hover:text-orange-300 flex items-center gap-1 hover:underline shrink-0"
                 >
@@ -363,7 +363,7 @@ export default function SaasHero() {
                   </ul>
                   <div className="pt-2">
                     <Link
-                      href="/menu"
+                      href="/t/quebravazo"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm shadow-md transition-colors"
                     >
                       <span>Ver Carta QR Digital</span>

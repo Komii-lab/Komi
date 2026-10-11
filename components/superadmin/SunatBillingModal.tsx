@@ -5,7 +5,6 @@ import {
   Receipt, 
   Building2, 
   FileText, 
-  Sparkles, 
   Search, 
   Loader2, 
   Eye, 
@@ -432,7 +431,7 @@ export default function SunatBillingModal({
             {/* SECCIÓN 3: CONECTOR PSE Y MODO */}
             <div className="p-4 rounded-2xl bg-stone-950/60 border border-stone-800/80 space-y-3">
               <h3 className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-                <Sparkles size={15} className="text-purple-400" />
+                <FileText size={15} className="text-purple-400" />
                 3. Entorno de Emisión y Proveedor PSE
               </h3>
 

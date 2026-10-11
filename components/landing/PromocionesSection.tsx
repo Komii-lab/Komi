@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { Percent, Gift, Clock, Sparkles } from "lucide-react";
+import { Percent, Gift, Clock } from "lucide-react";
 import { Product } from "@/types";
 import { useCartStore } from "@/lib/stores/cart";
 import { useToastStore } from "@/lib/stores/toast";
@@ -138,7 +138,7 @@ export default function PromocionesSection({ products }: PromocionesSectionProps
                 <p className="text-white font-bold text-lg">Tiempo limitado</p>
               </div>
               <button className="bg-white text-amber-700 hover:bg-amber-50 px-8 py-4 rounded-full font-bold text-lg transition-all duration-300 hover:scale-105 shadow-xl flex items-center gap-2">
-                <Sparkles className="w-5 h-5" />
+                <Percent className="w-5 h-5" />
                 Pedir Ahora
               </button>
             </div>

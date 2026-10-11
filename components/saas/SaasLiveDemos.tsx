@@ -56,7 +56,7 @@ export default function SaasLiveDemos() {
       badgeColor: "bg-amber-500/20 text-amber-400 border-amber-500/30",
       title: "Menú Digital & Delivery Propio",
       desc: "Observa la tienda online y carta QR interactiva que ven los clientes finales para pedir en el salón o solicitar delivery con Yape/Plin.",
-      href: "/menu",
+      href: "/t/quebravazo",
       icon: Store,
       color: "from-amber-600 to-orange-600",
       stats: "0% comisiones de intermediarios",

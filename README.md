@@ -24,7 +24,7 @@ Web app para restaurantes en Next.js con 3 modos: delivery (e-commerce), waiter 
 
 1. **Modo Delivery (Clientes)**: `http://localhost:3000/`
 2. **Modo Waiter (Meseros)**: `http://localhost:3000/waiter`
-3. **Modo Menu (Carta Digital)**: `http://localhost:3000/menu`
+3. **Modo Tienda Online / Carta Digital**: `http://localhost:3000/t/quebravazo`
 
 ## 📋 Uso del Sistema de Meseros
 

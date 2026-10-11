@@ -11,7 +11,6 @@ import {
   QrCode,
   Coins,
   Loader2,
-  Sparkles,
   ArrowRight,
   ShieldCheck,
   Smartphone,

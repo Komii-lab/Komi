@@ -9,8 +9,8 @@ export function PwaRegistration() {
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
 
-  // No mostrar el banner de instalación en las páginas de tienda online de los negocios (/t/*, /menu)
-  const isStorefront = pathname?.startsWith("/t/") || pathname === "/menu" || pathname?.startsWith("/menu/");
+  // No mostrar el banner de instalación en las páginas de tienda online de los negocios (/t/*)
+  const isStorefront = pathname?.startsWith("/t/");
 
   useEffect(() => {
     // 1. Registrar Service Worker
@@ -32,7 +32,7 @@ export function PwaRegistration() {
       if (typeof window !== "undefined" && localStorage.getItem("pwa_dismissed") === "true") {
         return;
       }
-      if (!window.location.pathname.startsWith("/t/") && !window.location.pathname.startsWith("/menu")) {
+      if (!window.location.pathname.startsWith("/t/")) {
         setShowInstallBanner(true);
       }
     };

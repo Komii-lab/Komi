@@ -18,7 +18,7 @@ import {
   ExternalLink,
   ArrowRight,
   Clock,
-  Sparkles,
+  Utensils,
   AlertCircle,
   BadgeCheck,
   Share2,
@@ -31,12 +31,17 @@ import {
   ChevronRight,
   Info,
   CheckCircle2,
+  QrCode,
+  Download,
+  ChevronDown,
 } from "lucide-react";
+import QRCode from "qrcode";
 import { Product } from "@/types";
 import { useCartStore } from "@/lib/stores/cart";
 import { fetchProducts } from "@/lib/api/products";
 import { getTenantBySlug } from "@/lib/tenant";
 import { getDistrictsForProvince } from "@/lib/constants/peru-locations";
+import { komiAlert } from "@/lib/stores/dialog";
 
 interface KomiStorefrontProps {
   slug?: string;
@@ -290,7 +295,30 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
   const [selectedCategory, setSelectedCategory] = useState<string>("TODOS");
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [selectedProductDetail, setSelectedProductDetail] = useState<Product | null>(null);
+  const [detailQuantity, setDetailQuantity] = useState(1);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [isAddonsExpanded, setIsAddonsExpanded] = useState(false);
+
+  // Estados para Código QR
+  const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState<string>("");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const targetUrl = window.location.href;
+      QRCode.toDataURL(targetUrl, {
+        width: 360,
+        margin: 2,
+        color: {
+          dark: "#000000",
+          light: "#ffffff",
+        },
+        errorCorrectionLevel: "M",
+      })
+        .then((url) => setQrDataUrl(url))
+        .catch((err) => console.error("Error al generar código QR:", err));
+    }
+  }, [slug]);
 
   // Formulario de Checkout
   const [customerName, setCustomerName] = useState("");
@@ -379,10 +407,12 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       return Boolean(config.charges_taper);
     }
 
-    // 4. Heurística de respaldo: bebidas exentas, platos/comida cobran táper
+    // 4. Heurística de respaldo: bebidas, adicionales y salsas exentas; platos principales cobran táper
     const titleText = (item.title || fullProd?.title || "").toLowerCase();
     const checkText = `${catSlug} ${catName} ${titleText}`;
     const isBeverage = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino/i.test(checkText);
+    const isAddonOrSauce = /adicional|salsa|extra|crema|topping|guarnici[oó]n/i.test(checkText);
+    if (isBeverage || isAddonOrSauce) return false;
     return !isBeverage;
   };
 
@@ -399,6 +429,31 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       taperCost: count * 1.0, // S/ 1.00 por táper/envase
     };
   }, [cartItems, categoriesMap, products]);
+
+  // Lista de adicionales y salsas disponibles para compra o selección con check
+  const availableAddons = useMemo(() => {
+    return products.filter((p) => {
+      if (p.is_active === false) return false;
+      if (p.is_addon !== undefined) return Boolean(p.is_addon);
+      const cat = (p.category || "").toLowerCase().trim();
+      const title = (p.title || "").toLowerCase().trim();
+      return (
+        cat === "adicionales" ||
+        cat === "salsas adicionales" ||
+        cat === "salsas" ||
+        cat === "extras" ||
+        title.startsWith("adicional ") ||
+        title.startsWith("salsa adicional")
+      );
+    });
+  }, [products]);
+
+  // Total de unidades de adicionales actualmente en el carrito
+  const selectedAddonsCount = useMemo(() => {
+    return cartItems
+      .filter((ci) => availableAddons.some((addon) => addon.id === ci.id))
+      .reduce((acc, curr) => acc + curr.quantity, 0);
+  }, [cartItems, availableAddons]);
 
   // Extracción de categorías ordenadas (de último al primero / orden invertido)
   const categories = useMemo(() => {
@@ -489,18 +544,35 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
   const handleSendWhatsAppOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!storeConfig.isOpen) {
-      alert("El establecimiento se encuentra en pausa temporal y no está aceptando pedidos online en este momento.");
+      await komiAlert({
+        title: "Establecimiento en pausa",
+        message: "El establecimiento se encuentra en pausa temporal y no está aceptando pedidos online en este momento. Por favor comunícate directamente por teléfono o intenta más tarde.",
+        type: "warning",
+        badge: "TIENDA EN PAUSA",
+      });
       return;
     }
     if (cartItems.length === 0) return;
 
     if (!customerName.trim()) {
-      alert("Por favor ingresa tu nombre completo.");
+      await komiAlert({
+        title: "Nombre requerido",
+        message: "Por favor ingresa tu nombre completo para identificar tu pedido al recibirlo.",
+        type: "warning",
+        badge: "CAMPO OBLIGATORIO",
+        confirmText: "Completar nombre",
+      });
       return;
     }
 
     if (deliveryType === "delivery" && !address.trim()) {
-      alert("Por favor ingresa tu dirección de entrega.");
+      await komiAlert({
+        title: "Dirección requerida",
+        message: "Por favor indícanos tu calle, número o punto de entrega para el motorizado de delivery.",
+        type: "warning",
+        badge: "MODALIDAD DELIVERY",
+        confirmText: "Ingresar dirección",
+      });
       return;
     }
 
@@ -631,7 +703,12 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       setIsCheckoutOpen(false);
     } catch (err) {
       console.error("Error creating order:", err);
-      alert("Hubo un problema al procesar el pedido. Por favor intenta nuevamente.");
+      await komiAlert({
+        title: "Error al procesar pedido",
+        message: "Hubo un inconveniente temporal de conexión al procesar el pedido. Por favor intenta de nuevo.",
+        type: "danger",
+        badge: "ERROR DE CONEXIÓN",
+      });
     } finally {
       setIsSubmitting(false);
     }
@@ -662,7 +739,13 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 rel="noreferrer"
                 className="w-full inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-95 text-white font-bold text-xs transition shadow-lg shadow-emerald-600/30 cursor-pointer"
               >
-                <MessageCircle size={16} />
+                <Image
+                  src="/Wspicono.png"
+                  alt="WhatsApp"
+                  width={20}
+                  height={20}
+                  className="w-5 h-5 object-contain shrink-0"
+                />
                 <span>Contactar por WhatsApp</span>
               </a>
             </div>
@@ -715,6 +798,17 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
           {/* Acciones de Cabecera */}
           <div className="flex items-center gap-2 shrink-0">
+            {/* Botón Código QR */}
+            <button
+              type="button"
+              onClick={() => setIsQrModalOpen(true)}
+              title="Ver o descargar código QR de la tienda"
+              className="p-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white border border-stone-800 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
+            >
+              <QrCode size={14} className="text-amber-400" />
+              <span className="hidden sm:inline text-[11px]">Código QR</span>
+            </button>
+
             {/* Botón Compartir */}
             <button
               type="button"
@@ -1025,71 +1119,142 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
       {/* 6. MODAL DE DETALLE DE PRODUCTO (Al hacer clic en la foto o título) */}
       {selectedProductDetail && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-150">
           <div
-            className="w-full max-w-sm bg-stone-900 border border-stone-800 rounded-3xl overflow-hidden shadow-2xl relative"
+            className="w-full max-w-sm sm:max-w-md bg-stone-900 border border-stone-800 rounded-3xl overflow-hidden shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] relative animate-in zoom-in-95 duration-150 flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
+            {/* Ambient Radial Top Glow */}
+            <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-40 bg-gradient-to-b from-amber-500/15 via-transparent to-transparent rounded-full blur-2xl pointer-events-none" />
+
+            {/* Botón Cerrar (X) Estilizado */}
             <button
+              type="button"
               onClick={() => setSelectedProductDetail(null)}
-              className="absolute top-3 right-3 z-10 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center hover:bg-black transition-colors cursor-pointer"
+              className="absolute top-3.5 right-3.5 z-20 w-9 h-9 rounded-full bg-stone-950/70 hover:bg-stone-900 text-stone-300 hover:text-white flex items-center justify-center backdrop-blur-md border border-white/10 transition-all shadow-lg active:scale-95 cursor-pointer"
             >
-              <X size={16} />
+              <X size={17} />
             </button>
 
-            <div className="relative aspect-video w-full bg-stone-950">
+            {/* Imagen del Producto con Overlay Vignette */}
+            <div className="relative aspect-[16/10] w-full bg-stone-950 overflow-hidden">
               <Image
                 src={selectedProductDetail.image || "/menú.webp"}
                 alt={selectedProductDetail.title}
                 fill
-                className="object-cover"
+                className="object-cover transition-transform duration-500 hover:scale-105"
                 unoptimized
               />
+              <div className="absolute inset-0 bg-gradient-to-t from-stone-900 via-transparent to-black/20" />
+              <div className="absolute bottom-3 left-4 flex items-center gap-2 flex-wrap">
+                <span className="text-[10px] px-2.5 py-1 rounded-full bg-amber-500/90 text-stone-950 font-black uppercase tracking-wider shadow-md">
+                  {selectedProductDetail.category || "General"}
+                </span>
+                {isProductChargingTaper(selectedProductDetail) ? (
+                  <span className="text-[10px] px-2.5 py-1 rounded-full bg-stone-950/80 text-amber-300 font-bold border border-amber-500/30 backdrop-blur-xs">
+                    🥡 Envase +S/ 1.00
+                  </span>
+                ) : (
+                  <span className="text-[10px] px-2.5 py-1 rounded-full bg-stone-950/80 text-stone-300 font-medium border border-stone-800 backdrop-blur-xs">
+                    Exento de táper
+                  </span>
+                )}
+              </div>
             </div>
 
-            <div className="p-5 space-y-4">
+            <div className="p-5 sm:p-6 space-y-4">
               <div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[10px] text-amber-400 font-bold uppercase tracking-wider">
-                    {selectedProductDetail.category || "General"}
-                  </span>
-                  {isProductChargingTaper(selectedProductDetail) ? (
-                    <span className="text-[9px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 font-bold border border-amber-500/30">
-                      🥡 Envase +S/ 1.00
-                    </span>
-                  ) : (
-                    <span className="text-[9px] px-2 py-0.5 rounded-full bg-stone-800 text-stone-400 font-medium">
-                      Exento de táper
-                    </span>
-                  )}
-                </div>
-                <h3 className="text-lg font-black text-white mt-1">
+                <h3 className="text-xl font-black text-white tracking-tight leading-snug">
                   {selectedProductDetail.title}
                 </h3>
-                <p className="text-xs text-stone-400 mt-1 leading-relaxed">
-                  {selectedProductDetail.description || "Delicioso plato preparado con ingredientes frescos y seleccionados."}
+                <p className="text-xs sm:text-sm text-stone-300 mt-1.5 leading-relaxed">
+                  {selectedProductDetail.description || "Delicioso plato preparado con ingredientes frescos y seleccionados bajo el estándar del chef."}
                 </p>
               </div>
 
-              <div className="pt-3 border-t border-stone-800 flex items-center justify-between">
+              {/* Sugerencias de Adicionales y Salsas en el detalle */}
+              {availableAddons.length > 0 &&
+                !selectedProductDetail.title.toLowerCase().startsWith("adicional") &&
+                !selectedProductDetail.title.toLowerCase().startsWith("salsa") && (
+                  <div className="pt-3 border-t border-stone-800/80 space-y-2">
+                    <span className="text-[11px] font-bold text-stone-300 flex items-center gap-1.5">
+                      <Utensils size={13} className="text-amber-400" />
+                      ¿Deseas agregar alguna salsa o adicional?
+                    </span>
+                    <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                      {availableAddons.slice(0, 8).map((addon) => {
+                        const inCart = cartItems.find((ci) => ci.id === addon.id);
+                        const cleanTitle = addon.title.replace(/^adicional\s+/i, "");
+                        return (
+                          <button
+                            key={addon.id}
+                            type="button"
+                            onClick={() => addItem(addon)}
+                            className="shrink-0 px-3 py-1.5 rounded-xl bg-stone-950 hover:bg-stone-800 text-stone-300 hover:text-white border border-stone-800 hover:border-amber-500/40 text-[11px] font-semibold flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer shadow-xs"
+                          >
+                            <Plus size={11} className="text-amber-400" />
+                            <span>{cleanTitle}</span>
+                            <span className="text-amber-400 font-bold">
+                              +S/ {(Number(addon.price) || 0).toFixed(2)}
+                            </span>
+                            {inCart && (
+                              <span className="w-4 h-4 rounded-full bg-emerald-500/20 text-emerald-400 text-[9px] font-black flex items-center justify-center border border-emerald-500/30">
+                                {inCart.quantity}
+                              </span>
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+              {/* Footer con Selector de Cantidad y Botón Añadir */}
+              <div className="pt-4 border-t border-stone-800 flex items-center justify-between gap-3">
                 <div>
-                  <span className="text-[10px] text-stone-400 block uppercase">Precio</span>
-                  <span className="text-lg font-black text-amber-400">
+                  <span className="text-[10px] text-stone-400 block uppercase font-bold tracking-wider">Precio Unitario</span>
+                  <span className="text-xl font-black text-amber-400">
                     S/ {(Number(selectedProductDetail.price) || 0).toFixed(2)}
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    addItem(selectedProductDetail);
-                    setSelectedProductDetail(null);
-                  }}
-                  className="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs flex items-center gap-1.5 transition-all shadow-md active:scale-95 cursor-pointer"
-                >
-                  <Plus size={15} />
-                  <span>Añadir al Carrito</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {/* Control de cantidad en modal */}
+                  <div className="flex items-center bg-stone-950 border border-stone-800 rounded-xl p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => setDetailQuantity((q) => Math.max(1, q - 1))}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                    >
+                      <Minus size={14} />
+                    </button>
+                    <span className="w-7 text-center text-xs font-black text-white">
+                      {detailQuantity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDetailQuantity((q) => q + 1)}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-stone-400 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                    >
+                      <Plus size={14} />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      for (let i = 0; i < detailQuantity; i++) {
+                        addItem(selectedProductDetail);
+                      }
+                      setSelectedProductDetail(null);
+                      setDetailQuantity(1);
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-stone-950 font-black text-xs uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-lg shadow-amber-500/20 active:scale-95 cursor-pointer"
+                  >
+                    <ShoppingCart size={15} />
+                    <span>Añadir ({detailQuantity})</span>
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1106,8 +1271,14 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             {/* Header del Carrito */}
             <div className="px-4 sm:px-6 py-3.5 border-b border-stone-800 flex items-center justify-between bg-stone-950/90 flex-shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
-                  <MessageCircle size={17} />
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 p-1">
+                  <Image
+                    src="/Wspicono.png"
+                    alt="WhatsApp"
+                    width={20}
+                    height={20}
+                    className="w-5 h-5 object-contain"
+                  />
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -1207,6 +1378,139 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                       })}
                     </div>
                   </div>
+
+                  {/* 1.1 Desplegable Extensible de Adicionales y Salsas (Con Selección por Check) */}
+                  {availableAddons.length > 0 && (
+                    <div className="rounded-2xl border border-stone-800/80 bg-stone-950/80 overflow-hidden transition-all duration-200">
+                      <button
+                        type="button"
+                        onClick={() => setIsAddonsExpanded((prev) => !prev)}
+                        className="w-full p-2.5 sm:p-3 flex items-center justify-between text-left hover:bg-stone-900/50 transition-colors cursor-pointer select-none"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                            <Utensils size={14} />
+                          </div>
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-bold text-white">
+                                ¿Deseas agregar adicionales o salsas?
+                              </span>
+                              {selectedAddonsCount > 0 && (
+                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                  {selectedAddonsCount} en orden
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[10px] sm:text-[11px] text-stone-400 truncate mt-0.5">
+                              {isAddonsExpanded
+                                ? "Marca los checks de los adicionales que deseas añadir"
+                                : "Toca para extender y elegir con check (huevo, queso, salsas...)"}
+                            </p>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0 pl-2">
+                          <span className="text-[11px] text-amber-400 font-semibold hidden xs:inline">
+                            {isAddonsExpanded ? "Cerrar" : "Extender"}
+                          </span>
+                          <div
+                            className={`w-6 h-6 rounded-lg bg-stone-900 border border-stone-800 text-stone-400 flex items-center justify-center transition-transform duration-200 ${
+                              isAddonsExpanded ? "rotate-180 text-amber-400" : ""
+                            }`}
+                          >
+                            <ChevronDown size={14} />
+                          </div>
+                        </div>
+                      </button>
+
+                      {/* Lista desplegada con checkboxes / checks */}
+                      {isAddonsExpanded && (
+                        <div className="p-2.5 pt-0 border-t border-stone-800/80 animate-in fade-in duration-150">
+                          <div className="max-h-56 overflow-y-auto space-y-1.5 pt-2 pr-1 divide-y divide-stone-900/60 scrollbar-thin scrollbar-thumb-stone-800">
+                            {availableAddons.map((addon) => {
+                              const cartItem = cartItems.find((ci) => ci.id === addon.id);
+                              const isChecked = Boolean(cartItem && cartItem.quantity > 0);
+                              const qty = cartItem?.quantity || 0;
+                              const cleanTitle = addon.title.replace(/^adicional\s+/i, "");
+
+                              return (
+                                <div
+                                  key={addon.id}
+                                  onClick={() => {
+                                    if (isChecked) {
+                                      updateQuantity(addon.id, 0);
+                                    } else {
+                                      addItem(addon);
+                                    }
+                                  }}
+                                  className={`first:pt-0 pt-1.5 p-2 rounded-xl flex items-center justify-between gap-2.5 transition-all cursor-pointer border ${
+                                    isChecked
+                                      ? "bg-amber-500/10 border-amber-500/40 text-white shadow-xs shadow-amber-500/5"
+                                      : "bg-stone-900/40 hover:bg-stone-900 border-stone-800/60 text-stone-300"
+                                  }`}
+                                >
+                                  {/* Checkbox y Nombre */}
+                                  <div className="flex items-center gap-2.5 min-w-0">
+                                    <div
+                                      className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                                        isChecked
+                                          ? "bg-amber-500 border-amber-500 text-black font-black"
+                                          : "bg-stone-950 border-stone-700 text-transparent"
+                                      }`}
+                                    >
+                                      <Check size={13} strokeWidth={3} />
+                                    </div>
+
+                                    <div className="min-w-0">
+                                      <p className="text-xs font-semibold leading-tight truncate">
+                                        {cleanTitle}
+                                      </p>
+                                      <span className="text-[11px] font-bold text-amber-400">
+                                        +S/ {(Number(addon.price) || 0).toFixed(2)}
+                                      </span>
+                                    </div>
+                                  </div>
+
+                                  {/* Controles de Cantidad cuando está marcado */}
+                                  {isChecked ? (
+                                    <div
+                                      onClick={(e) => e.stopPropagation()}
+                                      className="flex items-center gap-1 bg-stone-950 rounded-lg p-0.5 border border-stone-800 shrink-0"
+                                    >
+                                      <button
+                                        type="button"
+                                        onClick={() => updateQuantity(addon.id, qty - 1)}
+                                        className="w-5 h-5 rounded bg-stone-800 hover:bg-stone-700 text-white flex items-center justify-center cursor-pointer text-xs"
+                                        title="Restar cantidad"
+                                      >
+                                        <Minus size={11} />
+                                      </button>
+                                      <span className="text-xs font-bold text-amber-400 px-1.5 min-w-[16px] text-center">
+                                        {qty}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() => updateQuantity(addon.id, qty + 1)}
+                                        className="w-5 h-5 rounded bg-stone-800 hover:bg-stone-700 text-white flex items-center justify-center cursor-pointer text-xs"
+                                        title="Sumar cantidad"
+                                      >
+                                        <Plus size={11} />
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <span className="text-[10px] text-stone-500 font-semibold px-2 py-0.5 rounded bg-stone-800/60 border border-stone-800 shrink-0">
+                                      Elegir
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {/* 2. Desglose de Totales */}
                   <div className="p-3 rounded-2xl bg-stone-950/90 border border-stone-800/80 space-y-1.5 text-xs">
@@ -1353,7 +1657,13 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                         disabled={isSubmitting}
                         className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.99] text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-50"
                       >
-                        <MessageCircle size={18} className="fill-white" />
+                        <Image
+                          src="/Wspicono.png"
+                          alt="WhatsApp"
+                          width={22}
+                          height={22}
+                          className="w-5 h-5 object-contain shrink-0"
+                        />
                         <span>
                           {isSubmitting
                             ? "Abriendo WhatsApp..."
@@ -1451,8 +1761,15 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                       </div>
 
                       <div>
-                        <label className="block text-[11px] font-semibold text-stone-400 mb-1">
-                          WhatsApp / Celular *
+                        <label className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-400 mb-1">
+                          <Image
+                            src="/Wspicono.png"
+                            alt="WhatsApp"
+                            width={13}
+                            height={13}
+                            className="w-3.5 h-3.5 object-contain shrink-0"
+                          />
+                          <span>WhatsApp / Celular *</span>
                         </label>
                         <input
                           type="tel"
@@ -1570,32 +1887,139 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
       {/* 8. CONFIRMACIÓN DE PEDIDO ENVIADO */}
       {completedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-sm bg-stone-900 border border-stone-800 rounded-3xl p-6 text-center space-y-4 shadow-2xl">
-            <div className="w-16 h-16 rounded-full bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 flex items-center justify-center mx-auto">
-              <CheckCircle2 size={36} />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="w-full max-w-sm bg-stone-900 border border-stone-800 rounded-3xl p-6 sm:p-7 text-center space-y-4 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] relative overflow-hidden animate-in zoom-in-95 duration-200">
+            {/* Ambient Radial Top Glow */}
+            <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-40 bg-gradient-to-b from-emerald-500/20 via-transparent to-transparent rounded-full blur-2xl pointer-events-none" />
+
+            <div className="w-16 h-16 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center mx-auto shadow-lg shadow-emerald-500/10 relative z-10 p-3">
+              <Image
+                src="/Wspicono.png"
+                alt="WhatsApp"
+                width={40}
+                height={40}
+                className="w-10 h-10 object-contain"
+              />
             </div>
 
-            <div>
-              <h3 className="text-xl font-black text-white">¡Pedido enviado a WhatsApp!</h3>
+            <div className="relative z-10">
+              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 inline-block mb-1">
+                PEDIDO REGISTRADO
+              </span>
+              <h3 className="text-xl font-black text-white tracking-tight">¡Pedido enviado a WhatsApp!</h3>
               <p className="text-xs text-stone-400 mt-1">
                 Orden registrada exitosamente con el código{" "}
-                <span className="font-bold text-amber-400">#{completedOrder.id}</span>
+                <span className="font-bold text-amber-400 font-mono">#{completedOrder.id}</span>
               </p>
             </div>
 
-            <div className="p-3 bg-stone-950 rounded-2xl border border-stone-800 text-xs text-stone-300 text-left space-y-1">
-              <p>• Hemos abierto WhatsApp con tu pedido ya armado.</p>
-              <p>• Presiona "Enviar" en WhatsApp para que el local prepare tu orden.</p>
+            <div className="p-3.5 bg-stone-950/80 rounded-2xl border border-stone-800 text-xs text-stone-300 text-left space-y-1.5 leading-relaxed">
+              <p className="flex items-start gap-2">
+                <span className="text-amber-400 font-bold">•</span>
+                <span>Se abrió WhatsApp con el detalle de tu orden generado automáticamente.</span>
+              </p>
+              <p className="flex items-start gap-2">
+                <span className="text-emerald-400 font-bold">•</span>
+                <span>Presiona <strong>&quot;Enviar&quot;</strong> en el chat para que el local empiece a preparar tu comida.</span>
+              </p>
             </div>
 
             <button
               type="button"
               onClick={() => setCompletedOrder(null)}
-              className="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs uppercase tracking-wider transition-colors cursor-pointer"
+              className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-stone-950 font-black text-xs uppercase tracking-wider transition-all active:scale-95 cursor-pointer shadow-lg shadow-amber-500/20"
             >
-              Volver a la tienda
+              Seguir Explorando la Carta
             </button>
+          </div>
+        </div>
+      )}
+
+      {/* 9. MODAL DE CÓDIGO QR DE LA TIENDA */}
+      {isQrModalOpen && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-150"
+          onClick={() => setIsQrModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-stone-900 border border-stone-800 rounded-3xl p-6 sm:p-7 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] relative text-center space-y-4 animate-in zoom-in-95 duration-150 overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Ambient Radial Top Glow */}
+            <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-40 bg-gradient-to-b from-amber-500/20 via-transparent to-transparent rounded-full blur-2xl pointer-events-none" />
+
+            {/* Botón Cerrar */}
+            <button
+              type="button"
+              onClick={() => setIsQrModalOpen(false)}
+              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-stone-800/90 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer border border-stone-700/60"
+            >
+              <X size={15} />
+            </button>
+
+            {/* Header del QR */}
+            <div className="flex flex-col items-center gap-2 pt-1 relative z-10">
+              <div className="w-14 h-14 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shadow-lg shadow-amber-500/10">
+                <QrCode size={28} />
+              </div>
+              <div>
+                <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/25 inline-block mb-1">
+                  Komi Carta Digital
+                </span>
+                <h3 className="text-base sm:text-lg font-black text-white tracking-tight">
+                  {storeConfig.name}
+                </h3>
+                <p className="text-xs text-stone-400 mt-0.5">
+                  Escanea para entrar a la carta digital desde tu celular
+                </p>
+              </div>
+            </div>
+
+            {/* Contenedor del Código QR */}
+            <div className="bg-white p-4 rounded-2xl shadow-2xl inline-block mx-auto border-4 border-stone-800/80">
+              {qrDataUrl ? (
+                <img
+                  src={qrDataUrl}
+                  alt={`Código QR ${storeConfig.name}`}
+                  className="w-52 h-52 object-contain block mx-auto"
+                />
+              ) : (
+                <div className="w-52 h-52 flex items-center justify-center text-stone-400 text-xs">
+                  Generando código QR...
+                </div>
+              )}
+            </div>
+
+            {/* Botones de Acción: Descargar y Copiar */}
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              {qrDataUrl && (
+                <a
+                  href={qrDataUrl}
+                  download={`qr_${(storeConfig.slug || storeConfig.name || "tienda").replace(/[^a-zA-Z0-9]/g, "_")}.png`}
+                  className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-stone-950 font-black text-xs flex items-center justify-center gap-1.5 transition-all shadow-md shadow-amber-500/20 active:scale-95 cursor-pointer"
+                >
+                  <Download size={14} />
+                  <span>Descargar QR</span>
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="px-4 py-2.5 rounded-xl bg-stone-800/90 hover:bg-stone-700 text-stone-200 font-bold text-xs flex items-center justify-center gap-1.5 border border-stone-700 transition-all active:scale-95 cursor-pointer"
+              >
+                {copiedLink ? (
+                  <>
+                    <Check size={14} className="text-emerald-400" />
+                    <span className="text-emerald-400">¡Copiado!</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy size={14} />
+                    <span>Copiar Enlace</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

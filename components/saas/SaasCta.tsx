@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
-import { UtensilsCrossed, ArrowRight, Smartphone, MessageCircle } from "lucide-react";
+import Image from "next/image";
+import { UtensilsCrossed, ArrowRight, Smartphone } from "lucide-react";
 
 export default function SaasCta() {
   return (
@@ -40,7 +41,7 @@ export default function SaasCta() {
                 rel="noopener noreferrer"
                 className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-7 py-4 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-base border border-white/30 backdrop-blur-sm transition-all"
               >
-                <MessageCircle className="w-4 h-4" />
+                <Image src="/Wspicono.png" alt="WhatsApp" width={20} height={20} className="w-5 h-5 object-contain shrink-0" />
                 <span>Hablar con un Asesor por WhatsApp</span>
               </a>
             </div>

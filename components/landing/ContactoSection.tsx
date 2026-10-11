@@ -139,8 +139,8 @@ export default function ContactoSection() {
                   <Facebook className="w-6 h-6" />
                 </a>
                 <a href="https://wa.me/51946826535" target="_blank" rel="noopener noreferrer"
-                  className="bg-green-500 p-3 rounded-full hover:scale-110 transition-transform shadow-lg" aria-label="WhatsApp">
-                  <MessageCircle className="w-6 h-6" />
+                  className="bg-green-600/20 border border-green-500/30 p-2.5 rounded-full hover:scale-110 transition-transform shadow-lg flex items-center justify-center" aria-label="WhatsApp">
+                  <Image src="/Wspicono.png" alt="WhatsApp" width={24} height={24} className="w-6 h-6 object-contain" />
                 </a>
               </div>
             </div>

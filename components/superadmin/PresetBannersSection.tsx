@@ -13,7 +13,6 @@ import {
   Upload,
   Loader2,
   ExternalLink,
-  Sparkles,
   AlertCircle,
   Eye,
   EyeOff,

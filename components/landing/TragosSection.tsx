@@ -40,7 +40,7 @@ export default function TragosSection({ products }: TragosSectionProps) {
 
         <div className="text-center">
           <Link
-            href="/menu?tab=tragos"
+            href="/t/quebravazo"
             className="inline-flex items-center gap-2 bg-stone-800 hover:bg-stone-900 text-white px-8 py-4 rounded-full font-semibold transition-all duration-300 shadow-soft hover:shadow-lg hover:scale-105 active:scale-95"
           >
             Ver Todos los Tragos

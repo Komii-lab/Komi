@@ -63,6 +63,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
       volume_pricing: body.volume_pricing || [],
       presentations: body.presentations || [],
       ...(send_to_kitchen !== undefined ? { send_to_kitchen } : {}),
+      ...(body.is_addon !== undefined ? { is_addon: Boolean(body.is_addon) } : {}),
     };
 
     const updateData: Record<string, any> = {

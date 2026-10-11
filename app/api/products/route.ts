@@ -142,6 +142,19 @@ export async function GET(req: Request) {
             send_to_kitchen = true;
           }
 
+          const is_addon =
+            item.is_addon !== undefined
+              ? Boolean(item.is_addon)
+              : extra.is_addon !== undefined
+              ? Boolean(extra.is_addon)
+              : Boolean(
+                  (catName || '').toLowerCase().includes('adicional') ||
+                  (catName || '').toLowerCase().includes('salsa') ||
+                  (catName || '').toLowerCase().includes('extra') ||
+                  titleLower.startsWith('adicional') ||
+                  titleLower.startsWith('salsa adicional')
+                );
+
           return {
             id: item.ventify_id || item.id,
             sku: item.sku || item.ventify_id || item.id,
@@ -153,6 +166,7 @@ export async function GET(req: Request) {
             category_slug: catSlug,
             charges_taper,
             send_to_kitchen,
+            is_addon,
             description: item.description || '',
             stock: item.stock !== undefined && item.stock !== null ? Number(item.stock) : 50,
             featured: Boolean(item.is_featured),

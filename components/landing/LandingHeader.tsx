@@ -48,11 +48,8 @@ export default function LandingHeader() {
                 <Link href="/" onClick={() => setSidebarOpen(false)} className="block py-4 text-2xl font-black text-white uppercase tracking-widest hover:text-[#ff5722] transition-colors border-b border-white/5">
                   Inicio
                 </Link>
-                <Link href="/menu" onClick={() => setSidebarOpen(false)} className="block py-4 text-2xl font-black text-white uppercase tracking-widest hover:text-[#ff5722] transition-colors border-b border-white/5">
-                  Menú
-                </Link>
-                <Link href="/ubicanos" onClick={() => setSidebarOpen(false)} className="block py-4 text-2xl font-black text-white uppercase tracking-widest hover:text-[#ff5722] transition-colors border-b border-white/5">
-                  Ubícanos
+                <Link href="/t/quebravazo" onClick={() => setSidebarOpen(false)} className="block py-4 text-2xl font-black text-white uppercase tracking-widest hover:text-[#ff5722] transition-colors border-b border-white/5">
+                  Carta Digital
                 </Link>
               </div>
             </div>
@@ -105,7 +102,7 @@ export default function LandingHeader() {
             <span className="text-[9px] text-stone-500 font-bold tracking-[0.3em] uppercase mt-0.5">Restobar</span>
           </Link>
 
-          <Link href="/menu" className="px-4 py-2 bg-[#ff5722] hover:bg-orange-500 text-white text-xs font-bold tracking-[0.15em] uppercase rounded-xl border border-[#ff5722] hover:border-orange-500 transition-all shadow-lg shadow-orange-500/25 hover:shadow-orange-500/40 hover:-translate-y-0.5 active:scale-95">
+          <Link href="/t/quebravazo" className="px-4 py-2 bg-[#ff5722] hover:bg-orange-500 text-white text-xs font-bold tracking-[0.15em] uppercase rounded-xl border border-[#ff5722] hover:border-orange-500 transition-all shadow-lg shadow-orange-500/25 hover:shadow-orange-500/40 hover:-translate-y-0.5 active:scale-95">
             Carta
           </Link>
         </div>

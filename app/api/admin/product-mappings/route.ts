@@ -226,6 +226,17 @@ export async function GET(req: Request) {
       is_active: p.is_active ?? true,
       is_featured: p.is_featured ?? false,
       send_to_kitchen,
+      is_addon: p.is_addon !== undefined
+        ? Boolean(p.is_addon)
+        : extra.is_addon !== undefined
+        ? Boolean(extra.is_addon)
+        : Boolean(
+            (cat?.name || '').toLowerCase().includes('adicional') ||
+            (cat?.name || '').toLowerCase().includes('salsa') ||
+            (cat?.name || '').toLowerCase().includes('extra') ||
+            (p.title || '').toLowerCase().startsWith('adicional') ||
+            (p.title || '').toLowerCase().startsWith('salsa adicional')
+          ),
       is_mapped: !!p.category_id,
     };
   });
@@ -343,6 +354,7 @@ export async function POST(req: Request) {
         volume_pricing: item.volume_pricing || [],
         presentations: item.presentations || [],
         send_to_kitchen,
+        is_addon: item.is_addon !== undefined ? Boolean(item.is_addon) : false,
       };
 
       return {

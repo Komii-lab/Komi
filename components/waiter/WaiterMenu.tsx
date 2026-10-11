@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Product } from '@/types';
 import { ProductCard } from '@/components/shared/ProductCard';
-import { Search, Grid3x3, List, Sparkles, UtensilsCrossed } from 'lucide-react';
+import { Search, Grid3x3, List, UtensilsCrossed } from 'lucide-react';
 
 interface WaiterMenuProps {
   products: Product[];

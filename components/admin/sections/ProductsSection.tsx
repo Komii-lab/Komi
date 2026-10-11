@@ -23,12 +23,23 @@ import {
   LayoutGrid, 
   List, 
   CheckCircle2,
-  Utensils
+  Utensils,
+  Archive,
+  ImageIcon,
+  Images
 } from "lucide-react";
 import { createProduct, updateProduct, deleteProduct } from "@/lib/api/products";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useProductStore } from "@/lib/stores/products";
 import * as XLSX from "xlsx";
+import {
+  exportCatalogWithUrls,
+  exportCatalogWithEmbeddedImages,
+  exportCatalogZipPackage,
+  ExportImageMode,
+  ExportProgress,
+} from "@/lib/export/catalog-exporter";
+import { komiAlert, komiConfirm } from "@/lib/stores/dialog";
 
 interface Category {
   id: string;
@@ -89,6 +100,7 @@ interface ProductItem {
   is_active: boolean;
   is_featured: boolean;
   send_to_kitchen?: boolean;
+  is_addon?: boolean;
 }
 
 const DEFAULT_IMAGE_PLACEHOLDER = "";
@@ -148,6 +160,14 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     completed: false,
   });
 
+  // Estado del Modal de Exportación Avanzada
+  const [exportModalOpen, setExportModalOpen] = useState(false);
+  const [exportMode, setExportMode] = useState<ExportImageMode>('url_only');
+  const [exportOnlyActive, setExportOnlyActive] = useState(false);
+  const [exportOnlySelectedCategory, setExportOnlySelectedCategory] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
+
   // Horarios configurados en la Base de Datos (SIN horarios inventados)
   const [availableSchedules, setAvailableSchedules] = useState<{ id: string; menu_type: string; label: string; start_time?: string; end_time?: string }[]>([]);
   const [scheduleDropdownOpen, setScheduleDropdownOpen] = useState(false);
@@ -172,6 +192,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     is_active: true,
     is_featured: false,
     send_to_kitchen: true,
+    is_addon: false,
     volumeMinQty: "",
     volumePrice: "",
     volume_pricing: [] as { min_qty: number; price: number }[],
@@ -319,10 +340,15 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
   }, [products, categories]);
 
   // Abrir Modal para Crear
-  function handleOpenCreate() {
+  async function handleOpenCreate() {
     if (readOnly) return;
     if (isProductLimitReached) {
-      alert(`Has alcanzado el límite de ${maxProducts} productos en carta permitido por tu plan (${planInfo?.planName || 'Starter'}).\n\nPara agregar más platos, actualiza tu plan a Pro.`);
+      await komiAlert({
+        title: "Límite de carta alcanzado",
+        message: `Has alcanzado el límite de ${maxProducts} productos en carta permitido por tu plan actual (${planInfo?.planName || 'Starter'}).\n\nPara agregar más platos, actualiza tu plan a Pro o Enterprise.`,
+        type: "warning",
+        badge: "LÍMITE DE PLAN",
+      });
       return;
     }
     setEditingProduct(null);
@@ -346,6 +372,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       is_active: true,
       is_featured: false,
       send_to_kitchen: true,
+      is_addon: false,
       volumeMinQty: "",
       volumePrice: "",
       volume_pricing: [],
@@ -372,6 +399,16 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       ? Boolean(product.send_to_kitchen)
       : !isBeverageOrSnack;
 
+    const resolvedIsAddon = product.is_addon !== undefined
+      ? Boolean(product.is_addon)
+      : Boolean(
+          (product.category_name || '').toLowerCase().includes('adicional') ||
+          (product.category_name || '').toLowerCase().includes('salsa') ||
+          (product.category_name || '').toLowerCase().includes('extra') ||
+          (product.title || '').toLowerCase().startsWith('adicional') ||
+          (product.title || '').toLowerCase().startsWith('salsa adicional')
+        );
+
     setFormData({
       title: product.title || "",
       sku: product.sku || "",
@@ -390,6 +427,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       is_active: product.is_active,
       is_featured: product.is_featured,
       send_to_kitchen: resolvedSendToKitchen,
+      is_addon: resolvedIsAddon,
       volumeMinQty: "",
       volumePrice: "",
       volume_pricing: product.volume_pricing || [],
@@ -409,7 +447,12 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     if (!file) return;
 
     if (file.size > 10 * 1024 * 1024) {
-      alert("La imagen no debe superar los 10MB");
+      await komiAlert({
+        title: "Archivo muy pesado",
+        message: "La imagen no debe superar los 10MB para garantizar tiempos de carga rápidos en la carta digital.",
+        type: "warning",
+        badge: "TAMAÑO DE IMAGEN",
+      });
       return;
     }
 
@@ -546,6 +589,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
         is_active: formData.is_active,
         is_featured: formData.is_featured,
         send_to_kitchen: formData.send_to_kitchen,
+        is_addon: formData.is_addon,
         volume_pricing: formData.volume_pricing,
         presentations: formData.presentations,
       };
@@ -568,9 +612,15 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
 
   // Eliminar producto
   async function handleDelete(product: ProductItem) {
-    if (!window.confirm(`¿Estás seguro de que deseas eliminar "${product.title}"?`)) {
-      return;
-    }
+    const confirmed = await komiConfirm({
+      title: "¿Eliminar platillo?",
+      message: `¿Estás seguro de que deseas eliminar "${product.title}" de tu carta digital? Esta acción no se puede deshacer.`,
+      type: "danger",
+      confirmText: "Sí, Eliminar",
+      cancelText: "Conservar",
+      badge: "ELIMINAR PRODUCTO",
+    });
+    if (!confirmed) return;
 
     setSavingId(product.ventify_id);
     try {
@@ -578,54 +628,85 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       await fetchData();
       useProductStore.getState().refresh(tenantTarget);
     } catch (err: any) {
-      alert(err.message || "Error al eliminar producto");
+      await komiAlert({
+        title: "Error al eliminar",
+        message: err.message || "Ocurrió un error al intentar eliminar el producto.",
+        type: "danger",
+        badge: "ERROR DEL SERVIDOR",
+      });
     } finally {
       setSavingId(null);
     }
   }
 
-  // Exportar Excel (.xlsx compatible con cualquier otra cuenta y software de hoja de cálculo)
-  function handleExportExcel() {
+  // Abrir Modal de Exportación Avanzada
+  async function handleExportExcel() {
     if (products.length === 0) {
-      alert("No hay productos en la carta para exportar.");
+      await komiAlert({
+        title: "Carta vacía",
+        message: "No hay productos en la carta para exportar en este momento.",
+        type: "info",
+        badge: "CATÁLOGO VACÍO",
+      });
+      return;
+    }
+    setExportProgress(null);
+    setIsExporting(false);
+    setExportModalOpen(true);
+  }
+
+  // Ejecutar Exportación según el Modo Elegido
+  async function handleExecuteExport() {
+    let listToExport = [...products];
+    if (exportOnlyActive) {
+      listToExport = listToExport.filter((p) => p.is_active !== false);
+    }
+    if (exportOnlySelectedCategory && filterCategory !== "all") {
+      listToExport = listToExport.filter((p) => p.category_id === filterCategory);
+    }
+
+    if (listToExport.length === 0) {
+      await komiAlert({
+        title: "Sin productos coincidentes",
+        message: "No hay productos que coincidan con los filtros seleccionados para exportar.",
+        type: "info",
+        badge: "FILTRO VACÍO",
+      });
       return;
     }
 
-    const dataToExport = products.map((p) => ({
-      "Nombre": p.title,
-      "Precio": Number(p.price) || 0,
-      "Categoría": p.category_name || "General",
-      "Descripción": p.description || "",
-      "SKU": p.sku || "",
-      "Stock": p.stock ?? 25,
-      "Estado": p.is_active ? "Activo" : "Inactivo",
-      "Precio Costo": Number(p.cost_price) || 0,
-      "Enviar a Cocina": p.send_to_kitchen !== false ? "Sí" : "No",
-      "Imagen": p.image || "",
-    }));
-
-    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
-
-    // Ajustar anchos de columnas
-    worksheet["!cols"] = [
-      { wch: 32 }, // Nombre
-      { wch: 12 }, // Precio
-      { wch: 24 }, // Categoría
-      { wch: 35 }, // Descripción
-      { wch: 16 }, // SKU
-      { wch: 10 }, // Stock
-      { wch: 12 }, // Estado
-      { wch: 14 }, // Precio Costo
-      { wch: 16 }, // Enviar a Cocina
-      { wch: 30 }, // Imagen
-    ];
-
-    const workbook = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(workbook, worksheet, "Productos");
+    setIsExporting(true);
+    setExportProgress({ current: 0, total: listToExport.length, statusText: "Iniciando exportación..." });
 
     const dateStr = new Date().toISOString().slice(0, 10);
-    const fileName = `catalogo_productos_${dateStr}.xlsx`;
-    XLSX.writeFile(workbook, fileName);
+    const tenantSlugClean = (tenantTarget || "komi").replace(/[^a-zA-Z0-9]/g, "_");
+    const baseFilename = `catalogo_${tenantSlugClean}_${dateStr}`;
+
+    try {
+      if (exportMode === 'url_only') {
+        await exportCatalogWithUrls(listToExport, baseFilename);
+      } else if (exportMode === 'embedded') {
+        await exportCatalogWithEmbeddedImages(listToExport, `${baseFilename}_visual`, (prog) => {
+          setExportProgress(prog);
+        });
+      } else if (exportMode === 'zip_package') {
+        await exportCatalogZipPackage(listToExport, `${baseFilename}_fotos`, (prog) => {
+          setExportProgress(prog);
+        });
+      }
+      setExportModalOpen(false);
+    } catch (err: any) {
+      console.error("Error al exportar catálogo:", err);
+      await komiAlert({
+        title: "Error al exportar",
+        message: `Ocurrió un error al generar la exportación: ${err.message || "Error desconocido"}`,
+        type: "danger",
+        badge: "ERROR DE EXPORTACIÓN",
+      });
+    } finally {
+      setIsExporting(false);
+      setExportProgress(null);
+    }
   }
 
   // Importar Excel (.xlsx, .xls, .csv)
@@ -1308,6 +1389,11 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                               ⚡ Sin cocina
                             </span>
                           )}
+                          {p.is_addon && (
+                            <span className="absolute bottom-1.5 right-1.5 bg-amber-500/20 text-amber-300 text-[9px] font-bold px-1.5 py-0.5 rounded border border-amber-500/40 backdrop-blur-sm">
+                              + Adicional
+                            </span>
+                          )}
                         </div>
 
                         {/* Cuerpo de la Tarjeta Compacto */}
@@ -1461,27 +1547,40 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
 
       {/* 5. MODAL AGREGAR / EDITAR PRODUCTO (Diseño Ancho 2 Columnas para Desktop/Laptop/Tablet Horizontal) */}
       {!readOnly && modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
-          <div className="bg-stone-900 rounded-2xl sm:rounded-3xl w-full max-w-lg md:max-w-4xl lg:max-w-5xl shadow-2xl overflow-hidden flex flex-col max-h-[94vh] border border-stone-800">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-150">
+          <div className="bg-stone-900 rounded-3xl w-full max-w-lg md:max-w-4xl lg:max-w-5xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col max-h-[94vh] border border-stone-800 relative animate-in zoom-in-95 duration-200">
+            {/* Ambient Radial Top Glow */}
+            <div className="absolute -top-28 left-1/2 -translate-x-1/2 w-[32rem] h-44 bg-gradient-to-b from-amber-500/15 via-transparent to-transparent rounded-full blur-3xl pointer-events-none" />
+
             {/* Cabecera del Modal */}
-            <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-b border-stone-800 flex items-center justify-between bg-stone-950 shrink-0">
-              <div>
-                <h2 className="text-base sm:text-xl font-black text-white">
-                  {editingProduct ? "Editar Producto" : "Nuevo Producto"}
-                </h2>
-                <p className="text-xs text-stone-400 mt-0.5">
-                  {editingProduct
-                    ? "Modifica los datos del producto en la carta."
-                    : "Completa los datos para añadir un nuevo plato o producto a la carta."}
-                </p>
+            <div className="px-5 py-4 sm:px-6 sm:py-5 border-b border-stone-800 flex items-center justify-between bg-stone-950/90 backdrop-blur-md shrink-0 relative z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shadow-lg shadow-amber-500/10">
+                  <Utensils size={22} />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/25">
+                      {editingProduct ? "EDICIÓN DE CARTA" : "NUEVO REGISTRO"}
+                    </span>
+                  </div>
+                  <h2 className="text-base sm:text-xl font-black text-white tracking-tight mt-0.5">
+                    {editingProduct ? `Editar "${editingProduct.title}"` : "Nuevo Plato o Producto"}
+                  </h2>
+                  <p className="text-xs text-stone-400 mt-0.5">
+                    {editingProduct
+                      ? "Modifica los datos del producto en la carta digital."
+                      : "Completa los datos para publicarlo de inmediato en tu carta."}
+                  </p>
+                </div>
               </div>
 
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="p-1.5 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                className="w-9 h-9 rounded-full bg-stone-800/80 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center transition-colors border border-stone-700/60 cursor-pointer"
               >
-                <X size={18} />
+                <X size={17} />
               </button>
             </div>
 
@@ -1737,6 +1836,30 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                         checked={formData.send_to_kitchen}
                         onChange={(e) => setFormData({ ...formData, send_to_kitchen: e.target.checked })}
                         className="w-5 h-5 rounded accent-orange-500 cursor-pointer flex-shrink-0"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-stone-850">
+                      <div className="pr-3">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs font-bold text-white">¿Es Adicional / Salsa / Extra?</p>
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                            formData.is_addon
+                              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                              : 'bg-stone-800 text-stone-400 border border-stone-750'
+                          }`}>
+                            {formData.is_addon ? 'Adicional / Extra' : 'Plato Regular'}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-stone-500 mt-0.5 leading-snug">
+                          Activar para salsas, guarniciones, huevo, queso o extras que se ofrecen para agregar con check al completar pedidos en la tienda online.
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={formData.is_addon}
+                        onChange={(e) => setFormData({ ...formData, is_addon: e.target.checked })}
+                        className="w-5 h-5 rounded accent-amber-500 cursor-pointer flex-shrink-0"
                       />
                     </div>
                   </div>
@@ -2262,24 +2385,259 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
               </div>
 
               {/* Botones del Modal: Cancelar y Guardar Producto */}
-              <div className="pt-3 border-t border-stone-800 flex items-center justify-end gap-2.5 bg-stone-900 sticky bottom-0">
+              <div className="pt-3.5 pb-2 border-t border-stone-800/90 flex items-center justify-end gap-3 bg-stone-900/95 backdrop-blur-md sticky bottom-0 z-20">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 rounded-xl border border-stone-700 bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                  className="px-5 py-2.5 rounded-xl border border-stone-700/80 bg-stone-800/90 hover:bg-stone-700 text-stone-300 hover:text-white text-xs sm:text-sm font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black text-xs sm:text-sm font-black shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-stone-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 active:scale-95"
                 >
-                  {submitting && <Loader2 size={15} className="animate-spin" />}
-                  <span>{editingProduct ? "Guardar Cambios" : "Guardar Producto"}</span>
+                  {submitting && <Loader2 size={16} className="animate-spin" />}
+                  <span>{editingProduct ? "Guardar Cambios" : "Publicar Producto"}</span>
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Opciones de Exportación de Catálogo e Imágenes */}
+      {exportModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="w-full max-w-lg bg-stone-900 border border-stone-800 rounded-3xl p-6 sm:p-7 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] space-y-4 relative overflow-hidden animate-in zoom-in-95 duration-150">
+            {/* Ambient Radial Top Glow */}
+            <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-40 bg-gradient-to-b from-amber-500/15 via-transparent to-transparent rounded-full blur-2xl pointer-events-none" />
+
+            {/* Cabecera */}
+            <div className="flex items-center justify-between pb-3.5 border-b border-stone-800 relative z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shadow-lg shadow-amber-500/10">
+                  <FileDown size={22} />
+                </div>
+                <div>
+                  <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/25 inline-block mb-1">
+                    EXPORTACIÓN AVANZADA
+                  </span>
+                  <h3 className="text-base sm:text-lg font-black text-white tracking-tight">Exportar Catálogo de Productos</h3>
+                  <p className="text-xs text-stone-400">Elige el formato de archivo y el tratamiento de fotos</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={() => setExportModalOpen(false)}
+                className="w-9 h-9 rounded-full bg-stone-800/80 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center cursor-pointer transition-colors disabled:opacity-40 border border-stone-700/60"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Opciones de exportación */}
+            <div className="space-y-2.5">
+              <label className="text-xs font-semibold text-stone-300 uppercase tracking-wider block">
+                Formato y Tratamiento de Fotos
+              </label>
+
+              {/* Opción 1: Excel con URLs */}
+              <div
+                onClick={() => !isExporting && setExportMode('url_only')}
+                className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
+                  exportMode === 'url_only'
+                    ? 'border-amber-500/60 bg-amber-500/10 shadow-sm shadow-amber-500/5'
+                    : 'border-stone-800 bg-stone-950/60 hover:border-stone-700'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="export_mode"
+                  checked={exportMode === 'url_only'}
+                  onChange={() => setExportMode('url_only')}
+                  disabled={isExporting}
+                  className="mt-1 accent-amber-500 cursor-pointer"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
+                      <FileSpreadsheet size={15} className="text-amber-400" />
+                      Excel con Enlaces URL (Estándar & Rápido)
+                    </span>
+                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                      Rápido
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-400 mt-1 leading-relaxed">
+                    Descarga instantánea en <span className="text-stone-300 font-mono">.xlsx</span>. Las imágenes van como enlaces web (URL). Formato 100% compatible para volver a importar en cualquier cuenta Komi.
+                  </p>
+                </div>
+              </div>
+
+              {/* Opción 2: Excel con Imágenes Incrustadas */}
+              <div
+                onClick={() => !isExporting && setExportMode('embedded')}
+                className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
+                  exportMode === 'embedded'
+                    ? 'border-amber-500/60 bg-amber-500/10 shadow-sm shadow-amber-500/5'
+                    : 'border-stone-800 bg-stone-950/60 hover:border-stone-700'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="export_mode"
+                  checked={exportMode === 'embedded'}
+                  onChange={() => setExportMode('embedded')}
+                  disabled={isExporting}
+                  className="mt-1 accent-amber-500 cursor-pointer"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
+                      <ImageIcon size={15} className="text-amber-400" />
+                      Excel con Fotos Incrustadas (Visual)
+                    </span>
+                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">
+                      En celdas
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-400 mt-1 leading-relaxed">
+                    Inserta las fotos directamente dentro de cada fila del Excel como miniaturas con altura expandida. Ideal para imprimir cartas, catálogos visuales o presentaciones.
+                  </p>
+                </div>
+              </div>
+
+              {/* Opción 3: Paquete ZIP Completo */}
+              <div
+                onClick={() => !isExporting && setExportMode('zip_package')}
+                className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
+                  exportMode === 'zip_package'
+                    ? 'border-amber-500/60 bg-amber-500/10 shadow-sm shadow-amber-500/5'
+                    : 'border-stone-800 bg-stone-950/60 hover:border-stone-700'
+                }`}
+              >
+                <input
+                  type="radio"
+                  name="export_mode"
+                  checked={exportMode === 'zip_package'}
+                  onChange={() => setExportMode('zip_package')}
+                  disabled={isExporting}
+                  className="mt-1 accent-amber-500 cursor-pointer"
+                />
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
+                      <Archive size={15} className="text-amber-400" />
+                      Paquete ZIP Completo (Excel + Carpeta de Fotos)
+                    </span>
+                    <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-purple-500/20 text-purple-400 border border-purple-500/30">
+                      ZIP
+                    </span>
+                  </div>
+                  <p className="text-xs text-stone-400 mt-1 leading-relaxed">
+                    Descarga un archivo <span className="text-stone-300 font-mono">.zip</span> que incluye el archivo Excel y una carpeta con todos los archivos de fotos organizados con el SKU y nombre de cada producto.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            {/* Filtros opcionales */}
+            <div className="pt-2 border-t border-stone-800/80 space-y-2">
+              <label className="text-[11px] font-semibold text-stone-400 uppercase tracking-wider block">
+                Filtros de Exportación
+              </label>
+
+              <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-4">
+                <label className="flex items-center gap-2 text-xs text-stone-300 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={exportOnlyActive}
+                    onChange={(e) => setExportOnlyActive(e.target.checked)}
+                    disabled={isExporting}
+                    className="accent-amber-500 rounded cursor-pointer"
+                  />
+                  <span>Solo productos activos ({products.filter(p => p.is_active !== false).length})</span>
+                </label>
+
+                {filterCategory !== "all" && (
+                  <label className="flex items-center gap-2 text-xs text-stone-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={exportOnlySelectedCategory}
+                      onChange={(e) => setExportOnlySelectedCategory(e.target.checked)}
+                      disabled={isExporting}
+                      className="accent-amber-500 rounded cursor-pointer"
+                    />
+                    <span className="truncate max-w-[200px]">
+                      Solo categoría actual ({categories.find(c => c.id === filterCategory)?.name || "Filtrada"})
+                    </span>
+                  </label>
+                )}
+              </div>
+            </div>
+
+            {/* Barra de progreso si está descargando/empaquetando */}
+            {isExporting && exportProgress && (
+              <div className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-2 animate-in fade-in">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="text-amber-400 font-semibold flex items-center gap-1.5">
+                    <Loader2 size={13} className="animate-spin text-amber-500" />
+                    {exportProgress.statusText}
+                  </span>
+                  <span className="text-stone-400 font-mono text-[11px]">
+                    {exportProgress.current} / {exportProgress.total}
+                  </span>
+                </div>
+                <div className="w-full h-2 rounded-full bg-stone-800 overflow-hidden">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-500 to-orange-500 transition-all duration-200"
+                    style={{
+                      width: `${Math.min(
+                        100,
+                        Math.round((exportProgress.current / (exportProgress.total || 1)) * 100)
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Botones de acción */}
+            <div className="pt-3 border-t border-stone-800 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={() => setExportModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-stone-700 bg-stone-800 hover:bg-stone-700 text-stone-300 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-40"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={isExporting}
+                onClick={handleExecuteExport}
+                className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black text-xs sm:text-sm font-black shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              >
+                {isExporting ? (
+                  <>
+                    <Loader2 size={15} className="animate-spin" />
+                    <span>Procesando...</span>
+                  </>
+                ) : (
+                  <>
+                    <FileDown size={15} />
+                    <span>
+                      {exportMode === 'url_only' && "Descargar Excel (.xlsx)"}
+                      {exportMode === 'embedded' && "Descargar Excel con Fotos"}
+                      {exportMode === 'zip_package' && "Descargar Paquete ZIP"}
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -2295,15 +2653,21 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
 
       {/* Modal de Progreso y Resultado de Importación */}
       {importStatus.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-stone-900 border border-stone-800 rounded-2xl p-6 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-stone-800">
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
-                  <FileSpreadsheet size={18} />
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-stone-900 border border-stone-800 rounded-3xl p-6 sm:p-7 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] space-y-4 relative overflow-hidden animate-in zoom-in-95 duration-150">
+            {/* Ambient Radial Top Glow */}
+            <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-40 bg-gradient-to-b from-amber-500/15 via-transparent to-transparent rounded-full blur-2xl pointer-events-none" />
+
+            <div className="flex items-center justify-between pb-3.5 border-b border-stone-800 relative z-10">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shadow-lg shadow-amber-500/10">
+                  <FileSpreadsheet size={22} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">Importar Catálogo Excel</h3>
+                  <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/25 inline-block mb-1">
+                    IMPORTACIÓN EXCEL
+                  </span>
+                  <h3 className="text-sm sm:text-base font-bold text-white tracking-tight">Importar Catálogo de Productos</h3>
                   <p className="text-[11px] text-stone-400">Migración y carga masiva de productos</p>
                 </div>
               </div>
@@ -2311,9 +2675,9 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                 <button
                   type="button"
                   onClick={() => setImportStatus((prev) => ({ ...prev, open: false }))}
-                  className="w-7 h-7 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+                  className="w-9 h-9 rounded-full bg-stone-800/80 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center cursor-pointer transition-colors border border-stone-700/60"
                 >
-                  <X size={14} />
+                  <X size={15} />
                 </button>
               )}
             </div>

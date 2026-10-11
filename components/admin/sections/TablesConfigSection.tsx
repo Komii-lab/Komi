@@ -11,7 +11,6 @@ import {
   Users,
   Grid2X2,
   RefreshCw,
-  Sparkles,
   Search,
   Eye,
   CheckCircle2,

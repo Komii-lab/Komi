@@ -41,8 +41,6 @@ export default function Navbar() {
     pathname?.startsWith('/owner') ||
     pathname?.startsWith('/demos');
 
-  const isOnMenu = pathname === '/menu';
-
   // Scroll effect for top nav
   useEffect(() => {
     const handleScroll = () => setIsScrolled(window.scrollY > 20);
@@ -104,23 +102,22 @@ export default function Navbar() {
 
   const handleResultClick = (productId: string) => {
     clearSearch();
-    router.push(`/menu?product=${productId}`);
+    router.push(`/t/quebravazo?product=${productId}`);
   };
 
   if (hideNavbar) return null;
 
   const navItems = [
     { href: '/', icon: Home, label: 'Inicio', isActive: pathname === '/' },
-    { href: '/menu', icon: UtensilsCrossed, label: 'Menú', isActive: pathname === '/menu' },
+    { href: '/t/quebravazo', icon: UtensilsCrossed, label: 'Carta Digital', isActive: pathname?.startsWith('/t/') },
     { href: null, icon: Search, label: 'Buscar', isActive: false, action: () => setIsOpen(true) },
-    { href: '/ubicanos', icon: MapPin, label: 'Ubícanos', isActive: pathname === '/ubicanos' },
     { href: null, icon: ShoppingBag, label: 'Carrito', isActive: false, action: () => setIsCartOpen(true), badge: cartCount },
   ];
 
   return (
     <>
-      {/* Desktop top navbar — oculto en /menu y / porque tienen su propio header */}
-      {pathname !== '/menu' && pathname !== '/' && pathname !== '/ubicanos' && (
+      {/* Desktop top navbar — oculto en landing porque tiene su propio header */}
+      {pathname !== '/' && (
       <nav className={`hidden md:block fixed top-0 w-full z-50 transition-all duration-300 ${
         isScrolled
           ? 'bg-stone-900/95 backdrop-blur-md shadow-lg shadow-black/30'
@@ -149,11 +146,9 @@ export default function Navbar() {
 
             {/* Desktop nav */}
             <div className="flex items-center space-x-4">
-              {!isOnMenu && (
-                <Link href="/menu" className="text-stone-300 hover:text-amber-400 font-medium transition-colors text-sm">
-                  🍽️ Ver Menú
-                </Link>
-              )}
+              <Link href="/t/quebravazo" className="text-stone-300 hover:text-amber-400 font-medium transition-colors text-sm">
+                🍽️ Ver Tienda Digital
+              </Link>
 
               {/* Search trigger */}
               <button
@@ -323,7 +318,7 @@ export default function Navbar() {
                   <div className="border-t border-stone-100 px-5 py-3">
                     <button
                       onClick={() => {
-                        router.push(`/menu?q=${encodeURIComponent(query)}`);
+                        router.push(`/t/quebravazo?q=${encodeURIComponent(query)}`);
                         clearSearch();
                       }}
                       className="text-amber-600 hover:text-amber-700 text-sm font-semibold transition-colors"

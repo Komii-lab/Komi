@@ -88,8 +88,8 @@ export default function ContactBlock() {
             </div>
 
             <div className="bg-[#1e1e20] rounded-2xl border border-white/5 p-5">
-              <div className="w-9 h-9 rounded-full bg-[#ff5722]/10 flex items-center justify-center mb-3">
-                <MessageCircle className="w-4 h-4 text-[#ff5722]" />
+              <div className="w-9 h-9 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center mb-3">
+                <Image src="/Wspicono.png" alt="WhatsApp" width={18} height={18} className="w-4 h-4 object-contain" />
               </div>
               <p className="text-xs text-stone-500 font-bold tracking-widest uppercase mb-1">WhatsApp / Pedidos</p>
               <p className="text-sm text-white font-bold">{content.contact_whatsapp}</p>
