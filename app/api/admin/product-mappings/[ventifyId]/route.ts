@@ -64,6 +64,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
       presentations: body.presentations || [],
       ...(send_to_kitchen !== undefined ? { send_to_kitchen } : {}),
       ...(body.is_addon !== undefined ? { is_addon: Boolean(body.is_addon) } : {}),
+      ...(body.available_for_delivery !== undefined ? { available_for_delivery: Boolean(body.available_for_delivery) } : {}),
     };
 
     const updateData: Record<string, any> = {
@@ -87,6 +88,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
     if (send_to_kitchen !== undefined) {
       updateData.send_to_kitchen = send_to_kitchen;
     }
+    if (body.available_for_delivery !== undefined) {
+      updateData.available_for_delivery = Boolean(body.available_for_delivery);
+    }
 
     const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ventifyId);
 
@@ -101,8 +105,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
     let { data, error } = await query.select().maybeSingle();
 
     if (error) {
-      // Reintentar sin la columna send_to_kitchen si no está migrada en la tabla, pero conservando extra_data
+      // Reintentar sin las columnas no migradas si no están en la tabla, pero conservando extra_data
       delete updateData.send_to_kitchen;
+      delete updateData.available_for_delivery;
 
       let fallbackQuery = supabase.from('product_mappings').update(updateData);
       if (isUUID) {

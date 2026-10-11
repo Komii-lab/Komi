@@ -5,6 +5,7 @@ import Navbar from "@/components/shared/Navbar";
 import { Toast } from "@/components/ui/Toast";
 import { KomiDialog } from "@/components/ui/KomiDialog";
 import { GlobalCartDrawer } from "@/components/shared/GlobalCartDrawer";
+import { OpsNotificationBanner } from "@/components/shared/OpsNotificationBanner";
 import { useProductStore } from "@/lib/stores/products";
 
 export function LayoutWrapper({ children }: { children: React.ReactNode }) {
@@ -40,6 +41,7 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
       <main className={noNavbar || isHome ? '' : 'pb-20 md:pb-0 md:pt-16'}>
         {children}
       </main>
+      <OpsNotificationBanner />
       <Toast />
       <KomiDialog />
       {!isHome && !isKomiStore && !isInternalApp && <GlobalCartDrawer />}

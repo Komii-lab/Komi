@@ -155,6 +155,13 @@ export async function GET(req: Request) {
                   titleLower.startsWith('salsa adicional')
                 );
 
+          const available_for_delivery =
+            item.available_for_delivery !== undefined && item.available_for_delivery !== null
+              ? Boolean(item.available_for_delivery)
+              : extra.available_for_delivery !== undefined && extra.available_for_delivery !== null
+              ? Boolean(extra.available_for_delivery)
+              : true;
+
           return {
             id: item.ventify_id || item.id,
             sku: item.sku || item.ventify_id || item.id,
@@ -167,6 +174,7 @@ export async function GET(req: Request) {
             charges_taper,
             send_to_kitchen,
             is_addon,
+            available_for_delivery,
             description: item.description || '',
             stock: item.stock !== undefined && item.stock !== null ? Number(item.stock) : 50,
             featured: Boolean(item.is_featured),

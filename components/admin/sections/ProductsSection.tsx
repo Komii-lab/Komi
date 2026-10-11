@@ -101,6 +101,7 @@ interface ProductItem {
   is_featured: boolean;
   send_to_kitchen?: boolean;
   is_addon?: boolean;
+  available_for_delivery?: boolean;
 }
 
 const DEFAULT_IMAGE_PLACEHOLDER = "";
@@ -193,6 +194,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     is_featured: false,
     send_to_kitchen: true,
     is_addon: false,
+    available_for_delivery: true,
     volumeMinQty: "",
     volumePrice: "",
     volume_pricing: [] as { min_qty: number; price: number }[],
@@ -373,6 +375,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       is_featured: false,
       send_to_kitchen: true,
       is_addon: false,
+      available_for_delivery: true,
       volumeMinQty: "",
       volumePrice: "",
       volume_pricing: [],
@@ -409,6 +412,10 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           (product.title || '').toLowerCase().startsWith('salsa adicional')
         );
 
+    const resolvedAvailableForDelivery = product.available_for_delivery !== undefined
+      ? Boolean(product.available_for_delivery)
+      : true;
+
     setFormData({
       title: product.title || "",
       sku: product.sku || "",
@@ -428,6 +435,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       is_featured: product.is_featured,
       send_to_kitchen: resolvedSendToKitchen,
       is_addon: resolvedIsAddon,
+      available_for_delivery: resolvedAvailableForDelivery,
       volumeMinQty: "",
       volumePrice: "",
       volume_pricing: product.volume_pricing || [],
@@ -590,6 +598,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
         is_featured: formData.is_featured,
         send_to_kitchen: formData.send_to_kitchen,
         is_addon: formData.is_addon,
+        available_for_delivery: formData.available_for_delivery !== false,
         volume_pricing: formData.volume_pricing,
         presentations: formData.presentations,
       };
@@ -833,9 +842,90 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
         const rawKitchen = (row["Enviar a Cocina"] || row["Cocina"] || row["send_to_kitchen"] || "Sí").toString().toLowerCase();
         const sendToKitchen = !rawKitchen.includes("no") && !rawKitchen.includes("false");
 
-        // Parsear Descripción e Imagen
+        // Parsear Apto para Delivery
+        const rawDelivery = (
+          row["Apto Delivery"] ||
+          row["Apto delivery"] ||
+          row["Delivery"] ||
+          row["delivery"] ||
+          row["available_for_delivery"] ||
+          "Sí"
+        ).toString().toLowerCase();
+        const availableForDelivery =
+          !rawDelivery.includes("no") &&
+          !rawDelivery.includes("false") &&
+          !rawDelivery.includes("solo local");
+
+        // Parsear Es Adicional
+        const rawAddon = (
+          row["Es Adicional"] ||
+          row["es adicional"] ||
+          row["Adicional"] ||
+          row["adicional"] ||
+          row["is_addon"] ||
+          "No"
+        ).toString().toLowerCase();
+        const isAddon =
+          rawAddon.includes("sí") ||
+          rawAddon.includes("si") ||
+          rawAddon.includes("true") ||
+          rawAddon.includes("1");
+
+        // Parsear Descripción
         const description = (row["Descripción"] || row["Descripcion"] || row["description"] || "").toString().trim();
-        const image = (row["Imagen"] || row["imagen"] || row["image"] || "").toString().trim();
+
+        // Parsear Imagen con soporte exhaustivo de nombres de columna
+        let image = (
+          row["Imagen"] ||
+          row["imagen"] ||
+          row["Imagen (URL)"] ||
+          row["imagen (url)"] ||
+          row["Enlace Imagen"] ||
+          row["enlace imagen"] ||
+          row["Enlace de Imagen"] ||
+          row["Foto"] ||
+          row["foto"] ||
+          row["Image"] ||
+          row["image"] ||
+          row["Image URL"] ||
+          row["image_url"] ||
+          row["URL Imagen"] ||
+          row["url imagen"] ||
+          row["Imagen URL"] ||
+          row["Foto URL"] ||
+          row["URL"] ||
+          row["url"] ||
+          ""
+        ).toString().trim();
+
+        // Si no se encontró por nombre de columna exacto, buscar en cualquier columna que contenga una URL de imagen
+        if (!image) {
+          for (const [key, val] of Object.entries(row)) {
+            const valStr = String(val || "").trim();
+            if (valStr.startsWith("http://") || valStr.startsWith("https://") || valStr.startsWith("data:image/")) {
+              const keyLower = key.toLowerCase();
+              if (
+                keyLower.includes("img") ||
+                keyLower.includes("foto") ||
+                keyLower.includes("imag") ||
+                keyLower.includes("url") ||
+                keyLower.includes("link") ||
+                valStr.includes(".jpg") ||
+                valStr.includes(".jpeg") ||
+                valStr.includes(".png") ||
+                valStr.includes(".webp") ||
+                valStr.includes("supabase") ||
+                valStr.includes("firebasestorage") ||
+                valStr.includes("unsplash") ||
+                valStr.includes("cloudinary") ||
+                valStr.includes("wixstatic")
+              ) {
+                image = valStr;
+                break;
+              }
+            }
+          }
+        }
 
         // Categoría: si no existe en la cuenta destino, ¡se crea automáticamente!
         const rawCatName = (
@@ -904,6 +994,8 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                 category_id: catId || existingProd.category_id || undefined,
                 is_active: isActive,
                 send_to_kitchen: sendToKitchen,
+                available_for_delivery: availableForDelivery,
+                is_addon: isAddon,
                 description: description || existingProd.description,
                 image: image || existingProd.image,
               },
@@ -921,6 +1013,8 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                 category_id: catId || undefined,
                 is_active: isActive,
                 send_to_kitchen: sendToKitchen,
+                available_for_delivery: availableForDelivery,
+                is_addon: isAddon,
                 description,
                 image,
               } as any,
@@ -1379,11 +1473,19 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                               Top
                             </span>
                           )}
-                          {!p.is_active && (
-                            <span className="absolute top-1.5 right-1.5 bg-stone-950/90 text-stone-400 text-[9px] font-bold px-1.5 py-0.5 rounded border border-stone-800">
-                              Inactivo
-                            </span>
-                          )}
+                          <div className="absolute top-1.5 right-1.5 flex flex-col items-end gap-1 z-10">
+                            {!p.is_active && (
+                              <span className="bg-stone-950/90 text-stone-400 text-[9px] font-bold px-1.5 py-0.5 rounded border border-stone-800">
+                                Inactivo
+                              </span>
+                            )}
+                            {p.available_for_delivery === false && (
+                              <span className="bg-orange-600/95 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow backdrop-blur-sm flex items-center gap-0.5">
+                                <span>🏠</span>
+                                <span>Solo Local</span>
+                              </span>
+                            )}
+                          </div>
                           {p.send_to_kitchen === false && (
                             <span className="absolute bottom-1.5 left-1.5 bg-stone-900/90 text-amber-300/90 text-[9px] font-semibold px-1.5 py-0.5 rounded border border-amber-500/30 backdrop-blur-sm">
                               ⚡ Sin cocina
@@ -1860,6 +1962,30 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                         checked={formData.is_addon}
                         onChange={(e) => setFormData({ ...formData, is_addon: e.target.checked })}
                         className="w-5 h-5 rounded accent-amber-500 cursor-pointer flex-shrink-0"
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-stone-850">
+                      <div className="pr-3">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs font-bold text-white">¿Disponible para Delivery?</p>
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
+                            formData.available_for_delivery !== false
+                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                              : 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
+                          }`}>
+                            {formData.available_for_delivery !== false ? '🛵 Delivery & Salón' : '🏠 Solo en Local / Salón'}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-stone-500 mt-0.5 leading-snug">
+                          Desmarcar si este producto (ej: Happy Hour, cócteles, sopas) solo se sirve para consumo presencial dentro del local y no se puede enviar por delivery.
+                        </p>
+                      </div>
+                      <input
+                        type="checkbox"
+                        checked={formData.available_for_delivery !== false}
+                        onChange={(e) => setFormData({ ...formData, available_for_delivery: e.target.checked })}
+                        className="w-5 h-5 rounded accent-emerald-500 cursor-pointer flex-shrink-0"
                       />
                     </div>
                   </div>

@@ -136,7 +136,8 @@ export async function exportCatalogWithUrls(
     { header: 'Estado', key: 'status', width: 12 },
     { header: 'Precio Costo (S/)', key: 'cost_price', width: 16 },
     { header: 'Enviar a Cocina', key: 'kitchen', width: 16 },
-    { header: 'Imagen (URL)', key: 'image', width: 40 },
+    { header: 'Apto Delivery', key: 'delivery', width: 15 },
+    { header: 'Imagen', key: 'image', width: 45 },
   ];
 
   // Estilo de la fila de cabecera
@@ -163,6 +164,7 @@ export async function exportCatalogWithUrls(
       status: p.is_active !== false ? 'Activo' : 'Inactivo',
       cost_price: Number(p.cost_price) || 0,
       kitchen: p.send_to_kitchen !== false ? 'Sí' : 'No',
+      delivery: p.available_for_delivery !== false ? 'Sí' : 'No (Solo Local)',
       image: p.image || '',
     });
   });
@@ -201,7 +203,8 @@ export async function exportCatalogWithEmbeddedImages(
     { header: 'Estado', key: 'status', width: 12 },
     { header: 'Precio Costo (S/)', key: 'cost_price', width: 16 },
     { header: 'Enviar a Cocina', key: 'kitchen', width: 16 },
-    { header: 'Enlace Imagen', key: 'image_url', width: 30 },
+    { header: 'Apto Delivery', key: 'delivery', width: 15 },
+    { header: 'Imagen', key: 'image_url', width: 45 },
   ];
 
   const headerRow = worksheet.getRow(1);
@@ -241,6 +244,7 @@ export async function exportCatalogWithEmbeddedImages(
       status: p.is_active !== false ? 'Activo' : 'Inactivo',
       cost_price: Number(p.cost_price) || 0,
       kitchen: p.send_to_kitchen !== false ? 'Sí' : 'No',
+      delivery: p.available_for_delivery !== false ? 'Sí' : 'No (Solo Local)',
       image_url: p.image || '',
     });
 

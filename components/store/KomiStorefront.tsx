@@ -12,7 +12,6 @@ import {
   X,
   MapPin,
   Phone,
-  MessageCircle,
   Store,
   Check,
   ExternalLink,
@@ -20,6 +19,7 @@ import {
   Clock,
   Utensils,
   AlertCircle,
+  AlertTriangle,
   BadgeCheck,
   Share2,
   Copy,
@@ -526,6 +526,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
   const deliveryFee = deliveryType === "delivery" ? (Number(storeConfig.deliveryCost) || 0) : 0;
   const finalTotal = subtotal + deliveryFee + taperCost;
 
+  // Productos no aptos para delivery a domicilio (Solo consumo en salón/local)
+  const localOnlyItemsInCart = useMemo(() => {
+    return cartItems.filter((i) => i.available_for_delivery === false);
+  }, [cartItems]);
+
   // Copiar link de tienda
   const handleCopyLink = () => {
     if (typeof window !== "undefined") {
@@ -573,6 +578,19 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         badge: "MODALIDAD DELIVERY",
         confirmText: "Ingresar dirección",
       });
+      return;
+    }
+
+    if (deliveryType === "delivery" && localOnlyItemsInCart.length > 0) {
+      const titles = localOnlyItemsInCart.map((i) => `"${i.title}"`).join(", ");
+      await komiAlert({
+        title: "Solo disponible en local",
+        message: `Tu orden incluye ${titles}, que solo está disponible para consumo presencial dentro del local o retiro en tienda y no se puede enviar por delivery a domicilio.\n\nPuedes cambiar la modalidad a "Retiro en Local" o retirar dichos productos para continuar con entrega a domicilio.`,
+        type: "warning",
+        badge: "SOLO CONSUMO LOCAL",
+        confirmText: "Cambiar a Retiro en Local",
+      });
+      setDeliveryType("retiro");
       return;
     }
 
@@ -1159,6 +1177,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                     Exento de táper
                   </span>
                 )}
+                {selectedProductDetail.available_for_delivery === false && (
+                  <span className="text-[10px] px-2.5 py-1 rounded-full bg-orange-600/90 text-white font-bold border border-orange-400/40 shadow-md flex items-center gap-1 backdrop-blur-xs">
+                    <span>🏠</span> Solo en Local
+                  </span>
+                )}
               </div>
             </div>
 
@@ -1170,6 +1193,12 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 <p className="text-xs sm:text-sm text-stone-300 mt-1.5 leading-relaxed">
                   {selectedProductDetail.description || "Delicioso plato preparado con ingredientes frescos y seleccionados bajo el estándar del chef."}
                 </p>
+                {selectedProductDetail.available_for_delivery === false && (
+                  <div className="mt-3 p-2.5 rounded-xl bg-orange-500/15 border border-orange-500/35 text-orange-200 text-xs flex items-center gap-2">
+                    <span className="text-sm shrink-0">🏠</span>
+                    <span className="leading-snug"><strong>Exclusivo para salón / retiro:</strong> Este producto no se despacha por delivery a domicilio.</span>
+                  </div>
+                )}
               </div>
 
               {/* Sugerencias de Adicionales y Salsas en el detalle */}
@@ -1301,32 +1330,33 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             </div>
 
             {/* Formulario de Checkout (2 Columnas en Pantallas Anchas: Laptop/Desktop/Tablet Horizontal) */}
-            <form onSubmit={handleSendWhatsAppOrder} className="flex-1 overflow-y-auto p-4 sm:p-5 lg:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                
-                {/* ======================================================== */}
-                {/* COLUMNA IZQUIERDA (5 cols en desktop): RESUMEN, PAGO Y WHATSAPP */}
-                {/* ======================================================== */}
-                <div className="order-2 lg:order-1 lg:col-span-5 flex flex-col space-y-3.5">
-                  {/* 1. Lista de Productos */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-xs text-stone-400 font-semibold px-1">
-                      <span>Productos en el Carrito ({getItemCount()})</span>
-                      <button
-                        type="button"
-                        onClick={clearCart}
-                        className="text-rose-400 hover:underline flex items-center gap-1 cursor-pointer"
-                      >
-                        <Trash2 size={12} />
-                        Vaciar
-                      </button>
-                    </div>
+            <form onSubmit={handleSendWhatsAppOrder} className="flex-1 flex flex-col min-h-0 overflow-hidden">
+              <div className="flex-1 overflow-y-auto p-4 sm:p-5 lg:p-6">
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                  
+                  {/* ======================================================== */}
+                  {/* COLUMNA IZQUIERDA (5 cols en desktop): RESUMEN Y PAGO */}
+                  {/* ======================================================== */}
+                  <div className="order-2 lg:order-1 lg:col-span-5 flex flex-col space-y-3">
+                    {/* 1. Lista de Productos */}
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-xs text-stone-400 font-semibold px-1">
+                        <span>Productos en el Carrito ({getItemCount()})</span>
+                        <button
+                          type="button"
+                          onClick={clearCart}
+                          className="text-rose-400 hover:underline flex items-center gap-1 cursor-pointer"
+                        >
+                          <Trash2 size={12} />
+                          Vaciar
+                        </button>
+                      </div>
 
-                    <div className="bg-stone-950/80 rounded-2xl border border-stone-800/80 divide-y divide-stone-800/60 overflow-hidden max-h-[190px] lg:max-h-[210px] overflow-y-auto">
-                      {cartItems.map((item) => {
-                        const chargesTaper = isProductChargingTaper(item);
-                        return (
-                          <div key={item.id} className="p-2.5 sm:p-3 flex items-center justify-between gap-2.5">
+                      <div className="bg-stone-950/80 rounded-2xl border border-stone-800/80 divide-y divide-stone-800/60 overflow-hidden max-h-[140px] overflow-y-auto">
+                        {cartItems.map((item) => {
+                          const chargesTaper = isProductChargingTaper(item);
+                          return (
+                            <div key={item.id} className="p-2 sm:py-2 sm:px-2.5 flex items-center justify-between gap-2">
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <p className="text-xs font-bold text-white truncate">{item.title}</p>
@@ -1379,55 +1409,55 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                     </div>
                   </div>
 
-                  {/* 1.1 Desplegable Extensible de Adicionales y Salsas (Con Selección por Check) */}
+                  {/* 1.1 Desplegable Extensible de Adicionales y Salsas (Con Selección por Check - Ultracompacto) */}
                   {availableAddons.length > 0 && (
-                    <div className="rounded-2xl border border-stone-800/80 bg-stone-950/80 overflow-hidden transition-all duration-200">
+                    <div className="rounded-xl border border-stone-800/80 bg-stone-950/80 overflow-hidden transition-all duration-200">
                       <button
                         type="button"
                         onClick={() => setIsAddonsExpanded((prev) => !prev)}
-                        className="w-full p-2.5 sm:p-3 flex items-center justify-between text-left hover:bg-stone-900/50 transition-colors cursor-pointer select-none"
+                        className="w-full py-2 px-2.5 sm:px-3 flex items-center justify-between text-left hover:bg-stone-900/50 transition-colors cursor-pointer select-none"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-7 h-7 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-                            <Utensils size={14} />
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className="w-6 h-6 rounded-md bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                            <Utensils size={12} />
                           </div>
                           <div className="min-w-0">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span className="text-xs font-bold text-white">
-                                ¿Deseas agregar adicionales o salsas?
+                                ¿Deseas adicionales o salsas?
                               </span>
                               {selectedAddonsCount > 0 && (
-                                <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                                <span className="text-[9px] font-black px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                                   {selectedAddonsCount} en orden
                                 </span>
                               )}
                             </div>
-                            <p className="text-[10px] sm:text-[11px] text-stone-400 truncate mt-0.5">
+                            <p className="text-[10px] text-stone-400 truncate">
                               {isAddonsExpanded
-                                ? "Marca los checks de los adicionales que deseas añadir"
-                                : "Toca para extender y elegir con check (huevo, queso, salsas...)"}
+                                ? "Marca los checks de los que deseas"
+                                : "Toca para elegir con check (extras, salsas...)"}
                             </p>
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0 pl-2">
-                          <span className="text-[11px] text-amber-400 font-semibold hidden xs:inline">
+                        <div className="flex items-center gap-1 shrink-0 pl-1">
+                          <span className="text-[10px] text-amber-400 font-semibold hidden xs:inline">
                             {isAddonsExpanded ? "Cerrar" : "Extender"}
                           </span>
                           <div
-                            className={`w-6 h-6 rounded-lg bg-stone-900 border border-stone-800 text-stone-400 flex items-center justify-center transition-transform duration-200 ${
+                            className={`w-5 h-5 rounded-md bg-stone-900 border border-stone-800 text-stone-400 flex items-center justify-center transition-transform duration-200 ${
                               isAddonsExpanded ? "rotate-180 text-amber-400" : ""
                             }`}
                           >
-                            <ChevronDown size={14} />
+                            <ChevronDown size={12} />
                           </div>
                         </div>
                       </button>
 
-                      {/* Lista desplegada con checkboxes / checks */}
+                      {/* Lista desplegada compacta */}
                       {isAddonsExpanded && (
-                        <div className="p-2.5 pt-0 border-t border-stone-800/80 animate-in fade-in duration-150">
-                          <div className="max-h-56 overflow-y-auto space-y-1.5 pt-2 pr-1 divide-y divide-stone-900/60 scrollbar-thin scrollbar-thumb-stone-800">
+                        <div className="p-2 pt-0 border-t border-stone-800/80 animate-in fade-in duration-150">
+                          <div className="max-h-36 overflow-y-auto space-y-1 pt-1.5 pr-1 divide-y divide-stone-900/40 scrollbar-thin scrollbar-thumb-stone-800">
                             {availableAddons.map((addon) => {
                               const cartItem = cartItems.find((ci) => ci.id === addon.id);
                               const isChecked = Boolean(cartItem && cartItem.quantity > 0);
@@ -1444,65 +1474,64 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                                       addItem(addon);
                                     }
                                   }}
-                                  className={`first:pt-0 pt-1.5 p-2 rounded-xl flex items-center justify-between gap-2.5 transition-all cursor-pointer border ${
+                                  className={`first:pt-0 pt-1 py-1 px-2 rounded-lg flex items-center justify-between gap-2 transition-all cursor-pointer border ${
                                     isChecked
-                                      ? "bg-amber-500/10 border-amber-500/40 text-white shadow-xs shadow-amber-500/5"
+                                      ? "bg-amber-500/10 border-amber-500/40 text-white"
                                       : "bg-stone-900/40 hover:bg-stone-900 border-stone-800/60 text-stone-300"
                                   }`}
                                 >
                                   {/* Checkbox y Nombre */}
-                                  <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="flex items-center gap-2 min-w-0">
                                     <div
-                                      className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                                      className={`w-4 h-4 rounded border flex items-center justify-center shrink-0 transition-colors ${
                                         isChecked
                                           ? "bg-amber-500 border-amber-500 text-black font-black"
                                           : "bg-stone-950 border-stone-700 text-transparent"
                                       }`}
                                     >
-                                      <Check size={13} strokeWidth={3} />
+                                      <Check size={11} strokeWidth={3} />
                                     </div>
 
                                     <div className="min-w-0">
                                       <p className="text-xs font-semibold leading-tight truncate">
                                         {cleanTitle}
                                       </p>
-                                      <span className="text-[11px] font-bold text-amber-400">
-                                        +S/ {(Number(addon.price) || 0).toFixed(2)}
-                                      </span>
                                     </div>
                                   </div>
 
-                                  {/* Controles de Cantidad cuando está marcado */}
-                                  {isChecked ? (
-                                    <div
-                                      onClick={(e) => e.stopPropagation()}
-                                      className="flex items-center gap-1 bg-stone-950 rounded-lg p-0.5 border border-stone-800 shrink-0"
-                                    >
-                                      <button
-                                        type="button"
-                                        onClick={() => updateQuantity(addon.id, qty - 1)}
-                                        className="w-5 h-5 rounded bg-stone-800 hover:bg-stone-700 text-white flex items-center justify-center cursor-pointer text-xs"
-                                        title="Restar cantidad"
-                                      >
-                                        <Minus size={11} />
-                                      </button>
-                                      <span className="text-xs font-bold text-amber-400 px-1.5 min-w-[16px] text-center">
-                                        {qty}
-                                      </span>
-                                      <button
-                                        type="button"
-                                        onClick={() => updateQuantity(addon.id, qty + 1)}
-                                        className="w-5 h-5 rounded bg-stone-800 hover:bg-stone-700 text-white flex items-center justify-center cursor-pointer text-xs"
-                                        title="Sumar cantidad"
-                                      >
-                                        <Plus size={11} />
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <span className="text-[10px] text-stone-500 font-semibold px-2 py-0.5 rounded bg-stone-800/60 border border-stone-800 shrink-0">
-                                      Elegir
+                                  {/* Precio y Controles */}
+                                  <div className="flex items-center gap-1.5 shrink-0">
+                                    <span className="text-[11px] font-bold text-amber-400">
+                                      +S/ {(Number(addon.price) || 0).toFixed(2)}
                                     </span>
-                                  )}
+
+                                    {isChecked && (
+                                      <div
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="flex items-center gap-0.5 bg-stone-950 rounded-md p-0.5 border border-stone-800"
+                                      >
+                                        <button
+                                          type="button"
+                                          onClick={() => updateQuantity(addon.id, qty - 1)}
+                                          className="w-4 h-4 rounded bg-stone-800 hover:bg-stone-700 text-white flex items-center justify-center cursor-pointer text-xs"
+                                          title="Restar"
+                                        >
+                                          <Minus size={9} />
+                                        </button>
+                                        <span className="text-xs font-bold text-amber-400 px-1 min-w-[14px] text-center">
+                                          {qty}
+                                        </span>
+                                        <button
+                                          type="button"
+                                          onClick={() => updateQuantity(addon.id, qty + 1)}
+                                          className="w-4 h-4 rounded bg-stone-800 hover:bg-stone-700 text-white flex items-center justify-center cursor-pointer text-xs"
+                                          title="Sumar"
+                                        >
+                                          <Plus size={9} />
+                                        </button>
+                                      </div>
+                                    )}
+                                  </div>
                                 </div>
                               );
                             })}
@@ -1648,40 +1677,6 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                       </div>
                     )}
                   </div>
-
-                  {/* 4. Botón de Pedir por WhatsApp (Directamente Debajo de Forma de Pago) */}
-                  <div className="pt-1">
-                    {storeConfig.isOpen ? (
-                      <button
-                        type="submit"
-                        disabled={isSubmitting}
-                        className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.99] text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-50"
-                      >
-                        <Image
-                          src="/Wspicono.png"
-                          alt="WhatsApp"
-                          width={22}
-                          height={22}
-                          className="w-5 h-5 object-contain shrink-0"
-                        />
-                        <span>
-                          {isSubmitting
-                            ? "Abriendo WhatsApp..."
-                            : `Pedir por WhatsApp • S/ ${finalTotal.toFixed(2)}`}
-                        </span>
-                      </button>
-                    ) : (
-                      <div className="p-3 bg-stone-900 border border-amber-500/30 rounded-2xl text-center space-y-1">
-                        <p className="text-xs font-bold text-amber-400 flex items-center justify-center gap-1.5">
-                          <Clock size={14} />
-                          <span>Tienda Pausada Temporalmente</span>
-                        </p>
-                        <p className="text-[10px] text-stone-400">
-                          El establecimiento no está aceptando pedidos online en este momento.
-                        </p>
-                      </div>
-                    )}
-                  </div>
                 </div>
 
                 {/* ======================================================== */}
@@ -1707,9 +1702,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                       <button
                         type="button"
                         onClick={() => setDeliveryType("delivery")}
-                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 relative ${
                           deliveryType === "delivery"
-                            ? "bg-amber-500/15 border-amber-500 text-amber-400 font-bold"
+                            ? localOnlyItemsInCart.length > 0
+                              ? "bg-orange-500/15 border-orange-500/80 text-orange-400 font-bold"
+                              : "bg-amber-500/15 border-amber-500 text-amber-400 font-bold"
                             : "bg-stone-950/60 border-stone-800 text-stone-400 hover:border-stone-700"
                         }`}
                       >
@@ -1718,6 +1715,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                           <p className="text-xs leading-none">Delivery</p>
                           <p className="text-[10px] opacity-75 mt-0.5">+ S/ {(Number(storeConfig.deliveryCost) || 0).toFixed(2)}</p>
                         </div>
+                        {localOnlyItemsInCart.length > 0 && (
+                          <span className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1 py-0.2 rounded bg-orange-500/20 text-orange-400 border border-orange-500/40">
+                            ⚠️ Incompatible
+                          </span>
+                        )}
                       </button>
 
                       <button
@@ -1736,6 +1738,39 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                         </div>
                       </button>
                     </div>
+
+                    {/* Aviso si hay productos exclusivos de local y se elige delivery */}
+                    {localOnlyItemsInCart.length > 0 && deliveryType === "delivery" && (
+                      <div className="mt-2.5 p-3 bg-orange-500/15 border border-orange-500/40 rounded-2xl text-xs text-orange-200 space-y-2 animate-in fade-in">
+                        <div className="flex items-start gap-2">
+                          <AlertTriangle size={17} className="text-orange-400 shrink-0 mt-0.5" />
+                          <div className="flex-1">
+                            <p className="font-bold text-orange-300">
+                              {localOnlyItemsInCart.length === 1
+                                ? "Producto no apto para delivery"
+                                : "Productos no aptos para delivery"}
+                            </p>
+                            <p className="text-[11px] text-stone-300 mt-0.5 leading-snug">
+                              {localOnlyItemsInCart.map((i) => `"${i.title}"`).join(", ")}{" "}
+                              {localOnlyItemsInCart.length === 1
+                                ? "solo está disponible para consumo en salón o retiro presencial."
+                                : "solo están disponibles para consumo en salón o retiro presencial."}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="pt-1.5 flex items-center justify-between gap-2 border-t border-orange-500/20">
+                          <span className="text-[10px] text-orange-300/80">¿Deseas recogerlo en el local?</span>
+                          <button
+                            type="button"
+                            onClick={() => setDeliveryType("retiro")}
+                            className="px-2.5 py-1 rounded-lg bg-orange-500 hover:bg-orange-400 text-stone-950 font-bold text-[11px] flex items-center gap-1 cursor-pointer transition-colors shadow-sm"
+                          >
+                            <Store size={13} />
+                            <span>Cambiar a Retiro en Local</span>
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Datos del Cliente y Ubicación */}
@@ -1878,7 +1913,65 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                     />
                   </div>
                 </div>
+              </div>
+            </div>
 
+              {/* FOOTER FIJO (Sticky Bottom Bar): Total y Botón de WhatsApp Siempre Visible sin Scroll */}
+              <div className="shrink-0 bg-stone-950/95 backdrop-blur-md border-t border-stone-800/90 px-4 py-3 sm:px-6 sm:py-3.5 flex flex-col sm:flex-row items-center justify-between gap-3 shadow-[0_-10px_25px_-5px_rgba(0,0,0,0.5)]">
+                <div className="flex items-center justify-between w-full sm:w-auto sm:justify-start gap-4">
+                  <div>
+                    <span className="text-[10px] uppercase font-bold text-stone-400 tracking-wider block">
+                      Total a Pagar
+                    </span>
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="text-xl sm:text-2xl font-black text-amber-400">
+                        S/ {finalTotal.toFixed(2)}
+                      </span>
+                      {deliveryType === "delivery" && (
+                        <span className="text-[10px] text-stone-400 font-medium">
+                          (inc. envío S/ {(Number(storeConfig.deliveryCost) || 0).toFixed(2)})
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Detalle rápido de tápers si aplica */}
+                  {taperCost > 0 && (
+                    <span className="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/20">
+                      Incluye tápers (S/ {taperCost.toFixed(2)})
+                    </span>
+                  )}
+                </div>
+
+                <div className="w-full sm:w-auto min-w-[240px] sm:min-w-[280px]">
+                  {storeConfig.isOpen ? (
+                    <button
+                      type="submit"
+                      disabled={isSubmitting}
+                      className="w-full py-3 sm:py-3 px-5 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-emerald-600 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.99] text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-50"
+                    >
+                      <Image
+                        src="/Wspicono.png"
+                        alt="WhatsApp"
+                        width={22}
+                        height={22}
+                        className="w-5 h-5 object-contain shrink-0"
+                      />
+                      <span>
+                        {isSubmitting
+                          ? "Abriendo WhatsApp..."
+                          : `Pedir por WhatsApp • S/ ${finalTotal.toFixed(2)}`}
+                      </span>
+                    </button>
+                  ) : (
+                    <div className="py-2 px-3 bg-stone-900 border border-amber-500/30 rounded-xl text-center">
+                      <p className="text-xs font-bold text-amber-400 flex items-center justify-center gap-1">
+                        <Clock size={13} />
+                        <span>Tienda Pausada Temporalmente</span>
+                      </p>
+                    </div>
+                  )}
+                </div>
               </div>
             </form>
           </div>
@@ -2059,6 +2152,14 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
           {product.featured && (
             <span className="absolute top-2 left-2 bg-amber-500 text-black text-[9px] font-black px-2 py-0.5 rounded-full uppercase tracking-wider shadow">
               Top
+            </span>
+          )}
+
+          {/* Badge Solo Local (No disponible para delivery) */}
+          {product.available_for_delivery === false && (
+            <span className="absolute top-2 right-2 bg-stone-950/90 text-orange-400 border border-orange-500/40 text-[9px] font-black px-1.5 py-0.5 rounded-md shadow backdrop-blur-xs flex items-center gap-1 z-10">
+              <span>🏠</span>
+              <span>Solo Local</span>
             </span>
           )}
 

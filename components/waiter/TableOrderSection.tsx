@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useProductStore } from "@/lib/stores/products";
+import { useOpsNotificationStore } from "@/lib/stores/ops-notifications";
 import { Product, RestaurantTable } from "@/types";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import {
@@ -698,7 +699,11 @@ export default function TableOrderSection() {
     return effectiveTables.filter((t) => t.zone === selectedTableZone);
   }, [effectiveTables, selectedTableZone]);
 
-  // Fetch active orders to display table occupancy
+  const { notify } = useOpsNotificationStore();
+  const prevOrdersStatusMapRef = useRef<Map<string, string>>(new Map());
+  const isFirstWaiterLoadRef = useRef(true);
+
+  // Fetch active orders to display table occupancy and kitchen ready events
   const fetchActiveOrders = useCallback(async () => {
     try {
       const res = await fetch(`/api/waiter/orders${tenantQs}`, { headers: tenantHeaders });
@@ -708,17 +713,42 @@ export default function TableOrderSection() {
       const current = all.filter(
         (o) => o.payment_status !== "paid" && o.status !== "cancelled"
       );
+
+      // Detección en tiempo real si cocina marcó una comanda como LISTO ("served")
+      if (!isFirstWaiterLoadRef.current) {
+        current.forEach((o) => {
+          const prevStatus = prevOrdersStatusMapRef.current.get(o.id);
+          // Si pasó a served (Listo para servir) y antes no lo estaba
+          if (o.status === "served" && prevStatus && prevStatus !== "served") {
+            const tableStr = o.order_type === "mesa" ? `Mesa ${o.table_number || "?"}` : "Para Llevar";
+            notify({
+              type: "order_ready",
+              title: `¡Platos Listos! ${tableStr}`,
+              subtitle: `Cocina terminó la comanda de ${tableStr}. ¡Listo para recoger y servir!`,
+              tableNumber: o.table_number,
+              orderType: o.order_type,
+            });
+          }
+        });
+      }
+
+      isFirstWaiterLoadRef.current = false;
+      const newStatusMap = new Map<string, string>();
+      current.forEach((o) => newStatusMap.set(o.id, o.status));
+      prevOrdersStatusMapRef.current = newStatusMap;
+
       setActiveOrders(current);
     } catch {
       // silently fallback
     } finally {
       setLoadingOrders(false);
     }
-  }, [tenantQs, tenantHeaders]);
+  }, [tenantQs, tenantHeaders, notify]);
 
   useEffect(() => {
     fetchActiveOrders();
-    const interval = setInterval(fetchActiveOrders, 8000);
+    // Polling ágil cada 4.5 segundos para sincronización en tiempo real
+    const interval = setInterval(fetchActiveOrders, 4500);
     return () => clearInterval(interval);
   }, [fetchActiveOrders]);
 
@@ -1444,20 +1474,28 @@ export default function TableOrderSection() {
                           )}
                         </div>
 
-                        <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                            isOccupied
-                              ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
-                              : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                          }`}
-                        >
+                        {/* Indicador de Estado: Libre, Ocupada o ¡Listo en Cocina! */}
+                        {isOccupied && active.status === "served" ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black border border-emerald-400 animate-bounce shadow-md shadow-emerald-500/20">
+                            <span className="w-1.5 h-1.5 rounded-full bg-black" />
+                            ¡LISTO!
+                          </span>
+                        ) : (
                           <span
-                            className={`w-1.5 h-1.5 rounded-full ${
-                              isOccupied ? "bg-amber-400 animate-pulse" : "bg-emerald-400"
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                              isOccupied
+                                ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
+                                : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
                             }`}
-                          />
-                          {isOccupied ? "Ocupada" : "Libre"}
-                        </span>
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                isOccupied ? "bg-amber-400 animate-pulse" : "bg-emerald-400"
+                              }`}
+                            />
+                            {isOccupied ? "Ocupada" : "Libre"}
+                          </span>
+                        )}
                       </div>
 
                       {/* Bottom Row: Info or Action */}
@@ -1587,6 +1625,13 @@ export default function TableOrderSection() {
                             )}
                           </div>
 
+                        {/* Indicador de Estado: Libre, Ocupada o ¡Listo en Cocina! */}
+                        {isOccupied && active.status === "served" ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black border border-emerald-400 animate-bounce shadow-md shadow-emerald-500/20">
+                            <span className="w-1.5 h-1.5 rounded-full bg-black" />
+                            ¡LISTO!
+                          </span>
+                        ) : (
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                               isOccupied
@@ -1601,7 +1646,8 @@ export default function TableOrderSection() {
                             />
                             {isOccupied ? "Ocupada" : "Libre"}
                           </span>
-                        </div>
+                        )}
+                      </div>
 
                         <div className="mt-3 pt-2.5 border-t border-stone-800/60">
                           {isOccupied ? (
