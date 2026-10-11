@@ -739,7 +739,63 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     });
 
     try {
-      const data = await file.arrayBuffer();
+      let data: ArrayBuffer;
+      const isZip = file.name.toLowerCase().endsWith(".zip") || file.type.includes("zip");
+      const zipImageMap = new Map<string, string>();
+
+      if (isZip) {
+        const JSZip = (await import("jszip")).default;
+        const zip = await JSZip.loadAsync(file);
+
+        // Buscar el archivo Excel dentro del ZIP
+        const excelFileEntry = Object.values(zip.files).find(
+          (f) => !f.dir && (f.name.toLowerCase().endsWith(".xlsx") || f.name.toLowerCase().endsWith(".xls"))
+        );
+
+        if (!excelFileEntry) {
+          throw new Error("El archivo comprimido (.zip) no contiene ninguna hoja Excel (.xlsx) para importar.");
+        }
+
+        data = await excelFileEntry.async("arraybuffer");
+
+        // Extraer fotos locales dentro del paquete ZIP para asociarlas a los productos
+        for (const [filename, fileObj] of Object.entries(zip.files)) {
+          if (
+            !fileObj.dir &&
+            (filename.endsWith(".jpg") ||
+              filename.endsWith(".jpeg") ||
+              filename.endsWith(".png") ||
+              filename.endsWith(".webp") ||
+              filename.endsWith(".gif") ||
+              filename.endsWith(".avif"))
+          ) {
+            try {
+              const base64 = await fileObj.async("base64");
+              const ext = filename.split(".").pop()?.toLowerCase() || "jpeg";
+              const mime =
+                ext === "png"
+                  ? "image/png"
+                  : ext === "webp"
+                  ? "image/webp"
+                  : ext === "gif"
+                  ? "image/gif"
+                  : "image/jpeg";
+              const dataUrl = `data:${mime};base64,${base64}`;
+
+              zipImageMap.set(filename.toLowerCase(), dataUrl);
+              const baseName = filename.split("/").pop()?.toLowerCase();
+              if (baseName) {
+                zipImageMap.set(baseName, dataUrl);
+              }
+            } catch (err) {
+              console.warn("No se pudo procesar la foto dentro del ZIP:", filename, err);
+            }
+          }
+        }
+      } else {
+        data = await file.arrayBuffer();
+      }
+
       const workbook = XLSX.read(data, { type: "array" });
       const firstSheetName = workbook.SheetNames[0];
       if (!firstSheetName) {
@@ -880,6 +936,10 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           row["imagen"] ||
           row["Imagen (URL)"] ||
           row["imagen (url)"] ||
+          row["Enlace Web Original"] ||
+          row["enlace web original"] ||
+          row["Enlace Original"] ||
+          row["enlace original"] ||
           row["Enlace Imagen"] ||
           row["enlace imagen"] ||
           row["Enlace de Imagen"] ||
@@ -898,6 +958,37 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           ""
         ).toString().trim();
 
+        // Si viene de un paquete ZIP con fotos locales, vincular foto del ZIP
+        const localPhotoKey = (
+          row["Archivo Foto en Carpeta"] ||
+          row["archivo foto en carpeta"] ||
+          row["Archivo Foto"] ||
+          row["archivo foto"] ||
+          row["Foto Local"] ||
+          ""
+        ).toString().trim().toLowerCase();
+
+        if (localPhotoKey && zipImageMap.has(localPhotoKey)) {
+          image = zipImageMap.get(localPhotoKey) || image;
+        } else if (localPhotoKey) {
+          const justName = localPhotoKey.split("/").pop()?.toLowerCase();
+          if (justName && zipImageMap.has(justName)) {
+            image = zipImageMap.get(justName) || image;
+          }
+        }
+
+        // Si aún no se encontró imagen, buscar por SKU o nombre en el mapa del ZIP
+        if (!image && zipImageMap.size > 0) {
+          const cleanTitleSimple = title.toLowerCase().replace(/[^a-z0-9]/g, "");
+          for (const [zKey, zVal] of zipImageMap.entries()) {
+            const zKeySimple = zKey.replace(/[^a-z0-9]/g, "");
+            if ((rawSku && zKey.includes(rawSku.toLowerCase())) || zKeySimple.includes(cleanTitleSimple) || cleanTitleSimple.includes(zKeySimple)) {
+              image = zVal;
+              break;
+            }
+          }
+        }
+
         // Si no se encontró por nombre de columna exacto, buscar en cualquier columna que contenga una URL de imagen
         if (!image) {
           for (const [key, val] of Object.entries(row)) {
@@ -910,6 +1001,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                 keyLower.includes("imag") ||
                 keyLower.includes("url") ||
                 keyLower.includes("link") ||
+                keyLower.includes("original") ||
                 valStr.includes(".jpg") ||
                 valStr.includes(".jpeg") ||
                 valStr.includes(".png") ||
@@ -1167,7 +1259,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                 className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 border border-stone-800 text-xs sm:text-sm font-medium transition-colors shadow-sm cursor-pointer"
               >
                 <UploadCloud size={15} />
-                <span>Importar Excel</span>
+                <span>Importar Excel / ZIP</span>
               </button>
 
               <button
@@ -2768,11 +2860,11 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
         </div>
       )}
 
-      {/* Input oculto para importación de excel */}
+      {/* Input oculto para importación de catálogo (Excel o paquete ZIP con fotos) */}
       <input
         type="file"
         ref={fileInputRef}
-        accept=".csv, .xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
+        accept=".zip, .xlsx, .xls, .csv, application/zip, application/x-zip-compressed, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
         className="hidden"
         onChange={handleImportFileChange}
       />
