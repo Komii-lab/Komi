@@ -2603,7 +2603,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                 </div>
               </div>
 
-              {/* Opción 2: Excel con Imágenes Incrustadas */}
+              {/* Opción 2: Excel Completo con Fotos Incrustadas + URLs */}
               <div
                 onClick={() => !isExporting && setExportMode('embedded')}
                 className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 ${
@@ -2624,14 +2624,14 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs sm:text-sm font-bold text-white flex items-center gap-1.5">
                       <ImageIcon size={15} className="text-amber-400" />
-                      Excel con Fotos Incrustadas (Visual)
+                      Excel Completo (Fotos en Celdas + Enlaces URL)
                     </span>
                     <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-blue-500/20 text-blue-400 border border-blue-500/30">
-                      En celdas
+                      Completo
                     </span>
                   </div>
                   <p className="text-xs text-stone-400 mt-1 leading-relaxed">
-                    Inserta las fotos directamente dentro de cada fila del Excel como miniaturas con altura expandida. Ideal para imprimir cartas, catálogos visuales o presentaciones.
+                    <strong>Incluye ambos:</strong> Coloca la foto visible dentro de cada fila del Excel y además incluye la columna con el enlace web para que puedas volver a importarlo sin problemas en cualquier otra cuenta.
                   </p>
                 </div>
               </div>
