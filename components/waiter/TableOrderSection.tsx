@@ -241,7 +241,7 @@ export interface ActiveOrder {
 }
 
 export type DocumentType = "NTV" | "BOLETA" | "FACTURA";
-export type PaymentMethod = "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Mixto";
+export type PaymentMethod = "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Transferencia" | "Mixto";
 
 function timeSince(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
@@ -315,6 +315,19 @@ export default function TableOrderSection() {
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
   const [mobileCartOpen, setMobileCartOpen] = useState(false);
+
+  // Auto-scroll reactivo al seleccionar/añadir cualquier plato
+  useEffect(() => {
+    if (recentlyAddedId) {
+      const timer = setTimeout(() => {
+        const el = document.getElementById(`comanda-item-${recentlyAddedId}`);
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+      }, 40);
+      return () => clearTimeout(timer);
+    }
+  }, [recentlyAddedId]);
 
   // Modals
   const [isTakeawayModalOpen, setIsTakeawayModalOpen] = useState(false);
@@ -910,7 +923,13 @@ export default function TableOrderSection() {
     });
 
     setRecentlyAddedId(product.id);
-    setTimeout(() => setRecentlyAddedId(null), 800);
+    setTimeout(() => {
+      const el = document.getElementById(`comanda-item-${product.id}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }, 50);
+    setTimeout(() => setRecentlyAddedId(null), 1200);
   };
 
   const handleUpdateQuantity = (productId: string, delta: number) => {
@@ -2018,51 +2037,66 @@ export default function TableOrderSection() {
                 ) : (
                   cart.map((item) => {
                     const itemSubtotal = item.product.price * item.quantity;
+                    const isJustAdded = recentlyAddedId === item.product.id;
                     return (
                       <div
+                        id={`comanda-item-${item.product.id}`}
                         key={item.product.id}
-                        className="p-2.5 rounded-2xl bg-stone-950/80 border border-stone-800/90 space-y-2"
+                        className={`px-3 py-2 rounded-xl border transition-all duration-200 flex items-center justify-between gap-2.5 ${
+                          isJustAdded
+                            ? "bg-amber-500/15 border-amber-500/80 shadow-md shadow-amber-500/15 ring-1 ring-amber-400/40"
+                            : "bg-stone-950/80 border-stone-800/90 hover:border-stone-700"
+                        }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex-1 min-w-0">
-                            <h4 className="text-xs font-bold text-white truncate">
-                              {item.product.title}
-                            </h4>
-                            <span className="text-[11px] text-stone-400 font-mono">
-                              S/{Number(item.product.price).toFixed(2)} c/u
-                            </span>
-                          </div>
-                          <button
-                            onClick={() => handleRemoveItem(item.product.id)}
-                            className="text-stone-500 hover:text-rose-400 p-0.5"
-                          >
-                            <X size={14} />
-                          </button>
+                        {/* Columna Izquierda: Título y Precio unitario */}
+                        <div className="min-w-0 flex-1">
+                          <h4 className="text-xs font-bold text-white truncate leading-tight">
+                            {item.product.title}
+                          </h4>
+                          <span className="text-[10px] text-stone-400 font-mono block mt-0.5">
+                            S/{Number(item.product.price).toFixed(2)} c/u
+                          </span>
                         </div>
 
-                        {/* Stepper + Subtotal */}
-                        <div className="flex items-center justify-between pt-1 border-t border-stone-800/50">
-                          <div className="flex items-center border border-stone-800 rounded-xl bg-stone-900 overflow-hidden">
+                        {/* Columna Derecha: Stepper compacto, Subtotal y Botón X en una sola fila */}
+                        <div className="flex items-center gap-2 shrink-0">
+                          {/* Stepper compacto */}
+                          <div className="flex items-center border border-stone-800 rounded-lg bg-stone-900 overflow-hidden">
                             <button
+                              type="button"
                               onClick={() => handleUpdateQuantity(item.product.id, -1)}
-                              className="px-2 py-0.5 text-stone-400 hover:text-white"
+                              className="px-1.5 py-1 text-stone-400 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                              title="Disminuir"
                             >
-                              <Minus size={11} />
+                              <Minus size={10} />
                             </button>
-                            <span className="px-2 font-mono text-xs font-bold text-white min-w-[20px] text-center">
+                            <span className="px-1.5 font-mono text-[11px] font-bold text-white min-w-[18px] text-center">
                               {item.quantity}
                             </span>
                             <button
+                              type="button"
                               onClick={() => handleUpdateQuantity(item.product.id, 1)}
-                              className="px-2 py-0.5 text-stone-400 hover:text-white"
+                              className="px-1.5 py-1 text-stone-400 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                              title="Aumentar"
                             >
-                              <Plus size={11} />
+                              <Plus size={10} />
                             </button>
                           </div>
 
-                          <span className="text-xs font-bold font-mono text-white">
+                          {/* Subtotal */}
+                          <span className="text-xs font-bold font-mono text-white min-w-[50px] text-right">
                             S/{itemSubtotal.toFixed(2)}
                           </span>
+
+                          {/* Botón eliminar */}
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveItem(item.product.id)}
+                            className="text-stone-500 hover:text-rose-400 p-1 rounded-md hover:bg-stone-900 transition-colors cursor-pointer"
+                            title="Eliminar plato"
+                          >
+                            <X size={13} />
+                          </button>
                         </div>
                       </div>
                     );

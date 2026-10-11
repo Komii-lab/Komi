@@ -41,6 +41,11 @@ function StoreSettingsContent() {
   const [yapeNumber, setYapeNumber] = useState(user?.phone?.replace(/\D/g, "") || "");
   const [yapeHolder, setYapeHolder] = useState(user?.restaurantName || "");
   const [isOpen, setIsOpen] = useState(true);
+  const [department, setDepartment] = useState("Ica");
+  const [province, setProvince] = useState("Pisco");
+  const [district, setDistrict] = useState("San Andrés");
+  const [deliveryZones, setDeliveryZones] = useState("Todo San Andrés, Pisco Centro y Paracas");
+  const [allowedDistricts, setAllowedDistricts] = useState<string[]>(["San Andrés", "Pisco Centro"]);
   const [logoUrl, setLogoUrl] = useState("");
   const [bannerUrl, setBannerUrl] = useState("/menú.webp");
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
@@ -158,6 +163,11 @@ function StoreSettingsContent() {
     if (parsed.yapeNumber) setYapeNumber(parsed.yapeNumber);
     if (parsed.yapeHolder) setYapeHolder(parsed.yapeHolder);
     if (parsed.isOpen !== undefined) setIsOpen(parsed.isOpen);
+    if (parsed.department) setDepartment(parsed.department);
+    if (parsed.province) setProvince(parsed.province);
+    if (parsed.district) setDistrict(parsed.district);
+    if (parsed.deliveryZones) setDeliveryZones(parsed.deliveryZones);
+    if (parsed.allowedDistricts && Array.isArray(parsed.allowedDistricts)) setAllowedDistricts(parsed.allowedDistricts);
     if (parsed.logo_url !== undefined) {
       const l = String(parsed.logo_url || "");
       if (isTargetQueBravazo || !isQueBravazoLogo(l)) {
@@ -309,6 +319,12 @@ function StoreSettingsContent() {
       whatsapp: whatsapp.trim(),
       address: address.trim(),
       description: description.trim(),
+      department: department.trim(),
+      province: province.trim(),
+      district: district.trim(),
+      deliveryZones: deliveryZones.trim(),
+      allowedDistricts,
+      allowedDeliveryLocation: deliveryZones.trim() || `${district.trim()}, ${province.trim()}`,
       deliveryCost: parseFloat(deliveryCost) || 0,
       allowDelivery,
       allowTakeaway,
@@ -350,6 +366,12 @@ function StoreSettingsContent() {
               slug: cleanSlug,
               address: address.trim(),
               phone: whatsapp.trim(),
+              department: department.trim(),
+              province: province.trim(),
+              district: district.trim(),
+              deliveryZones: deliveryZones.trim(),
+              allowedDistricts,
+              allowedDeliveryLocation: deliveryZones.trim() || `${district.trim()}, ${province.trim()}`,
               logo_url: effectiveLogo,
               banner_url: bannerUrl.trim(),
               updated_at: new Date().toISOString(),

@@ -1,11 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Download } from "lucide-react";
 
 export function PwaRegistration() {
+  const pathname = usePathname();
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showInstallBanner, setShowInstallBanner] = useState(false);
+
+  // No mostrar el banner de instalación en las páginas de tienda online de los negocios (/t/*, /menu)
+  const isStorefront = pathname?.startsWith("/t/") || pathname === "/menu" || pathname?.startsWith("/menu/");
 
   useEffect(() => {
     // 1. Registrar Service Worker
@@ -24,7 +29,12 @@ export function PwaRegistration() {
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e);
-      setShowInstallBanner(true);
+      if (typeof window !== "undefined" && localStorage.getItem("pwa_dismissed") === "true") {
+        return;
+      }
+      if (!window.location.pathname.startsWith("/t/") && !window.location.pathname.startsWith("/menu")) {
+        setShowInstallBanner(true);
+      }
     };
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstallPrompt);
@@ -41,9 +51,15 @@ export function PwaRegistration() {
     console.log(`[PWA] Elección de instalación: ${outcome}`);
     setDeferredPrompt(null);
     setShowInstallBanner(false);
+    if (typeof window !== "undefined") localStorage.setItem("pwa_dismissed", "true");
   };
 
-  if (!showInstallBanner) return null;
+  const handleDismiss = () => {
+    setShowInstallBanner(false);
+    if (typeof window !== "undefined") localStorage.setItem("pwa_dismissed", "true");
+  };
+
+  if (!showInstallBanner || isStorefront) return null;
 
   return (
     <div className="fixed bottom-4 left-4 right-4 sm:left-auto sm:right-6 sm:bottom-6 z-50 animate-in fade-in slide-in-from-bottom duration-300">
@@ -65,7 +81,7 @@ export function PwaRegistration() {
             Instalar
           </button>
           <button
-            onClick={() => setShowInstallBanner(false)}
+            onClick={handleDismiss}
             className="text-stone-400 hover:text-white text-xs p-1.5 rounded-lg cursor-pointer"
             aria-label="Cerrar"
           >

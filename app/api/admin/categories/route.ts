@@ -105,12 +105,94 @@ export async function POST(req: Request) {
   try {
     const body = await req.json();
     const tenant = await resolveTenantFromRequest(req);
-    const targetRestId = auth.user?.restaurantId || tenant.id;
+    // Priorizar tenant.id explícito del request (query/header), fallback a auth.user
+    const targetRestId = tenant?.id || auth.user?.restaurantId;
     const supabase = createAdminClient();
 
+    const cleanName = (body.name || '').trim();
+    if (!cleanName) {
+      return NextResponse.json({ error: 'El nombre de la categoría es obligatorio' }, { status: 400 });
+    }
+
+    // 1. Si ya existe una categoría con este mismo nombre para este restaurante, retornarla (idempotente)
+    if (targetRestId) {
+      const { data: existingCat } = await supabase
+        .from('categories')
+        .select('*')
+        .eq('restaurant_id', targetRestId)
+        .ilike('name', cleanName)
+        .maybeSingle();
+
+      if (existingCat) {
+        return NextResponse.json(
+          {
+            data: {
+              ...existingCat,
+              charges_taper: existingCat.charges_taper ?? body.charges_taper ?? true,
+              send_to_kitchen: existingCat.send_to_kitchen ?? body.send_to_kitchen ?? true,
+            },
+          },
+          { status: 200 }
+        );
+      }
+    }
+
+    // 2. Generar slug base limpio (sin tildes, minúsculas, guiones)
+    const baseSlug = (body.slug || cleanName)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/(^-|-$)/g, '') || 'categoria';
+
+    // 3. Garantizar slug único globalmente (para evitar conflicto con categories_slug_key)
+    let finalSlug = baseSlug;
+    const { data: slugTaken } = await supabase
+      .from('categories')
+      .select('id, restaurant_id')
+      .eq('slug', finalSlug)
+      .maybeSingle();
+
+    if (slugTaken) {
+      // Si el slug ya existe y pertenece al mismo restaurante, retornar esa categoría
+      if (targetRestId && slugTaken.restaurant_id === targetRestId) {
+        const { data: fullCat } = await supabase
+          .from('categories')
+          .select('*')
+          .eq('id', slugTaken.id)
+          .single();
+        if (fullCat) {
+          return NextResponse.json(
+            {
+              data: {
+                ...fullCat,
+                charges_taper: fullCat.charges_taper ?? body.charges_taper ?? true,
+                send_to_kitchen: fullCat.send_to_kitchen ?? body.send_to_kitchen ?? true,
+              },
+            },
+            { status: 200 }
+          );
+        }
+      }
+
+      // Si pertenece a otro restaurante, agregar sufijo del tenant o identificador único
+      const tenantSuffix = (tenant.slug || targetRestId?.slice(0, 6) || '').replace(/[^a-z0-9]/g, '');
+      finalSlug = `${baseSlug}-${tenantSuffix || 'cat'}`;
+
+      const { data: slugTaken2 } = await supabase
+        .from('categories')
+        .select('id')
+        .eq('slug', finalSlug)
+        .maybeSingle();
+
+      if (slugTaken2) {
+        finalSlug = `${baseSlug}-${Math.random().toString(36).substring(2, 7)}`;
+      }
+    }
+
     const insertPayload: Record<string, any> = {
-      name: body.name,
-      slug: body.slug || body.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
+      name: cleanName,
+      slug: finalSlug,
       description: body.description || '',
       display_order: body.display_order ?? 0,
       is_active: body.is_active ?? true,
@@ -143,7 +225,27 @@ export async function POST(req: Request) {
       error = retry.error;
     }
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    // Reintento de emergencia si aún colisiona la clave única del slug (código 23505)
+    if (error && (error.code === '23505' || error.message.includes('unique') || error.message.includes('slug'))) {
+      const emergencySlug = `${baseSlug}-${Date.now().toString(36)}`;
+      const retryPayload = { ...insertPayload, slug: emergencySlug };
+      const emergencyRetry = await supabase
+        .from('categories')
+        .insert((hasColumnSupport ? {
+          ...retryPayload,
+          charges_taper: body.charges_taper ?? true,
+          send_to_kitchen: body.send_to_kitchen ?? true,
+        } : retryPayload) as any)
+        .select()
+        .single();
+      data = emergencyRetry.data;
+      error = emergencyRetry.error;
+    }
+
+    if (error) {
+      console.error('[POST /api/admin/categories Error]:', error);
+      return NextResponse.json({ error: error.message }, { status: 500 });
+    }
 
     // Si la tabla no tiene las columnas directamente, persistir en site_settings
     if (!hasColumnSupport && data) {
@@ -183,6 +285,7 @@ export async function POST(req: Request) {
       { status: 201 }
     );
   } catch (err: any) {
+    console.error('[POST /api/admin/categories Catch Error]:', err);
     return NextResponse.json({ error: err.message }, { status: 500 });
   }
 }

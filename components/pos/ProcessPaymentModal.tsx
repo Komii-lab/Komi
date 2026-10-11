@@ -31,6 +31,7 @@ import { useDniRucLookup } from "@/hooks/useDniRucLookup";
 import ReceiptPrintModal from "@/components/pos/ReceiptPrintModal";
 import type { IssuedInvoice } from "@/lib/services/billing.service";
 import { PaymentGlobalSettings, DEFAULT_PAYMENT_CONFIG } from "@/types";
+import { useAuthStore } from "@/lib/stores/auth";
 
 export type PaymentMethodType = "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Transferencia" | "Mixto" | (string & {});
 export type SinglePaymentMethod = "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Transferencia";
@@ -147,12 +148,50 @@ export default function ProcessPaymentModal({
     name: "Juliana Pecho",
   });
 
+  const { user } = useAuthStore();
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+
   // Configuración de métodos de pago
   const [paymentConfig, setPaymentConfig] = useState<PaymentGlobalSettings>(() => {
     if (typeof window !== "undefined") {
       try {
-        const stored = localStorage.getItem("komi_payment_methods_settings");
-        if (stored) return JSON.parse(stored);
+        const stored =
+          (tenantTarget ? localStorage.getItem(`komi_payment_methods_settings_${tenantTarget}`) : null) ||
+          localStorage.getItem("komi_payment_methods_settings");
+        if (stored) {
+          const parsed = JSON.parse(stored);
+          if (parsed && Array.isArray(parsed.methods)) {
+            // Asegurar que métodos estándar no se omitan
+            const hasTarjeta = parsed.methods.some((m: any) => m.id === "tarjeta" || m.type === "terminal_pos");
+            if (!hasTarjeta) {
+              parsed.methods.push({
+                id: "tarjeta",
+                name: "Tarjeta / CULQI",
+                type: "terminal_pos",
+                enabled: true,
+                commission: 4,
+                commissionRule: "negocio",
+                reportCategory: "tarjeta",
+                provider: "Culqi",
+                terminalName: "CULQI",
+              });
+            }
+            const hasTrans = parsed.methods.some((m: any) => m.id === "transferencia" || m.name?.toLowerCase().includes("transferencia"));
+            if (!hasTrans) {
+              parsed.methods.push({
+                id: "transferencia",
+                name: "Transferencia",
+                type: "digital",
+                enabled: true,
+                commission: 0,
+                commissionRule: "negocio",
+                reportCategory: "digital",
+                phoneOrHolder: "BCP / Interbank",
+              });
+            }
+            return parsed;
+          }
+        }
       } catch {}
     }
     return DEFAULT_PAYMENT_CONFIG;
@@ -161,22 +200,32 @@ export default function ProcessPaymentModal({
   useEffect(() => {
     const handleUpdate = () => {
       try {
-        const stored = localStorage.getItem("komi_payment_methods_settings");
+        const stored =
+          (tenantTarget ? localStorage.getItem(`komi_payment_methods_settings_${tenantTarget}`) : null) ||
+          localStorage.getItem("komi_payment_methods_settings");
         if (stored) setPaymentConfig(JSON.parse(stored));
       } catch {}
     };
     window.addEventListener("komi_payment_methods_updated", handleUpdate);
-    fetch("/api/admin/settings?key=komi_payment_methods_settings")
+
+    const headers: Record<string, string> = {};
+    if (tenantTarget) headers["x-restaurant-id"] = tenantTarget;
+    const qs = tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : "";
+
+    fetch(`/api/admin/settings?key=komi_payment_methods_settings${qs}`, { headers })
       .then((r) => r.json())
       .then((res) => {
         if (res?.value) {
           setPaymentConfig(res.value);
+          if (tenantTarget) {
+            localStorage.setItem(`komi_payment_methods_settings_${tenantTarget}`, JSON.stringify(res.value));
+          }
           localStorage.setItem("komi_payment_methods_settings", JSON.stringify(res.value));
         }
       })
       .catch(() => {});
     return () => window.removeEventListener("komi_payment_methods_updated", handleUpdate);
-  }, []);
+  }, [tenantTarget]);
 
   // Cargar y sincronizar permisos de facturación SUNAT
   useEffect(() => {
@@ -855,7 +904,7 @@ export default function ProcessPaymentModal({
                 )}
 
                 {/* 4. TARJETA / POS */}
-                {paymentConfig.methods.find((m) => m.type === "terminal_pos" || m.id === "tarjeta")?.enabled !== false && (
+                {paymentConfig.methods.find((m) => m.type === "terminal_pos" || m.id === "tarjeta" || m.name?.toLowerCase().includes("tarjeta") || m.name?.toLowerCase().includes("culqi"))?.enabled !== false && (
                   <button
                     type="button"
                     onClick={() => setSelectedMethod("Tarjeta")}
@@ -869,18 +918,51 @@ export default function ProcessPaymentModal({
                       <CreditCard size={20} />
                     </div>
                     <div className="min-w-0">
-                      <h4 className="text-xs font-black tracking-tight text-white">Tarjeta</h4>
+                      <h4 className="text-xs font-black tracking-tight text-white flex items-center gap-1.5">
+                        <span>Tarjeta</span>
+                        {selectedMethod === "Tarjeta" && (
+                          <span className="w-2 h-2 rounded-full bg-purple-400 animate-pulse" />
+                        )}
+                      </h4>
                       <p className="text-[10px] text-purple-300/80 font-medium truncate">POS / CULQI</p>
                     </div>
                   </button>
                 )}
 
-                {/* 5. MIXTO */}
+                {/* 5. TRANSFERENCIA BANCARIA */}
+                {paymentConfig.methods.find((m) => m.id === "transferencia" || m.name.toLowerCase().includes("transferencia"))?.enabled !== false && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedMethod("Transferencia")}
+                    className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
+                      selectedMethod === "Transferencia"
+                        ? "bg-amber-950/40 border-amber-500 text-white shadow-lg shadow-amber-500/15 ring-1 ring-amber-500/50"
+                        : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
+                    }`}
+                  >
+                    <div className="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+                      <ArrowLeftRight size={20} />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-xs font-black tracking-tight text-white flex items-center gap-1.5">
+                        <span>Transferencia</span>
+                        {selectedMethod === "Transferencia" && (
+                          <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                        )}
+                      </h4>
+                      <p className="text-[10px] text-amber-300/80 font-medium truncate">
+                        {paymentConfig.methods.find((m) => m.id === "transferencia")?.phoneOrHolder || "BCP / Interbank / BBVA"}
+                      </p>
+                    </div>
+                  </button>
+                )}
+
+                {/* 6. MIXTO */}
                 {paymentConfig.allowMixed && paymentConfig.methods.find((m) => m.id === "mixto")?.enabled !== false && (
                   <button
                     type="button"
                     onClick={() => setSelectedMethod("Mixto")}
-                    className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group sm:col-span-2 ${
+                    className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
                       selectedMethod === "Mixto"
                         ? "bg-amber-950/40 border-amber-500 text-white shadow-lg shadow-amber-500/15 ring-1 ring-amber-500/50"
                         : "bg-stone-950/70 border-stone-800 text-stone-300 hover:border-stone-700 hover:bg-stone-900"
@@ -890,7 +972,12 @@ export default function ProcessPaymentModal({
                       <Coins size={20} />
                     </div>
                     <div className="min-w-0">
-                      <h4 className="text-xs font-black tracking-tight text-white">Pago Mixto</h4>
+                      <h4 className="text-xs font-black tracking-tight text-white flex items-center gap-1.5">
+                        <span>Pago Mixto</span>
+                        {selectedMethod === "Mixto" && (
+                          <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
+                        )}
+                      </h4>
                       <p className="text-[10px] text-amber-300/80 font-medium truncate">Parte Efectivo + Digital</p>
                     </div>
                   </button>
@@ -1000,8 +1087,8 @@ export default function ProcessPaymentModal({
                   <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wide block">
                     1º Método de Pago:
                   </span>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {(["Efectivo", "Yape", "Plin", "Tarjeta"] as SinglePaymentMethod[]).map((m) => (
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                    {(["Efectivo", "Yape", "Plin", "Tarjeta", "Transferencia"] as SinglePaymentMethod[]).map((m) => (
                       <button
                         key={m}
                         type="button"
@@ -1009,7 +1096,7 @@ export default function ProcessPaymentModal({
                           setMixedMethod1(m);
                           if (m === "Efectivo") setMixedCashReceived(mixedAmount1);
                         }}
-                        className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                        className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer border truncate ${
                           mixedMethod1 === m
                             ? "bg-amber-500 text-black border-amber-400 shadow-sm"
                             : "bg-stone-950 text-stone-400 border-stone-800 hover:text-white hover:border-stone-700"
@@ -1043,8 +1130,8 @@ export default function ProcessPaymentModal({
                   <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wide block">
                     2º Método de Pago:
                   </span>
-                  <div className="grid grid-cols-4 gap-1.5">
-                    {(["Efectivo", "Yape", "Plin", "Tarjeta"] as SinglePaymentMethod[]).map((m) => (
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
+                    {(["Efectivo", "Yape", "Plin", "Tarjeta", "Transferencia"] as SinglePaymentMethod[]).map((m) => (
                       <button
                         key={m}
                         type="button"
@@ -1052,7 +1139,7 @@ export default function ProcessPaymentModal({
                           setMixedMethod2(m);
                           if (m === "Efectivo") setMixedCashReceived(mixedAmount2);
                         }}
-                        className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                        className={`py-1.5 px-2 rounded-lg text-xs font-bold transition-all cursor-pointer border truncate ${
                           mixedMethod2 === m
                             ? "bg-amber-500 text-black border-amber-400 shadow-sm"
                             : "bg-stone-950 text-stone-400 border-stone-800 hover:text-white hover:border-stone-700"
@@ -1161,6 +1248,7 @@ export default function ProcessPaymentModal({
             {(selectedMethod === "Yape" ||
               selectedMethod === "Plin" ||
               selectedMethod === "Tarjeta" ||
+              selectedMethod === "Transferencia" ||
               selectedMethod === "Mixto") && (
               <div>
                 <label className="block text-xs font-semibold text-stone-400 mb-1">
@@ -1263,6 +1351,7 @@ export default function ProcessPaymentModal({
                         )}
                         {mixedMethod1 === "Efectivo" && <Banknote size={18} className="text-emerald-400" />}
                         {mixedMethod1 === "Tarjeta" && <CreditCard size={18} className="text-purple-400" />}
+                        {mixedMethod1 === "Transferencia" && <ArrowLeftRight size={18} className="text-amber-400" />}
                         <span className="text-xs font-bold text-white">{mixedMethod1}</span>
                       </div>
                       <span className="text-sm font-black font-mono text-amber-400">
@@ -1284,6 +1373,7 @@ export default function ProcessPaymentModal({
                         )}
                         {mixedMethod2 === "Efectivo" && <Banknote size={18} className="text-emerald-400" />}
                         {mixedMethod2 === "Tarjeta" && <CreditCard size={18} className="text-purple-400" />}
+                        {mixedMethod2 === "Transferencia" && <ArrowLeftRight size={18} className="text-amber-400" />}
                         <span className="text-xs font-bold text-white">{mixedMethod2}</span>
                       </div>
                       <span className="text-sm font-black font-mono text-amber-400">
@@ -1353,6 +1443,33 @@ export default function ProcessPaymentModal({
                       S/ {vuelto.toFixed(2)}
                     </span>
                   </div>
+                </div>
+              </div>
+            ) : selectedMethod === "Transferencia" ? (
+              /* PANEL DE TRANSFERENCIA BANCARIA */
+              <div className="flex-1 bg-stone-950 border border-stone-800 rounded-3xl p-5 flex flex-col items-center justify-center text-center space-y-4">
+                <div className="w-16 h-16 rounded-3xl bg-amber-500/10 border border-amber-500/25 text-amber-400 flex items-center justify-center shadow-lg shadow-amber-500/10">
+                  <ArrowLeftRight size={32} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Transferencia Bancaria</h3>
+                  <p className="text-xs text-stone-400 mt-1 max-w-xs">
+                    Solicita y verifica el comprobante de transferencia bancaria antes de confirmar el cobro.
+                  </p>
+                </div>
+                <div className="w-full bg-stone-900/90 border border-stone-800 rounded-2xl p-4 text-center space-y-1.5">
+                  <span className="text-[11px] text-stone-400 block uppercase font-medium">Monto a Transferir</span>
+                  <span className="text-2xl font-black text-amber-400 font-mono block">
+                    S/ {total.toFixed(2)}
+                  </span>
+                  {paymentConfig.methods.find((m) => m.id === "transferencia")?.phoneOrHolder && (
+                    <div className="pt-2 border-t border-stone-800 text-xs text-stone-300">
+                      <span className="text-stone-500 text-[10px] block">Cuentas disponibles:</span>
+                      <span className="font-semibold text-amber-400">
+                        {paymentConfig.methods.find((m) => m.id === "transferencia")?.phoneOrHolder}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
             ) : (

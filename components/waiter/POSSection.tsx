@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useProductStore } from "@/lib/stores/products";
-import { Product, PaymentGlobalSettings, DEFAULT_PAYMENT_CONFIG } from "@/types";
+import { Product, PaymentGlobalSettings, DEFAULT_PAYMENT_CONFIG, RestaurantTable } from "@/types";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import {
   Package,
@@ -22,6 +22,7 @@ import {
   Receipt,
   UserPlus,
   CreditCard,
+  ArrowLeftRight,
   Smartphone,
   Pause,
   Printer,
@@ -571,7 +572,86 @@ export default function POSSection() {
     fetchPendingOrders();
     const interval = setInterval(fetchPendingOrders, 15000);
     return () => clearInterval(interval);
-  }, []);
+  }, [tenantTarget]);
+
+  // Configuración dinámica de mesas del restaurante
+  const [restaurantTables, setRestaurantTables] = useState<RestaurantTable[]>([]);
+
+  const loadTablesConfig = useCallback(async () => {
+    if (typeof window !== "undefined") {
+      try {
+        const localKey = tenantTarget ? `restaurant_tables_config_${tenantTarget}` : "restaurant_tables_config";
+        const local = localStorage.getItem(localKey) || localStorage.getItem("restaurant_tables_config");
+        if (local) {
+          const parsed = JSON.parse(local);
+          if (parsed && Array.isArray(parsed.tables) && parsed.tables.length > 0) {
+            setRestaurantTables(parsed.tables.filter((t: RestaurantTable) => t.is_active !== false));
+          }
+        }
+      } catch {}
+    }
+
+    try {
+      const qs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+      const headers: Record<string, string> = {};
+      if (tenantTarget) headers['x-restaurant-id'] = tenantTarget;
+      const res = await fetch(`/api/admin/tables${qs}`, { headers, cache: "no-store" });
+      const json = await res.json();
+      if (json.data && Array.isArray(json.data.tables) && json.data.tables.length > 0) {
+        const active = json.data.tables.filter((t: RestaurantTable) => t.is_active !== false);
+        setRestaurantTables(active);
+        if (typeof window !== "undefined") {
+          const localKey = tenantTarget ? `restaurant_tables_config_${tenantTarget}` : "restaurant_tables_config";
+          localStorage.setItem(localKey, JSON.stringify(json.data));
+        }
+      } else if (json.data?.total_tables) {
+        const count = Number(json.data.total_tables) || 5;
+        setRestaurantTables(
+          Array.from({ length: count }, (_, i) => ({
+            id: `table_${i + 1}`,
+            number: String(i + 1),
+            label: `Mesa ${i + 1}`,
+            capacity: 4,
+            zone: "Salón Principal",
+            is_active: true,
+          }))
+        );
+      }
+    } catch {}
+  }, [tenantTarget]);
+
+  useEffect(() => {
+    loadTablesConfig();
+    const handleUpdate = () => loadTablesConfig();
+    window.addEventListener("restaurant_tables_updated", handleUpdate);
+    window.addEventListener("storage", (e) => {
+      if (e.key === "restaurant_tables_config" || (tenantTarget && e.key === `restaurant_tables_config_${tenantTarget}`)) {
+        loadTablesConfig();
+      }
+    });
+    return () => {
+      window.removeEventListener("restaurant_tables_updated", handleUpdate);
+    };
+  }, [loadTablesConfig, tenantTarget]);
+
+  const effectiveTables = useMemo(() => {
+    if (restaurantTables.length > 0) {
+      return restaurantTables;
+    }
+    const maxPending = pendingOrders.reduce((max, o) => {
+      const num = parseInt(String(o.table_number || "0"), 10);
+      return !isNaN(num) && num > max ? num : max;
+    }, 5);
+    const count = Math.max(5, maxPending);
+    return Array.from({ length: count }, (_, i) => ({
+      id: `table_${i + 1}`,
+      number: String(i + 1),
+      label: `Mesa ${i + 1}`,
+      capacity: 4,
+      zone: "Salón Principal",
+      is_active: true,
+    }));
+  }, [restaurantTables, pendingOrders]);
 
   // Click outside handlers
   useEffect(() => {
@@ -752,8 +832,8 @@ export default function POSSection() {
           id: "Transferencia",
           name: m.name || "Transferencia",
           renderIcon: () => (
-            <div className="w-5 h-5 rounded-md bg-sky-500/20 text-sky-400 flex items-center justify-center shrink-0">
-              <CreditCard size={13} />
+            <div className="w-5 h-5 rounded-md bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+              <ArrowLeftRight size={13} />
             </div>
           ),
         });
@@ -1227,11 +1307,17 @@ export default function POSSection() {
       return [...prev, { product, quantity: 1 }];
     });
 
-    // Trigger green "¡Agregado!" badge animation on card
+    // Trigger highlight badge and auto-scroll to cart item
     setRecentlyAddedId(product.id);
     setTimeout(() => {
+      const el = document.getElementById(`pos-cart-item-${product.id}`);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      }
+    }, 50);
+    setTimeout(() => {
       setRecentlyAddedId(null);
-    }, 900);
+    }, 1200);
   };
 
   // Stepper quantity update
@@ -2410,55 +2496,63 @@ export default function POSSection() {
 
               return (
                 <div
+                  id={`pos-cart-item-${item.product.id}`}
                   key={item.product.id}
-                  className={`p-2.5 rounded-2xl border transition-all duration-200 ${
+                  className={`px-3 py-2 rounded-xl border transition-all duration-200 flex items-center justify-between gap-2.5 ${
                     isHighlight
-                      ? "bg-emerald-500/10 border-emerald-500/80 shadow-md shadow-emerald-500/10"
-                      : "bg-stone-950/70 border-stone-800/80 hover:border-stone-700"
+                      ? "bg-amber-500/15 border-amber-500/80 shadow-md shadow-amber-500/15 ring-1 ring-amber-400/40"
+                      : "bg-stone-950/80 border-stone-800/90 hover:border-stone-700"
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex-1 min-w-0">
-                      <h4 className="text-xs font-bold text-white truncate">{item.product.title}</h4>
-                      <span className="text-[11px] text-stone-400 font-mono">
-                        S/{Number(item.product.price).toFixed(2)} x {item.quantity}
-                      </span>
-                    </div>
-
-                    {/* Delete button */}
-                    <button
-                      onClick={() => handleRemoveItem(item.product.id)}
-                      className="text-stone-500 hover:text-rose-400 p-0.5"
-                    >
-                      <X size={14} />
-                    </button>
+                  {/* Columna Izquierda: Título y Precio unitario */}
+                  <div className="min-w-0 flex-1">
+                    <h4 className="text-xs font-bold text-white truncate leading-tight">
+                      {item.product.title}
+                    </h4>
+                    <span className="text-[10px] text-stone-400 font-mono block mt-0.5">
+                      S/{Number(item.product.price).toFixed(2)} c/u
+                    </span>
                   </div>
 
-                  {/* Quantity Stepper & Subtotal */}
-                  <div className="flex items-center justify-between mt-2 pt-2 border-t border-stone-800/50">
-                    <div className="flex items-center border border-stone-800 rounded-xl bg-stone-900 overflow-hidden">
+                  {/* Columna Derecha: Stepper compacto, Subtotal y Botón X en una sola fila */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    {/* Stepper compacto */}
+                    <div className="flex items-center border border-stone-800 rounded-lg bg-stone-900 overflow-hidden">
                       <button
+                        type="button"
                         onClick={() => handleUpdateQuantity(item.product.id, -1)}
-                        className="px-2.5 py-1 text-stone-400 hover:text-white hover:bg-stone-800 transition-colors"
+                        className="px-1.5 py-1 text-stone-400 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                        title="Disminuir"
                       >
-                        <Minus size={12} />
+                        <Minus size={10} />
                       </button>
-                      <span className="px-2 font-mono text-xs font-bold text-white min-w-[20px] text-center">
+                      <span className="px-1.5 font-mono text-[11px] font-bold text-white min-w-[18px] text-center">
                         {item.quantity}
                       </span>
                       <button
+                        type="button"
                         onClick={() => handleUpdateQuantity(item.product.id, 1)}
-                        className="px-2.5 py-1 text-stone-400 hover:text-white hover:bg-stone-800 transition-colors"
+                        className="px-1.5 py-1 text-stone-400 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                        title="Aumentar"
                       >
-                        <Plus size={12} />
+                        <Plus size={10} />
                       </button>
                     </div>
 
-                    <div className="text-right">
-                      <span className="text-xs font-extrabold text-white font-mono">
-                        S/{itemSubtotal.toFixed(2)}
-                      </span>
-                    </div>
+                    {/* Subtotal */}
+                    <span className="text-xs font-bold font-mono text-white min-w-[50px] text-right">
+                      S/{itemSubtotal.toFixed(2)}
+                    </span>
+
+                    {/* Botón eliminar */}
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveItem(item.product.id)}
+                      className="text-stone-500 hover:text-rose-400 p-1 rounded-md hover:bg-stone-900 transition-colors cursor-pointer"
+                      title="Eliminar plato"
+                    >
+                      <X size={13} />
+                    </button>
                   </div>
                 </div>
               );
@@ -3317,24 +3411,25 @@ export default function POSSection() {
                     Selecciona una mesa para cambiar la asignación de la venta en curso o abrir una nueva comanda:
                   </p>
                   <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2.5">
-                    {Array.from({ length: 18 }, (_, i) => i + 1).map((mesaNum) => {
+                    {effectiveTables.map((table) => {
+                      const mesaNum = String(table.number);
                       const activeOrder = pendingOrders.find(
-                        (o) => String(o.table_number) === String(mesaNum)
+                        (o) => String(o.table_number) === mesaNum
                       );
-                      const isSelected = orderType === "mesa" && String(tableNumber) === String(mesaNum);
+                      const isSelected = orderType === "mesa" && String(tableNumber) === mesaNum;
 
                       return (
                         <button
-                          key={mesaNum}
+                          key={table.id || mesaNum}
                           type="button"
                           onClick={() => {
                             if (activeOrder) {
                               handleLoadPendingOrder(activeOrder);
                             } else {
-                              setTableNumber(String(mesaNum));
+                              setTableNumber(mesaNum);
                               setOrderType("mesa");
                               setIsPendingTablesModalOpen(false);
-                              showToast("success", `Mesa ${mesaNum} seleccionada.`);
+                              showToast("success", `${table.label || `Mesa ${mesaNum}`} seleccionada.`);
                             }
                           }}
                           className={`p-3 rounded-2xl border text-center transition-all cursor-pointer flex flex-col items-center justify-between gap-1 min-h-[82px] ${
@@ -3345,7 +3440,12 @@ export default function POSSection() {
                               : "bg-stone-950 border-stone-800 hover:border-stone-700 text-stone-300"
                           }`}
                         >
-                          <div className="font-black text-sm">Mesa {mesaNum}</div>
+                          <div className="font-black text-sm">{table.label || `Mesa ${mesaNum}`}</div>
+                          {table.zone && table.zone !== "Salón Principal" && (
+                            <span className="text-[9px] text-stone-500 font-medium truncate block max-w-full">
+                              {table.zone}
+                            </span>
+                          )}
                           {activeOrder ? (
                             <div className="space-y-0.5">
                               <span className="inline-block px-1.5 py-0.2 rounded-md bg-amber-500/20 text-amber-400 text-[9px] font-bold">

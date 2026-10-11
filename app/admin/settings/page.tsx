@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -35,6 +35,8 @@ import {
   Eye,
   EyeOff,
   Image as ImageIcon,
+  MapPin,
+  Info,
 } from "lucide-react";
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
 import { useAuthStore } from "@/lib/stores/auth";
@@ -43,6 +45,11 @@ import {
   PaymentGlobalSettings,
   DEFAULT_PAYMENT_CONFIG,
 } from "@/types";
+import {
+  PERU_LOCATIONS,
+  getProvincesForDepartment,
+  getDistrictsForProvince,
+} from "@/lib/constants/peru-locations";
 
 export type { PaymentMethodConfig, PaymentGlobalSettings };
 export { DEFAULT_PAYMENT_CONFIG };
@@ -60,6 +67,21 @@ export default function BusinessSettingsPage() {
   const [phone, setPhone] = useState(user?.phone || "");
   const [email, setEmail] = useState(user?.email || "");
   const [website, setWebsite] = useState("");
+
+  // Ubicación Geográfica & Delimitación de Delivery (Perú)
+  const [department, setDepartment] = useState("Ica");
+  const [province, setProvince] = useState("Pisco");
+  const [district, setDistrict] = useState("San Andrés");
+  const [deliveryZones, setDeliveryZones] = useState("Todo San Andrés, Pisco Centro y Paracas");
+  const [allowedDistricts, setAllowedDistricts] = useState<string[]>(["San Andrés", "Pisco Centro"]);
+
+  const availableProvinces = useMemo(() => {
+    return getProvincesForDepartment(department);
+  }, [department]);
+
+  const availableDistricts = useMemo(() => {
+    return getDistrictsForProvince(department, province);
+  }, [department, province]);
 
   // 2. Apariencia & Localización
   const [primaryColor, setPrimaryColor] = useState("#f59e0b");
@@ -224,6 +246,11 @@ export default function BusinessSettingsPage() {
               if (s.yapeNumber) setYapeNumber(s.yapeNumber);
               if (s.yapeHolder) setYapeHolder(s.yapeHolder);
               if (s.isOpen !== undefined) setIsOpen(s.isOpen);
+              if (s.department) setDepartment(s.department);
+              if (s.province) setProvince(s.province);
+              if (s.district) setDistrict(s.district);
+              if (s.deliveryZones) setDeliveryZones(s.deliveryZones);
+              if (s.allowedDistricts && Array.isArray(s.allowedDistricts)) setAllowedDistricts(s.allowedDistricts);
               if (s.logo_url) {
                 const sL = String(s.logo_url);
                 if (isTargetQueBravazo || !isQueBravazoLogo(sL)) {
@@ -247,6 +274,11 @@ export default function BusinessSettingsPage() {
               if (p.phone && !storeLogoCandidate) setPhone(p.phone);
               if (p.email) setEmail(p.email);
               if (p.website) setWebsite(p.website);
+              if (p.department) setDepartment(p.department);
+              if (p.province) setProvince(p.province);
+              if (p.district) setDistrict(p.district);
+              if (p.deliveryZones) setDeliveryZones(p.deliveryZones);
+              if (p.allowedDistricts && Array.isArray(p.allowedDistricts)) setAllowedDistricts(p.allowedDistricts);
               if (p.logo_url) {
                 const pL = String(p.logo_url);
                 if (isTargetQueBravazo || !isQueBravazoLogo(pL)) {
@@ -329,6 +361,11 @@ export default function BusinessSettingsPage() {
           if (s.yapeNumber) setYapeNumber(s.yapeNumber);
           if (s.yapeHolder) setYapeHolder(s.yapeHolder);
           if (s.isOpen !== undefined) setIsOpen(s.isOpen);
+          if (s.department) setDepartment(s.department);
+          if (s.province) setProvince(s.province);
+          if (s.district) setDistrict(s.district);
+          if (s.deliveryZones) setDeliveryZones(s.deliveryZones);
+          if (s.allowedDistricts && Array.isArray(s.allowedDistricts)) setAllowedDistricts(s.allowedDistricts);
           if (s.banner_url) setBannerUrl(s.banner_url);
           if (s.logo_url) {
             const sl = String(s.logo_url);
@@ -344,6 +381,11 @@ export default function BusinessSettingsPage() {
           if (p.ruc) setRucNit(p.ruc);
           if (p.description) setShortDescription(p.description);
           if (p.address && !storeRes?.value?.address) setAddress(p.address);
+          if (p.department && !storeRes?.value?.department) setDepartment(p.department);
+          if (p.province && !storeRes?.value?.province) setProvince(p.province);
+          if (p.district && !storeRes?.value?.district) setDistrict(p.district);
+          if (p.deliveryZones && !storeRes?.value?.deliveryZones) setDeliveryZones(p.deliveryZones);
+          if (p.allowedDistricts && Array.isArray(p.allowedDistricts) && !storeRes?.value?.allowedDistricts) setAllowedDistricts(p.allowedDistricts);
           if (p.phone && !storeRes?.value?.whatsapp) setPhone(p.phone);
           if (p.email) setEmail(p.email);
           if (p.website) setWebsite(p.website);
@@ -601,6 +643,12 @@ export default function BusinessSettingsPage() {
       phone: phone.trim(),
       email: email.trim(),
       website: website.trim(),
+      department: department.trim(),
+      province: province.trim(),
+      district: district.trim(),
+      deliveryZones: deliveryZones.trim(),
+      allowedDistricts,
+      allowedDeliveryLocation: (deliveryZones.trim() || `${district.trim()}, ${province.trim()}`),
       logo_url: effectiveLogo,
       banner_url: bannerUrl.trim(),
       primary_color: primaryColor.trim(),
@@ -620,6 +668,12 @@ export default function BusinessSettingsPage() {
       whatsapp: phone.replace(/\D/g, "") || "51946826535",
       address: address.trim(),
       description: shortDescription.trim(),
+      department: department.trim(),
+      province: province.trim(),
+      district: district.trim(),
+      deliveryZones: deliveryZones.trim(),
+      allowedDistricts,
+      allowedDeliveryLocation: (deliveryZones.trim() || `${district.trim()}, ${province.trim()}`),
       deliveryCost: parseFloat(deliveryCost) || 0,
       allowDelivery,
       allowTakeaway,
@@ -1037,15 +1091,224 @@ export default function BusinessSettingsPage() {
 
             <div className="md:col-span-2">
               <label className="block text-stone-300 font-semibold mb-1.5">
-                Dirección Física *
+                Dirección Física (Ubicación Exacta) *
               </label>
               <input
                 type="text"
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
-                placeholder="Ej. Urb. Los Jardines de San Andrés, Pisco, Ica"
+                placeholder="Ej. Urb. Los Jardines de San Andrés Mz C-A Lt 05"
                 className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
+            </div>
+
+            {/* Formulario Territorial (Ubigeo) & Delimitación de Delivery */}
+            <div className="md:col-span-2 p-4 sm:p-5 rounded-2xl bg-stone-950/90 border border-stone-800/90 space-y-4">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                  <MapPin size={17} />
+                </div>
+                <div>
+                  <h3 className="text-xs font-bold text-white">Delimitación Territorial y Cobertura de Delivery (Perú)</h3>
+                  <p className="text-[11px] text-stone-400">
+                    Configura departamento, provincia y distrito para calcular y delimitar a qué lugares está permitido el delivery en tu tienda online.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                {/* Departamento */}
+                <div>
+                  <label className="block text-stone-300 font-semibold mb-1 text-[11px]">
+                    Departamento *
+                  </label>
+                  <select
+                    value={department}
+                    onChange={(e) => {
+                      const newDept = e.target.value;
+                      setDepartment(newDept);
+                      const provs = getProvincesForDepartment(newDept);
+                      const defaultProv = provs[0] || "";
+                      setProvince(defaultProv);
+                      const dists = getDistrictsForProvince(newDept, defaultProv);
+                      const defaultDist = dists[0] || "";
+                      setDistrict(defaultDist);
+                      setAllowedDistricts(dists.length > 0 ? [defaultDist] : []);
+                      setDeliveryZones(defaultDist);
+                    }}
+                    className="w-full px-3.5 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
+                  >
+                    {PERU_LOCATIONS.map((d) => (
+                      <option key={d.name} value={d.name}>
+                        {d.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Provincia */}
+                <div>
+                  <label className="block text-stone-300 font-semibold mb-1 text-[11px]">
+                    Provincia *
+                  </label>
+                  <select
+                    value={province}
+                    onChange={(e) => {
+                      const newProv = e.target.value;
+                      setProvince(newProv);
+                      const dists = getDistrictsForProvince(department, newProv);
+                      const defaultDist = dists[0] || "";
+                      setDistrict(defaultDist);
+                      setAllowedDistricts(dists.length > 0 ? [defaultDist] : []);
+                      setDeliveryZones(defaultDist);
+                    }}
+                    className="w-full px-3.5 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
+                  >
+                    {availableProvinces.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Distrito del Local */}
+                <div>
+                  <label className="block text-stone-300 font-semibold mb-1 text-[11px]">
+                    Distrito del Local *
+                  </label>
+                  <select
+                    value={district}
+                    onChange={(e) => {
+                      const newDist = e.target.value;
+                      setDistrict(newDist);
+                      if (!allowedDistricts.includes(newDist)) {
+                        const next = [...allowedDistricts, newDist];
+                        setAllowedDistricts(next);
+                        setDeliveryZones(next.join(", "));
+                      }
+                    }}
+                    className="w-full px-3.5 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
+                  >
+                    {availableDistricts.map((di) => (
+                      <option key={di} value={di}>
+                        {di}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* Selección de Distritos con Delivery Permitido (Checkboxes) */}
+              <div className="space-y-2 pt-1 border-t border-stone-800/80">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <label className="block text-stone-200 font-bold text-xs">
+                      Distritos con Delivery Permitido en Tienda Online *
+                    </label>
+                    <p className="text-[11px] text-stone-400">
+                      Marca con un check los distritos a donde sí realizas envíos. Solo los distritos seleccionados estarán disponibles para que el cliente los elija al completar su pedido.
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAllowedDistricts([...availableDistricts]);
+                        setDeliveryZones(availableDistricts.join(", "));
+                      }}
+                      className="px-2.5 py-1 text-[11px] font-semibold text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Seleccionar todos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const onlyLocal = district ? [district] : [];
+                        setAllowedDistricts(onlyLocal);
+                        setDeliveryZones(onlyLocal.join(", "));
+                      }}
+                      className="px-2.5 py-1 text-[11px] font-semibold text-stone-300 bg-stone-800 hover:bg-stone-700 border border-stone-700 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Solo {district || "Local"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setAllowedDistricts([]);
+                        setDeliveryZones("");
+                      }}
+                      className="px-2.5 py-1 text-[11px] font-semibold text-stone-400 hover:text-red-400 bg-stone-900 border border-stone-800 rounded-lg transition-colors cursor-pointer"
+                    >
+                      Limpiar
+                    </button>
+                  </div>
+                </div>
+
+                {/* Grid de Distritos con Checkbox interactivo */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 pt-1">
+                  {availableDistricts.map((dName) => {
+                    const isChecked = allowedDistricts.includes(dName);
+                    return (
+                      <button
+                        key={dName}
+                        type="button"
+                        onClick={() => {
+                          let next: string[];
+                          if (isChecked) {
+                            next = allowedDistricts.filter((x) => x !== dName);
+                          } else {
+                            next = [...allowedDistricts, dName];
+                          }
+                          setAllowedDistricts(next);
+                          setDeliveryZones(next.join(", "));
+                        }}
+                        className={`px-3 py-2.5 rounded-xl border text-left text-xs transition-all flex items-center justify-between gap-2 cursor-pointer ${
+                          isChecked
+                            ? "bg-amber-500/15 border-amber-500 text-amber-300 font-bold shadow-sm shadow-amber-500/10"
+                            : "bg-stone-900/80 border-stone-800 text-stone-400 hover:border-stone-700 hover:text-stone-300"
+                        }`}
+                      >
+                        <span className="truncate">{dName}</span>
+                        <div
+                          className={`w-4 h-4 rounded-md border flex items-center justify-center shrink-0 transition-colors ${
+                            isChecked
+                              ? "bg-amber-500 border-amber-500 text-stone-950"
+                              : "border-stone-700 bg-stone-950/80"
+                          }`}
+                        >
+                          {isChecked && <Check size={12} strokeWidth={3} />}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Resumen y Personalización */}
+                <div className="pt-2 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-stone-400">
+                      Distritos seleccionados ({allowedDistricts.length} de {availableDistricts.length}):
+                    </span>
+                    {allowedDistricts.length === 0 && (
+                      <span className="text-amber-400 font-medium">⚠️ No has marcado distritos (debes elegir al menos uno)</span>
+                    )}
+                  </div>
+                  <input
+                    type="text"
+                    value={deliveryZones}
+                    onChange={(e) => setDeliveryZones(e.target.value)}
+                    placeholder="Ej. San Andrés, Pisco Centro, Paracas..."
+                    className="w-full px-3.5 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs placeholder-stone-600 focus:outline-none focus:border-amber-500"
+                  />
+                  <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[11px] flex items-center gap-2">
+                    <Info size={14} className="shrink-0 text-amber-400" />
+                    <span>
+                      En la tienda online se anunciará: <strong className="text-white">"Ubicación de delivery únicamente a todo {deliveryZones || allowedDistricts.join(", ") || `${district}, ${province}`}"</strong>
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             <div>
@@ -1898,6 +2161,20 @@ export default function BusinessSettingsPage() {
                 placeholder="Que Bravazo! Restobar"
                 className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
+            </div>
+
+            {/* Cobertura territorial de delivery configurada */}
+            <div className="md:col-span-2 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-3">
+              <MapPin size={18} className="text-amber-400 shrink-0 mt-0.5" />
+              <div className="space-y-1 text-xs">
+                <span className="font-bold text-amber-300">Cobertura Territorial de Delivery Configurada:</span>
+                <p className="text-white font-medium">
+                  {deliveryZones || `${district}, ${province} (${department})`}
+                </p>
+                <p className="text-[11px] text-stone-400">
+                  En la tienda online y checkout se anuncia: <em>"Ubicación de delivery únicamente a todo {deliveryZones || `${district}, ${province}`}"</em>. Se especifica que el costo de envío puede variar según distancia. Puedes cambiar la zona en la pestaña <strong>Negocio</strong>.
+                </p>
+              </div>
             </div>
 
             <div className="flex items-center gap-3 md:col-span-2 pt-2">

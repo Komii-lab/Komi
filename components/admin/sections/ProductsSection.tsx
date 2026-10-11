@@ -28,6 +28,7 @@ import {
 import { createProduct, updateProduct, deleteProduct } from "@/lib/api/products";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useProductStore } from "@/lib/stores/products";
+import * as XLSX from "xlsx";
 
 interface Category {
   id: string;
@@ -116,9 +117,36 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
   const [editingProduct, setEditingProduct] = useState<ProductItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [extractingImage, setExtractingImage] = useState(false);
+  const [imageError, setImageError] = useState(false);
+  const imageFileInputRef = useRef<HTMLInputElement>(null);
 
   // Expandir escalas en modal
   const [showScales, setShowScales] = useState(false);
+
+  // Estado de Importación de Excel
+  const [importStatus, setImportStatus] = useState<{
+    open: boolean;
+    loading: boolean;
+    progress: number;
+    total: number;
+    successCount: number;
+    errorCount: number;
+    createdCategoriesCount: number;
+    errorMessage: string;
+    completed: boolean;
+  }>({
+    open: false,
+    loading: false,
+    progress: 0,
+    total: 0,
+    successCount: 0,
+    errorCount: 0,
+    createdCategoriesCount: 0,
+    errorMessage: "",
+    completed: false,
+  });
 
   // Horarios configurados en la Base de Datos (SIN horarios inventados)
   const [availableSchedules, setAvailableSchedules] = useState<{ id: string; menu_type: string; label: string; start_time?: string; end_time?: string }[]>([]);
@@ -371,25 +399,88 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       presentations: product.presentations || [],
     });
     setFormError("");
+    setImageError(false);
     setModalOpen(true);
   }
 
-  // Carga de imagen local en Base64
-  function handleImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+  // Carga de imagen con subida a Supabase Storage y fallback seguro
+  async function handleImageFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      alert("La imagen no debe superar los 5MB");
+    if (file.size > 10 * 1024 * 1024) {
+      alert("La imagen no debe superar los 10MB");
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (uploadEvent) => {
-      const base64 = uploadEvent.target?.result as string;
-      setFormData((prev) => ({ ...prev, image: base64 }));
-    };
-    reader.readAsDataURL(file);
+    setUploadingImage(true);
+    setImageError(false);
+
+    try {
+      const uploadFormData = new FormData();
+      uploadFormData.append("file", file);
+
+      const res = await fetch("/api/admin/media/upload", {
+        method: "POST",
+        body: uploadFormData,
+      });
+
+      const json = await res.json();
+      if (res.ok && json.url) {
+        setFormData((prev) => ({ ...prev, image: json.url }));
+      } else {
+        throw new Error(json.error || "Error al subir la imagen al servidor");
+      }
+    } catch (err: any) {
+      console.warn("Upload al servidor falló, usando fallback local:", err);
+      const reader = new FileReader();
+      reader.onload = (uploadEvent) => {
+        const base64 = uploadEvent.target?.result as string;
+        setFormData((prev) => ({ ...prev, image: base64 }));
+      };
+      reader.readAsDataURL(file);
+    } finally {
+      setUploadingImage(false);
+      e.target.value = "";
+    }
+  }
+
+  // Extraer automáticamente imagen real de páginas web (OpenGraph / Metadata)
+  async function handleExtractImageUrl(urlToExtract?: string) {
+    const targetUrl = (urlToExtract || formData.image || "").trim();
+    if (!targetUrl) return;
+
+    if (!targetUrl.startsWith("http://") && !targetUrl.startsWith("https://")) {
+      setImageError(true);
+      return;
+    }
+
+    // Si ya termina en extensión de archivo de imagen común, no requiere scraping
+    if (/\.(jpe?g|png|webp|gif|svg|avif)(\?.*)?$/i.test(targetUrl)) {
+      setImageError(false);
+      return;
+    }
+
+    setExtractingImage(true);
+    setImageError(false);
+    try {
+      const res = await fetch("/api/admin/media/extract-image", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: targetUrl }),
+      });
+      const data = await res.json();
+      if (res.ok && data.imageUrl) {
+        setFormData((prev) => ({ ...prev, image: data.imageUrl }));
+        setImageError(false);
+      } else {
+        setImageError(true);
+      }
+    } catch {
+      setImageError(true);
+    } finally {
+      setExtractingImage(false);
+    }
   }
 
   // Guardar Producto (Crear o Actualizar)
@@ -493,27 +584,299 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     }
   }
 
-  // Exportar Excel (CSV)
+  // Exportar Excel (.xlsx compatible con cualquier otra cuenta y software de hoja de cálculo)
   function handleExportExcel() {
-    const headers = ["ID", "SKU", "Nombre", "Precio", "Stock", "Categoría", "Estado"];
-    const rows = products.map((p) => [
-      p.ventify_id,
-      p.sku,
-      `"${p.title.replace(/"/g, '""')}"`,
-      p.price.toFixed(2),
-      p.stock ?? 25,
-      `"${(p.category_name || "Sin categoría").replace(/"/g, '""')}"`,
-      p.is_active ? "Activo" : "Inactivo",
-    ]);
+    if (products.length === 0) {
+      alert("No hay productos en la carta para exportar.");
+      return;
+    }
 
-    const csvContent = "data:text/csv;charset=utf-8," + [headers.join(","), ...rows.map((e) => e.join(","))].join("\n");
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement("a");
-    link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `catalogo_productos_${new Date().toISOString().slice(0, 10)}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    const dataToExport = products.map((p) => ({
+      "Nombre": p.title,
+      "Precio": Number(p.price) || 0,
+      "Categoría": p.category_name || "General",
+      "Descripción": p.description || "",
+      "SKU": p.sku || "",
+      "Stock": p.stock ?? 25,
+      "Estado": p.is_active ? "Activo" : "Inactivo",
+      "Precio Costo": Number(p.cost_price) || 0,
+      "Enviar a Cocina": p.send_to_kitchen !== false ? "Sí" : "No",
+      "Imagen": p.image || "",
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+
+    // Ajustar anchos de columnas
+    worksheet["!cols"] = [
+      { wch: 32 }, // Nombre
+      { wch: 12 }, // Precio
+      { wch: 24 }, // Categoría
+      { wch: 35 }, // Descripción
+      { wch: 16 }, // SKU
+      { wch: 10 }, // Stock
+      { wch: 12 }, // Estado
+      { wch: 14 }, // Precio Costo
+      { wch: 16 }, // Enviar a Cocina
+      { wch: 30 }, // Imagen
+    ];
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Productos");
+
+    const dateStr = new Date().toISOString().slice(0, 10);
+    const fileName = `catalogo_productos_${dateStr}.xlsx`;
+    XLSX.writeFile(workbook, fileName);
+  }
+
+  // Importar Excel (.xlsx, .xls, .csv)
+  async function handleImportFileChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    // Reset value so user can re-import same file if wanted
+    e.target.value = "";
+
+    setImportStatus({
+      open: true,
+      loading: true,
+      progress: 0,
+      total: 0,
+      successCount: 0,
+      errorCount: 0,
+      createdCategoriesCount: 0,
+      errorMessage: "",
+      completed: false,
+    });
+
+    try {
+      const data = await file.arrayBuffer();
+      const workbook = XLSX.read(data, { type: "array" });
+      const firstSheetName = workbook.SheetNames[0];
+      if (!firstSheetName) {
+        throw new Error("El archivo no contiene ninguna hoja válida.");
+      }
+      const worksheet = workbook.Sheets[firstSheetName];
+      const rawRows: Record<string, any>[] = XLSX.utils.sheet_to_json(worksheet, { defval: "" });
+
+      if (rawRows.length === 0) {
+        throw new Error("El archivo no contiene filas o datos de productos para importar.");
+      }
+
+      setImportStatus((prev) => ({ ...prev, total: rawRows.length }));
+
+      // Sincronizar catálogo actualizado de categorías para evitar duplicados
+      let currentCats = [...categories];
+      try {
+        const catListRes = await fetch(`/api/admin/categories${tenantQs}`, {
+          headers: tenantHeaders,
+        });
+        if (catListRes.ok) {
+          const catListData = await catListRes.json();
+          if (Array.isArray(catListData.data)) {
+            currentCats = catListData.data;
+            setCategories(currentCats);
+          }
+        }
+      } catch (e) {
+        console.warn("Could not prefetch categories:", e);
+      }
+
+      // Mapa local de categorías (nombre en minúsculas -> Category)
+      const categoryMap = new Map<string, Category>();
+      currentCats.forEach((c) => {
+        categoryMap.set(c.name.trim().toLowerCase(), c);
+      });
+
+      let successCount = 0;
+      let errorCount = 0;
+      let newCatsCount = 0;
+
+      for (let i = 0; i < rawRows.length; i++) {
+        const row = rawRows[i];
+
+        // Buscar título con soporte multi-columna
+        const title = (
+          row["Nombre"] ||
+          row["nombre"] ||
+          row["Producto"] ||
+          row["producto"] ||
+          row["Title"] ||
+          row["title"] ||
+          row["Name"] ||
+          row["name"] ||
+          ""
+        ).toString().trim();
+
+        if (!title) {
+          errorCount++;
+          setImportStatus((prev) => ({
+            ...prev,
+            progress: i + 1,
+            errorCount,
+          }));
+          continue;
+        }
+
+        // Parsear precio
+        const rawPrice =
+          row["Precio"] ||
+          row["precio"] ||
+          row["Price"] ||
+          row["price"] ||
+          row["Precio Venta"] ||
+          "0";
+        const cleanPrice = parseFloat(String(rawPrice).replace(/[^0-9.-]/g, "")) || 0;
+
+        // Parsear costo
+        const rawCost =
+          row["Precio Costo"] ||
+          row["Costo"] ||
+          row["cost_price"] ||
+          row["costo"] ||
+          "0";
+        const cleanCost = parseFloat(String(rawCost).replace(/[^0-9.-]/g, "")) || 0;
+
+        // Parsear stock
+        const rawStock = row["Stock"] || row["stock"] || "25";
+        const cleanStock = parseInt(String(rawStock).replace(/[^0-9]/g, ""), 10) || 25;
+
+        // Parsear SKU
+        const rawSku = (row["SKU"] || row["sku"] || "").toString().trim();
+        const sku = rawSku || `SKU-${Math.floor(1000 + Math.random() * 9000)}`;
+
+        // Parsear Estado
+        const rawStatus = (row["Estado"] || row["estado"] || row["is_active"] || "Activo").toString().toLowerCase();
+        const isActive = !rawStatus.includes("inactiv") && !rawStatus.includes("false") && !rawStatus.includes("0");
+
+        // Parsear Enviar a Cocina
+        const rawKitchen = (row["Enviar a Cocina"] || row["Cocina"] || row["send_to_kitchen"] || "Sí").toString().toLowerCase();
+        const sendToKitchen = !rawKitchen.includes("no") && !rawKitchen.includes("false");
+
+        // Parsear Descripción e Imagen
+        const description = (row["Descripción"] || row["Descripcion"] || row["description"] || "").toString().trim();
+        const image = (row["Imagen"] || row["imagen"] || row["image"] || "").toString().trim();
+
+        // Categoría: si no existe en la cuenta destino, ¡se crea automáticamente!
+        const rawCatName = (
+          row["Categoría"] ||
+          row["Categoria"] ||
+          row["categoría"] ||
+          row["categoria"] ||
+          row["Category"] ||
+          row["category"] ||
+          "General"
+        ).toString().trim() || "General";
+
+        const catKey = rawCatName.toLowerCase();
+        let catId: string | null = null;
+
+        if (categoryMap.has(catKey)) {
+          catId = categoryMap.get(catKey)!.id;
+        } else {
+          // Crear categoría automáticamente en la cuenta actual
+          try {
+            const catRes = await fetch(`/api/admin/categories${tenantQs}`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                ...tenantHeaders,
+              },
+              body: JSON.stringify({ name: rawCatName }),
+            });
+            const catJson = await catRes.json();
+            const createdCatData = catJson.data || catJson;
+            if (catRes.ok && (createdCatData?.id)) {
+              const newCat: Category = {
+                id: createdCatData.id,
+                name: createdCatData.name || rawCatName,
+                slug: createdCatData.slug || rawCatName.toLowerCase().replace(/\s+/g, "-"),
+              };
+              categoryMap.set(catKey, newCat);
+              catId = newCat.id;
+              newCatsCount++;
+              setCategories((prev) => [...prev.filter((c) => c.id !== newCat.id), newCat]);
+            }
+          } catch (e) {
+            console.warn("Could not auto-create category:", rawCatName, e);
+          }
+        }
+
+        // Buscar si el producto ya existe en la cuenta actual (por SKU o por título)
+        const existingProd = products.find(
+          (p) =>
+            (rawSku && p.sku && p.sku.toLowerCase() === rawSku.toLowerCase()) ||
+            p.title.trim().toLowerCase() === title.trim().toLowerCase()
+        );
+
+        // Crear o actualizar producto en la cuenta destino
+        try {
+          if (existingProd && existingProd.id) {
+            await updateProduct(
+              existingProd.id,
+              {
+                title,
+                sku: rawSku || existingProd.sku,
+                price: cleanPrice,
+                cost_price: cleanCost,
+                suggested_price: cleanPrice,
+                stock: cleanStock,
+                category_id: catId || existingProd.category_id || undefined,
+                is_active: isActive,
+                send_to_kitchen: sendToKitchen,
+                description: description || existingProd.description,
+                image: image || existingProd.image,
+              },
+              tenantTarget
+            );
+          } else {
+            await createProduct(
+              {
+                title,
+                sku,
+                price: cleanPrice,
+                cost_price: cleanCost,
+                suggested_price: cleanPrice,
+                stock: cleanStock,
+                category_id: catId || undefined,
+                is_active: isActive,
+                send_to_kitchen: sendToKitchen,
+                description,
+                image,
+              } as any,
+              tenantTarget
+            );
+          }
+          successCount++;
+        } catch (e) {
+          console.error("Error creating/updating imported product:", title, e);
+          errorCount++;
+        }
+
+        setImportStatus((prev) => ({
+          ...prev,
+          progress: i + 1,
+          successCount,
+          errorCount,
+          createdCategoriesCount: newCatsCount,
+        }));
+      }
+
+      setImportStatus((prev) => ({
+        ...prev,
+        loading: false,
+        completed: true,
+      }));
+
+      // Refrescar catálogo local
+      await fetchData();
+      useProductStore.getState().refresh(tenantTarget);
+    } catch (err: any) {
+      setImportStatus((prev) => ({
+        ...prev,
+        loading: false,
+        errorMessage: err.message || "Error al procesar el archivo Excel",
+      }));
+    }
   }
 
   // Descargar PDF
@@ -1136,64 +1499,179 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                 <div className="md:col-span-5 space-y-4">
                   {/* Imagen del Producto */}
                   <div>
-                    <label className="text-xs font-bold text-stone-200 block mb-1.5">
-                      Foto del Producto
-                    </label>
-                    <div className="relative w-full aspect-video sm:aspect-[4/3] rounded-2xl overflow-hidden border border-stone-800 bg-stone-950 group">
-                      {formData.image ? (
-                        <>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-bold text-stone-200">
+                        Foto del Producto
+                      </label>
+                      {formData.image && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormData((prev) => ({ ...prev, image: "" }));
+                            setImageError(false);
+                          }}
+                          className="text-[11px] text-rose-400 hover:text-rose-300 font-semibold flex items-center gap-1 cursor-pointer transition-colors"
+                        >
+                          <Trash2 size={12} />
+                          <span>Quitar foto</span>
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Contenedor de Vista Previa */}
+                    <div className="relative w-full aspect-video sm:aspect-[4/3] rounded-2xl overflow-hidden border border-stone-800 bg-stone-950 flex flex-col items-center justify-center">
+                      {uploadingImage ? (
+                        <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
+                          <Loader2 size={24} className="animate-spin text-amber-500" />
+                          <p className="text-xs font-bold text-stone-200">Subiendo imagen al servidor...</p>
+                          <p className="text-[10px] text-stone-400">Guardando archivo en la nube</p>
+                        </div>
+                      ) : extractingImage ? (
+                        <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
+                          <Loader2 size={24} className="animate-spin text-amber-500" />
+                          <p className="text-xs font-bold text-stone-200">Extrayendo foto del enlace...</p>
+                          <p className="text-[10px] text-stone-400">Analizando metadatos de la página</p>
+                        </div>
+                      ) : formData.image ? (
+                        <div className="relative w-full h-full group">
                           <img
                             src={formData.image}
                             alt="Vista previa"
                             className="w-full h-full object-cover"
+                            onError={() => setImageError(true)}
+                            onLoad={() => setImageError(false)}
                           />
-                          <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
-                            <label className="p-2 rounded-xl bg-stone-900/90 text-white hover:bg-amber-500 hover:text-black transition-colors cursor-pointer text-xs font-bold flex items-center gap-1.5 shadow-lg">
-                              <Upload size={14} />
-                              <span>Cambiar</span>
-                              <input
-                                type="file"
-                                accept="image/*"
-                                className="hidden"
-                                onChange={handleImageFileChange}
-                              />
-                            </label>
+
+                          {/* Overlay con acciones rápidas al hacer hover */}
+                          <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2.5">
                             <button
                               type="button"
-                              onClick={() => setFormData({ ...formData, image: "" })}
-                              className="p-2 rounded-xl bg-rose-600/90 text-white hover:bg-rose-600 transition-colors text-xs font-bold shadow-lg"
+                              onClick={() => imageFileInputRef.current?.click()}
+                              className="px-3 py-1.5 rounded-xl bg-stone-900/95 text-white hover:bg-amber-500 hover:text-black transition-all cursor-pointer text-xs font-bold flex items-center gap-1.5 shadow-lg border border-stone-700"
+                            >
+                              <Upload size={13} />
+                              <span>Cambiar foto</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFormData((prev) => ({ ...prev, image: "" }));
+                                setImageError(false);
+                              }}
+                              className="p-2 rounded-xl bg-rose-600/90 text-white hover:bg-rose-500 transition-all text-xs font-bold shadow-lg"
                               title="Eliminar foto"
                             >
                               <Trash2 size={14} />
                             </button>
                           </div>
-                        </>
+                        </div>
                       ) : (
-                        <label className="w-full h-full flex flex-col items-center justify-center gap-2 cursor-pointer hover:bg-stone-900/50 transition-colors p-4 text-center">
-                          <div className="w-10 h-10 rounded-xl bg-stone-900 border border-stone-800 flex items-center justify-center text-amber-400">
-                            <Upload size={18} />
+                        <div
+                          onClick={() => imageFileInputRef.current?.click()}
+                          className="w-full h-full flex flex-col items-center justify-center gap-2 cursor-pointer hover:bg-stone-900/50 transition-colors p-4 text-center"
+                        >
+                          <div className="w-12 h-12 rounded-2xl bg-stone-900 border border-stone-800 flex items-center justify-center text-amber-400 shadow-md">
+                            <Upload size={20} />
                           </div>
                           <div>
-                            <p className="text-xs font-bold text-stone-200">Subir foto del plato</p>
-                            <p className="text-[10px] text-stone-500">JPG, PNG o WebP</p>
+                            <p className="text-xs font-bold text-stone-200">Haz clic para subir foto</p>
+                            <p className="text-[10px] text-stone-500 mt-0.5">JPG, PNG o WebP (hasta 10MB)</p>
                           </div>
-                          <input
-                            type="file"
-                            accept="image/*"
-                            className="hidden"
-                            onChange={handleImageFileChange}
-                          />
-                        </label>
+                        </div>
+                      )}
+
+                      {/* Alerta si la imagen falla al cargar */}
+                      {imageError && !uploadingImage && !extractingImage && (
+                        <div className="absolute bottom-2 left-2 right-2 p-2 rounded-xl bg-rose-950/90 border border-rose-500/50 text-rose-200 text-[11px] backdrop-blur-md flex items-start justify-between gap-2 shadow-lg animate-in fade-in duration-200">
+                          <div className="flex items-start gap-1.5">
+                            <AlertCircle size={14} className="text-rose-400 shrink-0 mt-0.5" />
+                            <span>El enlace no es una imagen directa o está protegido.</span>
+                          </div>
+                          {formData.image.startsWith("http") && !extractingImage && (
+                            <button
+                              type="button"
+                              onClick={() => handleExtractImageUrl()}
+                              className="bg-amber-500 hover:bg-amber-400 text-stone-950 px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 transition-colors cursor-pointer"
+                            >
+                              Intentar extraer
+                            </button>
+                          )}
+                        </div>
                       )}
                     </div>
 
+                    {/* Input de archivo oculto */}
                     <input
-                      type="url"
-                      placeholder="O pegar URL: https://..."
-                      value={formData.image.startsWith("data:") ? "" : formData.image}
-                      onChange={(e) => setFormData({ ...formData, image: e.target.value })}
-                      className="w-full mt-2 px-3 py-1.5 text-xs bg-stone-950 border border-stone-800 rounded-xl text-stone-300 placeholder-stone-600 focus:outline-none focus:ring-1 focus:ring-amber-500"
+                      ref={imageFileInputRef}
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={handleImageFileChange}
                     />
+
+                    {/* Botones de acción directos (Siempre visibles) */}
+                    <div className="mt-2.5 flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => imageFileInputRef.current?.click()}
+                        disabled={uploadingImage}
+                        className="flex-1 py-1.5 px-3 rounded-xl bg-stone-800/90 hover:bg-stone-700/90 text-stone-200 hover:text-white border border-stone-700/60 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95 disabled:opacity-50"
+                      >
+                        <Upload size={13} className="text-amber-400" />
+                        <span>{uploadingImage ? "Subiendo..." : "Subir desde mi equipo"}</span>
+                      </button>
+
+                      {formData.image && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setFormData((prev) => ({ ...prev, image: "" }));
+                            setImageError(false);
+                          }}
+                          className="py-1.5 px-2.5 rounded-xl bg-stone-900 hover:bg-rose-950/40 text-stone-400 hover:text-rose-300 border border-stone-800 text-xs font-bold transition-all cursor-pointer"
+                          title="Quitar foto"
+                        >
+                          <Trash2 size={13} />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Input de URL con botón inteligente para extraer foto */}
+                    <div className="mt-2">
+                      <div className="flex items-center gap-1.5">
+                        <input
+                          type="url"
+                          placeholder="O pegar URL de imagen: https://..."
+                          value={formData.image.startsWith("data:") ? "" : formData.image}
+                          onChange={(e) => {
+                            setFormData((prev) => ({ ...prev, image: e.target.value }));
+                            setImageError(false);
+                          }}
+                          onBlur={(e) => {
+                            const val = e.target.value.trim();
+                            if (val && !/\.(jpe?g|png|webp|gif|svg|avif)(\?.*)?$/i.test(val)) {
+                              handleExtractImageUrl(val);
+                            }
+                          }}
+                          className="flex-1 px-3 py-1.5 text-xs bg-stone-950 border border-stone-800 rounded-xl text-stone-300 placeholder-stone-600 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono text-[11px]"
+                        />
+                        {formData.image && !formData.image.startsWith("data:") && (
+                          <button
+                            type="button"
+                            onClick={() => handleExtractImageUrl()}
+                            disabled={extractingImage}
+                            className="px-2.5 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 hover:text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1"
+                            title="Extraer foto si el enlace es de una página web"
+                          >
+                            {extractingImage ? <Loader2 size={12} className="animate-spin text-amber-400" /> : <Globe size={12} className="text-amber-400" />}
+                            <span className="text-[11px]">Extraer</span>
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-stone-500 mt-1 leading-tight">
+                        <strong className="text-stone-400">Nota:</strong> Haz clic derecho en la foto y elige <em className="text-amber-400/90 not-italic">"Copiar dirección de la imagen"</em> (no "dirección de enlace"). Si pegas un artículo o página web, pulsa <strong>Extraer</strong>.
+                      </p>
+                    </div>
                   </div>
 
                   {/* Descripción para la Carta / Delivery */}
@@ -1810,12 +2288,121 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       <input
         type="file"
         ref={fileInputRef}
-        accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
+        accept=".csv, .xlsx, .xls, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"
         className="hidden"
-        onChange={() => {
-          alert("Importador de catálogo: Selecciona un archivo CSV o Excel válido");
-        }}
+        onChange={handleImportFileChange}
       />
+
+      {/* Modal de Progreso y Resultado de Importación */}
+      {importStatus.open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-stone-900 border border-stone-800 rounded-2xl p-6 shadow-2xl space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-stone-800">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
+                  <FileSpreadsheet size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Importar Catálogo Excel</h3>
+                  <p className="text-[11px] text-stone-400">Migración y carga masiva de productos</p>
+                </div>
+              </div>
+              {!importStatus.loading && (
+                <button
+                  type="button"
+                  onClick={() => setImportStatus((prev) => ({ ...prev, open: false }))}
+                  className="w-7 h-7 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <X size={14} />
+                </button>
+              )}
+            </div>
+
+            {importStatus.loading && (
+              <div className="py-6 flex flex-col items-center justify-center text-center space-y-3">
+                <Loader2 size={32} className="text-amber-500 animate-spin" />
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-white">
+                    Importando productos ({importStatus.progress} de {importStatus.total})...
+                  </p>
+                  <p className="text-[11px] text-stone-400">
+                    Procesando platos, precios y creando categorías faltantes...
+                  </p>
+                </div>
+                {/* Barra de progreso */}
+                <div className="w-full bg-stone-800 rounded-full h-2 overflow-hidden">
+                  <div
+                    className="bg-amber-500 h-2 rounded-full transition-all duration-200"
+                    style={{
+                      width: `${importStatus.total > 0 ? (importStatus.progress / importStatus.total) * 100 : 0}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
+            {!importStatus.loading && importStatus.completed && (
+              <div className="py-2 space-y-3">
+                <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-xs flex items-start gap-2.5">
+                  <CheckCircle2 size={18} className="text-emerald-400 shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="block text-white font-bold mb-0.5">
+                      ¡Importación completada con éxito!
+                    </strong>
+                    <span>
+                      Se importaron correctamente <strong>{importStatus.successCount}</strong> productos a tu catálogo.
+                    </span>
+                    {importStatus.createdCategoriesCount > 0 && (
+                      <span className="block mt-1 text-[11px] text-emerald-400/90">
+                        Se detectaron y crearon automáticamente <strong>{importStatus.createdCategoriesCount}</strong> nuevas categorías en esta cuenta.
+                      </span>
+                    )}
+                    {importStatus.errorCount > 0 && (
+                      <span className="block mt-1 text-[11px] text-amber-400">
+                        {importStatus.errorCount} filas fueron omitidas por no tener nombre válido o datos requeridos.
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setImportStatus((prev) => ({ ...prev, open: false }))}
+                    className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs transition-colors cursor-pointer"
+                  >
+                    Entendido, ver productos
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!importStatus.loading && importStatus.errorMessage && (
+              <div className="py-2 space-y-3">
+                <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-start gap-2.5">
+                  <AlertCircle size={18} className="text-rose-400 shrink-0 mt-0.5" />
+                  <div>
+                    <strong className="block text-white font-bold mb-0.5">
+                      No se pudo completar la importación
+                    </strong>
+                    <span>{importStatus.errorMessage}</span>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setImportStatus((prev) => ({ ...prev, open: false }))}
+                    className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-300 font-semibold text-xs transition-colors cursor-pointer"
+                  >
+                    Cerrar
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

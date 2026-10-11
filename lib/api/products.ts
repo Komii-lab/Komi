@@ -39,13 +39,23 @@ export const fetchProducts = async (slugOrId?: string): Promise<Product[]> => {
   }
 };
 
-async function getTenantHeadersAndQs(): Promise<{ headers: Record<string, string>; qs: string }> {
-  let target: string | undefined;
-  if (typeof window !== 'undefined') {
+async function getTenantHeadersAndQs(slugOrId?: string): Promise<{ headers: Record<string, string>; qs: string }> {
+  let target = slugOrId;
+  if (!target && typeof window !== 'undefined') {
     try {
-      const { useAuthStore } = await import('@/lib/stores/auth');
-      const u = useAuthStore.getState().user;
-      target = u?.storeSlug || u?.restaurantId || u?.accountId;
+      const urlParams = new URLSearchParams(window.location.search);
+      target = urlParams.get('slug') || urlParams.get('storeSlug') || undefined;
+
+      if (!target) {
+        const cookieSlug = document.cookie.match(/active_store_slug=([^;]+)/)?.[1];
+        if (cookieSlug) target = decodeURIComponent(cookieSlug).trim();
+      }
+
+      if (!target) {
+        const { useAuthStore } = await import('@/lib/stores/auth');
+        const u = useAuthStore.getState().user;
+        target = u?.storeSlug || u?.restaurantId || u?.accountId;
+      }
     } catch {}
   }
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -54,8 +64,11 @@ async function getTenantHeadersAndQs(): Promise<{ headers: Record<string, string
   return { headers, qs };
 }
 
-export const createProduct = async (productData: Partial<Product> & { category_id?: string; menu_types?: string[] }) => {
-  const { headers, qs } = await getTenantHeadersAndQs();
+export const createProduct = async (
+  productData: Partial<Product> & { category_id?: string; menu_types?: string[] },
+  tenantSlugOrId?: string
+) => {
+  const { headers, qs } = await getTenantHeadersAndQs(tenantSlugOrId);
   const response = await fetch(`/api/admin/product-mappings${qs}`, {
     method: 'POST',
     headers,
@@ -70,8 +83,8 @@ export const createProduct = async (productData: Partial<Product> & { category_i
   return response.json();
 };
 
-export const updateProduct = async (id: string, productData: Record<string, any>) => {
-  const { headers, qs } = await getTenantHeadersAndQs();
+export const updateProduct = async (id: string, productData: Record<string, any>, tenantSlugOrId?: string) => {
+  const { headers, qs } = await getTenantHeadersAndQs(tenantSlugOrId);
   const response = await fetch(`/api/admin/product-mappings/${id}${qs}`, {
     method: 'PUT',
     headers,
@@ -86,8 +99,8 @@ export const updateProduct = async (id: string, productData: Record<string, any>
   return response.json();
 };
 
-export const deleteProduct = async (id: string) => {
-  const { headers, qs } = await getTenantHeadersAndQs();
+export const deleteProduct = async (id: string, tenantSlugOrId?: string) => {
+  const { headers, qs } = await getTenantHeadersAndQs(tenantSlugOrId);
   const response = await fetch(`/api/admin/product-mappings/${id}${qs}`, {
     method: 'DELETE',
     headers,

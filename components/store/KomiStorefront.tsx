@@ -36,6 +36,7 @@ import { Product } from "@/types";
 import { useCartStore } from "@/lib/stores/cart";
 import { fetchProducts } from "@/lib/api/products";
 import { getTenantBySlug } from "@/lib/tenant";
+import { getDistrictsForProvince } from "@/lib/constants/peru-locations";
 
 interface KomiStorefrontProps {
   slug?: string;
@@ -61,6 +62,12 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     isOpen: true,
     logo_url: tenant.logo_url || (isQueBravazo ? "/logo_que_bravazo.png" : ""),
     banner_url: tenant.banner_url || "/menú.webp",
+    department: "Ica",
+    province: "Pisco",
+    district: "San Andrés",
+    deliveryZones: "Todo San Andrés, Pisco Centro y Paracas",
+    allowedDeliveryLocation: "Todo San Andrés, Pisco Centro y Paracas",
+    allowedDistricts: ["San Andrés", "Pisco Centro"] as string[],
   });
 
   const [isStoreModuleActive, setIsStoreModuleActive] = useState<boolean | null>(null);
@@ -90,6 +97,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
               logo_url: sanitizedLogo,
               banner_url: r.banner_url || prev.banner_url,
               description: r.description || prev.description,
+              department: r.department || prev.department,
+              province: r.province || prev.province,
+              district: r.district || prev.district,
+              deliveryZones: r.deliveryZones || prev.deliveryZones,
+              allowedDistricts: (r.allowedDistricts && Array.isArray(r.allowedDistricts)) ? r.allowedDistricts : prev.allowedDistricts,
             };
           });
         }
@@ -101,7 +113,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
           if (!isQueBravazo && parsed.logo_url && String(parsed.logo_url).toLowerCase().includes("1790382184144")) {
             parsed.logo_url = "";
           }
-          setStoreConfig((prev) => ({ ...prev, ...parsed }));
+          setStoreConfig((prev) => ({
+            ...prev,
+            ...parsed,
+            allowedDistricts: (parsed.allowedDistricts && Array.isArray(parsed.allowedDistricts)) ? parsed.allowedDistricts : prev.allowedDistricts,
+          }));
         }
       }
     } catch (e) {
@@ -131,6 +147,12 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             name: r.name,
             address: r.address,
             whatsapp: r.phone,
+            department: r.department,
+            province: r.province,
+            district: r.district,
+            deliveryZones: r.deliveryZones,
+            allowedDistricts: r.allowedDistricts,
+            allowedDeliveryLocation: r.allowedDeliveryLocation,
             logo_url: r.logo_url !== undefined ? (r.logo_url || "") : undefined,
             banner_url: r.banner_url,
             description: r.description,
@@ -141,6 +163,12 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
           merged = {
             ...merged,
             ...s,
+            department: s.department || merged.department,
+            province: s.province || merged.province,
+            district: s.district || merged.district,
+            deliveryZones: s.deliveryZones || merged.deliveryZones,
+            allowedDistricts: s.allowedDistricts || merged.allowedDistricts,
+            allowedDeliveryLocation: s.allowedDeliveryLocation || merged.allowedDeliveryLocation,
             logo_url: s.logo_url !== undefined ? (s.logo_url || "") : merged.logo_url,
           };
         }
@@ -275,6 +303,47 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
   const [orderNotes, setOrderNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<{ id: string; total: number } | null>(null);
+
+  // Ubicación de delivery y cobertura
+  const effectiveDeliveryLocation = useMemo(() => {
+    if (storeConfig.allowedDistricts && Array.isArray(storeConfig.allowedDistricts) && storeConfig.allowedDistricts.length > 0) {
+      return storeConfig.allowedDistricts.join(", ");
+    }
+    return (
+      storeConfig.deliveryZones?.trim() ||
+      storeConfig.allowedDeliveryLocation?.trim() ||
+      (storeConfig.district && storeConfig.province
+        ? `${storeConfig.district}, ${storeConfig.province}`
+        : "San Andrés, Pisco y alrededores")
+    );
+  }, [storeConfig]);
+
+  const [selectedProvince, setSelectedProvince] = useState(storeConfig.province || "Pisco");
+  const [selectedDistrict, setSelectedDistrict] = useState(storeConfig.district || "San Andrés");
+  const [customSector, setCustomSector] = useState("");
+
+  const districtOptions = useMemo(() => {
+    if (storeConfig.allowedDistricts && Array.isArray(storeConfig.allowedDistricts) && storeConfig.allowedDistricts.length > 0) {
+      return storeConfig.allowedDistricts;
+    }
+    const prov = selectedProvince || storeConfig.province || "Pisco";
+    const dept = storeConfig.department || "Ica";
+    const baseList = getDistrictsForProvince(dept, prov);
+    const storeDist = storeConfig.district?.trim();
+    const list = storeDist && !baseList.includes(storeDist) ? [storeDist, ...baseList] : (baseList.length > 0 ? baseList : ["San Andrés", "Pisco Centro", "Paracas"]);
+    return list;
+  }, [storeConfig.allowedDistricts, selectedProvince, storeConfig.province, storeConfig.department, storeConfig.district]);
+
+  useEffect(() => {
+    if (storeConfig.province) {
+      setSelectedProvince(storeConfig.province);
+    }
+    if (districtOptions.length > 0 && !districtOptions.includes(selectedDistrict)) {
+      setSelectedDistrict(districtOptions[0]);
+    } else if (storeConfig.district && districtOptions.includes(storeConfig.district)) {
+      setSelectedDistrict(storeConfig.district);
+    }
+  }, [storeConfig.province, storeConfig.district, districtOptions]);
 
   // Determina si un producto / ítem de carrito debe cobrar táper (+S/ 1.00)
   const isProductChargingTaper = (item: {
@@ -435,6 +504,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       return;
     }
 
+    const chosenDistrict = selectedDistrict === "Otro sector / Zona" && customSector.trim()
+      ? customSector.trim()
+      : (selectedDistrict || storeConfig.district || "San Andrés");
+    const chosenProvince = selectedProvince || storeConfig.province || "Pisco";
+
     setIsSubmitting(true);
 
     try {
@@ -445,7 +519,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
           phone: customerPhone.trim(),
           address:
             deliveryType === "delivery"
-              ? `${address.trim()} ${reference ? `(Ref: ${reference.trim()})` : ""}`
+              ? `${address.trim()} (${chosenDistrict}, ${chosenProvince})${reference ? ` - Ref: ${reference.trim()}` : ""}`
               : "Retiro en local",
         },
         type: deliveryType === "delivery" ? "DELIVERY" : "LLEVAR",
@@ -465,8 +539,9 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         total: finalTotal,
         paymentMethod: paymentMethod.toUpperCase(),
         notes: [
+          deliveryType === "delivery" ? `Zona: ${chosenDistrict}, ${chosenProvince}` : "",
           taperCost > 0 ? `Empaque/Táper: S/ ${taperCost.toFixed(2)} (${taperItemCount} un.)` : "",
-          deliveryType === "delivery" && deliveryFee > 0 ? `Delivery: S/ ${deliveryFee.toFixed(2)}` : "",
+          deliveryType === "delivery" && deliveryFee > 0 ? `Delivery ref: S/ ${deliveryFee.toFixed(2)}` : "",
           paymentMethod === "efectivo" && cashAmount ? `Paga con: S/ ${cashAmount}` : "",
           orderNotes ? `Notas: ${orderNotes}` : "",
         ]
@@ -506,7 +581,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         lines.push(`🥡 *Envases / Táperes (${taperItemCount}):* S/ ${taperCost.toFixed(2)}`);
       }
       if (deliveryType === "delivery") {
-        lines.push(`🛵 *Envío Delivery:* ${deliveryFee > 0 ? `S/ ${deliveryFee.toFixed(2)}` : "Gratis"}`);
+        lines.push(`🛵 *Envío Delivery:* ${deliveryFee > 0 ? `S/ ${deliveryFee.toFixed(2)}` : "Gratis"} _(Sujeto a distancia)_`);
       } else {
         lines.push(`🏪 *Modalidad:* Retiro en Tienda (Gratis)`);
       }
@@ -518,8 +593,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       if (customerPhone.trim()) lines.push(`📱 *WhatsApp:* ${customerPhone.trim()}`);
 
       if (deliveryType === "delivery") {
-        lines.push(`🏠 *Dirección:* ${address.trim()}`);
+        lines.push(`🗺️ *Provincia autorizada:* ${chosenProvince}`);
+        lines.push(`🏘️ *Distrito / Sector:* ${chosenDistrict}`);
+        lines.push(`🏠 *Dirección exacta:* ${address.trim()}`);
         if (reference.trim()) lines.push(`📌 *Referencia:* ${reference.trim()}`);
+        lines.push(`⚠️ _*Nota: El monto de delivery puede variar según la distancia exacta._`);
       } else {
         lines.push(`🏬 *Punto de Retiro:* En tienda (${storeConfig.address})`);
       }
@@ -675,6 +753,15 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         </div>
       </header>
 
+      {/* Banner de Aviso de Cobertura de Delivery */}
+      <div className="bg-gradient-to-r from-amber-950/40 via-amber-900/20 to-amber-950/40 border-b border-amber-500/30 px-4 py-2.5 text-center text-xs text-amber-300 flex items-center justify-center gap-2 shadow-xs">
+        <MapPin size={15} className="text-amber-400 shrink-0" />
+        <span className="font-medium">
+          Ubicación de delivery únicamente a todo <strong className="text-white underline decoration-amber-500/60 underline-offset-2">{effectiveDeliveryLocation}</strong>
+        </span>
+        <span className="text-[11px] text-stone-400 hidden md:inline">• El monto de envío puede variar según la distancia</span>
+      </div>
+
       {/* Banner de Aviso si la tienda está pausada */}
       {!storeConfig.isOpen && (
         <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2.5 text-center text-xs font-bold text-amber-300 flex items-center justify-center gap-2">
@@ -747,6 +834,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs">
                   <Bike size={14} className="text-amber-400" />
                   Delivery S/ {(Number(storeConfig.deliveryCost) || 0).toFixed(2)}
+                </span>
+
+                <span className="inline-flex items-center gap-1.5 bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 rounded-xl text-xs text-amber-300 font-bold">
+                  <MapPin size={13} className="text-amber-400" />
+                  <span>Envíos a: {effectiveDeliveryLocation}</span>
                 </span>
 
                 <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs">
@@ -1006,20 +1098,25 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
       {/* 7. MODAL / DRAWER DE CHECKOUT VENTA A WHATSAPP */}
       {isCheckoutOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150">
+        <div className="fixed inset-0 z-50 flex items-end lg:items-center justify-center p-0 sm:p-2 lg:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-150">
           <div
-            className="w-full sm:max-w-lg bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-3xl shadow-2xl max-h-[90dvh] sm:max-h-[85vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200"
+            className="w-full sm:max-w-xl lg:max-w-5xl xl:max-w-6xl bg-stone-900 border border-stone-800 rounded-t-3xl lg:rounded-3xl shadow-2xl max-h-[92dvh] lg:max-h-[88vh] flex flex-col overflow-hidden animate-in slide-in-from-bottom duration-200"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header del Carrito */}
-            <div className="p-4 border-b border-stone-800 flex items-center justify-between bg-stone-950/80 flex-shrink-0">
+            <div className="px-4 sm:px-6 py-3.5 border-b border-stone-800 flex items-center justify-between bg-stone-950/90 flex-shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center">
+                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
                   <MessageCircle size={17} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold text-white">Completar Pedido por WhatsApp</h3>
-                  <p className="text-[11px] text-stone-400">Envío directo sin pasarelas ni tarjetas obligatorias</p>
+                  <h3 className="text-sm font-bold text-white flex items-center gap-2">
+                    <span>Completar Pedido por WhatsApp</span>
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hidden sm:inline">
+                      Directo
+                    </span>
+                  </h3>
+                  <p className="text-[11px] text-stone-400">Sin pasarelas ni tarjetas obligatorias • Despacho directo</p>
                 </div>
               </div>
 
@@ -1032,325 +1129,440 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
               </button>
             </div>
 
-            {/* Formulario de Checkout */}
-            <form onSubmit={handleSendWhatsAppOrder} className="flex-1 overflow-y-auto p-4 space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-              {/* 1. Lista de Productos */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs text-stone-400 font-semibold px-1">
-                  <span>Productos ({getItemCount()})</span>
-                  <button
-                    type="button"
-                    onClick={clearCart}
-                    className="text-rose-400 hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    <Trash2 size={12} />
-                    Vaciar
-                  </button>
+            {/* Formulario de Checkout (2 Columnas en Pantallas Anchas: Laptop/Desktop/Tablet Horizontal) */}
+            <form onSubmit={handleSendWhatsAppOrder} className="flex-1 overflow-y-auto p-4 sm:p-5 lg:p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+                
+                {/* ======================================================== */}
+                {/* COLUMNA IZQUIERDA (5 cols en desktop): RESUMEN, PAGO Y WHATSAPP */}
+                {/* ======================================================== */}
+                <div className="order-2 lg:order-1 lg:col-span-5 flex flex-col space-y-3.5">
+                  {/* 1. Lista de Productos */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between text-xs text-stone-400 font-semibold px-1">
+                      <span>Productos en el Carrito ({getItemCount()})</span>
+                      <button
+                        type="button"
+                        onClick={clearCart}
+                        className="text-rose-400 hover:underline flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 size={12} />
+                        Vaciar
+                      </button>
+                    </div>
+
+                    <div className="bg-stone-950/80 rounded-2xl border border-stone-800/80 divide-y divide-stone-800/60 overflow-hidden max-h-[190px] lg:max-h-[210px] overflow-y-auto">
+                      {cartItems.map((item) => {
+                        const chargesTaper = isProductChargingTaper(item);
+                        return (
+                          <div key={item.id} className="p-2.5 sm:p-3 flex items-center justify-between gap-2.5">
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <p className="text-xs font-bold text-white truncate">{item.title}</p>
+                                {chargesTaper ? (
+                                  <span
+                                    className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-semibold border border-amber-500/30 shrink-0"
+                                    title="Este plato incluye envase/táper (+S/ 1.00 c/u)"
+                                  >
+                                    +Táper S/ 1.00
+                                  </span>
+                                ) : (
+                                  <span
+                                    className="text-[9px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-400 font-medium shrink-0"
+                                    title="Exento de táper"
+                                  >
+                                    Sin táper
+                                  </span>
+                                )}
+                              </div>
+                              <p className="text-[11px] text-stone-400 mt-0.5">
+                                S/ {(Number(item.price) || 0).toFixed(2)} x {item.quantity} ={" "}
+                                <span className="font-bold text-amber-400">
+                                  S/ {((Number(item.price) || 0) * item.quantity).toFixed(2)}
+                                </span>
+                              </p>
+                            </div>
+
+                            <div className="flex items-center gap-1 bg-stone-900 rounded-xl p-1 border border-stone-800 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(item.id, item.quantity - 1)}
+                                className="w-6 h-6 rounded-lg bg-stone-800 hover:bg-stone-700 text-white flex items-center justify-center cursor-pointer"
+                              >
+                                <Minus size={12} />
+                              </button>
+                              <span className="text-xs font-bold text-white px-2">
+                                {item.quantity}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateQuantity(item.id, item.quantity + 1)}
+                                className="w-6 h-6 rounded-lg bg-stone-800 hover:bg-stone-700 text-white flex items-center justify-center cursor-pointer"
+                              >
+                                <Plus size={12} />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* 2. Desglose de Totales */}
+                  <div className="p-3 rounded-2xl bg-stone-950/90 border border-stone-800/80 space-y-1.5 text-xs">
+                    <div className="flex justify-between text-stone-400">
+                      <span>Subtotal productos:</span>
+                      <span>S/ {subtotal.toFixed(2)}</span>
+                    </div>
+                    <div className="flex justify-between text-stone-300">
+                      <span className="flex items-center gap-1">
+                        <span>Envases / Táperes ({taperItemCount}):</span>
+                      </span>
+                      <span className={taperCost > 0 ? "text-amber-400 font-bold" : "text-stone-500"}>
+                        {taperCost > 0 ? `S/ ${taperCost.toFixed(2)}` : "S/ 0.00 (Exento)"}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-stone-400">
+                      <span>Costo de envío:</span>
+                      <span className="font-semibold text-white">
+                        {deliveryType === "delivery"
+                          ? (deliveryFee > 0 ? `S/ ${deliveryFee.toFixed(2)}` : "Gratis")
+                          : "Retiro en local (Gratis)"}
+                      </span>
+                    </div>
+                    {deliveryType === "delivery" && (
+                      <p className="text-[10px] text-amber-400/90 italic pt-0.5">
+                        * El monto de envío puede variar según la distancia.
+                      </p>
+                    )}
+                    <div className="pt-2 border-t border-stone-800 flex justify-between text-sm font-black text-white">
+                      <span>TOTAL A PAGAR:</span>
+                      <span className="text-emerald-400 text-base">S/ {finalTotal.toFixed(2)}</span>
+                    </div>
+                  </div>
+
+                  {/* 3. Forma de Pago (Debajo del TOTAL A PAGAR, Arriba de Pedir por WhatsApp) */}
+                  <div className="p-3 rounded-2xl bg-stone-950/90 border border-stone-800/80 space-y-2">
+                    <label className="text-xs font-bold text-stone-300 flex items-center gap-1.5">
+                      <span>Forma de Pago</span>
+                    </label>
+                    <div className="grid grid-cols-2 gap-2">
+                      {/* Yape Oficial */}
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod("yape")}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                          paymentMethod === "yape"
+                            ? "bg-purple-950/50 border-purple-500 text-purple-200 font-bold shadow-sm shadow-purple-500/20"
+                            : "bg-stone-900/80 border-stone-800 text-stone-400 hover:border-stone-700"
+                        }`}
+                      >
+                        <div className="w-5 h-5 rounded overflow-hidden shrink-0 flex items-center justify-center bg-[#742284]">
+                          <Image
+                            src="/icono-yape.png"
+                            alt="Yape"
+                            width={20}
+                            height={20}
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        <span className="text-xs truncate">
+                          Yape {storeConfig.yapeNumber ? `(${storeConfig.yapeNumber})` : ""}
+                        </span>
+                      </button>
+
+                      {/* Plin Oficial */}
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod("plin")}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                          paymentMethod === "plin"
+                            ? "bg-sky-950/50 border-sky-500 text-sky-200 font-bold shadow-sm shadow-sky-500/20"
+                            : "bg-stone-900/80 border-stone-800 text-stone-400 hover:border-stone-700"
+                        }`}
+                      >
+                        <div className="w-5 h-5 rounded overflow-hidden shrink-0 flex items-center justify-center bg-[#00D4FF]">
+                          <Image
+                            src="/icono-plin.png"
+                            alt="Plin"
+                            width={20}
+                            height={20}
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        <span className="text-xs">Plin</span>
+                      </button>
+
+                      {/* Efectivo contraentrega */}
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod("efectivo")}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                          paymentMethod === "efectivo"
+                            ? "bg-emerald-950/50 border-emerald-500 text-emerald-200 font-bold shadow-sm shadow-emerald-500/20"
+                            : "bg-stone-900/80 border-stone-800 text-stone-400 hover:border-stone-700"
+                        }`}
+                      >
+                        <Banknote size={17} className="text-emerald-400 shrink-0" />
+                        <span className="text-xs truncate">Efectivo</span>
+                      </button>
+
+                      {/* Transferencia */}
+                      <button
+                        type="button"
+                        onClick={() => setPaymentMethod("transferencia")}
+                        className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
+                          paymentMethod === "transferencia"
+                            ? "bg-amber-950/50 border-amber-500 text-amber-200 font-bold shadow-sm shadow-amber-500/20"
+                            : "bg-stone-900/80 border-stone-800 text-stone-400 hover:border-stone-700"
+                        }`}
+                      >
+                        <Receipt size={17} className="text-amber-400 shrink-0" />
+                        <span className="text-xs truncate">Transferencia</span>
+                      </button>
+                    </div>
+
+                    {paymentMethod === "efectivo" && (
+                      <div className="mt-2 pt-1 border-t border-stone-800/70">
+                        <label className="block text-[11px] font-semibold text-stone-400 mb-1">
+                          ¿Con cuánto pagarás? (Para llevarte vuelto exacto)
+                        </label>
+                        <input
+                          type="number"
+                          value={cashAmount}
+                          onChange={(e) => setCashAmount(e.target.value)}
+                          placeholder="Ej. 50 o 100"
+                          className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+                    )}
+
+                    {paymentMethod === "yape" && storeConfig.yapeHolder && (
+                      <div className="mt-1 px-2.5 py-1.5 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-300 text-[11px] flex items-center justify-between">
+                        <span>Titular Yape: <strong>{storeConfig.yapeHolder}</strong></span>
+                        {storeConfig.yapeNumber && <span className="font-mono text-purple-200">{storeConfig.yapeNumber}</span>}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 4. Botón de Pedir por WhatsApp (Directamente Debajo de Forma de Pago) */}
+                  <div className="pt-1">
+                    {storeConfig.isOpen ? (
+                      <button
+                        type="submit"
+                        disabled={isSubmitting}
+                        className="w-full py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.99] text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-50"
+                      >
+                        <MessageCircle size={18} className="fill-white" />
+                        <span>
+                          {isSubmitting
+                            ? "Abriendo WhatsApp..."
+                            : `Pedir por WhatsApp • S/ ${finalTotal.toFixed(2)}`}
+                        </span>
+                      </button>
+                    ) : (
+                      <div className="p-3 bg-stone-900 border border-amber-500/30 rounded-2xl text-center space-y-1">
+                        <p className="text-xs font-bold text-amber-400 flex items-center justify-center gap-1.5">
+                          <Clock size={14} />
+                          <span>Tienda Pausada Temporalmente</span>
+                        </p>
+                        <p className="text-[10px] text-stone-400">
+                          El establecimiento no está aceptando pedidos online en este momento.
+                        </p>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
-                <div className="bg-stone-950/80 rounded-2xl border border-stone-800/80 divide-y divide-stone-800/60 overflow-hidden">
-                  {cartItems.map((item) => {
-                    const chargesTaper = isProductChargingTaper(item);
-                    return (
-                      <div key={item.id} className="p-3 flex items-center justify-between gap-3">
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <p className="text-xs font-bold text-white truncate">{item.title}</p>
-                            {chargesTaper ? (
-                              <span
-                                className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-semibold border border-amber-500/30 shrink-0"
-                                title="Este plato incluye envase/táper (+S/ 1.00 c/u)"
-                              >
-                                +Táper S/ 1.00
-                              </span>
-                            ) : (
-                              <span
-                                className="text-[9px] px-1.5 py-0.5 rounded bg-stone-800 text-stone-400 font-medium shrink-0"
-                                title="Exento de táper"
-                              >
-                                Sin táper
-                              </span>
-                            )}
-                          </div>
-                          <p className="text-[11px] text-stone-400 mt-0.5">
-                            S/ {(Number(item.price) || 0).toFixed(2)} x {item.quantity} ={" "}
-                            <span className="font-bold text-amber-400">
-                              S/ {((Number(item.price) || 0) * item.quantity).toFixed(2)}
-                            </span>
-                          </p>
-                        </div>
+                {/* ======================================================== */}
+                {/* COLUMNA DERECHA (7 cols en desktop): MODALIDAD & DIRECCIÓN */}
+                {/* ======================================================== */}
+                <div className="order-1 lg:order-2 lg:col-span-7 space-y-4">
+                  {/* Aviso de Cobertura de Delivery */}
+                  <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-2.5">
+                    <MapPin className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-xs">
+                      <span className="font-bold text-amber-300">Ubicación de delivery únicamente a todo:</span>{" "}
+                      <span className="text-white font-bold">{effectiveDeliveryLocation}</span>
+                      <p className="text-[10px] text-amber-400/80 mt-0.5">
+                        * Cobertura exclusiva en las zonas permitidas por el restaurante. El costo de delivery puede variar según la distancia.
+                      </p>
+                    </div>
+                  </div>
 
-                      <div className="flex items-center gap-1 bg-stone-900 rounded-xl p-1 border border-stone-800 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                          className="w-6 h-6 rounded-lg bg-stone-800 hover:bg-stone-700 text-white flex items-center justify-center cursor-pointer"
-                        >
-                          <Minus size={12} />
-                        </button>
-                        <span className="text-xs font-bold text-white px-2">
-                          {item.quantity}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                          className="w-6 h-6 rounded-lg bg-stone-800 hover:bg-stone-700 text-white flex items-center justify-center cursor-pointer"
-                        >
-                          <Plus size={12} />
-                        </button>
+                  {/* Modalidad de Entrega */}
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-stone-300">Modalidad de Entrega</label>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setDeliveryType("delivery")}
+                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                          deliveryType === "delivery"
+                            ? "bg-amber-500/15 border-amber-500 text-amber-400 font-bold"
+                            : "bg-stone-950/60 border-stone-800 text-stone-400 hover:border-stone-700"
+                        }`}
+                      >
+                        <Bike size={18} />
+                        <div>
+                          <p className="text-xs leading-none">Delivery</p>
+                          <p className="text-[10px] opacity-75 mt-0.5">+ S/ {(Number(storeConfig.deliveryCost) || 0).toFixed(2)}</p>
+                        </div>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setDeliveryType("retiro")}
+                        className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                          deliveryType === "retiro"
+                            ? "bg-amber-500/15 border-amber-500 text-amber-400 font-bold"
+                            : "bg-stone-950/60 border-stone-800 text-stone-400 hover:border-stone-700"
+                        }`}
+                      >
+                        <Store size={18} />
+                        <div>
+                          <p className="text-xs leading-none">Retiro en Local</p>
+                          <p className="text-[10px] opacity-75 mt-0.5">Gratis</p>
+                        </div>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Datos del Cliente y Ubicación */}
+                  <div className="space-y-3 bg-stone-950/80 p-3.5 rounded-2xl border border-stone-800/80">
+                    <p className="text-xs font-bold text-white flex items-center gap-1.5">
+                      <Receipt size={14} className="text-amber-400" />
+                      Datos de Entrega
+                    </p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-semibold text-stone-400 mb-1">
+                          Nombre completo *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={customerName}
+                          onChange={(e) => setCustomerName(e.target.value)}
+                          placeholder="Ej. Juan Pérez"
+                          className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="block text-[11px] font-semibold text-stone-400 mb-1">
+                          WhatsApp / Celular *
+                        </label>
+                        <input
+                          type="tel"
+                          value={customerPhone}
+                          onChange={(e) => setCustomerPhone(e.target.value)}
+                          placeholder="Ej. 987654321"
+                          className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
+                        />
                       </div>
                     </div>
-                  );
-                })}
-                </div>
-              </div>
 
-              {/* 2. Modalidad de Entrega */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-stone-300">Modalidad de Entrega</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDeliveryType("delivery")}
-                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                      deliveryType === "delivery"
-                        ? "bg-amber-500/15 border-amber-500 text-amber-400 font-bold"
-                        : "bg-stone-950/60 border-stone-800 text-stone-400 hover:border-stone-700"
-                    }`}
-                  >
-                    <Bike size={18} />
-                    <div>
-                      <p className="text-xs leading-none">Delivery</p>
-                      <p className="text-[10px] opacity-75 mt-0.5">+ S/ {(Number(storeConfig.deliveryCost) || 0).toFixed(2)}</p>
-                    </div>
-                  </button>
+                    {deliveryType === "delivery" && (
+                      <div className="space-y-2.5 pt-1">
+                        {/* Selector de Provincia y Distrito / Sector permitido */}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label className="block text-[11px] font-semibold text-stone-400 mb-1">
+                              Provincia de Cobertura *
+                            </label>
+                            <div className="px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-amber-400 font-bold flex items-center justify-between">
+                              <span>{selectedProvince || storeConfig.province || "Pisco"}</span>
+                              <span className="text-[10px] text-emerald-400 bg-emerald-500/10 px-1.5 py-0.5 rounded border border-emerald-500/20 font-medium">Permitida</span>
+                            </div>
+                          </div>
 
-                  <button
-                    type="button"
-                    onClick={() => setDeliveryType("retiro")}
-                    className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-2.5 ${
-                      deliveryType === "retiro"
-                        ? "bg-amber-500/15 border-amber-500 text-amber-400 font-bold"
-                        : "bg-stone-950/60 border-stone-800 text-stone-400 hover:border-stone-700"
-                    }`}
-                  >
-                    <Store size={18} />
-                    <div>
-                      <p className="text-xs leading-none">Retiro en Local</p>
-                      <p className="text-[10px] opacity-75 mt-0.5">Gratis</p>
-                    </div>
-                  </button>
-                </div>
-              </div>
+                          <div>
+                            <label className="block text-[11px] font-semibold text-stone-400 mb-1">
+                              Distrito o Sector *
+                            </label>
+                            <select
+                              value={selectedDistrict}
+                              onChange={(e) => setSelectedDistrict(e.target.value)}
+                              className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500 cursor-pointer"
+                            >
+                              {districtOptions.map((opt) => (
+                                <option key={opt} value={opt}>
+                                  {opt}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        </div>
 
-              {/* 3. Datos del Cliente */}
-              <div className="space-y-3 bg-stone-950/80 p-3.5 rounded-2xl border border-stone-800/80">
-                <p className="text-xs font-bold text-white flex items-center gap-1.5">
-                  <Receipt size={14} className="text-amber-400" />
-                  Datos de Entrega
-                </p>
+                        {selectedDistrict === "Otro sector / Zona" && (
+                          <div>
+                            <label className="block text-[11px] font-semibold text-amber-400 mb-1">
+                              Especifica tu sector / barrio:
+                            </label>
+                            <input
+                              type="text"
+                              required
+                              value={customSector}
+                              onChange={(e) => setCustomSector(e.target.value)}
+                              placeholder="Ej. San Andrés playa, Caserío El Carmen..."
+                              className="w-full px-3 py-2 bg-stone-900 border border-amber-500/50 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
+                            />
+                          </div>
+                        )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-400 mb-1">
+                            Dirección exacta de entrega (Calle, Av, Jr, Mz, Lt, Dpto) *
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            value={address}
+                            onChange={(e) => setAddress(e.target.value)}
+                            placeholder="Ej. Av. San Martín 340, Depto 201"
+                            className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
+                          />
+                        </div>
+
+                        <div>
+                          <label className="block text-[11px] font-semibold text-stone-400 mb-1">
+                            Referencia de ubicación
+                          </label>
+                          <input
+                            type="text"
+                            value={reference}
+                            onChange={(e) => setReference(e.target.value)}
+                            placeholder="Ej. Frente a la plaza, fachada blanca, reja negra"
+                            className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
+                          />
+                        </div>
+
+                        <div className="p-2 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[10px] flex items-center gap-1.5">
+                          <Info size={13} className="text-amber-400 shrink-0" />
+                          <span>El monto de envío puede variar según la distancia exacta hasta tu ubicación.</span>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Observaciones */}
                   <div>
                     <label className="block text-[11px] font-semibold text-stone-400 mb-1">
-                      Nombre completo *
+                      Observaciones / Notas adicionales
                     </label>
                     <input
                       type="text"
-                      required
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder="Ej. Juan Pérez"
-                      className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-stone-400 mb-1">
-                      WhatsApp / Celular
-                    </label>
-                    <input
-                      type="tel"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      placeholder="Ej. 987654321"
+                      value={orderNotes}
+                      onChange={(e) => setOrderNotes(e.target.value)}
+                      placeholder="Ej. Enviar servilletas, sin picante, llamar al llegar..."
                       className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
                     />
                   </div>
                 </div>
 
-                {deliveryType === "delivery" && (
-                  <div className="space-y-2">
-                    <div>
-                      <label className="block text-[11px] font-semibold text-stone-400 mb-1">
-                        Dirección exacta de entrega *
-                      </label>
-                      <input
-                        type="text"
-                        required
-                        value={address}
-                        onChange={(e) => setAddress(e.target.value)}
-                        placeholder="Ej. Av. San Martín 340, Depto 201"
-                        className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-[11px] font-semibold text-stone-400 mb-1">
-                        Referencia
-                      </label>
-                      <input
-                        type="text"
-                        value={reference}
-                        onChange={(e) => setReference(e.target.value)}
-                        placeholder="Ej. Frente a la plaza, reja blanca"
-                        className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
-                      />
-                    </div>
-                  </div>
-                )}
               </div>
-
-              {/* 4. Método de Pago */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-stone-300">Forma de Pago</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod("yape")}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
-                      paymentMethod === "yape"
-                        ? "bg-purple-500/15 border-purple-500 text-purple-400 font-bold"
-                        : "bg-stone-950/60 border-stone-800 text-stone-400"
-                    }`}
-                  >
-                    <Smartphone size={16} />
-                    <span className="text-xs">Yape ({storeConfig.yapeNumber})</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod("plin")}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
-                      paymentMethod === "plin"
-                        ? "bg-sky-500/15 border-sky-500 text-sky-400 font-bold"
-                        : "bg-stone-950/60 border-stone-800 text-stone-400"
-                    }`}
-                  >
-                    <Smartphone size={16} />
-                    <span className="text-xs">Plin</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod("efectivo")}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
-                      paymentMethod === "efectivo"
-                        ? "bg-emerald-500/15 border-emerald-500 text-emerald-400 font-bold"
-                        : "bg-stone-950/60 border-stone-800 text-stone-400"
-                    }`}
-                  >
-                    <Banknote size={16} />
-                    <span className="text-xs">Efectivo contraentrega</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setPaymentMethod("transferencia")}
-                    className={`p-2.5 rounded-xl border text-left transition-all cursor-pointer flex items-center gap-2 ${
-                      paymentMethod === "transferencia"
-                        ? "bg-orange-500/15 border-orange-500 text-orange-400 font-bold"
-                        : "bg-stone-950/60 border-stone-800 text-stone-400"
-                    }`}
-                  >
-                    <Receipt size={16} />
-                    <span className="text-xs">Transferencia</span>
-                  </button>
-                </div>
-
-                {paymentMethod === "efectivo" && (
-                  <div className="mt-2">
-                    <label className="block text-[11px] font-semibold text-stone-400 mb-1">
-                      ¿Con cuánto pagarás? (Para llevarte vuelto exacto)
-                    </label>
-                    <input
-                      type="number"
-                      value={cashAmount}
-                      onChange={(e) => setCashAmount(e.target.value)}
-                      placeholder="Ej. 50 o 100"
-                      className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
-                    />
-                  </div>
-                )}
-              </div>
-
-              {/* 5. Notas Adicionales */}
-              <div>
-                <label className="block text-[11px] font-semibold text-stone-400 mb-1">
-                  Observaciones / Notas adicionales
-                </label>
-                <input
-                  type="text"
-                  value={orderNotes}
-                  onChange={(e) => setOrderNotes(e.target.value)}
-                  placeholder="Ej. Enviar servilletas, sin picante, llamar al llegar..."
-                  className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500"
-                />
-              </div>
-
-              {/* 6. Desglose de Pago */}
-              <div className="p-3.5 rounded-2xl bg-stone-950/90 border border-stone-800/80 space-y-1.5 text-xs">
-                <div className="flex justify-between text-stone-400">
-                  <span>Subtotal productos:</span>
-                  <span>S/ {subtotal.toFixed(2)}</span>
-                </div>
-                <div className="flex justify-between text-stone-300">
-                  <span className="flex items-center gap-1">
-                    <span>Envases / Táperes ({taperItemCount}):</span>
-                  </span>
-                  <span className={taperCost > 0 ? "text-amber-400 font-bold" : "text-stone-500"}>
-                    {taperCost > 0 ? `S/ ${taperCost.toFixed(2)}` : "S/ 0.00 (Exento)"}
-                  </span>
-                </div>
-                <div className="flex justify-between text-stone-400">
-                  <span>Costo de envío:</span>
-                  <span>
-                    {deliveryType === "delivery"
-                      ? (deliveryFee > 0 ? `S/ ${deliveryFee.toFixed(2)}` : "Gratis")
-                      : "Retiro en local (Gratis)"}
-                  </span>
-                </div>
-                <div className="pt-2 border-t border-stone-800 flex justify-between text-sm font-black text-white">
-                  <span>TOTAL A PAGAR:</span>
-                  <span className="text-emerald-400">S/ {finalTotal.toFixed(2)}</span>
-                </div>
-              </div>
-
-              {/* 7. Botón Principal Verde WhatsApp o Deshabilitado si está en Pausa */}
-              {storeConfig.isOpen ? (
-                <button
-                  type="submit"
-                  disabled={isSubmitting}
-                  className="w-full py-4 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.99] text-white font-black text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-50"
-                >
-                  <MessageCircle size={20} className="fill-white" />
-                  <span>
-                    {isSubmitting
-                      ? "Abriendo WhatsApp..."
-                      : `Pedir por WhatsApp • S/ ${finalTotal.toFixed(2)}`}
-                  </span>
-                </button>
-              ) : (
-                <div className="p-4 bg-stone-900 border border-amber-500/30 rounded-2xl text-center space-y-1.5">
-                  <p className="text-xs font-bold text-amber-400 flex items-center justify-center gap-1.5">
-                    <Clock size={15} />
-                    <span>Tienda Pausada Temporalmente</span>
-                  </p>
-                  <p className="text-[11px] text-stone-400">
-                    El establecimiento no está aceptando pedidos online en este momento.
-                  </p>
-                </div>
-              )}
             </form>
           </div>
         </div>

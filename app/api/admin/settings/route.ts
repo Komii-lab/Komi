@@ -122,6 +122,17 @@ export async function GET(req: Request) {
               };
             }
 
+            if (key === 'komi_payment_methods_settings') {
+              const { data: defaultPay } = await supabase
+                .from('site_settings')
+                .select('value')
+                .eq('key', 'komi_payment_methods_settings')
+                .maybeSingle();
+              if (defaultPay?.value) {
+                return { value: defaultPay.value };
+              }
+            }
+
             return { value: null };
           }
 
