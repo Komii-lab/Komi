@@ -331,7 +331,7 @@ export default function POSSection() {
   const [tableNumber, setTableNumber] = useState("1");
   const [customerName, setCustomerName] = useState("Cliente sin registrar");
   const [docType, setDocType] = useState<DocumentType>("NTV");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Efectivo");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Yape");
   const [cashReceived, setCashReceived] = useState<string>("");
   const [referenceCode, setReferenceCode] = useState<string>("");
   const [isStaffConsumption, setIsStaffConsumption] = useState(false);
@@ -1763,6 +1763,7 @@ export default function POSSection() {
       setIsReceiptModalOpen(true);
       setCart([]);
       setCashReceived("");
+      setPaymentMethod("Yape");
       setOrderNotes("");
       setOrderType("llevar");
       setCustomerName("Cliente sin registrar");
@@ -3526,7 +3527,7 @@ export default function POSSection() {
                       ID: {lastCompletedOrder.id}
                     </span>
                   </h3>
-                  <p className="text-xs text-amber-400 font-semibold">{restaurantName || "QUEBRAVAZO! Restobar"}</p>
+                  <p className="text-xs text-amber-400 font-semibold">{restaurantName || "Mi Restaurante"}</p>
                 </div>
               </div>
               <button

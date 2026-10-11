@@ -112,7 +112,7 @@ export default function SunatBillingModal({
 
   const handlePseProviderChange = (newProvider: string) => {
     setPseProvider(newProvider);
-    const cleanRuc = sunatRuc.replace(/\D/g, "") || "20608945123";
+    const cleanRuc = sunatRuc.replace(/\D/g, "") || (restaurant?.slug === "quebravazo" ? "20608945123" : "");
     if (newProvider === "nubefact") {
       setPseApiUrl(`https://api.nubefact.com/api/v1/${cleanRuc}`);
     } else if (newProvider === "apisperu") {

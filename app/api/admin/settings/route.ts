@@ -32,6 +32,22 @@ export async function GET(req: Request) {
 
             if (tenantData?.value !== undefined && tenantData?.value !== null) {
               const val = { ...tenantData.value };
+              // Sanitizar datos fiscales contaminados de Que Bravazo si es otro tenant
+              if (key === 'restaurant_sunat_settings') {
+                if (val.nombreComercial === 'Que Bravazo! Restobar' || val.nombreComercial === 'QUEBRAVAZO!') {
+                  val.nombreComercial = tenant.name && tenant.slug === targetSlug ? tenant.name : '';
+                }
+                if (val.razonSocial === 'QUE BRAVAZO RESTOBAR S.A.C.' || val.razonSocial === 'QUE BRAVAZO RESTOBAR') {
+                  val.razonSocial = tenant.name && tenant.slug === targetSlug ? tenant.name : '';
+                }
+                if (val.ruc === '20608945123' || val.ruc === '10410018531') {
+                  val.ruc = '';
+                }
+                if (val.direccion === 'Urb. Los Jardines de San Andrés, Pisco, Ica' || val.direccion === 'URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5') {
+                  val.direccion = tenant.slug === targetSlug ? (tenant.address || '') : '';
+                }
+              }
+
               // Sanitizar logo contaminado de Que Bravazo si es otro tenant
               if (val.logo_url) {
                 const l = String(val.logo_url).toLowerCase();
@@ -229,6 +245,22 @@ export async function PUT(req: Request) {
       const l = String(value.logo_url).toLowerCase();
       if (l.includes('1790382184144') || l.includes('logo_que_bravazo') || l.includes('que-bravazo-logo') || l.includes('que_bravazo')) {
         value.logo_url = '';
+      }
+    }
+
+    // Sanitizar datos fiscales contaminados de Que Bravazo en PUT para otros inquilinos
+    if (targetSlug && targetSlug !== 'quebravazo' && key === 'restaurant_sunat_settings' && value && typeof value === 'object') {
+      if (value.nombreComercial === 'Que Bravazo! Restobar' || value.nombreComercial === 'QUEBRAVAZO!') {
+        value.nombreComercial = tenant.name && tenant.slug === targetSlug ? tenant.name : '';
+      }
+      if (value.razonSocial === 'QUE BRAVAZO RESTOBAR S.A.C.' || value.razonSocial === 'QUE BRAVAZO RESTOBAR') {
+        value.razonSocial = tenant.name && tenant.slug === targetSlug ? tenant.name : '';
+      }
+      if (value.ruc === '20608945123' || value.ruc === '10410018531') {
+        value.ruc = '';
+      }
+      if (value.direccion === 'Urb. Los Jardines de San Andrés, Pisco, Ica' || value.direccion === 'URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5') {
+        value.direccion = tenant.slug === targetSlug ? (tenant.address || '') : '';
       }
     }
 

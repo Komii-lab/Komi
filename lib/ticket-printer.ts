@@ -75,10 +75,22 @@ export function getStoreTicketSettings(): StoreTicketSettings {
           }
         }
       }
+      if (!activeSlug || !activeRestaurantName) {
+        const adminUserRaw = localStorage.getItem("admin_user");
+        if (adminUserRaw) {
+          const au = JSON.parse(adminUserRaw);
+          if (!activeSlug) {
+            activeSlug = au.storeSlug || au.restaurantSlug || au.restaurant_slug || au.accountId || au.restaurantId || au.restaurant_id || "";
+          }
+          if (!activeRestaurantName) {
+            activeRestaurantName = au.restaurantName || au.restaurant_name || "";
+          }
+        }
+      }
     } catch {}
   }
 
-  const isQuebravazo = !activeSlug || activeSlug === "quebravazo";
+  const isQuebravazo = activeSlug === "quebravazo";
 
   const defaults: StoreTicketSettings = isQuebravazo
     ? {
@@ -128,10 +140,25 @@ export function getStoreTicketSettings(): StoreTicketSettings {
 
     if (rawSunat) {
       const s = JSON.parse(rawSunat);
-      if (s.nombreComercial) defaults.nombreComercial = s.nombreComercial;
-      if (s.razonSocial) defaults.razonSocial = s.razonSocial;
-      if (s.ruc) defaults.ruc = s.ruc;
-      if (s.direccion) defaults.direccion = s.direccion;
+      if (!isQuebravazo) {
+        if (s.nombreComercial && s.nombreComercial !== "Que Bravazo! Restobar" && s.nombreComercial !== "QUEBRAVAZO!") {
+          defaults.nombreComercial = s.nombreComercial;
+        }
+        if (s.razonSocial && s.razonSocial !== "QUE BRAVAZO RESTOBAR S.A.C." && s.razonSocial !== "QUE BRAVAZO RESTOBAR") {
+          defaults.razonSocial = s.razonSocial;
+        }
+        if (s.ruc && s.ruc !== "20608945123" && s.ruc !== "10410018531") {
+          defaults.ruc = s.ruc;
+        }
+        if (s.direccion && s.direccion !== "Urb. Los Jardines de San Andrés, Pisco, Ica" && s.direccion !== "URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5") {
+          defaults.direccion = s.direccion;
+        }
+      } else {
+        if (s.nombreComercial) defaults.nombreComercial = s.nombreComercial;
+        if (s.razonSocial) defaults.razonSocial = s.razonSocial;
+        if (s.ruc) defaults.ruc = s.ruc;
+        if (s.direccion) defaults.direccion = s.direccion;
+      }
       if (s.telefono) defaults.telefono = s.telefono;
       if (s.email) defaults.email = s.email;
       if (s.anexo) defaults.anexo = s.anexo;
@@ -149,8 +176,8 @@ export function getStoreTicketSettings(): StoreTicketSettings {
 
     if (rawStore) {
       const st = JSON.parse(rawStore);
-      if (st.name) defaults.nombreComercial = st.name;
-      if (st.address) defaults.direccion = st.address;
+      if (st.name && (!isQuebravazo ? (st.name !== "Que Bravazo! Restobar" && st.name !== "QUEBRAVAZO!") : true)) defaults.nombreComercial = st.name;
+      if (st.address && (!isQuebravazo ? (st.address !== "Urb. Los Jardines de San Andrés, Pisco, Ica" && st.address !== "URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5") : true)) defaults.direccion = st.address;
       if (st.phone) defaults.telefono = st.phone;
       if (st.logo_url) defaults.logoUrl = st.logo_url;
     }
@@ -162,13 +189,18 @@ export function getStoreTicketSettings(): StoreTicketSettings {
 
     if (rawRest) {
       const r = JSON.parse(rawRest);
-      if (r.name) defaults.nombreComercial = r.name;
-      if (r.ruc) defaults.ruc = r.ruc;
-      if (r.address) defaults.direccion = r.address;
+      if (r.name && (!isQuebravazo ? (r.name !== "Que Bravazo! Restobar" && r.name !== "QUEBRAVAZO!") : true)) defaults.nombreComercial = r.name;
+      if (r.ruc && (!isQuebravazo ? (r.ruc !== "20608945123" && r.ruc !== "10410018531") : true)) defaults.ruc = r.ruc;
+      if (r.address && (!isQuebravazo ? (r.address !== "Urb. Los Jardines de San Andrés, Pisco, Ica" && r.address !== "URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5") : true)) defaults.direccion = r.address;
       if (r.phone) defaults.telefono = r.phone;
       if (r.ticket_footer) defaults.ticketFooter = r.ticket_footer;
       if (r.ticket_legal) defaults.ticketLegal = r.ticket_legal;
       if (r.logo_url) defaults.logoUrl = r.logo_url;
+    }
+
+    if (!isQuebravazo && (!defaults.nombreComercial || defaults.nombreComercial === "MI RESTAURANTE") && activeRestaurantName) {
+      defaults.nombreComercial = activeRestaurantName;
+      defaults.razonSocial = activeRestaurantName;
     }
   } catch {}
 
@@ -314,11 +346,14 @@ export async function renderTicketToCanvas(
   const st = { ...getStoreTicketSettings(), ...storeSettingsInput };
   const width = 560; // 80mm en escala 2x para nitidez perfecta
 
+  const docTitle = (data.docType || "NOTA DE VENTA").toUpperCase();
+  const isFiscal = docTitle === "FACTURA" || docTitle === "BOLETA";
+
   // Medición previa de altura
   const baseHeaderHeight = 230;
   const itemsHeight = data.items.length * 36 + 45;
   const totalsHeight = 170;
-  const qrAndFooterHeight = 240;
+  const qrAndFooterHeight = isFiscal ? 240 : 80;
   const totalHeight = baseHeaderHeight + itemsHeight + totalsHeight + qrAndFooterHeight + 70;
 
   const canvas = document.createElement("canvas");
@@ -385,7 +420,6 @@ export async function renderTicketToCanvas(
 
   // 3. Documento y Número de Comprobante
   curY += 28;
-  const docTitle = (data.docType || "NOTA DE VENTA").toUpperCase();
   const orderIdShort = (data.orderId || "").replace(/^ord_/, "").slice(-8).toUpperCase();
   const serieCorrelativo =
     docTitle === "FACTURA"
@@ -401,7 +435,7 @@ export async function renderTicketToCanvas(
       ? "FACTURA DE VENTA ELECTRÓNICA"
       : docTitle === "BOLETA"
       ? "BOLETA DE VENTA ELECTRÓNICA"
-      : "NOTA DE VENTA ELECTRÓNICA",
+      : "NOTA DE VENTA",
     width / 2,
     curY
   );
@@ -488,8 +522,6 @@ export async function renderTicketToCanvas(
   // 6. Totales y Desglose Tributario (Solo para comprobantes fiscales: Boleta y Factura)
   curY += 26;
   const totalNum = Number(data.total) || 0;
-  const docUpper = String(data.docType || "").toUpperCase();
-  const isFiscal = docUpper === "BOLETA" || docUpper === "FACTURA";
   const baseNum = totalNum / 1.18;
   const igvNum = totalNum - baseNum;
 
@@ -569,20 +601,23 @@ export async function renderTicketToCanvas(
   curY += 24;
   drawDashedDivider(curY);
 
-  // 7. Código QR SUNAT
-  curY += 26;
-  const qrSize = 130;
-  const qrX = (width - qrSize) / 2;
-  const qrSeed = `${st.ruc}|${docTitle}|${serieCorrelativo}|${totalNum.toFixed(2)}|${orderIdShort}`;
-  drawQrPattern(ctx, qrX, curY, qrSize, qrSeed);
+  // 7. Código QR SUNAT (Exclusivo para Facturas y Boletas electrónicas fiscales)
+  if (isFiscal) {
+    curY += 26;
+    const qrSize = 130;
+    const qrX = (width - qrSize) / 2;
+    const qrSeed = `${st.ruc}|${docTitle}|${serieCorrelativo}|${totalNum.toFixed(2)}|${orderIdShort}`;
+    drawQrPattern(ctx, qrX, curY, qrSize, qrSeed);
 
-  curY += qrSize + 22;
+    curY += qrSize + 22;
+    ctx.textAlign = "center";
+    ctx.font = "11px 'Courier New', monospace";
+    ctx.fillStyle = "#555555";
+    ctx.fillText(`Hash: sha256_${orderIdShort.toLowerCase()}_verified`, width / 2, curY);
+  }
+
+  curY += 22;
   ctx.textAlign = "center";
-  ctx.font = "11px 'Courier New', monospace";
-  ctx.fillStyle = "#555555";
-  ctx.fillText(`Hash: sha256_${orderIdShort.toLowerCase()}_verified`, width / 2, curY);
-
-  curY += 18;
   ctx.font = "bold 13px 'Courier New', monospace";
   ctx.fillStyle = "#000000";
   ctx.fillText((st.ticketFooter || "¡GRACIAS POR SU PREFERENCIA!").toUpperCase(), width / 2, curY);
@@ -590,7 +625,13 @@ export async function renderTicketToCanvas(
   curY += 18;
   ctx.font = "11px 'Courier New', monospace";
   ctx.fillStyle = "#555555";
-  ctx.fillText(st.ticketLegal || "Representación impresa de Comprobante Electrónico", width / 2, curY);
+  ctx.fillText(
+    isFiscal
+      ? (st.ticketLegal || "Representación impresa de Comprobante Electrónico")
+      : "Comprobante interno de venta (Sin valor tributario)",
+    width / 2,
+    curY
+  );
 
   return canvas;
 }
@@ -1006,14 +1047,15 @@ export function printThermalTicket(
           ` : ''}
         </div>
 
+        ${isFiscal ? `
         <div class="dashed-divider"></div>
-
         <div class="qr-box">
           <img class="qr-img" src="https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(
             `${st.ruc}|${docTitle}|${serieCorrelativo}|${totalNum.toFixed(2)}|${orderIdShort}`
           )}" alt="QR" />
           <div style="font-size: 8px; color: #555555; margin-top: 3px;">Hash: sha256_${orderIdShort.toLowerCase()}</div>
         </div>
+        ` : ''}
 
         <div class="footer-note">
           <strong>${st.ticketFooter || "¡GRACIAS POR SU PREFERENCIA!"}</strong><br />

@@ -33,7 +33,7 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
 
   const getTicketData = (): TicketData => ({
     orderId: invoice.formattedNumber || invoice.id,
-    restaurantName: invoice.emisor.nombreComercial || "QUEBRAVAZO!",
+    restaurantName: invoice.emisor.nombreComercial || "Mi Restaurante",
     orderType: "mesa",
     customerName: invoice.cliente.denominacion || "CLIENTE GENERAL",
     customerDoc: invoice.cliente.numDoc,
@@ -229,29 +229,29 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
               {invoice.amountInWords}
             </div>
 
-            {/* Código QR Reglamentario SUNAT */}
-            <div className="py-3 flex flex-col items-center justify-center space-y-1">
-              <div className="bg-white p-1 rounded border border-stone-200">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={qrImageUrl}
-                  alt="QR SUNAT"
-                  className="w-28 h-28 object-contain"
-                />
-              </div>
-              <p className="text-[8px] text-center text-stone-500 max-w-[200px] break-all pt-0.5">
-                Hash: {invoice.hash}
-              </p>
-              {isElectronic && (
+            {/* Código QR Reglamentario SUNAT (Solo Boleta/Factura Electrónica) */}
+            {isElectronic && (
+              <div className="py-3 flex flex-col items-center justify-center space-y-1">
+                <div className="bg-white p-1 rounded border border-stone-200">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={qrImageUrl}
+                    alt="QR SUNAT"
+                    className="w-28 h-28 object-contain"
+                  />
+                </div>
+                <p className="text-[8px] text-center text-stone-500 max-w-[200px] break-all pt-0.5">
+                  Hash: {invoice.hash}
+                </p>
                 <p className="text-[9px] font-bold text-center text-emerald-800 flex items-center gap-1 justify-center">
                   <ShieldCheck className="w-3 h-3 text-emerald-600" />
                   Representación Impresa de la Boleta/Factura Electrónica
                 </p>
-              )}
-              <p className="text-[9px] text-center text-stone-500">
-                ¡Gracias por su preferencia!
-              </p>
-            </div>
+              </div>
+            )}
+            <p className="text-[9px] text-center text-stone-500 py-1">
+              ¡Gracias por su preferencia!
+            </p>
           </div>
         </div>
 

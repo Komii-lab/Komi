@@ -96,16 +96,16 @@ export default function BusinessSettingsPage() {
   const [electronicBillingEnabled, setElectronicBillingEnabled] = useState(false);
   const [ticketFooter, setTicketFooter] = useState("¡GRACIAS POR SU PREFERENCIA! VUELVA PRONTO.");
   const [ticketLegal, setTicketLegal] = useState("Representación Impresa de la Boleta / Factura Electrónica");
-  const [sunatRuc, setSunatRuc] = useState("20608945123");
-  const [sunatRazonSocial, setSunatRazonSocial] = useState("QUE BRAVAZO RESTOBAR S.A.C.");
-  const [sunatNombreComercial, setSunatNombreComercial] = useState("Que Bravazo! Restobar");
-  const [sunatDireccion, setSunatDireccion] = useState("Urb. Los Jardines de San Andrés, Pisco, Ica");
+  const [sunatRuc, setSunatRuc] = useState("");
+  const [sunatRazonSocial, setSunatRazonSocial] = useState("");
+  const [sunatNombreComercial, setSunatNombreComercial] = useState("");
+  const [sunatDireccion, setSunatDireccion] = useState("");
   const [serieBoleta, setSerieBoleta] = useState("B001");
   const [serieFactura, setSerieFactura] = useState("F001");
   const [serieNotaVenta, setSerieNotaVenta] = useState("NV01");
   const [billingMode, setBillingMode] = useState<"mock" | "production">("mock");
   const [pseProvider, setPseProvider] = useState<string>("nubefact");
-  const [pseApiUrl, setPseApiUrl] = useState("https://api.nubefact.com/api/v1/20608945123");
+  const [pseApiUrl, setPseApiUrl] = useState("https://api.nubefact.com/api/v1/");
   const [pseApiToken, setPseApiToken] = useState("");
   const [showPseToken, setShowPseToken] = useState(false);
   const [isTestingPse, setIsTestingPse] = useState(false);
@@ -304,16 +304,28 @@ export default function BusinessSettingsPage() {
         if (localSunat) {
           try {
             const su = JSON.parse(localSunat);
-            if (su.ruc) setSunatRuc(su.ruc);
-            if (su.razonSocial) setSunatRazonSocial(su.razonSocial);
-            if (su.nombreComercial) setSunatNombreComercial(su.nombreComercial);
-            if (su.direccion) setSunatDireccion(su.direccion);
+            if (isTargetQueBravazo) {
+              if (su.ruc) setSunatRuc(su.ruc);
+              if (su.razonSocial) setSunatRazonSocial(su.razonSocial);
+              if (su.nombreComercial) setSunatNombreComercial(su.nombreComercial);
+              if (su.direccion) setSunatDireccion(su.direccion);
+            } else {
+              const isPollutedComercial = !su.nombreComercial || su.nombreComercial === "Que Bravazo! Restobar" || su.nombreComercial === "QUEBRAVAZO!";
+              const isPollutedRazon = !su.razonSocial || su.razonSocial === "QUE BRAVAZO RESTOBAR S.A.C." || su.razonSocial === "QUE BRAVAZO RESTOBAR";
+              const isPollutedRuc = !su.ruc || su.ruc === "20608945123" || su.ruc === "10410018531";
+              const isPollutedDir = !su.direccion || su.direccion === "Urb. Los Jardines de San Andrés, Pisco, Ica" || su.direccion === "URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5";
+
+              if (!isPollutedComercial) setSunatNombreComercial(su.nombreComercial);
+              if (!isPollutedRazon) setSunatRazonSocial(su.razonSocial);
+              if (!isPollutedRuc) setSunatRuc(su.ruc);
+              if (!isPollutedDir) setSunatDireccion(su.direccion);
+            }
             if (su.serieBoleta) setSerieBoleta(su.serieBoleta);
             if (su.serieFactura) setSerieFactura(su.serieFactura);
             if (su.serieNotaVenta) setSerieNotaVenta(su.serieNotaVenta);
             if (su.billingMode) setBillingMode(su.billingMode);
             if (su.pseProvider) setPseProvider(su.pseProvider);
-            if (su.pseApiUrl) setPseApiUrl(su.pseApiUrl);
+            if (su.pseApiUrl && (isTargetQueBravazo || !su.pseApiUrl.includes("20608945123"))) setPseApiUrl(su.pseApiUrl);
             if (su.pseApiToken) setPseApiToken(su.pseApiToken);
             if (su.sunatAnexo) setSunatAnexo(su.sunatAnexo);
             if (su.sunatUbigeo) setSunatUbigeo(su.sunatUbigeo);
@@ -416,16 +428,28 @@ export default function BusinessSettingsPage() {
         if (sunatRes?.value) {
           const su = sunatRes.value;
           if (su.electronicBillingEnabled !== undefined) setElectronicBillingEnabled(Boolean(su.electronicBillingEnabled));
-          if (su.ruc) setSunatRuc(su.ruc);
-          if (su.razonSocial) setSunatRazonSocial(su.razonSocial);
-          if (su.nombreComercial) setSunatNombreComercial(su.nombreComercial);
-          if (su.direccion) setSunatDireccion(su.direccion);
+          if (isTargetQueBravazo) {
+            if (su.ruc) setSunatRuc(su.ruc);
+            if (su.razonSocial) setSunatRazonSocial(su.razonSocial);
+            if (su.nombreComercial) setSunatNombreComercial(su.nombreComercial);
+            if (su.direccion) setSunatDireccion(su.direccion);
+          } else {
+            const isPollutedComercial = !su.nombreComercial || su.nombreComercial === "Que Bravazo! Restobar" || su.nombreComercial === "QUEBRAVAZO!";
+            const isPollutedRazon = !su.razonSocial || su.razonSocial === "QUE BRAVAZO RESTOBAR S.A.C." || su.razonSocial === "QUE BRAVAZO RESTOBAR";
+            const isPollutedRuc = !su.ruc || su.ruc === "20608945123" || su.ruc === "10410018531";
+            const isPollutedDir = !su.direccion || su.direccion === "Urb. Los Jardines de San Andrés, Pisco, Ica" || su.direccion === "URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5";
+
+            if (!isPollutedComercial) setSunatNombreComercial(su.nombreComercial);
+            if (!isPollutedRazon) setSunatRazonSocial(su.razonSocial);
+            if (!isPollutedRuc) setSunatRuc(su.ruc);
+            if (!isPollutedDir) setSunatDireccion(su.direccion);
+          }
           if (su.serieBoleta) setSerieBoleta(su.serieBoleta);
           if (su.serieFactura) setSerieFactura(su.serieFactura);
           if (su.serieNotaVenta) setSerieNotaVenta(su.serieNotaVenta);
           if (su.billingMode) setBillingMode(su.billingMode);
           if (su.pseProvider) setPseProvider(su.pseProvider);
-          if (su.pseApiUrl) setPseApiUrl(su.pseApiUrl);
+          if (su.pseApiUrl && (isTargetQueBravazo || !su.pseApiUrl.includes("20608945123"))) setPseApiUrl(su.pseApiUrl);
           if (su.pseApiToken) setPseApiToken(su.pseApiToken);
           if (su.sunatAnexo) setSunatAnexo(su.sunatAnexo);
           if (su.sunatUbigeo) setSunatUbigeo(su.sunatUbigeo);
@@ -492,11 +516,39 @@ export default function BusinessSettingsPage() {
     }
   };
 
+  // Sincronización automática de datos del negocio al comprobante/ticket si no han sido personalizados
+  useEffect(() => {
+    if (businessName && !isQueBravazo) {
+      if (!sunatNombreComercial || sunatNombreComercial === "Que Bravazo! Restobar" || sunatNombreComercial === "QUEBRAVAZO!") {
+        setSunatNombreComercial(businessName);
+      }
+      if (!sunatRazonSocial || sunatRazonSocial === "QUE BRAVAZO RESTOBAR S.A.C." || sunatRazonSocial === "QUE BRAVAZO RESTOBAR") {
+        setSunatRazonSocial(businessName);
+      }
+    }
+  }, [businessName, isQueBravazo]);
+
+  useEffect(() => {
+    if (address && !isQueBravazo) {
+      if (!sunatDireccion || sunatDireccion === "Urb. Los Jardines de San Andrés, Pisco, Ica" || sunatDireccion === "URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5") {
+        setSunatDireccion(address);
+      }
+    }
+  }, [address, isQueBravazo]);
+
+  useEffect(() => {
+    if (rucNit && !isQueBravazo) {
+      if (!sunatRuc || sunatRuc === "20608945123" || sunatRuc === "10410018531") {
+        setSunatRuc(rucNit);
+      }
+    }
+  }, [rucNit, isQueBravazo]);
+
   // Cambio dinámico de proveedor PSE y prellenado de URL sugerida
   const handlePseProviderChange = (newProvider: string) => {
     setPseProvider(newProvider);
     setPseTestResult(null);
-    const cleanRuc = sunatRuc.replace(/\D/g, "") || "20608945123";
+    const cleanRuc = sunatRuc.replace(/\D/g, "") || rucNit.replace(/\D/g, "") || (isQueBravazo ? "20608945123" : "");
     if (
       !pseApiUrl ||
       pseApiUrl.includes("nubefact.com") ||
@@ -686,12 +738,28 @@ export default function BusinessSettingsPage() {
       updated_at: new Date().toISOString(),
     };
 
+    const finalNombreComercial = !isQueBravazo && (!sunatNombreComercial.trim() || sunatNombreComercial === "Que Bravazo! Restobar" || sunatNombreComercial === "QUEBRAVAZO!")
+      ? (businessName.trim() || user?.restaurantName || "Mi Restaurante")
+      : sunatNombreComercial.trim();
+
+    const finalRazonSocial = !isQueBravazo && (!sunatRazonSocial.trim() || sunatRazonSocial === "QUE BRAVAZO RESTOBAR S.A.C." || sunatRazonSocial === "QUE BRAVAZO RESTOBAR")
+      ? (businessName.trim() || user?.restaurantName || "Mi Restaurante")
+      : sunatRazonSocial.trim();
+
+    const finalRuc = !isQueBravazo && (sunatRuc === "20608945123" || sunatRuc === "10410018531")
+      ? (rucNit.trim() || "")
+      : sunatRuc.trim();
+
+    const finalDireccion = !isQueBravazo && (!sunatDireccion.trim() || sunatDireccion === "Urb. Los Jardines de San Andrés, Pisco, Ica" || sunatDireccion === "URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5")
+      ? (address.trim() || "")
+      : sunatDireccion.trim();
+
     const sunatPayload = {
       electronicBillingEnabled,
-      ruc: sunatRuc.trim(),
-      razonSocial: sunatRazonSocial.trim(),
-      nombreComercial: sunatNombreComercial.trim(),
-      direccion: sunatDireccion.trim(),
+      ruc: finalRuc,
+      razonSocial: finalRazonSocial,
+      nombreComercial: finalNombreComercial,
+      direccion: finalDireccion,
       serieBoleta: serieBoleta.trim(),
       serieFactura: serieFactura.trim(),
       serieNotaVenta: serieNotaVenta.trim(),
@@ -1632,11 +1700,11 @@ export default function BusinessSettingsPage() {
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
                     <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">RUC Emisor</span>
-                    <span className="font-mono font-bold text-white text-sm">{sunatRuc || "20608945123"}</span>
+                    <span className="font-mono font-bold text-white text-sm">{sunatRuc || (rucNit || (isQueBravazo ? "20608945123" : "—"))}</span>
                   </div>
                   <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
                     <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Razón Social</span>
-                    <span className="font-semibold text-white text-xs truncate block" title={sunatRazonSocial}>{sunatRazonSocial || businessName}</span>
+                    <span className="font-semibold text-white text-xs truncate block" title={sunatRazonSocial}>{sunatRazonSocial || businessName || user?.restaurantName || "—"}</span>
                   </div>
                   <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
                     <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Serie Boletas</span>
@@ -1918,19 +1986,19 @@ export default function BusinessSettingsPage() {
                   </div>
                 )}
                 <p className="font-extrabold text-xs uppercase leading-tight">
-                  {sunatNombreComercial || businessName}
+                  {sunatNombreComercial || businessName || user?.restaurantName || "MI RESTAURANTE"}
                 </p>
                 <p className="text-[10px] text-gray-700 font-semibold leading-tight">
-                  {sunatRazonSocial}
+                  {sunatRazonSocial || businessName || user?.restaurantName || "MI RESTAURANTE"}
                 </p>
                 <p className="text-[10px] text-gray-600 font-bold">
-                  RUC: {sunatRuc || "20608945123"}
+                  {sunatRuc || rucNit ? `RUC / DOC: ${sunatRuc || rucNit}` : (isQueBravazo ? "RUC: 20608945123" : "TICKET DE VENTA")}
                 </p>
                 <p className="text-[9px] text-gray-500 leading-tight">
-                  {sunatDireccion || address}
+                  {sunatDireccion || address || ""}
                 </p>
                 <p className="text-[8px] text-gray-400 leading-none pt-0.5 font-mono">
-                  Establecimiento: {sunatAnexo || "0000"} | Ubigeo: {sunatUbigeo || "110301"}
+                  Establecimiento: {sunatAnexo || "0000"} | Ubigeo: {sunatUbigeo || (isQueBravazo ? "110301" : "—")}
                 </p>
               </div>
 

@@ -232,19 +232,22 @@ export default function AdminOrdersSection({
     ticket_footer?: string;
     ticket_legal?: string;
   }>({
-    name: "Que Bravazo! Restobar",
-    ruc: "20608945123",
-    description: "RESTOBAR & DELIVERY",
-    address: "Urb. Los Jardines de San Andrés, Pisco, Ica",
+    name: user?.restaurantName || "Mi Restaurante",
+    ruc: "",
+    description: "",
+    address: "",
     ticket_footer: "¡GRACIAS POR SU PREFERENCIA! VUELVA PRONTO.",
     ticket_legal: "Comprobante sin valor tributario",
   });
 
   useEffect(() => {
     const tenantTarget = user?.storeSlug || user?.restaurantId || user?.accountId;
+    const isQueBravazo = tenantTarget === "quebravazo" || tenantTarget === "acc_que_bravazo";
     try {
       const localKey = tenantTarget ? `restaurant_settings_${tenantTarget}` : "restaurant_settings";
-      const local = localStorage.getItem(localKey) || localStorage.getItem("restaurant_settings");
+      const local = tenantTarget
+        ? localStorage.getItem(localKey) || (isQueBravazo ? localStorage.getItem("restaurant_settings") : null)
+        : (isQueBravazo ? localStorage.getItem("restaurant_settings") : null);
       if (local) {
         const parsed = JSON.parse(local);
         setRestaurantSettings((prev) => ({ ...prev, ...parsed }));
@@ -1081,17 +1084,23 @@ export default function AdminOrdersSection({
                   </div>
                 )}
                 <p className="font-extrabold text-sm uppercase">
-                  {restaurantSettings.name || "¡QUÉ BRAVAZO!"}
+                  {restaurantSettings.name || user?.restaurantName || "MI RESTAURANTE"}
                 </p>
-                <p className="text-[11px] text-gray-700">
-                  {restaurantSettings.description || "RESTOBAR & DELIVERY"}
-                </p>
-                <p className="text-[10px] text-gray-500">
-                  RUC: {restaurantSettings.ruc || "20608945123"}
-                </p>
-                <p className="text-[10px] text-gray-500">
-                  {restaurantSettings.address || "Pisco, Ica - Perú"}
-                </p>
+                {restaurantSettings.description && (
+                  <p className="text-[11px] text-gray-700">
+                    {restaurantSettings.description}
+                  </p>
+                )}
+                {restaurantSettings.ruc && (
+                  <p className="text-[10px] text-gray-500">
+                    RUC: {restaurantSettings.ruc}
+                  </p>
+                )}
+                {restaurantSettings.address && (
+                  <p className="text-[10px] text-gray-500">
+                    {restaurantSettings.address}
+                  </p>
+                )}
               </div>
 
               <div className="border-t border-dashed border-gray-400 my-2" />

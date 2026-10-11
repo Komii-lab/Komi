@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import {
   X,
@@ -25,6 +25,8 @@ import {
   AlertCircle,
   FileText,
   Lock,
+  ChevronDown,
+  ChevronUp,
 } from "lucide-react";
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
 import ReceiptPrintModal from "@/components/pos/ReceiptPrintModal";
@@ -90,7 +92,7 @@ export default function ProcessPaymentModal({
   hasBillingPermission: propHasBillingPermission,
   initialCustomerDoc = null,
   initialDocType = "NTV",
-  initialPaymentMethod = "Efectivo",
+  initialPaymentMethod = "Yape",
   lockPaymentMethod = false,
   initialCashReceived,
   onConfirm,
@@ -138,6 +140,27 @@ export default function ProcessPaymentModal({
   const [issuedInvoice, setIssuedInvoice] = useState<IssuedInvoice | null>(null);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [isIssuingInvoice, setIsIssuingInvoice] = useState(false);
+  // Estado para comprimir o expandir la sección de comprobante y facturación
+  const [isDocSectionOpen, setIsDocSectionOpen] = useState<boolean>(false);
+  // Referencias para auto-scroll suave hacia los contenedores de efectivo y pago mixto
+  const cashSectionRef = useRef<HTMLDivElement>(null);
+  const mixedSectionRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll suave hacia la sección complementaria cuando se selecciona 'Efectivo' o 'Mixto'
+  useEffect(() => {
+    if (selectedMethod === "Efectivo") {
+      const timer = setTimeout(() => {
+        cashSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+    if (selectedMethod === "Mixto") {
+      const timer = setTimeout(() => {
+        mixedSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [selectedMethod]);
 
   const { lookup, loading: isLookingUp, error: lookupError, data: lookupData, clear: clearLookup } = useDniRucLookup();
 
@@ -298,6 +321,8 @@ export default function ProcessPaymentModal({
         setClientDenominacion(customerName && customerName !== "Cliente General" ? customerName : "");
         setClientAddress("");
       }
+      // Por defecto colapsado para agilizar el cobro directo en móvil/tablet/desktop, salvo que sea Factura con RUC
+      setIsDocSectionOpen(initialDoc === "FACTURA");
       setIssuedInvoice(null);
       setIsReceiptModalOpen(false);
       clearLookup();
@@ -570,231 +595,269 @@ export default function ProcessPaymentModal({
               </button>
             </div>
 
-            {/* Selector de Comprobante */}
-            <div>
-              <div className="flex items-center justify-between mb-2">
-                <label className="block text-xs font-bold text-stone-300 uppercase tracking-wider">
-                  Tipo de Comprobante
-                </label>
-                {!effectiveBillingPermission && (
-                  <span className="text-[10px] text-amber-400 font-bold flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
-                    <Lock size={10} /> SUNAT Inactiva
-                  </span>
-                )}
-              </div>
-              <div className="grid grid-cols-3 gap-2">
-                {(["BOLETA", "FACTURA", "NTV"] as DocumentType[]).map((doc) => {
-                  const active = docType === doc;
-                  const isBlocked = !effectiveBillingPermission && (doc === "BOLETA" || doc === "FACTURA");
-
-                  return (
-                    <button
-                      key={doc}
-                      type="button"
-                      disabled={isBlocked}
-                      onClick={() => {
-                        if (!isBlocked) setDocType(doc);
-                      }}
-                      title={
-                        isBlocked
-                          ? "Módulo de Facturación SUNAT no habilitado en tu cuenta"
-                          : `Emitir ${doc === "NTV" ? "Nota de Venta" : doc}`
-                      }
-                      className={`py-2.5 px-3 rounded-2xl text-xs font-bold border transition-all flex flex-col items-center justify-center gap-0.5 relative ${
-                        isBlocked
-                          ? "opacity-35 cursor-not-allowed bg-stone-950/40 text-stone-500 border-stone-800/80"
-                          : active
-                          ? doc === "BOLETA"
-                            ? "bg-sky-500/20 text-sky-400 border-sky-500/50 shadow-md shadow-sky-500/10 font-extrabold cursor-pointer"
-                            : doc === "FACTURA"
-                            ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/50 shadow-md shadow-emerald-500/10 font-extrabold cursor-pointer"
-                            : "bg-amber-500/20 text-amber-400 border-amber-500/50 shadow-md shadow-amber-500/10 font-extrabold cursor-pointer"
-                          : "bg-stone-950/70 text-stone-400 border-stone-800 hover:border-stone-700 hover:text-white cursor-pointer"
-                      }`}
-                    >
-                      <span className="flex items-center gap-1">
-                        {isBlocked && <Lock size={11} className="text-stone-500" />}
-                        {doc === "NTV" ? "Nota Venta" : doc === "BOLETA" ? "Boleta Electrónica" : "Factura Electrónica"}
-                      </span>
-                      <span className="text-[10px] font-normal opacity-70">
-                        {isBlocked ? "Requiere SUNAT" : doc === "NTV" ? "Sin IGV" : "SUNAT Ready"}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Datos del Cliente y Facturación SUNAT */}
-            <div className="bg-stone-950/70 border border-stone-800/90 rounded-2xl p-4 space-y-3 shadow-inner">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-stone-300 uppercase tracking-wider flex items-center gap-1.5">
-                  {docType === "FACTURA" ? (
-                    <Building2 className="w-4 h-4 text-emerald-400" />
-                  ) : docType === "BOLETA" ? (
-                    <User className="w-4 h-4 text-sky-400" />
-                  ) : (
-                    <FileText className="w-4 h-4 text-amber-400" />
-                  )}
-                  <span>
-                    {!effectiveBillingPermission
-                      ? "Datos del Cliente (Nota de Venta)"
-                      : docType === "FACTURA"
-                      ? "Datos de la Empresa (Factura SUNAT)"
-                      : docType === "BOLETA"
-                      ? "Datos del Cliente (Boleta SUNAT)"
-                      : "Datos del Cliente (Nota de Venta)"}
-                  </span>
-                </span>
-                <span
-                  className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
-                    !effectiveBillingPermission
-                      ? "bg-stone-800 text-stone-400 border-stone-700"
-                      : docType === "FACTURA"
-                      ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                      : docType === "BOLETA"
-                      ? "bg-sky-500/10 text-sky-400 border-sky-500/20"
-                      : "bg-stone-800 text-stone-400 border-stone-700"
-                  }`}
-                >
-                  {!effectiveBillingPermission
-                    ? "Interno"
-                    : docType === "FACTURA"
-                    ? "RUC Obligatorio"
-                    : docType === "BOLETA"
-                    ? "DNI / Opcional < S/ 700"
-                    : "Interno"}
-                </span>
-              </div>
-
-              {!effectiveBillingPermission && (
-                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center gap-2 text-xs text-amber-300/90">
-                  <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>
-                    Facturación electrónica SUNAT desactivada para este negocio. Cobros registrados como Notas de Venta internas.
-                  </span>
-                </div>
-              )}
-
-              {/* Si es FACTURA o BOLETA y la facturación está habilitada: Barra de búsqueda con RENIEC/SUNAT */}
-              {effectiveBillingPermission && docType !== "NTV" && docType !== "COTIZACIÓN" ? (
-                <div className="space-y-2.5">
-                  <div className="flex gap-2">
-                    <div className="relative flex-1">
-                      <input
-                        type="text"
-                        maxLength={docType === "FACTURA" ? 11 : 8}
-                        value={docNumber}
-                        onChange={(e) => setDocNumber(e.target.value.replace(/\D/g, ""))}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            e.preventDefault();
-                            handleLookup();
-                          }
-                        }}
-                        placeholder={docType === "FACTURA" ? "Ingresa RUC (11 dígitos)..." : "Ingresa DNI (8 dígitos)..."}
-                        className="w-full bg-stone-900 border border-stone-700 focus:border-orange-500 text-white text-xs px-3 py-2.5 rounded-xl outline-none font-mono"
-                      />
-                    </div>
-                    <button
-                      type="button"
-                      onClick={handleLookup}
-                      disabled={isLookingUp || (docType === "FACTURA" ? docNumber.length !== 11 : docNumber.length !== 8)}
-                      className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
-                    >
-                      {isLookingUp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
-                      <span>{docType === "FACTURA" ? "Buscar RUC" : "Buscar DNI"}</span>
-                    </button>
-                  </div>
-
-                  {/* Alerta de Error de búsqueda */}
-                  {lookupError && (
-                    <p className="text-[11px] text-red-400 flex items-center gap-1">
-                      <AlertCircle className="w-3 h-3 shrink-0" />
-                      <span>{lookupError}</span>
-                    </p>
-                  )}
-
-                  {/* Estado de consulta si fue exitosa */}
-                  {lookupData && (
-                    <div className="flex items-center gap-2 text-[10px] flex-wrap">
-                      {lookupData.isMock ? (
-                        <span className="bg-amber-500/15 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded font-bold">
-                          ● Modo Simulador
-                        </span>
-                      ) : (
-                        <span className="bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded font-bold">
-                          ✓ Padrón Oficial Verificado
-                        </span>
-                      )}
-                      {lookupData.estado && (
-                        <span className="bg-emerald-500/15 text-emerald-400 px-2 py-0.5 rounded font-bold">
-                          {lookupData.estado}
-                        </span>
-                      )}
-                      {lookupData.condicion && (
-                        <span className="bg-amber-500/15 text-amber-400 border border-amber-500/25 px-2 py-0.5 rounded font-bold">
-                          {lookupData.condicion}
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Campos de Nombre / Razón Social y Dirección */}
-                  <div className="space-y-2 pt-0.5">
-                    <input
-                      type="text"
-                      value={clientDenominacion}
-                      onChange={(e) => setClientDenominacion(e.target.value)}
-                      placeholder={docType === "FACTURA" ? "Razón Social de la empresa *" : "Nombres y Apellidos del cliente"}
-                      className="w-full bg-stone-900 border border-stone-800 focus:border-stone-700 text-white text-xs px-3 py-2 rounded-xl outline-none"
-                    />
-                    {docType === "FACTURA" && (
-                      <input
-                        type="text"
-                        value={clientAddress}
-                        onChange={(e) => setClientAddress(e.target.value)}
-                        placeholder="Dirección Fiscal (opcional)"
-                        className="w-full bg-stone-900 border border-stone-800 focus:border-stone-700 text-white text-xs px-3 py-2 rounded-xl outline-none"
-                      />
+            {/* Sección de Comprobante y Facturación (Comprimible / Acordeón) */}
+            <div className="bg-stone-950/70 border border-stone-800/90 rounded-2xl overflow-hidden shadow-inner transition-all">
+              {/* Barra de Cabecera Comprimible (Clic para abrir o cerrar) */}
+              <button
+                type="button"
+                onClick={() => setIsDocSectionOpen((prev) => !prev)}
+                className="w-full p-3 sm:p-3.5 flex items-center justify-between gap-3 text-left hover:bg-stone-900/50 transition-colors cursor-pointer group"
+                title={isDocSectionOpen ? "Comprimir sección de comprobante" : "Desplegar tipo de comprobante y datos"}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 border transition-colors ${
+                      docType === "FACTURA"
+                        ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                        : docType === "BOLETA"
+                        ? "bg-sky-500/15 text-sky-400 border-sky-500/30"
+                        : "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                    }`}
+                  >
+                    {docType === "FACTURA" ? (
+                      <Building2 className="w-4 h-4" />
+                    ) : docType === "BOLETA" ? (
+                      <User className="w-4 h-4" />
+                    ) : (
+                      <FileText className="w-4 h-4" />
                     )}
                   </div>
 
-                  {docType === "BOLETA" && total > 700 && !docNumber.trim() && (
-                    <p className="text-[10px] text-amber-400/90 flex items-center gap-1 font-medium bg-amber-500/10 border border-amber-500/20 p-2 rounded-lg">
-                      <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                      <span>Normativa SUNAT: Ventas mayores a S/ 700.00 requieren DNI obligatorio.</span>
-                    </p>
-                  )}
-                </div>
-              ) : (
-                /* Para NOTA DE VENTA */
-                <div>
-                  <input
-                    type="text"
-                    value={clientDenominacion}
-                    onChange={(e) => setClientDenominacion(e.target.value)}
-                    placeholder="Nombre del cliente o referencia (ej: Mesa 4 / Juan Pérez)"
-                    className="w-full bg-stone-900 border border-stone-800 focus:border-stone-700 text-white text-xs px-3 py-2 rounded-xl outline-none"
-                  />
-                  <p className="text-[10px] text-stone-500 mt-1.5">
-                    Comprobante interno para control administrativo y de caja (No va a SUNAT).
-                  </p>
-                </div>
-              )}
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+                        Comprobante:
+                      </span>
+                      <span
+                        className={`text-xs font-black uppercase ${
+                          docType === "FACTURA"
+                            ? "text-emerald-400"
+                            : docType === "BOLETA"
+                            ? "text-sky-400"
+                            : "text-amber-400"
+                        }`}
+                      >
+                        {docType === "FACTURA"
+                          ? "Factura Electrónica"
+                          : docType === "BOLETA"
+                          ? "Boleta Electrónica"
+                          : "Nota de Venta"}
+                      </span>
 
-              {/* Desglose Tributario */}
-              {effectiveBillingPermission && (docType === "BOLETA" || docType === "FACTURA") ? (
-                <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-800/80 text-stone-400 font-mono">
-                  <span>Base Imponible: S/ {(total / 1.18).toFixed(2)}</span>
-                  <span>I.G.V. (18%): S/ {(total - total / 1.18).toFixed(2)}</span>
-                  <span className="font-bold text-amber-400">Total: S/ {total.toFixed(2)}</span>
+                      {!effectiveBillingPermission && (
+                        <span className="text-[9px] bg-stone-800 text-stone-400 border border-stone-700 px-1.5 py-0.5 rounded-full font-semibold">
+                          Sin SUNAT
+                        </span>
+                      )}
+                    </div>
+
+                    <p className="text-[11px] text-stone-400 truncate mt-0.5">
+                      {clientDenominacion.trim()
+                        ? `Cliente: ${clientDenominacion.trim()}${docNumber ? ` (${docNumber})` : ""}`
+                        : !effectiveBillingPermission
+                        ? "Control interno de caja (Sin valor tributario)"
+                        : docType === "NTV"
+                        ? "Cobro interno (Sin IGV)"
+                        : "Comprobante electrónico SUNAT"}
+                    </p>
+                  </div>
                 </div>
-              ) : (
-                <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-800/80 text-stone-400 font-mono">
-                  <span className="text-stone-400 font-semibold">Comprobante Interno (Sin IGV)</span>
-                  <span className="text-stone-500">I.G.V. (0%): No aplica</span>
-                  <span className="font-bold text-amber-400">Total a Cobrar: S/ {total.toFixed(2)}</span>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-[11px] font-semibold text-stone-400 group-hover:text-stone-200 transition-colors hidden sm:inline">
+                    {isDocSectionOpen ? "Comprimir" : "Cambiar / Datos"}
+                  </span>
+                  <div className="w-7 h-7 rounded-lg bg-stone-900 border border-stone-800 flex items-center justify-center text-stone-400 group-hover:text-stone-200 group-hover:border-stone-700 transition-colors">
+                    {isDocSectionOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+                  </div>
+                </div>
+              </button>
+
+              {/* Contenido Desplegable */}
+              {isDocSectionOpen && (
+                <div className="p-3.5 sm:p-4 pt-1 sm:pt-2 border-t border-stone-800/80 space-y-3.5 animate-in fade-in duration-150">
+                  {/* Selector de Comprobante (Botones) */}
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="block text-[11px] font-bold text-stone-400 uppercase tracking-wider">
+                        Selecciona Documento
+                      </label>
+                      {!effectiveBillingPermission && (
+                        <span className="text-[10px] text-amber-400 font-bold flex items-center gap-1 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded-full">
+                          <Lock size={10} /> SUNAT Inactiva
+                        </span>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {(["BOLETA", "FACTURA", "NTV"] as DocumentType[]).map((doc) => {
+                        const active = docType === doc;
+                        const isBlocked = !effectiveBillingPermission && (doc === "BOLETA" || doc === "FACTURA");
+
+                        return (
+                          <button
+                            key={doc}
+                            type="button"
+                            disabled={isBlocked}
+                            onClick={() => {
+                              if (!isBlocked) setDocType(doc);
+                            }}
+                            title={
+                              isBlocked
+                                ? "Módulo de Facturación SUNAT no habilitado en tu cuenta"
+                                : `Emitir ${doc === "NTV" ? "Nota de Venta" : doc}`
+                            }
+                            className={`py-2 px-2.5 rounded-xl text-xs font-bold border transition-all flex flex-col items-center justify-center gap-0.5 relative ${
+                              isBlocked
+                                ? "opacity-35 cursor-not-allowed bg-stone-950/40 text-stone-500 border-stone-800/80"
+                                : active
+                                ? doc === "BOLETA"
+                                  ? "bg-sky-500/20 text-sky-400 border-sky-500/50 shadow-md shadow-sky-500/10 font-extrabold cursor-pointer"
+                                  : doc === "FACTURA"
+                                  ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/50 shadow-md shadow-emerald-500/10 font-extrabold cursor-pointer"
+                                  : "bg-amber-500/20 text-amber-400 border-amber-500/50 shadow-md shadow-amber-500/10 font-extrabold cursor-pointer"
+                                : "bg-stone-900/80 text-stone-400 border-stone-800 hover:border-stone-700 hover:text-white cursor-pointer"
+                            }`}
+                          >
+                            <span className="flex items-center gap-1">
+                              {isBlocked && <Lock size={11} className="text-stone-500" />}
+                              {doc === "NTV" ? "Nota Venta" : doc === "BOLETA" ? "Boleta" : "Factura"}
+                            </span>
+                            <span className="text-[10px] font-normal opacity-70">
+                              {isBlocked ? "Requiere SUNAT" : doc === "NTV" ? "Sin IGV" : "SUNAT"}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {!effectiveBillingPermission && (
+                    <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center gap-2 text-xs text-amber-300/90">
+                      <Lock className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                      <span>
+                        Facturación electrónica SUNAT desactivada para este negocio. Cobros registrados como Notas de Venta internas.
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Campos de Cliente: Si es FACTURA o BOLETA con facturación habilitada */}
+                  {effectiveBillingPermission && docType !== "NTV" && docType !== "COTIZACIÓN" ? (
+                    <div className="space-y-2.5">
+                      <div className="flex gap-2">
+                        <div className="relative flex-1">
+                          <input
+                            type="text"
+                            maxLength={docType === "FACTURA" ? 11 : 8}
+                            value={docNumber}
+                            onChange={(e) => setDocNumber(e.target.value.replace(/\D/g, ""))}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter") {
+                                e.preventDefault();
+                                handleLookup();
+                              }
+                            }}
+                            placeholder={docType === "FACTURA" ? "Ingresa RUC (11 dígitos)..." : "Ingresa DNI (8 dígitos)..."}
+                            className="w-full bg-stone-900 border border-stone-700 focus:border-orange-500 text-white text-xs px-3 py-2.5 rounded-xl outline-none font-mono"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleLookup}
+                          disabled={isLookingUp || (docType === "FACTURA" ? docNumber.length !== 11 : docNumber.length !== 8)}
+                          className="px-3.5 py-2 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 disabled:opacity-40 text-white text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0"
+                        >
+                          {isLookingUp ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Search className="w-3.5 h-3.5" />}
+                          <span>{docType === "FACTURA" ? "Buscar RUC" : "Buscar DNI"}</span>
+                        </button>
+                      </div>
+
+                      {lookupError && (
+                        <p className="text-[11px] text-red-400 flex items-center gap-1">
+                          <AlertCircle className="w-3 h-3 shrink-0" />
+                          <span>{lookupError}</span>
+                        </p>
+                      )}
+
+                      {lookupData && (
+                        <div className="flex items-center gap-2 text-[10px] flex-wrap">
+                          {lookupData.isMock ? (
+                            <span className="bg-amber-500/15 text-amber-400 border border-amber-500/30 px-2 py-0.5 rounded font-bold">
+                              ● Modo Simulador
+                            </span>
+                          ) : (
+                            <span className="bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded font-bold">
+                              ✓ Padrón Oficial Verificado
+                            </span>
+                          )}
+                          {lookupData.estado && (
+                            <span className="bg-emerald-500/15 text-emerald-400 px-2 py-0.5 rounded font-bold">
+                              {lookupData.estado}
+                            </span>
+                          )}
+                          {lookupData.condicion && (
+                            <span className="bg-amber-500/15 text-amber-400 border border-amber-500/25 px-2 py-0.5 rounded font-bold">
+                              {lookupData.condicion}
+                            </span>
+                          )}
+                        </div>
+                      )}
+
+                      <div className="space-y-2 pt-0.5">
+                        <input
+                          type="text"
+                          value={clientDenominacion}
+                          onChange={(e) => setClientDenominacion(e.target.value)}
+                          placeholder={docType === "FACTURA" ? "Razón Social de la empresa *" : "Nombres y Apellidos del cliente"}
+                          className="w-full bg-stone-900 border border-stone-800 focus:border-stone-700 text-white text-xs px-3 py-2 rounded-xl outline-none"
+                        />
+                        {docType === "FACTURA" && (
+                          <input
+                            type="text"
+                            value={clientAddress}
+                            onChange={(e) => setClientAddress(e.target.value)}
+                            placeholder="Dirección Fiscal (opcional)"
+                            className="w-full bg-stone-900 border border-stone-800 focus:border-stone-700 text-white text-xs px-3 py-2 rounded-xl outline-none"
+                          />
+                        )}
+                      </div>
+
+                      {docType === "BOLETA" && total > 700 && !docNumber.trim() && (
+                        <p className="text-[10px] text-amber-400/90 flex items-center gap-1 font-medium bg-amber-500/10 border border-amber-500/20 p-2 rounded-lg">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          <span>Normativa SUNAT: Ventas mayores a S/ 700.00 requieren DNI obligatorio.</span>
+                        </p>
+                      )}
+                    </div>
+                  ) : (
+                    /* Para NOTA DE VENTA */
+                    <div className="space-y-1.5">
+                      <input
+                        type="text"
+                        value={clientDenominacion}
+                        onChange={(e) => setClientDenominacion(e.target.value)}
+                        placeholder="Nombre del cliente o referencia (ej: Mesa 4 / Juan Pérez)"
+                        className="w-full bg-stone-900 border border-stone-800 focus:border-stone-700 text-white text-xs px-3 py-2 rounded-xl outline-none"
+                      />
+                      <p className="text-[10px] text-stone-500">
+                        Comprobante interno para control administrativo y de caja (No va a SUNAT).
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Desglose Tributario */}
+                  {effectiveBillingPermission && (docType === "BOLETA" || docType === "FACTURA") ? (
+                    <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-800/80 text-stone-400 font-mono">
+                      <span>Base Imponible: S/ {(total / 1.18).toFixed(2)}</span>
+                      <span>I.G.V. (18%): S/ {(total - total / 1.18).toFixed(2)}</span>
+                      <span className="font-bold text-amber-400">Total: S/ {total.toFixed(2)}</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-between text-[11px] pt-2 border-t border-stone-800/80 text-stone-400 font-mono">
+                      <span className="text-stone-400 font-semibold">Comprobante Interno (Sin IGV)</span>
+                      <span className="text-stone-500">I.G.V. (0%): No aplica</span>
+                      <span className="font-bold text-amber-400">Total a Cobrar: S/ {total.toFixed(2)}</span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -886,7 +949,12 @@ export default function ProcessPaymentModal({
                 {paymentConfig.methods.find((m) => m.id === "efectivo")?.enabled !== false && (
                   <button
                     type="button"
-                    onClick={() => setSelectedMethod("Efectivo")}
+                    onClick={() => {
+                      setSelectedMethod("Efectivo");
+                      setTimeout(() => {
+                        cashSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                      }, 60);
+                    }}
                     className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
                       selectedMethod === "Efectivo"
                         ? "bg-emerald-950/40 border-emerald-500 text-white shadow-lg shadow-emerald-500/15 ring-1 ring-emerald-500/50"
@@ -966,7 +1034,12 @@ export default function ProcessPaymentModal({
                 {paymentConfig.allowMixed && paymentConfig.methods.find((m) => m.id === "mixto")?.enabled !== false && (
                   <button
                     type="button"
-                    onClick={() => setSelectedMethod("Mixto")}
+                    onClick={() => {
+                      setSelectedMethod("Mixto");
+                      setTimeout(() => {
+                        mixedSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                      }, 60);
+                    }}
                     className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
                       selectedMethod === "Mixto"
                         ? "bg-amber-950/40 border-amber-500 text-white shadow-lg shadow-amber-500/15 ring-1 ring-amber-500/50"
@@ -994,7 +1067,7 @@ export default function ProcessPaymentModal({
 
             {/* Inputs complementarios según método */}
             {selectedMethod === "Efectivo" && (
-              <div className="p-4 rounded-2xl bg-stone-950 border border-stone-800 space-y-3">
+              <div ref={cashSectionRef} className="p-4 rounded-2xl bg-stone-950 border border-stone-800 space-y-3 scroll-mt-6 transition-all">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-stone-300">
                     Monto Recibido en Efectivo:
@@ -1070,7 +1143,7 @@ export default function ProcessPaymentModal({
 
             {/* PAGO MIXTO: SELECCIÓN DE 2 MÉTODOS Y MONTOS */}
             {selectedMethod === "Mixto" && (
-              <div className="p-4 rounded-2xl bg-stone-950 border border-amber-500/30 space-y-4 shadow-lg">
+              <div ref={mixedSectionRef} className="p-4 rounded-2xl bg-stone-950 border border-amber-500/30 space-y-4 shadow-lg scroll-mt-6 transition-all">
                 <div className="flex items-center justify-between pb-2 border-b border-stone-800">
                   <div className="flex items-center gap-2">
                     <Split size={16} className="text-amber-400" />

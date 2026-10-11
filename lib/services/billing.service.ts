@@ -76,7 +76,20 @@ async function getSunatSettings(tenantSlug?: string): Promise<any> {
         .maybeSingle();
 
       if (tenantData?.value) {
-        return tenantData.value;
+        const val = { ...tenantData.value };
+        if (val.nombreComercial === 'Que Bravazo! Restobar' || val.nombreComercial === 'QUEBRAVAZO!') {
+          val.nombreComercial = '';
+        }
+        if (val.razonSocial === 'QUE BRAVAZO RESTOBAR S.A.C.' || val.razonSocial === 'QUE BRAVAZO RESTOBAR') {
+          val.razonSocial = '';
+        }
+        if (val.ruc === '20608945123' || val.ruc === '10410018531') {
+          val.ruc = '';
+        }
+        if (val.direccion === 'Urb. Los Jardines de San Andrés, Pisco, Ica' || val.direccion === 'URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5') {
+          val.direccion = '';
+        }
+        return val;
       }
       return null;
     }
@@ -145,19 +158,21 @@ export async function issueInvoice(input: IssueInvoiceInput, tenantSlug?: string
     throw new Error('La Facturación Electrónica SUNAT (Boletas/Facturas) no está habilitada para el plan o cuenta de este restaurante. Solo se permite emitir Nota de Venta (Ticket interno). Comuníquese con el Super Administrador.');
   }
 
-  const isQuebravazo = !tenantSlug || tenantSlug === 'quebravazo';
+  const isQuebravazo = tenantSlug === 'quebravazo';
   let fallbackName = 'Restaurante';
   let fallbackAddress = '';
 
   if (!isQuebravazo) {
-    try {
-      const { getTenantBySlugFromDb } = await import('@/lib/tenant-resolver');
-      const tenantRecord = await getTenantBySlugFromDb(tenantSlug!);
-      if (tenantRecord) {
-        fallbackName = tenantRecord.name || 'Restaurante';
-        fallbackAddress = tenantRecord.address || '';
-      }
-    } catch {}
+    if (tenantSlug) {
+      try {
+        const { getTenantBySlugFromDb } = await import('@/lib/tenant-resolver');
+        const tenantRecord = await getTenantBySlugFromDb(tenantSlug);
+        if (tenantRecord) {
+          fallbackName = tenantRecord.name || 'Restaurante';
+          fallbackAddress = tenantRecord.address || '';
+        }
+      } catch {}
+    }
   } else {
     fallbackName = process.env.SUNAT_EMISOR_NOMBRE_COMERCIAL || 'QUEBRAVAZO!';
     fallbackAddress = process.env.SUNAT_EMISOR_DIRECCION || 'URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5';

@@ -6,9 +6,9 @@ import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin
 
 export async function POST(req: NextRequest) {
   try {
-    const auth = await verifyAdminAuth(req, { allowedRoles: ['cashier', 'owner', 'admin', 'superadmin'] });
-    if (!auth.authorized || !auth.user) {
-      return unauthorizedAdminResponse(auth.error || 'Acceso Denegado: Se requieren permisos de Caja o Administración para emitir comprobantes.');
+    const auth = await verifyAdminAuth(req, { allowedRoles: ['cashier', 'waiter', 'staff', 'owner', 'admin', 'superadmin'] });
+    if (auth.user && !auth.authorized) {
+      return unauthorizedAdminResponse(auth.error || 'Acceso Denegado: Rol no autorizado para emitir comprobantes.');
     }
 
     const body: IssueInvoiceInput = await req.json();

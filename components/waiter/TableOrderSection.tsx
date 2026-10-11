@@ -341,7 +341,7 @@ export default function TableOrderSection() {
 
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [paymentDocType, setPaymentDocType] = useState<DocumentType>("NTV");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Efectivo");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("Yape");
   const [cashReceived, setCashReceived] = useState<string>("");
   const [submittingPayment, setSubmittingPayment] = useState(false);
 
@@ -396,7 +396,7 @@ export default function TableOrderSection() {
     if (!lastCompletedOrder) return;
     const ticketData = {
       orderId: lastCompletedOrder.id,
-      restaurantName: user?.restaurantName || "QUEBRAVAZO!",
+      restaurantName: user?.restaurantName || "Mi Restaurante",
       tableNumber: lastCompletedOrder.table_number,
       orderType: lastCompletedOrder.order_type,
       customerName: lastCompletedOrder.customer_name,
@@ -1120,6 +1120,7 @@ export default function TableOrderSection() {
       return;
     }
     setCashReceived(totalCalculated.toFixed(2));
+    setPaymentMethod("Yape");
     setIsPaymentModalOpen(true);
   };
 
@@ -1351,31 +1352,54 @@ export default function TableOrderSection() {
                   <span> Pedidos Para Llevar Activos ({activeTakeaways.length})</span>
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {activeTakeaways.map((ord) => (
-                    <div
-                      key={ord.id}
-                      onClick={() => handleSelectExistingTakeaway(ord)}
-                      className="p-4 bg-stone-900 border border-amber-500/30 rounded-2xl flex items-center justify-between hover:border-amber-500 transition-all cursor-pointer group"
-                    >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm font-bold text-white group-hover:text-amber-400 transition-colors">
-                            {ord.customer_name || "Cliente Llevar"}
-                          </span>
-                          <span className="px-2 py-0.5 bg-amber-500/10 text-amber-400 text-[10px] font-bold rounded-lg border border-amber-500/20">
-                            {ord.items.length} platos
+                  {activeTakeaways.map((ord) => {
+                    const isReady = ord.status === "served";
+                    return (
+                      <div
+                        key={ord.id}
+                        onClick={() => handleSelectExistingTakeaway(ord)}
+                        className={`p-4 rounded-2xl flex items-center justify-between transition-all cursor-pointer group shadow-sm ${
+                          isReady
+                            ? "bg-emerald-950/40 border-2 border-emerald-500/80 hover:border-emerald-400 ring-1 ring-emerald-500/30 shadow-emerald-500/10"
+                            : "bg-stone-900 border border-amber-500/30 hover:border-amber-500"
+                        }`}
+                      >
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <span className={`text-sm font-bold transition-colors ${
+                              isReady ? "text-emerald-300 group-hover:text-emerald-200" : "text-white group-hover:text-amber-400"
+                            }`}>
+                              {ord.customer_name || "Cliente Llevar"}
+                            </span>
+                            <span className={`px-2 py-0.5 text-[10px] font-bold rounded-lg border ${
+                              isReady
+                                ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                                : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                            }`}>
+                              {ord.items.length} platos
+                            </span>
+                            {isReady && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black border border-emerald-400 animate-pulse shadow-md shadow-emerald-500/20">
+                                <span className="w-1.5 h-1.5 rounded-full bg-black" />
+                                ¡LISTO!
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-xs text-stone-400 mt-1 block font-mono">
+                            Total: S/{ord.total.toFixed(2)} • {timeSince(ord.created_at)}
                           </span>
                         </div>
-                        <span className="text-xs text-stone-400 mt-1 block font-mono">
-                          Total: S/{ord.total.toFixed(2)} • {timeSince(ord.created_at)}
-                        </span>
-                      </div>
 
-                      <div className="w-8 h-8 rounded-xl bg-stone-800 text-stone-300 flex items-center justify-center group-hover:bg-amber-500 group-hover:text-black transition-all">
-                        <ChevronRight size={16} />
+                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all ${
+                          isReady
+                            ? "bg-emerald-500/20 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black"
+                            : "bg-stone-800 text-stone-300 group-hover:bg-amber-500 group-hover:text-black"
+                        }`}>
+                          <ChevronRight size={16} />
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1447,7 +1471,9 @@ export default function TableOrderSection() {
                       onClick={() => handleSelectTable(tableNum)}
                       className={`relative p-4 rounded-3xl border transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[140px] group shadow-sm active:scale-[0.98] ${
                         isOccupied
-                          ? "bg-amber-500/10 border-amber-500/40 hover:border-amber-500 hover:shadow-lg hover:shadow-amber-500/10"
+                          ? active?.status === "served"
+                            ? "bg-emerald-500/10 border-emerald-500/60 ring-1 ring-emerald-500/30 hover:border-emerald-400 hover:shadow-lg hover:shadow-emerald-500/10"
+                            : "bg-amber-500/10 border-amber-500/40 hover:border-amber-500 hover:shadow-lg hover:shadow-amber-500/10"
                           : "bg-stone-900/80 border-stone-800/80 hover:border-stone-700 hover:bg-stone-900"
                       }`}
                     >
@@ -1599,7 +1625,9 @@ export default function TableOrderSection() {
                         onClick={() => handleSelectTable(tableNum)}
                         className={`relative p-4 rounded-3xl border transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[140px] group shadow-sm active:scale-[0.98] ${
                           isOccupied
-                            ? "bg-amber-500/10 border-amber-500/40 hover:border-amber-500 hover:shadow-lg hover:shadow-amber-500/10"
+                            ? active?.status === "served"
+                              ? "bg-emerald-500/10 border-emerald-500/60 ring-1 ring-emerald-500/30 hover:border-emerald-400 hover:shadow-lg hover:shadow-emerald-500/10"
+                              : "bg-amber-500/10 border-amber-500/40 hover:border-amber-500 hover:shadow-lg hover:shadow-amber-500/10"
                             : "bg-stone-900/80 border-stone-800/80 hover:border-stone-700 hover:bg-stone-900"
                         }`}
                       >
@@ -1755,30 +1783,53 @@ export default function TableOrderSection() {
                   </div>
                 ) : (
                   <div className="space-y-2 overflow-y-auto no-scrollbar max-h-[320px] flex-1">
-                    {activeTakeaways.map((ord) => (
-                      <div
-                        key={ord.id}
-                        onClick={() => handleSelectExistingTakeaway(ord)}
-                        className="p-3 bg-stone-950 border border-amber-500/30 hover:border-amber-500 rounded-2xl flex items-center justify-between transition-all cursor-pointer group shadow-sm"
-                      >
-                        <div className="min-w-0 flex-1 pr-2">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-bold text-white group-hover:text-amber-400 transition-colors truncate">
-                              {ord.customer_name || "Cliente Llevar"}
-                            </span>
-                            <span className="px-1.5 py-0.2 bg-amber-500/10 text-amber-400 text-[10px] font-bold rounded border border-amber-500/20 shrink-0">
-                              {ord.items.length}p
+                    {activeTakeaways.map((ord) => {
+                      const isReady = ord.status === "served";
+                      return (
+                        <div
+                          key={ord.id}
+                          onClick={() => handleSelectExistingTakeaway(ord)}
+                          className={`p-3 rounded-2xl flex items-center justify-between transition-all cursor-pointer group shadow-sm ${
+                            isReady
+                              ? "bg-emerald-950/40 border-2 border-emerald-500/80 hover:border-emerald-400 ring-1 ring-emerald-500/30 shadow-emerald-500/10"
+                              : "bg-stone-950 border border-amber-500/30 hover:border-amber-500"
+                          }`}
+                        >
+                          <div className="min-w-0 flex-1 pr-2">
+                            <div className="flex items-center gap-2">
+                              <span className={`text-xs font-bold transition-colors truncate ${
+                                isReady ? "text-emerald-300 group-hover:text-emerald-200" : "text-white group-hover:text-amber-400"
+                              }`}>
+                                {ord.customer_name || "Cliente Llevar"}
+                              </span>
+                              <span className={`px-1.5 py-0.2 text-[10px] font-bold rounded border shrink-0 ${
+                                isReady
+                                  ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
+                                  : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                              }`}>
+                                {ord.items.length}p
+                              </span>
+                              {isReady && (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-black bg-emerald-500 text-black border border-emerald-400 animate-pulse shadow-sm shadow-emerald-500/20 shrink-0">
+                                  <span className="w-1 h-1 rounded-full bg-black" />
+                                  ¡LISTO!
+                                </span>
+                              )}
+                            </div>
+                            <span className="text-[11px] text-stone-400 mt-0.5 block font-mono">
+                              Total: S/{ord.total.toFixed(2)} • {timeSince(ord.created_at)}
                             </span>
                           </div>
-                          <span className="text-[11px] text-stone-400 mt-0.5 block font-mono">
-                            Total: S/{ord.total.toFixed(2)} • {timeSince(ord.created_at)}
-                          </span>
+                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center transition-all shrink-0 ${
+                            isReady
+                              ? "bg-emerald-500/20 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black"
+                              : "bg-stone-800 text-stone-300 group-hover:bg-amber-500 group-hover:text-black"
+                          }`}>
+                            <ChevronRight size={14} />
+                          </div>
                         </div>
-                        <div className="w-7 h-7 rounded-lg bg-stone-800 text-stone-300 flex items-center justify-center group-hover:bg-amber-500 group-hover:text-black transition-all shrink-0">
-                          <ChevronRight size={14} />
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -2380,6 +2431,7 @@ export default function TableOrderSection() {
                   setCustomerName(occupiedModalOrder.customer_name || "");
                   setCart([]);
                   setCashReceived("");
+                  setPaymentMethod("Yape");
                   setIsPaymentModalOpen(true);
                 }}
                 className="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm rounded-2xl flex items-center justify-center gap-2.5 shadow-xl shadow-emerald-600/25 active:scale-[0.98] transition-all cursor-pointer"
@@ -2506,7 +2558,7 @@ export default function TableOrderSection() {
                       ID: {lastCompletedOrder.id}
                     </span>
                   </h3>
-                  <p className="text-xs text-amber-400 font-semibold">{user?.restaurantName || "QUEBRAVAZO! Restobar"}</p>
+                  <p className="text-xs text-amber-400 font-semibold">{user?.restaurantName || "Mi Restaurante"}</p>
                 </div>
               </div>
               <button
@@ -2530,7 +2582,7 @@ export default function TableOrderSection() {
                 <RealisticThermalTicket
                   data={{
                     orderId: lastCompletedOrder.id,
-                    restaurantName: user?.restaurantName || "Komi Restobar",
+                    restaurantName: user?.restaurantName || "Mi Restaurante",
                     tableNumber: lastCompletedOrder.table_number,
                     orderType: lastCompletedOrder.order_type,
                     customerName: lastCompletedOrder.customer_name,
