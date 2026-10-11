@@ -73,15 +73,26 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
     };
   }, [user?.storeSlug, user?.restaurantId, (user as any)?.accountId]);
 
-  // Recordar preferencia de colapso en localStorage (por defecto colapsado en tablets/pantallas < 1024px)
+  const [isMobileScreen, setIsMobileScreen] = useState(false);
+  useEffect(() => {
+    const checkMobile = () => setIsMobileScreen(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+
+  // Recordar preferencia de colapso en escritorio/tablets
   useEffect(() => {
     const saved = localStorage.getItem("chef_sidebar_collapsed");
     if (saved !== null) {
       setIsCollapsed(saved === "true");
-    } else if (typeof window !== "undefined" && window.innerWidth < 1024) {
+    } else if (typeof window !== "undefined" && window.innerWidth >= 768 && window.innerWidth < 1024) {
       setIsCollapsed(true);
     }
   }, []);
+
+  // En pantallas móviles (< 768px), el drawer siempre se renderiza completamente expandido con textos legibles
+  const effectivelyCollapsed = isCollapsed && !isMobileScreen;
 
   const toggleCollapsed = () => {
     setIsCollapsed((prev) => {
@@ -156,19 +167,19 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
         />
       )}
 
-      {/* SIDEBAR FIJO (Expandible w-64 / Mini-Rail w-20) */}
+      {/* SIDEBAR FIJO (Expandible w-64 / Mini-Rail w-20 en escritorio, Drawer completo en móvil) */}
       <aside
         className={`
           flex flex-col bg-stone-900 border-r border-stone-800 flex-shrink-0 h-[100dvh] max-h-[100dvh] z-50 transition-all duration-300 ease-in-out
           max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:w-72 max-md:shadow-2xl
           ${sidebarOpen ? "max-md:translate-x-0" : "max-md:-translate-x-full"}
           md:relative md:translate-x-0
-          ${isCollapsed ? "md:w-20" : "md:w-64"}
+          ${effectivelyCollapsed ? "md:w-20" : "md:w-64"}
         `}
       >
         {/* Cabecera Sidebar (Logo Komi + Nombre + Botón Colapsar / Expandir) */}
         <div className="p-4 border-b border-stone-800/80 flex-shrink-0">
-          {!isCollapsed ? (
+          {!effectivelyCollapsed ? (
             <div className="space-y-3">
               {/* Fila 1: Logo + Nombre Komi */}
               <div className="flex items-center justify-between gap-2 min-w-0">
@@ -205,7 +216,7 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
                 </button>
               </div>
 
-              {/* Fila 2: Indicador En línea + Botón Colapsar */}
+              {/* Fila 2: Indicador En línea + Botón Colapsar (Solo visible en escritorio) */}
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-400 font-semibold">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -216,7 +227,7 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
                   type="button"
                   onClick={toggleCollapsed}
                   title="Colapsar menú lateral"
-                  className="p-1.5 rounded-xl border border-stone-700/80 hover:bg-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
+                  className="hidden md:flex p-1.5 rounded-xl border border-stone-700/80 hover:bg-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <rect width="18" height="18" x="3" y="3" rx="3" />
@@ -254,13 +265,13 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
         </div>
 
         {/* Navegación Principal del Cocinero */}
-        <nav className={`flex-1 py-3 space-y-1.5 overflow-y-auto overflow-x-hidden no-scrollbar ${isCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
+        <nav className={`flex-1 py-3 space-y-1.5 overflow-y-auto overflow-x-hidden no-scrollbar ${effectivelyCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
           {/* 1. SECCIÓN COCINA (KDS + Historial de Despachos) */}
-          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+          <div className={effectivelyCollapsed ? "w-full flex justify-center" : "w-full"}>
             <button
               type="button"
               onClick={() => {
-                if (isCollapsed) {
+                if (effectivelyCollapsed) {
                   setIsCollapsed(false);
                   setCocinaOpen(true);
                 } else {
@@ -272,14 +283,14 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
                 isCocinaSection
                   ? "bg-orange-500/15 text-orange-400 border border-orange-500/30 font-bold"
                   : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
             >
               <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                 isCocinaSection ? "bg-orange-500/20 text-orange-400" : "text-stone-400"
               }`}>
                 <CookingPot size={19} />
               </div>
-              {!isCollapsed && (
+              {!effectivelyCollapsed && (
                 <>
                   <span className="flex-1 text-left">Cocina</span>
                   <ChevronDown
@@ -293,7 +304,7 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
             </button>
 
             {/* Submenú de Cocina */}
-            {!isCollapsed && cocinaOpen && (
+            {!effectivelyCollapsed && cocinaOpen && (
               <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                 <Link
                   href="/chef"
@@ -325,11 +336,11 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
           </div>
 
           {/* 2. SECCIÓN CARTA & COCINA (Menú del Día, Disponibilidad/Carta) */}
-          <div className={isCollapsed ? "w-full flex justify-center" : "w-full"}>
+          <div className={effectivelyCollapsed ? "w-full flex justify-center" : "w-full"}>
             <button
               type="button"
               onClick={() => {
-                if (isCollapsed) {
+                if (effectivelyCollapsed) {
                   setIsCollapsed(false);
                   setMenuOpen(true);
                 } else {
@@ -341,14 +352,14 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
                 isMenuSection
                   ? "bg-orange-500/15 text-orange-400 border border-orange-500/30 font-bold"
                   : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
             >
               <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                 isMenuSection ? "bg-orange-500/20 text-orange-400" : "text-stone-400"
               }`}>
                 <BookOpen size={19} />
               </div>
-              {!isCollapsed && (
+              {!effectivelyCollapsed && (
                 <>
                   <span className="flex-1 text-left">Carta & Cocina</span>
                   <ChevronDown
@@ -362,7 +373,7 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
             </button>
 
             {/* Submenú de Carta & Cocina */}
-            {!isCollapsed && menuOpen && (
+            {!effectivelyCollapsed && menuOpen && (
               <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                 <Link
                   href="/chef/menu-dia"
@@ -401,20 +412,20 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
                 target="_blank"
                 title="Ver Carta Online (Pestaña nueva)"
                 className={`flex items-center gap-3 rounded-2xl text-xs font-semibold text-stone-400 hover:text-orange-400 hover:bg-stone-800/50 transition-all ${
-                  isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2 w-full"
+                  effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2 w-full"
                 }`}
               >
                 <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 text-stone-400 hover:text-orange-400">
                   <ExternalLink size={17} />
                 </div>
-                {!isCollapsed && <span>Ver Carta Digital (QR)</span>}
+                {!effectivelyCollapsed && <span>Ver Carta Digital (QR)</span>}
               </Link>
             </div>
           )}
         </nav>
 
         {/* Sección Inferior del Sidebar (Perfil de Usuario y Popover Mi Cuenta) */}
-        <div className={`relative border-t border-stone-800/80 flex-shrink-0 bg-stone-950/90 ${isCollapsed ? "p-2 flex flex-col items-center" : "p-3 sm:p-3.5"} pb-[max(1rem,env(safe-area-inset-bottom))]`}>
+        <div className={`relative border-t border-stone-800/80 flex-shrink-0 bg-stone-950/90 ${effectivelyCollapsed ? "p-2 flex flex-col items-center" : "p-3 sm:p-3.5"} pb-[max(1rem,env(safe-area-inset-bottom))]`}>
           {/* Menú Desplegable "Mi Cuenta" */}
           {accountMenuOpen && (
             <>
@@ -424,7 +435,7 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
                 onClick={() => setAccountMenuOpen(false)}
               />
               <div className={`absolute bottom-full mb-2 z-50 bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl p-1.5 animate-in fade-in slide-in-from-bottom-2 duration-150 ${
-                isCollapsed ? "left-2 w-56" : "left-3 right-3 sm:left-3.5 sm:right-3.5"
+                effectivelyCollapsed ? "left-2 w-56" : "left-3 right-3 sm:left-3.5 sm:right-3.5"
               }`}>
                 <div className="px-3 py-2 border-b border-stone-800/70 mb-1">
                   <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
@@ -473,14 +484,14 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
             onClick={() => setAccountMenuOpen(!accountMenuOpen)}
             title="Mi Cuenta"
             className={`rounded-2xl bg-stone-900/90 hover:bg-stone-800/90 border border-stone-800 hover:border-orange-500/30 transition-all flex items-center gap-2.5 cursor-pointer text-left ${
-              isCollapsed ? "w-11 h-11 justify-center p-0" : "p-2.5 w-full"
+              effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "p-2.5 w-full"
             } ${accountMenuOpen ? "border-orange-500/50 bg-stone-800/80 ring-1 ring-orange-500/30" : ""}`}
           >
             <div className="w-8 h-8 rounded-full bg-orange-500/20 border border-orange-500/30 flex items-center justify-center text-orange-400 shrink-0 font-bold text-xs">
               {user?.name?.charAt(0) || user?.email?.charAt(0) || "C"}
             </div>
 
-            {!isCollapsed && (
+            {!effectivelyCollapsed && (
               <>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs text-white font-semibold truncate leading-tight">

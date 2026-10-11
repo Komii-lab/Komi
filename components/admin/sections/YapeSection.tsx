@@ -4,8 +4,14 @@ import { useState, useEffect } from "react";
 import Image from "next/image";
 import ImagePicker from "@/components/shared/ImagePicker";
 import { Save } from "lucide-react";
+import { useAuthStore } from "@/lib/stores/auth";
 
 export default function AdminYapePage() {
+  const { user } = useAuthStore();
+  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : "";
+  const tenantHeaders: Record<string, string> = tenantTarget ? { "x-restaurant-id": tenantTarget } : {};
+
   const [qrUrl, setQrUrl] = useState("");
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(true);
@@ -13,25 +19,25 @@ export default function AdminYapePage() {
   const [saved, setSaved] = useState(false);
 
   useEffect(() => {
-    fetch("/api/admin/yape-config")
+    fetch(`/api/admin/yape-config${tenantQs}`, { headers: tenantHeaders })
       .then((r) => r.json())
       .then((res) => {
         if (res.value) {
           setQrUrl(res.value.qr_url || "");
-          setName(res.value.name || "¡Qué Bravazo! Restobar");
+          setName(res.value.name || user?.restaurantName || "");
         }
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, []);
+  }, [tenantQs]);
 
   async function handleSave() {
     if (!name.trim()) return;
     setSaving(true);
     try {
-      const res = await fetch("/api/admin/yape-config", {
+      const res = await fetch(`/api/admin/yape-config${tenantQs}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({ qr_url: qrUrl, name: name.trim() }),
       });
       if (!res.ok) throw new Error();

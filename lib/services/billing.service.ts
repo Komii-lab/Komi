@@ -68,7 +68,7 @@ const memorySequences: Record<string, number> = {
 async function getSunatSettings(tenantSlug?: string): Promise<any> {
   try {
     const supabase = createAdminClient();
-    if (tenantSlug) {
+    if (tenantSlug && tenantSlug !== 'quebravazo') {
       const { data: tenantData } = await supabase
         .from('site_settings')
         .select('value')
@@ -78,6 +78,7 @@ async function getSunatSettings(tenantSlug?: string): Promise<any> {
       if (tenantData?.value) {
         return tenantData.value;
       }
+      return null;
     }
 
     const { data } = await supabase
@@ -99,7 +100,7 @@ async function getSunatSettings(tenantSlug?: string): Promise<any> {
  * Obtiene e incrementa el número correlativo para la serie
  */
 async function getNextCorrelative(docType: InvoiceDocType, customSerie?: string): Promise<{ serie: string; number: number }> {
-  let defaultSerie = docType === 'FACTURA' ? 'F001' : docType === 'BOLETA' ? 'B001' : 'NV01';
+  const defaultSerie = docType === 'FACTURA' ? 'F001' : docType === 'BOLETA' ? 'B001' : 'NV01';
   const serie = (customSerie && customSerie.trim().length >= 3 ? customSerie.trim().toUpperCase() : defaultSerie);
 
   try {
@@ -144,12 +145,34 @@ export async function issueInvoice(input: IssueInvoiceInput, tenantSlug?: string
     throw new Error('La Facturación Electrónica SUNAT (Boletas/Facturas) no está habilitada para el plan o cuenta de este restaurante. Solo se permite emitir Nota de Venta (Ticket interno). Comuníquese con el Super Administrador.');
   }
 
+  const isQuebravazo = !tenantSlug || tenantSlug === 'quebravazo';
+  let fallbackName = 'Restaurante';
+  let fallbackAddress = '';
+
+  if (!isQuebravazo) {
+    try {
+      const { getTenantBySlugFromDb } = await import('@/lib/tenant-resolver');
+      const tenantRecord = await getTenantBySlugFromDb(tenantSlug!);
+      if (tenantRecord) {
+        fallbackName = tenantRecord.name || 'Restaurante';
+        fallbackAddress = tenantRecord.address || '';
+      }
+    } catch {}
+  } else {
+    fallbackName = process.env.SUNAT_EMISOR_NOMBRE_COMERCIAL || 'QUEBRAVAZO!';
+    fallbackAddress = process.env.SUNAT_EMISOR_DIRECCION || 'URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5';
+  }
+
   const emisor = {
-    ruc: savedSettings?.ruc || process.env.SUNAT_EMISOR_RUC || '10410018531',
-    razonSocial: savedSettings?.razonSocial || process.env.SUNAT_EMISOR_RAZON_SOCIAL || 'QUE BRAVAZO! RESTOBAR E.I.R.L.',
-    nombreComercial: savedSettings?.nombreComercial || process.env.SUNAT_EMISOR_NOMBRE_COMERCIAL || 'QUEBRAVAZO!',
-    direccion: savedSettings?.direccion || process.env.SUNAT_EMISOR_DIRECCION || 'URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5',
+    ruc: savedSettings?.ruc || (isQuebravazo ? (process.env.SUNAT_EMISOR_RUC || '10410018531') : ''),
+    razonSocial: savedSettings?.razonSocial || (isQuebravazo ? (process.env.SUNAT_EMISOR_RAZON_SOCIAL || 'QUE BRAVAZO! RESTOBAR E.I.R.L.') : fallbackName),
+    nombreComercial: savedSettings?.nombreComercial || fallbackName,
+    direccion: savedSettings?.direccion || fallbackAddress,
   };
+
+  if (!isQuebravazo && (input.docType === 'BOLETA' || input.docType === 'FACTURA') && !emisor.ruc) {
+    throw new Error('Para emitir comprobantes electrónicos SUNAT (Boleta o Factura), primero debes registrar el RUC de tu empresa en el módulo de Configuración.');
+  }
 
   // 2. Correlativo de serie
   const customSerie =

@@ -123,15 +123,25 @@ export function buildEscPosTicket(
 
   // 1. Cabecera (Centrado)
   commands.push(CMD_ALIGN_CENTER);
-  addLine('"Bienvenido a QUE BRAVAZO! Restobar"');
+  if (st.welcomeSlogan) {
+    addLine(st.welcomeSlogan);
+  }
   commands.push(CMD_BOLD_ON, CMD_DOUBLE_ON);
-  addLine((st.nombreComercial || "QUEBRAVAZO!").toUpperCase());
+  addLine((st.nombreComercial || data.restaurantName || "MI RESTAURANTE").toUpperCase());
   commands.push(CMD_DOUBLE_OFF, CMD_BOLD_OFF);
 
-  addLine(`RUC: ${st.ruc || "10410018531"}`);
-  addLine(st.direccion || "URB. LOS JARDINES DE SAN ANDRES MZ C-A LT 5");
-  addLine("Telf. 946826535");
-  addLine("E-mail: quebravazorestobar@gmail.com");
+  if (st.ruc) {
+    addLine(`RUC: ${st.ruc}`);
+  }
+  if (st.direccion) {
+    addLine(st.direccion);
+  }
+  if (st.telefono) {
+    addLine(`Telf. ${st.telefono}`);
+  }
+  if (st.email) {
+    addLine(`E-mail: ${st.email}`);
+  }
 
   // Divisor
   addLine(divider);

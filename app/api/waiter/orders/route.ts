@@ -3,9 +3,17 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
 export async function GET(req: Request) {
   try {
+    const auth = await verifyAdminAuth(req, {
+      allowedRoles: ['waiter', 'staff', 'cashier', 'chef', 'owner', 'admin', 'superadmin'],
+    });
+    if (!auth.authorized || !auth.user) {
+      return unauthorizedAdminResponse(auth.error || 'Acceso Denegado: Se requiere personal autorizado para consultar comandas.');
+    }
+
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');

@@ -56,40 +56,84 @@ export interface StoreTicketSettings {
  * Obtiene la configuración de facturación y restaurante del establecimiento actual
  */
 export function getStoreTicketSettings(): StoreTicketSettings {
-  const defaults: StoreTicketSettings = {
-    nombreComercial: "QUEBRAVAZO!",
-    welcomeSlogan: '“Bienvenido a QUE BRAVAZO! Restobar”',
-    razonSocial: "QUE BRAVAZO RESTOBAR",
-    ruc: "10410018531",
-    direccion: "URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5",
-    telefono: "946826535",
-    email: "quebravazorestobar@gmail.com",
-    anexo: "0000",
-    ubigeo: "110301",
-    logoUrl: "/logokomi.png",
-    ticketFooter: "¡¡GRACIAS POR SU COMPRA!!",
-    ticketLegal: "Gracias por TU VISITA!",
-    serieBoleta: "B001",
-    serieFactura: "F001",
-    serieNotaVenta: "717932",
-    afectacionIgv: "10",
-  };
+  let activeSlug = "";
+  let activeRestaurantName = "";
+
+  if (typeof window !== "undefined") {
+    try {
+      activeSlug = localStorage.getItem("active_store_slug") || "";
+      const authRaw = localStorage.getItem("auth-storage");
+      if (authRaw) {
+        const authParsed = JSON.parse(authRaw);
+        const u = authParsed?.state?.user;
+        if (u) {
+          if (!activeSlug) {
+            activeSlug = u.storeSlug || u.accountId || u.restaurantId || "";
+          }
+          if (u.restaurantName) {
+            activeRestaurantName = u.restaurantName;
+          }
+        }
+      }
+    } catch {}
+  }
+
+  const isQuebravazo = !activeSlug || activeSlug === "quebravazo";
+
+  const defaults: StoreTicketSettings = isQuebravazo
+    ? {
+        nombreComercial: "QUEBRAVAZO!",
+        welcomeSlogan: '“Bienvenido a QUE BRAVAZO! Restobar”',
+        razonSocial: "QUE BRAVAZO RESTOBAR",
+        ruc: "10410018531",
+        direccion: "URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5",
+        telefono: "946826535",
+        email: "quebravazorestobar@gmail.com",
+        anexo: "0000",
+        ubigeo: "110301",
+        logoUrl: "/logokomi.png",
+        ticketFooter: "¡¡GRACIAS POR SU COMPRA!!",
+        ticketLegal: "Gracias por TU VISITA!",
+        serieBoleta: "B001",
+        serieFactura: "F001",
+        serieNotaVenta: "717932",
+        afectacionIgv: "10",
+      }
+    : {
+        nombreComercial: activeRestaurantName || "MI RESTAURANTE",
+        welcomeSlogan: "",
+        razonSocial: activeRestaurantName || "MI RESTAURANTE",
+        ruc: "",
+        direccion: "",
+        telefono: "",
+        email: "",
+        anexo: "0000",
+        ubigeo: "",
+        logoUrl: "",
+        ticketFooter: "¡¡GRACIAS POR SU COMPRA!!",
+        ticketLegal: "Gracias por TU VISITA!",
+        serieBoleta: "B001",
+        serieFactura: "F001",
+        serieNotaVenta: "717932",
+        afectacionIgv: "10",
+      };
 
   if (typeof window === "undefined") return defaults;
 
   try {
-    const activeSlug = localStorage.getItem("active_store_slug") || "";
-
     // 1. Configuración SUNAT
-    const rawSunat = activeSlug
-      ? localStorage.getItem(`restaurant_sunat_settings_${activeSlug}`) || localStorage.getItem("restaurant_sunat_settings")
-      : localStorage.getItem("restaurant_sunat_settings");
+    const rawSunat = isQuebravazo
+      ? (activeSlug ? localStorage.getItem(`restaurant_sunat_settings_${activeSlug}`) || localStorage.getItem("restaurant_sunat_settings") : localStorage.getItem("restaurant_sunat_settings"))
+      : (activeSlug ? localStorage.getItem(`restaurant_sunat_settings_${activeSlug}`) : null);
+
     if (rawSunat) {
       const s = JSON.parse(rawSunat);
       if (s.nombreComercial) defaults.nombreComercial = s.nombreComercial;
       if (s.razonSocial) defaults.razonSocial = s.razonSocial;
       if (s.ruc) defaults.ruc = s.ruc;
       if (s.direccion) defaults.direccion = s.direccion;
+      if (s.telefono) defaults.telefono = s.telefono;
+      if (s.email) defaults.email = s.email;
       if (s.anexo) defaults.anexo = s.anexo;
       if (s.ubigeo) defaults.ubigeo = s.ubigeo;
       if (s.serieBoleta) defaults.serieBoleta = s.serieBoleta;
@@ -99,28 +143,32 @@ export function getStoreTicketSettings(): StoreTicketSettings {
     }
 
     // 2. Configuración Tienda Komi
-    const rawStore = activeSlug
-      ? localStorage.getItem(`komi_store_settings_${activeSlug}`) || localStorage.getItem("komi_store_settings")
-      : localStorage.getItem("komi_store_settings");
+    const rawStore = isQuebravazo
+      ? (activeSlug ? localStorage.getItem(`komi_store_settings_${activeSlug}`) || localStorage.getItem("komi_store_settings") : localStorage.getItem("komi_store_settings"))
+      : (activeSlug ? localStorage.getItem(`komi_store_settings_${activeSlug}`) : null);
+
     if (rawStore) {
       const st = JSON.parse(rawStore);
-      if (st.name && (!rawSunat || !defaults.nombreComercial)) defaults.nombreComercial = st.name;
-      if (st.address && (!rawSunat || !defaults.direccion)) defaults.direccion = st.address;
+      if (st.name) defaults.nombreComercial = st.name;
+      if (st.address) defaults.direccion = st.address;
+      if (st.phone) defaults.telefono = st.phone;
       if (st.logo_url) defaults.logoUrl = st.logo_url;
     }
 
     // 3. Configuración Restaurante general
-    const rawRest = activeSlug
-      ? localStorage.getItem(`restaurant_settings_${activeSlug}`) || localStorage.getItem("restaurant_settings")
-      : localStorage.getItem("restaurant_settings");
+    const rawRest = isQuebravazo
+      ? (activeSlug ? localStorage.getItem(`restaurant_settings_${activeSlug}`) || localStorage.getItem("restaurant_settings") : localStorage.getItem("restaurant_settings"))
+      : (activeSlug ? localStorage.getItem(`restaurant_settings_${activeSlug}`) : null);
+
     if (rawRest) {
       const r = JSON.parse(rawRest);
-      if (r.name && (!rawSunat || !defaults.nombreComercial)) defaults.nombreComercial = r.name;
-      if (r.ruc && (!rawSunat || !defaults.ruc)) defaults.ruc = r.ruc;
-      if (r.address && (!rawSunat || !defaults.direccion)) defaults.direccion = r.address;
+      if (r.name) defaults.nombreComercial = r.name;
+      if (r.ruc) defaults.ruc = r.ruc;
+      if (r.address) defaults.direccion = r.address;
+      if (r.phone) defaults.telefono = r.phone;
       if (r.ticket_footer) defaults.ticketFooter = r.ticket_footer;
       if (r.ticket_legal) defaults.ticketLegal = r.ticket_legal;
-      if (r.logo_url && !defaults.logoUrl) defaults.logoUrl = r.logo_url;
+      if (r.logo_url) defaults.logoUrl = r.logo_url;
     }
   } catch {}
 
@@ -304,25 +352,33 @@ export async function renderTicketToCanvas(
   ctx.font = "bold 23px 'Courier New', monospace";
   ctx.fillText((st.nombreComercial || data.restaurantName || "KOMI RESTOBAR").toUpperCase(), width / 2, curY);
 
-  curY += 24;
-  ctx.font = "bold 15px 'Courier New', monospace";
-  ctx.fillStyle = "#222222";
-  ctx.fillText(st.razonSocial.toUpperCase(), width / 2, curY);
+  if (st.razonSocial && st.razonSocial.toUpperCase() !== (st.nombreComercial || '').toUpperCase()) {
+    curY += 24;
+    ctx.font = "bold 15px 'Courier New', monospace";
+    ctx.fillStyle = "#222222";
+    ctx.fillText(st.razonSocial.toUpperCase(), width / 2, curY);
+  }
 
-  curY += 22;
-  ctx.font = "bold 16px 'Courier New', monospace";
-  ctx.fillStyle = "#000000";
-  ctx.fillText(`RUC: ${st.ruc}`, width / 2, curY);
+  if (st.ruc) {
+    curY += 22;
+    ctx.font = "bold 16px 'Courier New', monospace";
+    ctx.fillStyle = "#000000";
+    ctx.fillText(`RUC: ${st.ruc}`, width / 2, curY);
+  }
 
-  curY += 20;
-  ctx.font = "14px 'Courier New', monospace";
-  ctx.fillStyle = "#444444";
-  ctx.fillText(st.direccion, width / 2, curY);
+  if (st.direccion) {
+    curY += 20;
+    ctx.font = "14px 'Courier New', monospace";
+    ctx.fillStyle = "#444444";
+    ctx.fillText(st.direccion, width / 2, curY);
+  }
 
-  curY += 18;
-  ctx.font = "12px 'Courier New', monospace";
-  ctx.fillStyle = "#666666";
-  ctx.fillText(`Establecimiento: ${st.anexo} | Ubigeo: ${st.ubigeo}`, width / 2, curY);
+  if (st.anexo && st.ubigeo) {
+    curY += 18;
+    ctx.font = "12px 'Courier New', monospace";
+    ctx.fillStyle = "#666666";
+    ctx.fillText(`Establecimiento: ${st.anexo} | Ubigeo: ${st.ubigeo}`, width / 2, curY);
+  }
 
   curY += 24;
   drawDashedDivider(curY);
@@ -849,10 +905,10 @@ export function printThermalTicket(
       <body>
         <div class="center">
           <div class="header-title">${restaurant}</div>
-          <div class="header-sub">${st.razonSocial}</div>
-          <div class="header-sub bold">RUC: ${st.ruc}</div>
-          <div class="header-sub">${st.direccion}</div>
-          <div class="header-sub">Establecimiento: ${st.anexo} | Ubigeo: ${st.ubigeo}</div>
+          ${st.razonSocial && st.razonSocial.toUpperCase() !== restaurant.toUpperCase() ? `<div class="header-sub">${st.razonSocial}</div>` : ''}
+          ${st.ruc ? `<div class="header-sub bold">RUC: ${st.ruc}</div>` : ''}
+          ${st.direccion ? `<div class="header-sub">${st.direccion}</div>` : ''}
+          ${st.anexo && st.ubigeo ? `<div class="header-sub">Establecimiento: ${st.anexo} | Ubigeo: ${st.ubigeo}</div>` : ''}
         </div>
 
         <div class="dashed-divider"></div>

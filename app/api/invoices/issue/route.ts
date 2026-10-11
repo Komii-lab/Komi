@@ -2,9 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { issueInvoice, IssueInvoiceInput } from '@/lib/services/billing.service';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { createAdminClient } from '@/lib/supabase/server';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await verifyAdminAuth(req, { allowedRoles: ['cashier', 'owner', 'admin', 'superadmin'] });
+    if (!auth.authorized || !auth.user) {
+      return unauthorizedAdminResponse(auth.error || 'Acceso Denegado: Se requieren permisos de Caja o Administración para emitir comprobantes.');
+    }
+
     const body: IssueInvoiceInput = await req.json();
     const tenant = await resolveTenantFromRequest(req);
 

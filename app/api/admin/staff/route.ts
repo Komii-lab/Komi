@@ -133,6 +133,11 @@ function getFallbackStaff(slug: string, isDefault: boolean) {
 
 export async function GET(req: Request) {
   try {
+    const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin'] });
+    if (!auth.authorized || !auth.user) {
+      return unauthorizedAdminResponse(auth.error || 'Acceso Denegado: Se requieren privilegios de Administrador o Dueño.');
+    }
+
     const tenant = await resolveTenantFromRequest(req);
     const planInfo = await getTenantPlanLimits(tenant);
     const tenantId = tenant.id;

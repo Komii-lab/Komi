@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
 export async function POST(req: Request) {
   try {
+    const auth = await verifyAdminAuth(req, { allowedRoles: ['chef', 'owner', 'admin', 'superadmin'] });
+    if (!auth.authorized || !auth.user) {
+      return unauthorizedAdminResponse(auth.error || 'Acceso Denegado: Se requieren permisos de Cocina o Administración.');
+    }
+
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');

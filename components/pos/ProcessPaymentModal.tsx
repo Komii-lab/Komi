@@ -141,14 +141,14 @@ export default function ProcessPaymentModal({
 
   const { lookup, loading: isLookingUp, error: lookupError, data: lookupData, clear: clearLookup } = useDniRucLookup();
 
-  // Configuración de QR (cargada dinámicamente)
-  const [yapeConfig, setYapeConfig] = useState<{ qr_url: string; name: string }>({
-    qr_url: "/uploads/1785226696144-hs71nv.png",
-    name: "Juliana Pecho",
-  });
-
   const { user } = useAuthStore();
   const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+
+  // Configuración de QR (cargada dinámicamente)
+  const [yapeConfig, setYapeConfig] = useState<{ qr_url: string; name: string }>({
+    qr_url: "",
+    name: "",
+  });
 
   // Configuración de métodos de pago
   const [paymentConfig, setPaymentConfig] = useState<PaymentGlobalSettings>(() => {
@@ -311,13 +311,15 @@ export default function ProcessPaymentModal({
       setMixedAmount2(half2.toFixed(2));
       setMixedCashReceived(half1.toFixed(2));
 
-      fetch("/api/admin/yape-config")
+      const yapeQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : "";
+      const yapeHeaders: Record<string, string> = tenantTarget ? { "x-restaurant-id": tenantTarget } : {};
+      fetch(`/api/admin/yape-config${yapeQs}`, { headers: yapeHeaders })
         .then((r) => r.json())
         .then((res) => {
-          if (res?.value?.qr_url) {
+          if (res?.value) {
             setYapeConfig({
-              qr_url: res.value.qr_url,
-              name: res.value.name || "Juliana Pecho",
+              qr_url: res.value.qr_url || "",
+              name: res.value.name || user?.restaurantName || "",
             });
           }
         })
@@ -453,9 +455,13 @@ export default function ProcessPaymentModal({
           orderTitle,
         };
 
-        const res = await fetch("/api/invoices/issue", {
+        const invoiceQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : "";
+        const res = await fetch(`/api/invoices/issue${invoiceQs}`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: {
+            "Content-Type": "application/json",
+            ...(tenantTarget ? { "x-restaurant-id": tenantTarget } : {}),
+          },
           body: JSON.stringify(invoicePayload),
         });
 
@@ -1295,23 +1301,33 @@ export default function ProcessPaymentModal({
                 </div>
 
                 {/* Contenedor del QR en marco blanco de alto contraste (Limpio para escaneo) */}
-                <div className="relative p-3.5 bg-white rounded-2xl shadow-2xl border-4 border-stone-800/80 group">
-                  <div className="relative w-48 h-48 sm:w-52 sm:h-52">
-                    <Image
-                      src={yapeConfig.qr_url || "/uploads/1785226696144-hs71nv.png"}
-                      alt={`Código QR ${selectedMethod}`}
-                      fill
-                      className="object-contain"
-                      unoptimized
-                    />
+                {yapeConfig.qr_url ? (
+                  <div className="relative p-3.5 bg-white rounded-2xl shadow-2xl border-4 border-stone-800/80 group">
+                    <div className="relative w-48 h-48 sm:w-52 sm:h-52">
+                      <Image
+                        src={yapeConfig.qr_url}
+                        alt={`Código QR ${selectedMethod}`}
+                        fill
+                        className="object-contain"
+                        unoptimized
+                      />
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <div className="p-6 bg-stone-900 border border-stone-800 rounded-2xl text-center space-y-2 max-w-xs">
+                    <QrCode size={36} className="mx-auto text-amber-500/60" />
+                    <p className="text-xs font-bold text-stone-300">QR no configurado</p>
+                    <p className="text-[10px] text-stone-500">Configura tu código QR de {selectedMethod} en Administración</p>
+                  </div>
+                )}
 
                 {/* Titular e instrucciones */}
                 <div className="mt-3 space-y-1">
-                  <p className="text-xs font-bold text-white tracking-wide">
-                    Titular: <span className="text-amber-400 font-extrabold">{yapeConfig.name}</span>
-                  </p>
+                  {yapeConfig.name ? (
+                    <p className="text-xs font-bold text-white tracking-wide">
+                      Titular: <span className="text-amber-400 font-extrabold">{yapeConfig.name}</span>
+                    </p>
+                  ) : null}
                   <p className="text-[11px] text-stone-400 leading-snug max-w-xs">
                     1. Abre tu app {selectedMethod} • 2. Escanea el código QR • 3. Monto exacto:
                   </p>
@@ -1391,18 +1407,26 @@ export default function ProcessPaymentModal({
                       {(mixedMethod1 === "Yape" || mixedMethod1 === "Plin" ? mixedNum1 : mixedNum2).toFixed(2)}
                       )
                     </span>
-                    <div className="p-2 bg-white rounded-xl shadow-lg border-2 border-stone-700">
-                      <div className="relative w-36 h-36">
-                        <Image
-                          src={yapeConfig.qr_url || "/uploads/1785226696144-hs71nv.png"}
-                          alt="QR Digital"
-                          fill
-                          className="object-contain"
-                          unoptimized
-                        />
+                    {yapeConfig.qr_url ? (
+                      <div className="p-2 bg-white rounded-xl shadow-lg border-2 border-stone-700">
+                        <div className="relative w-36 h-36">
+                          <Image
+                            src={yapeConfig.qr_url}
+                            alt="QR Digital"
+                            fill
+                            className="object-contain"
+                            unoptimized
+                          />
+                        </div>
                       </div>
-                    </div>
-                    <span className="text-[10px] text-stone-400 mt-1">Titular: {yapeConfig.name}</span>
+                    ) : (
+                      <div className="p-3 bg-stone-800/60 rounded-xl text-center border border-stone-700/60">
+                        <p className="text-[10px] text-stone-400">QR no configurado</p>
+                      </div>
+                    )}
+                    {yapeConfig.name ? (
+                      <span className="text-[10px] text-stone-400 mt-1">Titular: {yapeConfig.name}</span>
+                    ) : null}
                   </div>
                 ) : (
                   <div className="p-4 rounded-2xl bg-stone-900/60 border border-stone-800 text-center space-y-1">

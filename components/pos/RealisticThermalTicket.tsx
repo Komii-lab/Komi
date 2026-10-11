@@ -69,24 +69,34 @@ export default function RealisticThermalTicket({
             />
           </div>
         )}
-        <p className="font-semibold text-[10px] text-gray-800 italic leading-tight">
-          {storeSettings.welcomeSlogan || "“Bienvenido a QUE BRAVAZO! Restobar”"}
-        </p>
+        {storeSettings.welcomeSlogan ? (
+          <p className="font-semibold text-[10px] text-gray-800 italic leading-tight">
+            {storeSettings.welcomeSlogan}
+          </p>
+        ) : null}
         <p className="font-black text-sm uppercase tracking-wide text-black pt-0.5">
-          {storeSettings.nombreComercial || "QUEBRAVAZO!"}
+          {storeSettings.nombreComercial || "MI RESTAURANTE"}
         </p>
-        <p className="text-[10px] text-gray-800 font-bold">
-          RUC: {storeSettings.ruc || "10410018531"}
-        </p>
-        <p className="text-[9px] text-gray-600 leading-tight">
-          {storeSettings.direccion || "URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5"}
-        </p>
-        <p className="text-[9px] text-gray-600 leading-tight">
-          Telf. {storeSettings.telefono || "946826535"}
-        </p>
-        <p className="text-[9px] text-gray-600 leading-tight">
-          E-mail: {storeSettings.email || "quebravazorestobar@gmail.com"}
-        </p>
+        {storeSettings.ruc ? (
+          <p className="text-[10px] text-gray-800 font-bold">
+            RUC: {storeSettings.ruc}
+          </p>
+        ) : null}
+        {storeSettings.direccion ? (
+          <p className="text-[9px] text-gray-600 leading-tight">
+            {storeSettings.direccion}
+          </p>
+        ) : null}
+        {storeSettings.telefono ? (
+          <p className="text-[9px] text-gray-600 leading-tight">
+            Telf. {storeSettings.telefono}
+          </p>
+        ) : null}
+        {storeSettings.email ? (
+          <p className="text-[9px] text-gray-600 leading-tight">
+            E-mail: {storeSettings.email}
+          </p>
+        ) : null}
       </div>
 
       {/* Divisor Punteado */}

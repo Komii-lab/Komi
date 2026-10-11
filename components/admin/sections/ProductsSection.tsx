@@ -863,24 +863,59 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           continue;
         }
 
-        // Parsear precio
-        const rawPrice =
+        // Parsear precio con soporte completo a 'Precio (S/)', 'Precio', etc.
+        let rawPrice =
+          row["Precio (S/)"] ||
+          row["precio (s/)"] ||
+          row["Precio(S/)"] ||
+          row["Precio (S/.)"] ||
+          row["Precio (PEN)"] ||
+          row["Precio Venta (S/)"] ||
+          row["Precio Venta"] ||
+          row["precio venta"] ||
           row["Precio"] ||
           row["precio"] ||
+          row["Price (S/)"] ||
           row["Price"] ||
           row["price"] ||
-          row["Precio Venta"] ||
-          "0";
-        const cleanPrice = parseFloat(String(rawPrice).replace(/[^0-9.-]/g, "")) || 0;
+          row["Sale Price"] ||
+          "";
 
-        // Parsear costo
-        const rawCost =
+        // Si no se encontró por clave exacta, buscar columna que contenga precio
+        if (rawPrice === "" || rawPrice === undefined || rawPrice === null) {
+          for (const [k, v] of Object.entries(row)) {
+            const kLower = k.toLowerCase();
+            if ((kLower.includes("precio") || kLower.includes("price")) && !kLower.includes("cost") && !kLower.includes("costo")) {
+              rawPrice = v;
+              break;
+            }
+          }
+        }
+        const cleanPrice = parseFloat(String(rawPrice || "0").replace(/[^0-9.-]/g, "")) || 0;
+
+        // Parsear costo con soporte completo a 'Precio Costo (S/)', etc.
+        let rawCost =
+          row["Precio Costo (S/)"] ||
+          row["precio costo (s/)"] ||
           row["Precio Costo"] ||
+          row["precio costo"] ||
+          row["Costo (S/)"] ||
           row["Costo"] ||
-          row["cost_price"] ||
           row["costo"] ||
-          "0";
-        const cleanCost = parseFloat(String(rawCost).replace(/[^0-9.-]/g, "")) || 0;
+          row["Cost Price"] ||
+          row["cost_price"] ||
+          "";
+
+        if (rawCost === "" || rawCost === undefined || rawCost === null) {
+          for (const [k, v] of Object.entries(row)) {
+            const kLower = k.toLowerCase();
+            if (kLower.includes("cost") || kLower.includes("costo")) {
+              rawCost = v;
+              break;
+            }
+          }
+        }
+        const cleanCost = parseFloat(String(rawCost || "0").replace(/[^0-9.-]/g, "")) || 0;
 
         // Parsear stock
         const rawStock = row["Stock"] || row["stock"] || "25";
