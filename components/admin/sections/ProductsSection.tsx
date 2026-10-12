@@ -26,7 +26,8 @@ import {
   Utensils,
   Archive,
   ImageIcon,
-  Images
+  Images,
+  SlidersHorizontal
 } from "lucide-react";
 import { createProduct, updateProduct, deleteProduct } from "@/lib/api/products";
 import { useAuthStore } from "@/lib/stores/auth";
@@ -1813,8 +1814,9 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
               </button>
             </div>
 
-            {/* Formulario en 2 Columnas (Ancho para evitar scroll en pantallas apaisadas) */}
-            <form onSubmit={handleSubmit} className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1">
+            {/* Formulario en 2 Columnas */}
+            <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="p-4 sm:p-6 overflow-y-auto space-y-4 flex-1 min-h-0">
               {formError && (
                 <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-400 text-xs font-semibold flex items-center gap-2">
                   <AlertCircle size={16} className="shrink-0" />
@@ -1822,10 +1824,10 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                 </div>
               )}
 
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6 items-start">
-                {/* COLUMNA IZQUIERDA (5 cols): Foto, Descripción, Disponibilidad */}
-                <div className="md:col-span-5 space-y-4">
-                  {/* Imagen del Producto */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 lg:gap-5 items-start">
+                {/* COLUMNA IZQUIERDA (6 cols): Foto, Descripción, Disponibilidad */}
+                <div className="md:col-span-6 space-y-3">
+                  {/* Imagen del Producto con Controles al lado */}
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="text-xs font-bold text-stone-200">
@@ -1846,88 +1848,6 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                       )}
                     </div>
 
-                    {/* Contenedor de Vista Previa */}
-                    <div className="relative w-full aspect-video sm:aspect-[4/3] rounded-2xl overflow-hidden border border-stone-800 bg-stone-950 flex flex-col items-center justify-center">
-                      {uploadingImage ? (
-                        <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
-                          <Loader2 size={24} className="animate-spin text-amber-500" />
-                          <p className="text-xs font-bold text-stone-200">Subiendo imagen al servidor...</p>
-                          <p className="text-[10px] text-stone-400">Guardando archivo en la nube</p>
-                        </div>
-                      ) : extractingImage ? (
-                        <div className="flex flex-col items-center justify-center gap-2 p-4 text-center">
-                          <Loader2 size={24} className="animate-spin text-amber-500" />
-                          <p className="text-xs font-bold text-stone-200">Extrayendo foto del enlace...</p>
-                          <p className="text-[10px] text-stone-400">Analizando metadatos de la página</p>
-                        </div>
-                      ) : formData.image ? (
-                        <div className="relative w-full h-full group">
-                          <img
-                            src={formData.image}
-                            alt="Vista previa"
-                            className="w-full h-full object-cover"
-                            onError={() => setImageError(true)}
-                            onLoad={() => setImageError(false)}
-                          />
-
-                          {/* Overlay con acciones rápidas al hacer hover */}
-                          <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() => imageFileInputRef.current?.click()}
-                              className="px-3 py-1.5 rounded-xl bg-stone-900/95 text-white hover:bg-amber-500 hover:text-black transition-all cursor-pointer text-xs font-bold flex items-center gap-1.5 shadow-lg border border-stone-700"
-                            >
-                              <Upload size={13} />
-                              <span>Cambiar foto</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setFormData((prev) => ({ ...prev, image: "" }));
-                                setImageError(false);
-                              }}
-                              className="p-2 rounded-xl bg-rose-600/90 text-white hover:bg-rose-500 transition-all text-xs font-bold shadow-lg"
-                              title="Eliminar foto"
-                            >
-                              <Trash2 size={14} />
-                            </button>
-                          </div>
-                        </div>
-                      ) : (
-                        <div
-                          onClick={() => imageFileInputRef.current?.click()}
-                          className="w-full h-full flex flex-col items-center justify-center gap-2 cursor-pointer hover:bg-stone-900/50 transition-colors p-4 text-center"
-                        >
-                          <div className="w-12 h-12 rounded-2xl bg-stone-900 border border-stone-800 flex items-center justify-center text-amber-400 shadow-md">
-                            <Upload size={20} />
-                          </div>
-                          <div>
-                            <p className="text-xs font-bold text-stone-200">Haz clic para subir foto</p>
-                            <p className="text-[10px] text-stone-500 mt-0.5">JPG, PNG o WebP (hasta 10MB)</p>
-                          </div>
-                        </div>
-                      )}
-
-                      {/* Alerta si la imagen falla al cargar */}
-                      {imageError && !uploadingImage && !extractingImage && (
-                        <div className="absolute bottom-2 left-2 right-2 p-2 rounded-xl bg-rose-950/90 border border-rose-500/50 text-rose-200 text-[11px] backdrop-blur-md flex items-start justify-between gap-2 shadow-lg animate-in fade-in duration-200">
-                          <div className="flex items-start gap-1.5">
-                            <AlertCircle size={14} className="text-rose-400 shrink-0 mt-0.5" />
-                            <span>El enlace no es una imagen directa o está protegido.</span>
-                          </div>
-                          {formData.image.startsWith("http") && !extractingImage && (
-                            <button
-                              type="button"
-                              onClick={() => handleExtractImageUrl()}
-                              className="bg-amber-500 hover:bg-amber-400 text-stone-950 px-2 py-0.5 rounded-lg text-[10px] font-bold shrink-0 transition-colors cursor-pointer"
-                            >
-                              Intentar extraer
-                            </button>
-                          )}
-                        </div>
-                      )}
-                    </div>
-
                     {/* Input de archivo oculto */}
                     <input
                       ref={imageFileInputRef}
@@ -1937,68 +1857,165 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                       onChange={handleImageFileChange}
                     />
 
-                    {/* Botones de acción directos (Siempre visibles) */}
-                    <div className="mt-2.5 flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => imageFileInputRef.current?.click()}
-                        disabled={uploadingImage}
-                        className="flex-1 py-1.5 px-3 rounded-xl bg-stone-800/90 hover:bg-stone-700/90 text-stone-200 hover:text-white border border-stone-700/60 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95 disabled:opacity-50"
-                      >
-                        <Upload size={13} className="text-amber-400" />
-                        <span>{uploadingImage ? "Subiendo..." : "Subir desde mi equipo"}</span>
-                      </button>
+                    {/* Contenedor lado a lado: Foto a la izquierda, botones y URL a la derecha */}
+                    <div className="flex flex-col sm:flex-row items-center sm:items-stretch gap-3 p-2.5 rounded-2xl bg-stone-900/40 border border-stone-800/80">
+                      {/* Cuadrado de Vista Previa */}
+                      <div className="relative w-32 h-32 sm:w-36 sm:h-36 aspect-square shrink-0 rounded-xl overflow-hidden border border-stone-800 bg-stone-950 flex flex-col items-center justify-center shadow-inner">
+                        {uploadingImage ? (
+                          <div className="flex flex-col items-center justify-center gap-1.5 p-2 text-center">
+                            <Loader2 size={22} className="animate-spin text-amber-500" />
+                            <p className="text-[11px] font-bold text-stone-200">Subiendo...</p>
+                            <p className="text-[9px] text-stone-400">Guardando</p>
+                          </div>
+                        ) : extractingImage ? (
+                          <div className="flex flex-col items-center justify-center gap-1.5 p-2 text-center">
+                            <Loader2 size={22} className="animate-spin text-amber-500" />
+                            <p className="text-[11px] font-bold text-stone-200">Extrayendo...</p>
+                            <p className="text-[9px] text-stone-400">Analizando</p>
+                          </div>
+                        ) : formData.image ? (
+                          <div className="relative w-full h-full group">
+                            <img
+                              src={formData.image}
+                              alt="Vista previa"
+                              className="w-full h-full object-cover"
+                              onError={() => setImageError(true)}
+                              onLoad={() => setImageError(false)}
+                            />
 
-                      {formData.image && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setFormData((prev) => ({ ...prev, image: "" }));
-                            setImageError(false);
-                          }}
-                          className="py-1.5 px-2.5 rounded-xl bg-stone-900 hover:bg-rose-950/40 text-stone-400 hover:text-rose-300 border border-stone-800 text-xs font-bold transition-all cursor-pointer"
-                          title="Quitar foto"
-                        >
-                          <Trash2 size={13} />
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Input de URL con botón inteligente para extraer foto */}
-                    <div className="mt-2">
-                      <div className="flex items-center gap-1.5">
-                        <input
-                          type="url"
-                          placeholder="O pegar URL de imagen: https://..."
-                          value={formData.image.startsWith("data:") ? "" : formData.image}
-                          onChange={(e) => {
-                            setFormData((prev) => ({ ...prev, image: e.target.value }));
-                            setImageError(false);
-                          }}
-                          onBlur={(e) => {
-                            const val = e.target.value.trim();
-                            if (val && !/\.(jpe?g|png|webp|gif|svg|avif)(\?.*)?$/i.test(val)) {
-                              handleExtractImageUrl(val);
-                            }
-                          }}
-                          className="flex-1 px-3 py-1.5 text-xs bg-stone-950 border border-stone-800 rounded-xl text-stone-300 placeholder-stone-600 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono text-[11px]"
-                        />
-                        {formData.image && !formData.image.startsWith("data:") && (
-                          <button
-                            type="button"
-                            onClick={() => handleExtractImageUrl()}
-                            disabled={extractingImage}
-                            className="px-2.5 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 hover:text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1"
-                            title="Extraer foto si el enlace es de una página web"
+                            {/* Overlay con acciones rápidas al hacer hover */}
+                            <div className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => imageFileInputRef.current?.click()}
+                                className="p-2 rounded-xl bg-stone-900/95 text-white hover:bg-amber-500 hover:text-black transition-all cursor-pointer text-xs font-bold shadow-lg border border-stone-700"
+                                title="Cambiar foto"
+                              >
+                                <Upload size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setFormData((prev) => ({ ...prev, image: "" }));
+                                  setImageError(false);
+                                }}
+                                className="p-2 rounded-xl bg-rose-600/90 text-white hover:bg-rose-500 transition-all text-xs font-bold shadow-lg"
+                                title="Eliminar foto"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div
+                            onClick={() => imageFileInputRef.current?.click()}
+                            className="w-full h-full flex flex-col items-center justify-center gap-1.5 cursor-pointer hover:bg-stone-900/50 transition-colors p-2 text-center"
                           >
-                            {extractingImage ? <Loader2 size={12} className="animate-spin text-amber-400" /> : <Globe size={12} className="text-amber-400" />}
-                            <span className="text-[11px]">Extraer</span>
-                          </button>
+                            <div className="w-9 h-9 rounded-xl bg-stone-900 border border-stone-800 flex items-center justify-center text-amber-400 shadow-md">
+                              <Upload size={16} />
+                            </div>
+                            <div>
+                              <p className="text-[11px] font-bold text-stone-200">Subir foto</p>
+                              <p className="text-[9px] text-stone-500">JPG, PNG o WebP</p>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Alerta si la imagen falla al cargar */}
+                        {imageError && !uploadingImage && !extractingImage && (
+                          <div className="absolute inset-1 p-1.5 rounded-lg bg-rose-950/95 border border-rose-500/50 text-rose-200 text-[10px] backdrop-blur-md flex flex-col items-center justify-center text-center gap-1 shadow-lg animate-in fade-in duration-200">
+                            <AlertCircle size={14} className="text-rose-400 shrink-0" />
+                            <span className="leading-tight">Error al cargar foto</span>
+                            {formData.image.startsWith("http") && !extractingImage && (
+                              <button
+                                type="button"
+                                onClick={() => handleExtractImageUrl()}
+                                className="bg-amber-500 hover:bg-amber-400 text-stone-950 px-2 py-0.5 rounded text-[9px] font-bold transition-colors cursor-pointer"
+                              >
+                                Reintentar
+                              </button>
+                            )}
+                          </div>
                         )}
                       </div>
-                      <p className="text-[10px] text-stone-500 mt-1 leading-tight">
-                        <strong className="text-stone-400">Nota:</strong> Haz clic derecho en la foto y elige <em className="text-amber-400/90 not-italic">"Copiar dirección de la imagen"</em> (no "dirección de enlace"). Si pegas un artículo o página web, pulsa <strong>Extraer</strong>.
-                      </p>
+
+                      {/* Controles al lado derecho de la foto */}
+                      <div className="flex-1 w-full flex flex-col justify-between space-y-2 py-0.5">
+                        {/* 1. Botón de Subir / Adjuntar Imagen */}
+                        <div>
+                          <label className="text-[11px] font-bold text-stone-300 block mb-1">
+                            Desde tu equipo / celular
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => imageFileInputRef.current?.click()}
+                            disabled={uploadingImage}
+                            className="w-full py-2 px-3 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white border border-stone-700/80 text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer shadow-sm active:scale-95 disabled:opacity-50"
+                          >
+                            <Upload size={14} className="text-amber-400 shrink-0" />
+                            <span>{uploadingImage ? "Subiendo..." : "Adjuntar / Subir foto"}</span>
+                          </button>
+                        </div>
+
+                        {/* 2. Input de URL / Link con Extractor */}
+                        <div>
+                          <label className="text-[11px] font-bold text-stone-300 block mb-1">
+                            O pegar link de imagen
+                          </label>
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="url"
+                              placeholder="https://..."
+                              value={formData.image.startsWith("data:") ? "" : formData.image}
+                              onChange={(e) => {
+                                setFormData((prev) => ({ ...prev, image: e.target.value }));
+                                setImageError(false);
+                              }}
+                              onBlur={(e) => {
+                                const val = e.target.value.trim();
+                                if (val && !/\.(jpe?g|png|webp|gif|svg|avif)(\?.*)?$/i.test(val)) {
+                                  handleExtractImageUrl(val);
+                                }
+                              }}
+                              className="flex-1 min-w-0 px-2.5 py-1.5 text-xs bg-stone-950 border border-stone-800 rounded-xl text-stone-300 placeholder-stone-600 focus:outline-none focus:ring-1 focus:ring-amber-500 font-mono text-[11px]"
+                            />
+                            {formData.image && !formData.image.startsWith("data:") && (
+                              <button
+                                type="button"
+                                onClick={() => handleExtractImageUrl()}
+                                disabled={extractingImage}
+                                className="px-2.5 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-300 hover:text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1"
+                                title="Extraer foto si el enlace es de una página web"
+                              >
+                                {extractingImage ? (
+                                  <Loader2 size={12} className="animate-spin text-amber-400" />
+                                ) : (
+                                  <Globe size={12} className="text-amber-400" />
+                                )}
+                                <span className="text-[10px]">Extraer</span>
+                              </button>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Estado si hay imagen */}
+                        {formData.image && (
+                          <div className="flex items-center justify-between text-[11px] pt-0.5 border-t border-stone-800/60">
+                            <span className="text-emerald-400 font-medium">Foto asignada</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setFormData((prev) => ({ ...prev, image: "" }));
+                                setImageError(false);
+                              }}
+                              className="text-rose-400 hover:text-rose-300 font-semibold flex items-center gap-1 cursor-pointer text-[10px]"
+                            >
+                              <Trash2 size={11} />
+                              <span>Quitar</span>
+                            </button>
+                          </div>
+                        )}
+                      </div>
                     </div>
                   </div>
 
@@ -2008,118 +2025,139 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                       Descripción para la Carta
                     </label>
                     <textarea
-                      rows={3}
+                      rows={2}
                       placeholder="Ingredientes, guarnición o modo de preparación..."
                       value={formData.description}
                       onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                      className="w-full px-3.5 py-2 text-xs bg-stone-950 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:ring-2 focus:ring-amber-500/40 resize-none"
+                      className="w-full px-3 py-1.5 text-xs bg-stone-950 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:ring-2 focus:ring-amber-500/40 resize-none"
                     />
                   </div>
 
-                  {/* Visibilidad & Horario de Carta */}
-                  <div className="bg-stone-950/70 border border-stone-800 rounded-2xl p-3 space-y-2.5">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <p className="text-xs font-bold text-white">Visible en Carta QR</p>
-                        <p className="text-[10px] text-stone-500">Mostrar a clientes en mesas y delivery</p>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={formData.is_active}
-                        onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
-                        className="w-5 h-5 rounded accent-emerald-500 cursor-pointer"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-stone-850">
-                      <div>
-                        <p className="text-xs font-bold text-white">Destacar en Inicio</p>
-                        <p className="text-[10px] text-stone-500">Recomendaciones de la casa</p>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={formData.is_featured}
-                        onChange={(e) => setFormData({ ...formData, is_featured: e.target.checked })}
-                        className="w-5 h-5 rounded accent-amber-500 cursor-pointer"
-                      />
-                    </div>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-stone-850">
-                      <div className="pr-3">
-                        <div className="flex items-center gap-1.5">
-                          <p className="text-xs font-bold text-white">¿Enviar a Cocina (KDS)?</p>
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                            formData.send_to_kitchen
-                              ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
-                              : 'bg-stone-800 text-stone-400 border border-stone-750'
-                          }`}>
-                            {formData.send_to_kitchen ? '🍳 Cocina' : '⚡ Despacho Directo'}
-                          </span>
+                  {/* Visibilidad & Configuración de Carta (Filas de 2 en 2) */}
+                  <div className="bg-stone-950/70 border border-stone-800 rounded-2xl p-2.5 sm:p-3 space-y-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {/* 1. Visible en Carta QR */}
+                      <label className="flex items-center justify-between p-2.5 rounded-xl bg-stone-900/90 border border-stone-800/80 hover:border-stone-700 transition-colors cursor-pointer group">
+                        <div className="min-w-0 pr-2">
+                          <p className="text-xs font-bold text-white group-hover:text-amber-400 transition-colors truncate">
+                            Visible en Carta QR
+                          </p>
+                          <p className="text-[10px] text-stone-500 truncate">
+                            Mesas y delivery
+                          </p>
                         </div>
-                        <p className="text-[10px] text-stone-500 mt-0.5 leading-snug">
-                          Desmarcar para bebidas embotelladas, snacks o golosinas (Agua Cielo, papitas, etc.) que no requieren preparación culinaria.
-                        </p>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={formData.send_to_kitchen}
-                        onChange={(e) => setFormData({ ...formData, send_to_kitchen: e.target.checked })}
-                        className="w-5 h-5 rounded accent-orange-500 cursor-pointer flex-shrink-0"
-                      />
-                    </div>
+                        <input
+                          type="checkbox"
+                          checked={formData.is_active}
+                          onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
+                          className="w-4 h-4 rounded accent-emerald-500 cursor-pointer shrink-0"
+                        />
+                      </label>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-stone-850">
-                      <div className="pr-3">
-                        <div className="flex items-center gap-1.5">
-                          <p className="text-xs font-bold text-white">¿Es Adicional / Salsa / Extra?</p>
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                            formData.is_addon
-                              ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                              : 'bg-stone-800 text-stone-400 border border-stone-750'
-                          }`}>
-                            {formData.is_addon ? 'Adicional / Extra' : 'Plato Regular'}
-                          </span>
+                      {/* 2. Destacar en Inicio */}
+                      <label className="flex items-center justify-between p-2.5 rounded-xl bg-stone-900/90 border border-stone-800/80 hover:border-stone-700 transition-colors cursor-pointer group">
+                        <div className="min-w-0 pr-2">
+                          <p className="text-xs font-bold text-white group-hover:text-amber-400 transition-colors truncate">
+                            Destacar en Inicio
+                          </p>
+                          <p className="text-[10px] text-stone-500 truncate">
+                            Recomendados de la casa
+                          </p>
                         </div>
-                        <p className="text-[10px] text-stone-500 mt-0.5 leading-snug">
-                          Activar para salsas, guarniciones, huevo, queso o extras que se ofrecen para agregar con check al completar pedidos en la tienda online.
-                        </p>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={formData.is_addon}
-                        onChange={(e) => setFormData({ ...formData, is_addon: e.target.checked })}
-                        className="w-5 h-5 rounded accent-amber-500 cursor-pointer flex-shrink-0"
-                      />
-                    </div>
+                        <input
+                          type="checkbox"
+                          checked={formData.is_featured}
+                          onChange={(e) => setFormData({ ...formData, is_featured: e.target.checked })}
+                          className="w-4 h-4 rounded accent-amber-500 cursor-pointer shrink-0"
+                        />
+                      </label>
 
-                    <div className="flex items-center justify-between pt-2 border-t border-stone-850">
-                      <div className="pr-3">
-                        <div className="flex items-center gap-1.5">
-                          <p className="text-xs font-bold text-white">¿Disponible para Delivery?</p>
-                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-semibold ${
-                            formData.available_for_delivery !== false
-                              ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-                              : 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
-                          }`}>
-                            {formData.available_for_delivery !== false ? '🛵 Delivery & Salón' : '🏠 Solo en Local / Salón'}
-                          </span>
+                      {/* 3. ¿Enviar a Cocina (KDS)? */}
+                      <label className="flex items-center justify-between p-2.5 rounded-xl bg-stone-900/90 border border-stone-800/80 hover:border-stone-700 transition-colors cursor-pointer group">
+                        <div className="min-w-0 pr-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs font-bold text-white group-hover:text-amber-400 transition-colors truncate">
+                              Enviar a Cocina
+                            </p>
+                            <span className={`text-[9px] px-1.5 py-0.2 rounded font-semibold shrink-0 ${
+                              formData.send_to_kitchen
+                                ? 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
+                                : 'bg-stone-800 text-stone-400 border border-stone-750'
+                            }`}>
+                              {formData.send_to_kitchen ? 'Cocina' : 'Directo'}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-stone-500 truncate">
+                            Desmarcar si no se cocina
+                          </p>
                         </div>
-                        <p className="text-[10px] text-stone-500 mt-0.5 leading-snug">
-                          Desmarcar si este producto (ej: Happy Hour, cócteles, sopas) solo se sirve para consumo presencial dentro del local y no se puede enviar por delivery.
-                        </p>
-                      </div>
-                      <input
-                        type="checkbox"
-                        checked={formData.available_for_delivery !== false}
-                        onChange={(e) => setFormData({ ...formData, available_for_delivery: e.target.checked })}
-                        className="w-5 h-5 rounded accent-emerald-500 cursor-pointer flex-shrink-0"
-                      />
+                        <input
+                          type="checkbox"
+                          checked={formData.send_to_kitchen}
+                          onChange={(e) => setFormData({ ...formData, send_to_kitchen: e.target.checked })}
+                          className="w-4 h-4 rounded accent-orange-500 cursor-pointer shrink-0"
+                        />
+                      </label>
+
+                      {/* 4. ¿Es Adicional / Salsa / Extra? */}
+                      <label className="flex items-center justify-between p-2.5 rounded-xl bg-stone-900/90 border border-stone-800/80 hover:border-stone-700 transition-colors cursor-pointer group">
+                        <div className="min-w-0 pr-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs font-bold text-white group-hover:text-amber-400 transition-colors truncate">
+                              Es Adicional / Extra
+                            </p>
+                            <span className={`text-[9px] px-1.5 py-0.2 rounded font-semibold shrink-0 ${
+                              formData.is_addon
+                                ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
+                                : 'bg-stone-800 text-stone-400 border border-stone-750'
+                            }`}>
+                              {formData.is_addon ? 'Extra' : 'Plato'}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-stone-500 truncate">
+                            Salsas, guarniciones, etc.
+                          </p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={formData.is_addon}
+                          onChange={(e) => setFormData({ ...formData, is_addon: e.target.checked })}
+                          className="w-4 h-4 rounded accent-amber-500 cursor-pointer shrink-0"
+                        />
+                      </label>
+
+                      {/* 5. ¿Disponible para Delivery? */}
+                      <label className="flex items-center justify-between p-2.5 rounded-xl bg-stone-900/90 border border-stone-800/80 hover:border-stone-700 transition-colors cursor-pointer group sm:col-span-2">
+                        <div className="min-w-0 pr-2">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <p className="text-xs font-bold text-white group-hover:text-amber-400 transition-colors truncate">
+                              Disponible para Delivery
+                            </p>
+                            <span className={`text-[9px] px-1.5 py-0.2 rounded font-semibold shrink-0 ${
+                              formData.available_for_delivery !== false
+                                ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                : 'bg-orange-500/20 text-orange-400 border border-orange-500/30'
+                            }`}>
+                              {formData.available_for_delivery !== false ? 'Delivery y Salón' : 'Solo en Salón'}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-stone-500 truncate">
+                            Habilitado para pedidos a domicilio
+                          </p>
+                        </div>
+                        <input
+                          type="checkbox"
+                          checked={formData.available_for_delivery !== false}
+                          onChange={(e) => setFormData({ ...formData, available_for_delivery: e.target.checked })}
+                          className="w-4 h-4 rounded accent-emerald-500 cursor-pointer shrink-0"
+                        />
+                      </label>
                     </div>
                   </div>
                 </div>
 
-                {/* COLUMNA DERECHA (7 cols): Nombre, Categoría+Proveedor, Precios+Stock, SKU+Código, Horarios, Avanzado */}
-                <div className="md:col-span-7 space-y-3.5">
+                {/* COLUMNA DERECHA (6 cols): Nombre, Categoría+Proveedor, Precios+Stock, SKU+Código, Horarios, Avanzado */}
+                <div className="md:col-span-6 space-y-3">
                   {/* Nombre */}
                   <div>
                     <label className="text-xs font-bold text-stone-200 block mb-1">
@@ -2440,16 +2478,17 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                     <button
                       type="button"
                       onClick={() => setShowScales(!showScales)}
-                      className="text-xs font-semibold text-stone-400 hover:text-amber-400 flex items-center gap-1.5 transition-colors cursor-pointer py-1"
+                      className="text-xs font-semibold text-stone-400 hover:text-amber-400 flex items-center gap-2 transition-colors cursor-pointer py-1.5"
                     >
                       <ChevronRight
                         size={14}
                         className={`transition-transform duration-200 ${showScales ? "rotate-90 text-amber-400" : ""}`}
                       />
+                      <SlidersHorizontal size={13} className="text-stone-400" />
                       <span>
                         {showScales
                           ? "Ocultar opciones avanzadas"
-                          : "⚙️ Opciones avanzadas (Códigos extras, escalas y presentaciones)"}
+                          : "Opciones avanzadas (Códigos extras, escalas y presentaciones)"}
                       </span>
                     </button>
 
@@ -2466,7 +2505,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                               placeholder="Separados por coma o espacio"
                               value={formData.barcodeInput}
                               onChange={(e) => setFormData({ ...formData, barcodeInput: e.target.value })}
-                              className="flex-1 px-3 py-1.5 bg-stone-900 border border-stone-800 rounded-xl text-xs font-mono text-white"
+                              className="flex-1 min-w-0 px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs font-mono text-white placeholder-stone-500"
                             />
                             <button
                               type="button"
@@ -2479,7 +2518,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                                   barcodeInput: "",
                                 });
                               }}
-                              className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold cursor-pointer"
+                              className="px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold shrink-0 cursor-pointer transition-colors"
                             >
                               Agregar
                             </button>
@@ -2509,44 +2548,50 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                         </div>
 
                         {/* Escala por volumen */}
-                        <div className="space-y-1.5 pt-2 border-t border-stone-850">
+                        <div className="space-y-2 pt-2 border-t border-stone-800">
                           <div>
                             <h4 className="text-xs font-bold text-stone-300">Precio por volumen (Escala)</h4>
                             <p className="text-[10px] text-stone-500">Descuento a partir de cantidad mínima</p>
                           </div>
-                          <div className="flex gap-2">
-                            <input
-                              type="number"
-                              placeholder="Cant. mín."
-                              value={formData.volumeMinQty}
-                              onChange={(e) => setFormData({ ...formData, volumeMinQty: e.target.value })}
-                              className="w-28 px-3 py-1.5 bg-stone-900 border border-stone-800 rounded-xl text-xs font-mono text-white"
-                            />
-                            <input
-                              type="number"
-                              step="0.01"
-                              placeholder="Precio c/u"
-                              value={formData.volumePrice}
-                              onChange={(e) => setFormData({ ...formData, volumePrice: e.target.value })}
-                              className="flex-1 px-3 py-1.5 bg-stone-900 border border-stone-800 rounded-xl text-xs font-mono text-white"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const qty = parseInt(formData.volumeMinQty);
-                                const pr = parseFloat(formData.volumePrice);
-                                if (isNaN(qty) || isNaN(pr)) return;
-                                setFormData({
-                                  ...formData,
-                                  volume_pricing: [...formData.volume_pricing, { min_qty: qty, price: pr }],
-                                  volumeMinQty: "",
-                                  volumePrice: "",
-                                });
-                              }}
-                              className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold cursor-pointer"
-                            >
-                              Agregar
-                            </button>
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                            <div className="sm:col-span-4">
+                              <input
+                                type="number"
+                                placeholder="Cant. mín."
+                                value={formData.volumeMinQty}
+                                onChange={(e) => setFormData({ ...formData, volumeMinQty: e.target.value })}
+                                className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs font-mono text-white placeholder-stone-500"
+                              />
+                            </div>
+                            <div className="sm:col-span-5">
+                              <input
+                                type="number"
+                                step="0.01"
+                                placeholder="Precio c/u (S/)"
+                                value={formData.volumePrice}
+                                onChange={(e) => setFormData({ ...formData, volumePrice: e.target.value })}
+                                className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs font-mono text-white placeholder-stone-500"
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const qty = parseInt(formData.volumeMinQty);
+                                  const pr = parseFloat(formData.volumePrice);
+                                  if (isNaN(qty) || isNaN(pr)) return;
+                                  setFormData({
+                                    ...formData,
+                                    volume_pricing: [...formData.volume_pricing, { min_qty: qty, price: pr }],
+                                    volumeMinQty: "",
+                                    volumePrice: "",
+                                  });
+                                }}
+                                className="w-full py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold cursor-pointer transition-colors"
+                              >
+                                Agregar
+                              </button>
+                            </div>
                           </div>
                           {formData.volume_pricing.length > 0 && (
                             <div className="space-y-1 pt-1">
@@ -2567,52 +2612,58 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                         </div>
 
                         {/* Presentaciones de venta */}
-                        <div className="space-y-1.5 pt-2 border-t border-stone-850">
+                        <div className="space-y-2 pt-2 border-t border-stone-800">
                           <div>
                             <h4 className="text-xs font-bold text-stone-300">Presentaciones de venta</h4>
                             <p className="text-[10px] text-stone-500">Ej: Porción Grande, Familiar, Caja x20</p>
                           </div>
-                          <div className="flex gap-2">
-                            <input
-                              type="text"
-                              placeholder="Nombre (ej: Familiar)"
-                              value={formData.presName}
-                              onChange={(e) => setFormData({ ...formData, presName: e.target.value })}
-                              className="flex-1 px-3 py-1.5 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white"
-                            />
-                            <input
-                              type="number"
-                              placeholder="Unids."
-                              value={formData.presQty}
-                              onChange={(e) => setFormData({ ...formData, presQty: e.target.value })}
-                              className="w-20 px-2 py-1.5 bg-stone-900 border border-stone-800 rounded-xl text-xs font-mono text-white"
-                            />
-                            <input
-                              type="number"
-                              step="0.01"
-                              placeholder="Precio"
-                              value={formData.presPrice}
-                              onChange={(e) => setFormData({ ...formData, presPrice: e.target.value })}
-                              className="w-20 px-2 py-1.5 bg-stone-900 border border-stone-800 rounded-xl text-xs font-mono text-white"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const qty = parseInt(formData.presQty);
-                                const pr = parseFloat(formData.presPrice);
-                                if (!formData.presName.trim() || isNaN(qty) || isNaN(pr)) return;
-                                setFormData({
-                                  ...formData,
-                                  presentations: [...formData.presentations, { name: formData.presName.trim(), quantity: qty, price: pr }],
-                                  presName: "",
-                                  presQty: "",
-                                  presPrice: "",
-                                });
-                              }}
-                              className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold cursor-pointer"
-                            >
-                              Agregar
-                            </button>
+                          <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                            <div className="sm:col-span-5">
+                              <input
+                                type="text"
+                                placeholder="Nombre (ej: Familiar)"
+                                value={formData.presName}
+                                onChange={(e) => setFormData({ ...formData, presName: e.target.value })}
+                                className="w-full px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500"
+                              />
+                            </div>
+                            <div className="grid grid-cols-2 gap-2 sm:col-span-4">
+                              <input
+                                type="number"
+                                placeholder="Unids."
+                                value={formData.presQty}
+                                onChange={(e) => setFormData({ ...formData, presQty: e.target.value })}
+                                className="w-full px-2.5 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs font-mono text-white placeholder-stone-500"
+                              />
+                              <input
+                                type="number"
+                                step="0.01"
+                                placeholder="Precio S/"
+                                value={formData.presPrice}
+                                onChange={(e) => setFormData({ ...formData, presPrice: e.target.value })}
+                                className="w-full px-2.5 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs font-mono text-white placeholder-stone-500"
+                              />
+                            </div>
+                            <div className="sm:col-span-3">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const qty = parseInt(formData.presQty);
+                                  const pr = parseFloat(formData.presPrice);
+                                  if (!formData.presName.trim() || isNaN(qty) || isNaN(pr)) return;
+                                  setFormData({
+                                    ...formData,
+                                    presentations: [...formData.presentations, { name: formData.presName.trim(), quantity: qty, price: pr }],
+                                    presName: "",
+                                    presQty: "",
+                                    presPrice: "",
+                                  });
+                                }}
+                                className="w-full py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold cursor-pointer transition-colors"
+                              >
+                                Agregar
+                              </button>
+                            </div>
                           </div>
                           {formData.presentations.length > 0 && (
                             <div className="space-y-1 pt-1">
@@ -2636,26 +2687,27 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                   </div>
                 </div>
               </div>
+            </div>
 
-              {/* Botones del Modal: Cancelar y Guardar Producto */}
-              <div className="pt-3.5 pb-2 border-t border-stone-800/90 flex items-center justify-end gap-3 bg-stone-900/95 backdrop-blur-md sticky bottom-0 z-20">
-                <button
-                  type="button"
-                  onClick={() => setModalOpen(false)}
-                  className="px-5 py-2.5 rounded-xl border border-stone-700/80 bg-stone-800/90 hover:bg-stone-700 text-stone-300 hover:text-white text-xs sm:text-sm font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={submitting}
-                  className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-stone-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 active:scale-95"
-                >
-                  {submitting && <Loader2 size={16} className="animate-spin" />}
-                  <span>{editingProduct ? "Guardar Cambios" : "Publicar Producto"}</span>
-                </button>
-              </div>
-            </form>
+            {/* Botones del Modal: Cancelar y Guardar Producto (Fijo al pie del modal, sin solaparse) */}
+            <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-t border-stone-800 bg-stone-950/95 shrink-0 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => setModalOpen(false)}
+                className="px-5 py-2.5 rounded-xl border border-stone-700/80 bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white text-xs sm:text-sm font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-stone-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 active:scale-95"
+              >
+                {submitting && <Loader2 size={16} className="animate-spin" />}
+                <span>{editingProduct ? "Guardar Cambios" : "Publicar Producto"}</span>
+              </button>
+            </div>
+          </form>
           </div>
         </div>
       )}

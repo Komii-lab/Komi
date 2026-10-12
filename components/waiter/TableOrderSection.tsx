@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useProductStore } from "@/lib/stores/products";
@@ -10,6 +11,7 @@ import { useCashShiftStore } from "@/lib/stores/cash-shift";
 import { Product, RestaurantTable } from "@/types";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import {
+  Lock,
   Utensils,
   ShoppingBag,
   Users,
@@ -955,6 +957,11 @@ export default function TableOrderSection() {
 
   // Add product to cart
   const handleAddToCart = (product: Product) => {
+    if (!isCashOpen) {
+      showToast("error", "No se pueden elegir productos porque la caja está cerrada. Debes aperturar caja primero.");
+      return;
+    }
+
     setCart((prev) => {
       const exists = prev.find((item) => item.product.id === product.id);
       if (exists) {
@@ -1986,6 +1993,24 @@ export default function TableOrderSection() {
 
             {/* Product Cards Grid */}
             <div className="p-4 flex-1">
+              {!isCashOpen && (
+                <div className="mb-4 p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-between gap-3 text-rose-300">
+                  <div className="flex items-center gap-2.5">
+                    <Lock size={18} className="shrink-0 text-rose-400" />
+                    <div>
+                      <p className="text-xs font-bold text-white">Caja Cerrada - Pedidos Bloqueados</p>
+                      <p className="text-[11px] text-rose-300/80">Debes aperturar un turno de caja para poder agregar platos a la comanda.</p>
+                    </div>
+                  </div>
+                  <Link
+                    href="/admin/caja"
+                    className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
+                  >
+                    Ir a Caja
+                  </Link>
+                </div>
+              )}
+
               {filteredProducts.length === 0 ? (
                 <div className="py-24 text-center">
                   <Utensils size={36} className="mx-auto text-stone-600 mb-2" />
@@ -2001,12 +2026,14 @@ export default function TableOrderSection() {
                       <div
                         key={p.id}
                         onClick={() => handleAddToCart(p)}
-                        className={`relative bg-stone-900/90 border rounded-2xl p-3 flex flex-col justify-between cursor-pointer transition-all duration-200 group active:scale-[0.98] shadow-sm ${
-                          isJustAdded
-                            ? "border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-500/5"
+                        className={`relative bg-stone-900/90 border rounded-2xl p-3 flex flex-col justify-between transition-all duration-200 group shadow-sm ${
+                          !isCashOpen
+                            ? "opacity-60 cursor-not-allowed border-stone-800"
+                            : isJustAdded
+                            ? "border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-500/5 cursor-pointer active:scale-[0.98]"
                             : inCartItem
-                            ? "border-amber-500/50 bg-stone-900"
-                            : "border-stone-800/90 hover:border-stone-700 hover:bg-stone-900"
+                            ? "border-amber-500/50 bg-stone-900 cursor-pointer active:scale-[0.98]"
+                            : "border-stone-800/90 hover:border-stone-700 hover:bg-stone-900 cursor-pointer active:scale-[0.98]"
                         }`}
                       >
                         <div className="relative w-full aspect-square rounded-xl overflow-hidden bg-stone-950 mb-2.5">
@@ -2084,10 +2111,10 @@ export default function TableOrderSection() {
                     onClick={() => {
                       if (confirm("¿Vaciar los platos nuevos agregados?")) setCart([]);
                     }}
-                    className="p-1 text-stone-500 hover:text-rose-400 transition-colors"
+                    className="p-1.5 text-stone-500 hover:text-rose-400 rounded-lg hover:bg-stone-800 transition-colors cursor-pointer"
                     title="Vaciar nuevos"
                   >
-                    <Trash2 size={15} />
+                    <Trash2 size={16} />
                   </button>
                 )}
 
@@ -2095,9 +2122,11 @@ export default function TableOrderSection() {
                   <button
                     type="button"
                     onClick={() => setMobileCartOpen(false)}
-                    className="p-1.5 text-stone-400 hover:text-white rounded-lg lg:hidden cursor-pointer"
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white rounded-xl text-xs font-bold transition-all cursor-pointer border border-stone-700/60 shadow-sm"
+                    title="Volver al menú de platos"
                   >
-                    <X size={18} />
+                    <X size={16} />
+                    <span>Volver</span>
                   </button>
                 )}
               </div>
@@ -2306,6 +2335,17 @@ export default function TableOrderSection() {
                   {!isCashOpen ? "Caja Cerrada (Abrir Turno)" : `Cobrar Cuenta S/${totalCalculated.toFixed(2)}`}
                 </span>
               </button>
+
+              {mobileCartOpen && (
+                <button
+                  type="button"
+                  onClick={() => setMobileCartOpen(false)}
+                  className="w-full py-2.5 rounded-2xl bg-stone-850 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-stone-800"
+                >
+                  <ArrowLeft size={14} />
+                  <span>Seguir Agregando Platos</span>
+                </button>
+              )}
             </div>
           </div>
 

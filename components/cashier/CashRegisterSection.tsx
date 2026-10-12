@@ -560,11 +560,10 @@ export default function CashRegisterSection() {
         </div>
       )}
 
-      {/* ========================================================================= */}
-      {/* 2. GRID PRINCIPAL DE 8 KPI CARDS (SOLO EN TAB DASHBOARD)                  */}
-      {/* ========================================================================= */}
       {activeTab === "dashboard" && (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        isOpen ? (
+          <>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           {/* CARD 1: TOTAL EN CAJA */}
           <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-emerald-500/40 transition-all">
             <div className="flex items-start justify-between">
@@ -726,12 +725,8 @@ export default function CashRegisterSection() {
             </div>
           </div>
         </div>
-      )}
 
-      {/* ========================================================================= */}
-      {/* 3. VISTA SEGÚN TAB SELECCIONADA: DASHBOARD                                */}
-      {/* ========================================================================= */}
-      {activeTab === "dashboard" && (
+        {/* COLUMNAS DE MÉTODOS DE PAGO Y EGRESOS DEL TURNO */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* COLUMNA IZQUIERDA: MÉTODOS DE PAGO */}
           <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-6 shadow-sm space-y-6">
@@ -863,8 +858,9 @@ export default function CashRegisterSection() {
                           <div className="font-bold text-white text-xs truncate group-hover:text-orange-400 transition-colors">
                             {sale.code}
                           </div>
-                          <div className="text-[10px] text-stone-400 truncate">
-                            🕒 {sale.time} • {sale.cashier} • {sale.table}
+                          <div className="text-[10px] text-stone-400 truncate flex items-center gap-1">
+                            <Clock size={10} className="shrink-0" />
+                            <span>{sale.time} • {sale.cashier} • {sale.table}</span>
                           </div>
                         </div>
                       </div>
@@ -884,7 +880,67 @@ export default function CashRegisterSection() {
             </div>
           </div>
         </div>
-      )}
+      </>
+    ) : (
+      <div className="bg-[#121721] border border-stone-800/80 rounded-3xl p-8 sm:p-12 text-center shadow-xl space-y-6 max-w-2xl mx-auto my-6 animate-in fade-in zoom-in-95 duration-200">
+        <div className="w-16 h-16 rounded-3xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center mx-auto shadow-inner">
+          <Lock size={30} strokeWidth={2.2} />
+        </div>
+
+        <div className="space-y-2">
+          <span className="text-[10px] font-black uppercase tracking-widest px-3 py-1 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/25">
+            Turno Inactivo
+          </span>
+          <h3 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+            La caja se encuentra actualmente cerrada
+          </h3>
+          <p className="text-xs sm:text-sm text-stone-400 max-w-md mx-auto leading-relaxed">
+            No hay un turno operativo abierto. Para comenzar a tomar comandas en mesas, cobrar ventas en POS y visualizar las métricas de ingresos, debes aperturar la caja.
+          </p>
+        </div>
+
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => setShowOpenModal(true)}
+            className="w-full sm:w-auto px-6 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-black uppercase tracking-wider shadow-lg shadow-emerald-900/30 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-95"
+          >
+            <Unlock size={16} />
+            <span>Abrir Caja Ahora</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("cierres")}
+            className="w-full sm:w-auto px-5 py-3 bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-white rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <FileText size={15} />
+            <span>Ver Cierres Anteriores</span>
+          </button>
+        </div>
+
+        {closedShifts.length > 0 && (
+          <div className="mt-6 pt-6 border-t border-stone-800/80 text-left bg-stone-950/60 p-4 rounded-2xl border border-stone-800/80">
+            <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block mb-2">
+              Último Turno Cerrado
+            </span>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+              <div>
+                <span className="font-bold text-white">
+                  {closedShifts[0].cashier_name || "Cajero"}
+                </span>
+                <span className="text-stone-400 text-[11px] block sm:inline sm:ml-2">
+                  Cerrado el {closedShifts[0].closed_at ? new Date(closedShifts[0].closed_at).toLocaleDateString([], { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "Fecha no disponible"}
+                </span>
+              </div>
+              <div className="font-mono font-black text-amber-400 text-sm">
+                Ventas: S/{Number(closedShifts[0].total_sales || 0).toFixed(2)}
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    ))}
 
       {/* ========================================================================= */}
       {/* 4. VISTA: TAB VENTAS / TRANSACCIONES COMPLETAS                            */}
@@ -1395,17 +1451,36 @@ export default function CashRegisterSection() {
                 <label className="text-xs font-semibold text-stone-300 block mb-1">
                   Monto Base Inicial en Efectivo (S/)
                 </label>
-                <input
-                  type="number"
-                  step="0.10"
-                  required
-                  value={initialAmountInput}
-                  onChange={(e) => setInitialAmountInput(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-stone-950 border border-stone-800 text-white font-mono text-base font-bold focus:outline-none focus:border-emerald-500"
-                  placeholder="0.00"
-                />
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="0.10"
+                    required
+                    value={initialAmountInput}
+                    onChange={(e) => setInitialAmountInput(e.target.value)}
+                    onFocus={(e) => e.target.select()}
+                    onClick={(e) => {
+                      if (initialAmountInput === "100.00" || initialAmountInput === "100") {
+                        e.currentTarget.select();
+                      }
+                    }}
+                    onDoubleClick={() => setInitialAmountInput("")}
+                    className="w-full px-3 py-2.5 pr-9 rounded-xl bg-stone-950 border border-stone-800 text-white font-mono text-base font-bold focus:outline-none focus:border-emerald-500"
+                    placeholder="0.00"
+                  />
+                  {initialAmountInput && (
+                    <button
+                      type="button"
+                      onClick={() => setInitialAmountInput("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-300 p-1 transition-colors"
+                      title="Borrar monto"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
                 <p className="text-[11px] text-stone-500 mt-1">
-                  Dinero en billetes y monedas dejado para sencillo / cambio.
+                  Dinero en billetes y monedas dejado para sencillo / cambio. Haz doble clic para borrar.
                 </p>
               </div>
 
@@ -1418,14 +1493,28 @@ export default function CashRegisterSection() {
                     Opcional
                   </span>
                 </div>
-                <input
-                  type="number"
-                  step="0.10"
-                  value={initialYapeAmountInput}
-                  onChange={(e) => setInitialYapeAmountInput(e.target.value)}
-                  className="w-full px-3 py-2.5 rounded-xl bg-stone-950 border border-stone-800 text-white font-mono text-base font-bold focus:outline-none focus:border-purple-500"
-                  placeholder="0.00 (opcional)"
-                />
+                <div className="relative">
+                  <input
+                    type="number"
+                    step="0.10"
+                    value={initialYapeAmountInput}
+                    onChange={(e) => setInitialYapeAmountInput(e.target.value)}
+                    onFocus={(e) => e.target.select()}
+                    onDoubleClick={() => setInitialYapeAmountInput("")}
+                    className="w-full px-3 py-2.5 pr-9 rounded-xl bg-stone-950 border border-stone-800 text-white font-mono text-base font-bold focus:outline-none focus:border-purple-500"
+                    placeholder="0.00 (opcional)"
+                  />
+                  {initialYapeAmountInput && (
+                    <button
+                      type="button"
+                      onClick={() => setInitialYapeAmountInput("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-300 p-1 transition-colors"
+                      title="Borrar monto"
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
                 <p className="text-[11px] text-stone-500 mt-1">
                   Saldo existente en la cuenta o billetera de Yape al iniciar el turno.
                 </p>

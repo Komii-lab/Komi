@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
 import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useProductStore } from "@/lib/stores/products";
@@ -9,6 +10,8 @@ import { useCashShiftStore } from "@/lib/stores/cash-shift";
 import { Product, PaymentGlobalSettings, DEFAULT_PAYMENT_CONFIG, RestaurantTable } from "@/types";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import {
+  Lock,
+  ArrowLeft,
   Package,
   Search,
   Building2,
@@ -1311,6 +1314,11 @@ export default function POSSection() {
 
   // Add Product to Cart
   const handleAddToCart = (product: Product) => {
+    if (!isCashOpen) {
+      showToast("error", "No se pueden elegir productos porque la caja está cerrada. Debes aperturar caja primero.");
+      return;
+    }
+
     setCart((prev) => {
       const exists = prev.find((item) => item.product.id === product.id);
       if (exists) {
@@ -1942,6 +1950,24 @@ export default function POSSection() {
 
         {/* Product Cards Grid - Scrolleable verticalmente */}
         <div className="p-3 sm:p-4 flex-1 overflow-y-auto min-h-0 overscroll-contain">
+          {!isCashOpen && (
+            <div className="mb-3.5 p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-between gap-3 text-rose-300">
+              <div className="flex items-center gap-2.5">
+                <Lock size={18} className="shrink-0 text-rose-400" />
+                <div>
+                  <p className="text-xs font-bold text-white">Caja Cerrada - Selección Bloqueada</p>
+                  <p className="text-[11px] text-rose-300/80">Debes aperturar un turno de caja para poder elegir productos y vender.</p>
+                </div>
+              </div>
+              <Link
+                href="/admin/caja"
+                className="px-3 py-1.5 bg-rose-600 hover:bg-rose-500 text-white rounded-xl text-xs font-bold shrink-0 transition-colors cursor-pointer"
+              >
+                Ir a Caja
+              </Link>
+            </div>
+          )}
+
           {filteredProducts.length === 0 ? (
             <div className="py-24 text-center">
               <UtensilsCrossed size={36} className="mx-auto text-stone-600 mb-2" />
@@ -1958,12 +1984,14 @@ export default function POSSection() {
                   <div
                     key={p.id}
                     onClick={() => handleAddToCart(p)}
-                    className={`relative bg-stone-900/90 border rounded-2xl p-2.5 flex flex-col justify-between cursor-pointer transition-all duration-200 group active:scale-[0.98] shadow-sm ${
-                      isJustAdded
-                        ? "border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-500/5"
+                    className={`relative bg-stone-900/90 border rounded-2xl p-2.5 flex flex-col justify-between transition-all duration-200 group shadow-sm ${
+                      !isCashOpen
+                        ? "opacity-60 cursor-not-allowed border-stone-800"
+                        : isJustAdded
+                        ? "border-emerald-500 ring-2 ring-emerald-500/30 bg-emerald-500/5 cursor-pointer active:scale-[0.98]"
                         : inCartItem
-                        ? "border-amber-500/50 bg-stone-900"
-                        : "border-stone-800/90 hover:border-stone-700 hover:bg-stone-900"
+                        ? "border-amber-500/50 bg-stone-900 cursor-pointer active:scale-[0.98]"
+                        : "border-stone-800/90 hover:border-stone-700 hover:bg-stone-900 cursor-pointer active:scale-[0.98]"
                     }`}
                   >
                     {/* Top image & quantity in cart badge */}
@@ -2161,21 +2189,25 @@ export default function POSSection() {
 
             {/* Clear Cart Button */}
             <button
+              type="button"
               onClick={handleClearCart}
               disabled={cart.length === 0}
-              className="p-1.5 text-stone-500 hover:text-rose-400 disabled:opacity-40 rounded-lg hover:bg-stone-800 transition-colors"
+              className="p-1.5 text-stone-500 hover:text-rose-400 disabled:opacity-40 rounded-lg hover:bg-stone-800 transition-colors cursor-pointer"
               title="Limpiar comanda"
             >
-              <Trash2 size={15} />
+              <Trash2 size={16} />
             </button>
 
-            {/* Mobile close button */}
+            {/* Exit / Close Cart Modal Button */}
             {mobileCartOpen && (
               <button
+                type="button"
                 onClick={() => setMobileCartOpen(false)}
-                className="p-1.5 text-stone-400 hover:text-white rounded-lg lg:hidden"
+                className="flex items-center gap-1.5 px-3 py-1.5 bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white rounded-xl text-xs font-bold transition-all cursor-pointer border border-stone-700/60 shadow-sm"
+                title="Volver al catálogo de productos"
               >
-                <X size={18} />
+                <X size={16} />
+                <span>Volver</span>
               </button>
             )}
           </div>
@@ -3045,6 +3077,17 @@ export default function POSSection() {
                   Cobrar S/{total.toFixed(2)} • {docType === "NTV" ? "NTV" : docType === "BOLETA" ? "BOL" : docType === "FACTURA" ? "FAC" : "COT"}
                 </span>
               </button>
+
+              {mobileCartOpen && (
+                <button
+                  type="button"
+                  onClick={() => setMobileCartOpen(false)}
+                  className="w-full py-2 rounded-xl bg-stone-850 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer border border-stone-800"
+                >
+                  <ArrowLeft size={13} />
+                  <span>Seguir Agregando Productos</span>
+                </button>
+              )}
             </div>
           </div>
         </div>

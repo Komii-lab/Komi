@@ -989,7 +989,7 @@ export default function AdminDashboard() {
               </div>
 
               <Link
-                href="/waiter"
+                href="/admin/mesas"
                 className="px-3 py-1.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
               >
                 <span>Ver Salón</span>
