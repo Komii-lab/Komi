@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useProductStore } from "@/lib/stores/products";
+import { useCashShiftStore } from "@/lib/stores/cash-shift";
 import { Product, PaymentGlobalSettings, DEFAULT_PAYMENT_CONFIG, RestaurantTable } from "@/types";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import {
@@ -327,6 +328,19 @@ export default function POSSection() {
 
   // Cart / Venta Actual State (Predeterminado: siempre Para Llevar)
   const [cart, setCart] = useState<CartItem[]>([]);
+  const { isOpen: isCashOpen, fetchShiftStatus } = useCashShiftStore();
+
+  useEffect(() => {
+    fetchShiftStatus(tenantTarget);
+    const handleShiftUpdated = () => {
+      fetchShiftStatus(tenantTarget);
+    };
+    window.addEventListener("komi_cash_shift_updated", handleShiftUpdated);
+    return () => {
+      window.removeEventListener("komi_cash_shift_updated", handleShiftUpdated);
+    };
+  }, [tenantTarget, fetchShiftStatus]);
+
   const [orderType, setOrderType] = useState<"mesa" | "llevar" | "delivery">("llevar");
   const [tableNumber, setTableNumber] = useState("1");
   const [customerName, setCustomerName] = useState("Cliente sin registrar");
@@ -2596,6 +2610,24 @@ export default function POSSection() {
 
         {/* Payment & Checkout Section (Bottom - Selector limpio sin botones redundantes) */}
         <div className="p-3.5 bg-stone-950 border-t border-stone-800 space-y-2.5 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {!isCashOpen && (
+            <div className="p-3 bg-rose-500/10 border border-rose-500/30 rounded-xl flex items-center justify-between gap-3 text-rose-300 text-xs">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                <span className="font-semibold leading-tight">
+                  Caja Cerrada: Requiere apertura de turno para procesar cobros y ventas.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => router.push("/admin/cashier")}
+                className="px-2.5 py-1 bg-rose-600 hover:bg-rose-500 text-white font-bold text-[11px] rounded-lg shrink-0 transition-colors cursor-pointer"
+              >
+                Abrir Caja
+              </button>
+            </div>
+          )}
+
           {/* Grid de 2 Columnas: Detalle de Pago (Izquierda) + Total y Acciones (Derecha) */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 items-start">
             {/* COLUMNA IZQUIERDA: Selector Dropdown + Inputs de Pago */}
@@ -2929,6 +2961,10 @@ export default function POSSection() {
                 <button
                   type="button"
                   onClick={() => {
+                    if (!isCashOpen) {
+                      showToast("error", "La caja está cerrada. Debes abrir turno de caja para procesar ventas.");
+                      return;
+                    }
                     if (paymentMethod === "Efectivo") {
                       const parsedCash = parseFloat(cashReceived) || 0;
                       if (!cashReceived.trim() || parsedCash <= 0) {
@@ -2943,9 +2979,11 @@ export default function POSSection() {
                     }
                     handleProcessOrder(true);
                   }}
-                  disabled={cart.length === 0 || submitting || (paymentMethod === "Mixto" && Math.abs(mixedDifference) > 0.01)}
+                  disabled={!isCashOpen || cart.length === 0 || submitting || (paymentMethod === "Mixto" && Math.abs(mixedDifference) > 0.01)}
                   className={`w-full py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-all shadow-md active:scale-[0.99] cursor-pointer ${
-                    paymentMethod === "Mixto" && Math.abs(mixedDifference) > 0.01
+                    !isCashOpen
+                      ? "bg-stone-800 text-stone-500 border border-stone-700/60 cursor-not-allowed opacity-60"
+                      : paymentMethod === "Mixto" && Math.abs(mixedDifference) > 0.01
                       ? "bg-stone-800 text-stone-500 border border-stone-700/60 cursor-not-allowed"
                       : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20"
                   }`}
@@ -2959,6 +2997,10 @@ export default function POSSection() {
               <button
                 type="button"
                 onClick={async () => {
+                  if (!isCashOpen) {
+                    showToast("error", "No se puede cobrar porque la caja está cerrada. Por favor apertura un turno.");
+                    return;
+                  }
                   if (paymentMethod === "Efectivo") {
                     const parsedCash = parseFloat(cashReceived) || 0;
                     if (!cashReceived.trim() || parsedCash <= 0) {
@@ -2991,10 +3033,14 @@ export default function POSSection() {
                     await handleProcessOrder(false);
                   }
                 }}
-                disabled={cart.length === 0 || submitting}
-                className="w-full py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 disabled:opacity-50 text-black font-black rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg shadow-amber-500/25 active:scale-[0.99] cursor-pointer"
+                disabled={!isCashOpen || cart.length === 0 || submitting}
+                className={`w-full py-2.5 rounded-xl text-xs flex items-center justify-center gap-1.5 transition-all shadow-lg active:scale-[0.99] cursor-pointer ${
+                  !isCashOpen
+                    ? "bg-stone-800 text-stone-500 border border-stone-700/60 cursor-not-allowed opacity-60"
+                    : "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black font-black shadow-amber-500/25"
+                }`}
               >
-                <Receipt size={14} className="text-black" />
+                <Receipt size={14} className={!isCashOpen ? "text-stone-500" : "text-black"} />
                 <span>
                   Cobrar S/{total.toFixed(2)} • {docType === "NTV" ? "NTV" : docType === "BOLETA" ? "BOL" : docType === "FACTURA" ? "FAC" : "COT"}
                 </span>

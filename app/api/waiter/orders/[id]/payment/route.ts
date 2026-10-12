@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { memoryCache } from '@/lib/cache/memory-cache';
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const tenant = await resolveTenantFromRequest(req);
     const { id } = await params;
     const body = await req.json();
     const normalizedMethod = body?.payment_method?.toLowerCase();
@@ -12,6 +14,26 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     const supabase = createAdminClient();
+
+    // Validar que la caja esté abierta
+    const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+    const activeShiftKey = isDefault ? 'komi_active_cash_shift' : `komi_active_cash_shift_${tenant.slug}`;
+    const { data: shiftSetting } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', activeShiftKey)
+      .maybeSingle();
+
+    const activeShift = shiftSetting?.value;
+    if (!activeShift || activeShift.status !== 'open') {
+      return NextResponse.json(
+        {
+          error: 'No se pueden procesar cobros ni ventas con la caja cerrada. Por favor apertura un turno de caja en el módulo de Caja.',
+          cash_closed: true,
+        },
+        { status: 400 }
+      );
+    }
     const { data, error } = await supabase
       .from('waiter_orders')
       .update({

@@ -8,6 +8,7 @@ interface CashShift {
   opened_at: string;
   closed_at?: string;
   initial_amount: number;
+  initial_yape_amount?: number;
   cashier_name: string;
   cashier_id?: string;
   notes?: string;
@@ -213,7 +214,9 @@ export async function GET(req: Request) {
 
     const totalOut = totalEgresos + totalAdelantos;
     const initialAmount = activeShift ? Number(activeShift.initial_amount) || 0 : 0;
+    const initialYapeAmount = activeShift ? Number(activeShift.initial_yape_amount) || 0 : 0;
     const totalInCash = initialAmount + cashSales + totalIngresos - totalOut;
+    const totalInYape = initialYapeAmount + yapeSales;
     const salesCount = validOrders.length;
     const avgTicket = salesCount > 0 ? totalSales / salesCount : 0;
 
@@ -340,6 +343,8 @@ export async function GET(req: Request) {
       summary: {
         totalInCash,
         initialAmount,
+        initialYapeAmount,
+        totalInYape,
         totalSales,
         salesCount,
         avgTicket,
@@ -380,13 +385,14 @@ export async function POST(req: Request) {
     const supabase = createAdminClient();
 
     if (action === 'open_shift') {
-      const { initial_amount = 0, cashier_name = 'Cajero', cashier_id = '', notes = '' } = body;
+      const { initial_amount = 0, initial_yape_amount = 0, cashier_name = 'Cajero', cashier_id = '', notes = '' } = body;
 
       const newShift: CashShift = {
         id: `shift_${Date.now()}`,
         status: 'open',
         opened_at: new Date().toISOString(),
         initial_amount: Number(initial_amount) || 0,
+        initial_yape_amount: Number(initial_yape_amount) || 0,
         cashier_name,
         cashier_id,
         notes,
@@ -455,7 +461,7 @@ export async function POST(req: Request) {
     }
 
     if (action === 'close_shift') {
-      const { counted_cash = 0, notes = '' } = body;
+      const { counted_cash = 0, counted_yape = 0, notes = '' } = body;
 
       // Obtener turno activo
       const { data: shiftSetting } = await supabase
@@ -473,6 +479,7 @@ export async function POST(req: Request) {
           status: 'open',
           opened_at: todayStart.toISOString(),
           initial_amount: 0,
+          initial_yape_amount: 0,
           cashier_name: isDefault ? 'Caja Principal' : `Caja ${tenant.name}`,
           notes: 'Turno de caja',
         };
@@ -562,26 +569,36 @@ export async function POST(req: Request) {
       });
 
       const initialAmount = Number(activeShift.initial_amount) || 0;
+      const initialYapeAmount = Number(activeShift.initial_yape_amount) || 0;
       const expectedCash = initialAmount + cashSales + totalIngresos - totalEgresos;
+      const expectedYape = initialYapeAmount + yapeSales;
       const counted = Number(counted_cash) || 0;
+      const countedYapeVal = counted_yape !== undefined && counted_yape !== null && String(counted_yape).trim() !== '' ? Number(counted_yape) : expectedYape;
       const difference = counted - expectedCash;
+      const yapeDifference = countedYapeVal - expectedYape;
 
       const closedRecord = {
         ...activeShift,
         status: 'closed',
         closed_at: new Date().toISOString(),
+        initial_amount: initialAmount,
+        initial_yape_amount: initialYapeAmount,
         expected_cash: expectedCash,
         counted_cash: counted,
         difference,
+        expected_yape: expectedYape,
+        counted_yape: countedYapeVal,
+        yape_difference: yapeDifference,
         cash_sales: cashSales,
+        yape_sales: yapeSales,
         total_sales: totalSales,
         sales_count: salesCount,
         payment_methods_breakdown: {
-          efectivo: cashSales,
-          yape: yapeSales,
-          plin: plinSales,
-          tarjeta: cardSales,
-          transferencia: transferSales,
+          efectivo: { amount: cashSales, count: (orders || []).filter((o: any) => (o.payment_status === 'paid' || o.status === 'served') && String(o.payment_method || '').toLowerCase().includes('efectivo')).length },
+          yape: { amount: yapeSales, count: (orders || []).filter((o: any) => (o.payment_status === 'paid' || o.status === 'served') && String(o.payment_method || '').toLowerCase().includes('yape')).length },
+          plin: { amount: plinSales, count: (orders || []).filter((o: any) => (o.payment_status === 'paid' || o.status === 'served') && String(o.payment_method || '').toLowerCase().includes('plin')).length },
+          tarjeta: { amount: cardSales, count: (orders || []).filter((o: any) => (o.payment_status === 'paid' || o.status === 'served') && (String(o.payment_method || '').toLowerCase().includes('tarjeta') || String(o.payment_method || '').toLowerCase().includes('culqi'))).length },
+          transferencia: { amount: transferSales, count: (orders || []).filter((o: any) => (o.payment_status === 'paid' || o.status === 'served') && String(o.payment_method || '').toLowerCase().includes('transferencia')).length },
         },
         waiter_sales: waiterSales,
         total_egresos: totalEgresos,

@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useProductStore } from "@/lib/stores/products";
 import { useOpsNotificationStore } from "@/lib/stores/ops-notifications";
+import { useCashShiftStore } from "@/lib/stores/cash-shift";
 import { Product, RestaurantTable } from "@/types";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import {
@@ -269,6 +270,18 @@ export default function TableOrderSection() {
 
   // Mode: "tables" (Selección de Mesa o Para Llevar) | "order" (Toma de comanda y productos)
   const [viewMode, setViewMode] = useState<"tables" | "order">("tables");
+  const { isOpen: isCashOpen, fetchShiftStatus } = useCashShiftStore();
+
+  useEffect(() => {
+    fetchShiftStatus(tenantTarget);
+    const handleShiftUpdated = () => {
+      fetchShiftStatus(tenantTarget);
+    };
+    window.addEventListener("komi_cash_shift_updated", handleShiftUpdated);
+    return () => {
+      window.removeEventListener("komi_cash_shift_updated", handleShiftUpdated);
+    };
+  }, [tenantTarget, fetchShiftStatus]);
 
   // Selected Target
   const [orderType, setOrderType] = useState<"mesa" | "llevar">("mesa");
@@ -1115,6 +1128,10 @@ export default function TableOrderSection() {
 
   // --- BOTÓN 2: "Pagar / Cobrar" ---
   const handleOpenPayment = () => {
+    if (!isCashOpen) {
+      showToast("error", "No se puede cobrar la cuenta porque la caja está cerrada. Por favor apertura un turno de caja.");
+      return;
+    }
     if (cart.length === 0 && !existingOrder) {
       showToast("error", "No hay comanda para cobrar.");
       return;
@@ -2277,11 +2294,17 @@ export default function TableOrderSection() {
               <button
                 type="button"
                 onClick={handleOpenPayment}
-                disabled={totalCalculated === 0}
-                className="w-full py-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-extrabold rounded-2xl text-xs flex items-center justify-center gap-2 transition-all shadow-lg shadow-emerald-600/20 active:scale-[0.99] cursor-pointer"
+                disabled={!isCashOpen || totalCalculated === 0}
+                className={`w-full py-3 rounded-2xl text-xs flex items-center justify-center gap-2 transition-all active:scale-[0.99] cursor-pointer ${
+                  !isCashOpen
+                    ? "bg-stone-800 text-stone-500 border border-stone-700/60 cursor-not-allowed opacity-60 font-semibold"
+                    : "bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-extrabold shadow-lg shadow-emerald-600/20"
+                }`}
               >
                 <Receipt size={16} />
-                <span>Cobrar Cuenta S/{totalCalculated.toFixed(2)}</span>
+                <span>
+                  {!isCashOpen ? "Caja Cerrada (Abrir Turno)" : `Cobrar Cuenta S/${totalCalculated.toFixed(2)}`}
+                </span>
               </button>
             </div>
           </div>
@@ -2419,6 +2442,10 @@ export default function TableOrderSection() {
               <button
                 type="button"
                 onClick={() => {
+                  if (!isCashOpen) {
+                    showToast("error", "No se puede cobrar la cuenta porque la caja está cerrada. Por favor abre turno en Caja.");
+                    return;
+                  }
                   setIsOccupiedModalOpen(false);
                   if (occupiedModalTable) {
                     setSelectedTable(occupiedModalTable);
@@ -2434,10 +2461,18 @@ export default function TableOrderSection() {
                   setPaymentMethod("Yape");
                   setIsPaymentModalOpen(true);
                 }}
-                className="w-full py-3.5 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm rounded-2xl flex items-center justify-center gap-2.5 shadow-xl shadow-emerald-600/25 active:scale-[0.98] transition-all cursor-pointer"
+                className={`w-full py-3.5 px-4 font-black text-sm rounded-2xl flex items-center justify-center gap-2.5 shadow-xl active:scale-[0.98] transition-all cursor-pointer ${
+                  !isCashOpen
+                    ? "bg-stone-800 text-stone-500 border border-stone-700/60 cursor-not-allowed opacity-60"
+                    : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/25"
+                }`}
               >
                 <Receipt size={18} />
-                <span> Cobrar Cuenta (S/{occupiedModalOrder.total.toFixed(2)})</span>
+                <span>
+                  {!isCashOpen
+                    ? "Caja Cerrada (No se puede cobrar)"
+                    : `Cobrar Cuenta (S/${occupiedModalOrder.total.toFixed(2)})`}
+                </span>
               </button>
 
               {/* Opción 3: Descartar / Cerrar */}

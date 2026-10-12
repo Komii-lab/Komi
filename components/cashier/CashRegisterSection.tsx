@@ -138,14 +138,17 @@ export default function CashRegisterSection() {
 
   // Form states
   const [initialAmountInput, setInitialAmountInput] = useState("100.00");
+  const [initialYapeAmountInput, setInitialYapeAmountInput] = useState("");
   const [cashierNameInput, setCashierNameInput] = useState(user?.name || "Cajero Principal");
   const [movementAmountInput, setMovementAmountInput] = useState("");
   const [movementReasonInput, setMovementReasonInput] = useState("");
   const [movementCategoryInput, setMovementCategoryInput] = useState("Insumos");
   const [countedCashInput, setCountedCashInput] = useState("");
+  const [countedYapeInput, setCountedYapeInput] = useState("");
   const [closingNotesInput, setClosingNotesInput] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
+  const [viewClosedShiftModal, setViewClosedShiftModal] = useState<any | null>(null);
 
   // Dedicated Inline Egresos Form States (para la vista de Egresos)
   const [inlineType, setInlineType] = useState<"egreso" | "adelanto" | "ingreso">("egreso");
@@ -260,6 +263,7 @@ export default function CashRegisterSection() {
         body: JSON.stringify({
           action: "open_shift",
           initial_amount: parseFloat(initialAmountInput) || 0,
+          initial_yape_amount: parseFloat(initialYapeAmountInput) || 0,
           cashier_name: cashierNameInput,
           cashier_id: user?.uid || "",
         }),
@@ -267,6 +271,9 @@ export default function CashRegisterSection() {
       if (res.ok) {
         setShowOpenModal(false);
         setIsOpen(true);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("komi_cash_shift_updated", { detail: { isOpen: true } }));
+        }
         await fetchCashData();
       } else {
         const errJson = await res.json().catch(() => ({}));
@@ -315,15 +322,24 @@ export default function CashRegisterSection() {
         body: JSON.stringify({
           action: "close_shift",
           counted_cash: parseFloat(countedCashInput) || 0,
+          counted_yape: countedYapeInput.trim() !== "" ? parseFloat(countedYapeInput) : undefined,
           notes: closingNotesInput,
         }),
       });
       if (res.ok) {
+        const data = await res.json();
         setShowCloseModal(false);
         setCountedCashInput("");
+        setCountedYapeInput("");
         setClosingNotesInput("");
         setIsOpen(false);
         setActiveShift(null);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("komi_cash_shift_updated", { detail: { isOpen: false } }));
+        }
+        if (data?.closedShift) {
+          setViewClosedShiftModal(data.closedShift);
+        }
         await fetchCashData();
       } else {
         const errJson = await res.json().catch(() => ({}));
@@ -1290,12 +1306,13 @@ export default function CashRegisterSection() {
                   <th className="py-3 px-3 text-right">Esperado</th>
                   <th className="py-3 px-3 text-right">Contado</th>
                   <th className="py-3 px-3 text-right">Diferencia</th>
+                  <th className="py-3 px-3 text-center">Acciones</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-800/50">
                 {closedShifts.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-8 text-center text-stone-500">
+                    <td colSpan={10} className="py-8 text-center text-stone-500">
                       No hay historial de turnos cerrados aún.
                     </td>
                   </tr>
@@ -1333,6 +1350,16 @@ export default function CashRegisterSection() {
                         >
                           {Number(c.difference || 0) >= 0 ? "+" : ""}S/{Number(c.difference || 0).toFixed(2)}
                         </span>
+                      </td>
+                      <td className="py-3 px-3 text-center">
+                        <button
+                          type="button"
+                          onClick={() => setViewClosedShiftModal(c)}
+                          className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white text-xs font-semibold flex items-center gap-1 mx-auto transition-colors cursor-pointer"
+                        >
+                          <Eye size={12} />
+                          <span>Ver</span>
+                        </button>
                       </td>
                     </tr>
                   ))
@@ -1379,6 +1406,28 @@ export default function CashRegisterSection() {
                 />
                 <p className="text-[11px] text-stone-500 mt-1">
                   Dinero en billetes y monedas dejado para sencillo / cambio.
+                </p>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="text-xs font-semibold text-stone-300">
+                    Saldo Inicial en Yape (S/)
+                  </label>
+                  <span className="text-[10px] text-purple-400 font-bold uppercase tracking-wider bg-purple-500/10 px-2 py-0.5 rounded-full border border-purple-500/20">
+                    Opcional
+                  </span>
+                </div>
+                <input
+                  type="number"
+                  step="0.10"
+                  value={initialYapeAmountInput}
+                  onChange={(e) => setInitialYapeAmountInput(e.target.value)}
+                  className="w-full px-3 py-2.5 rounded-xl bg-stone-950 border border-stone-800 text-white font-mono text-base font-bold focus:outline-none focus:border-purple-500"
+                  placeholder="0.00 (opcional)"
+                />
+                <p className="text-[11px] text-stone-500 mt-1">
+                  Saldo existente en la cuenta o billetera de Yape al iniciar el turno.
                 </p>
               </div>
 
@@ -1516,10 +1565,10 @@ export default function CashRegisterSection() {
               {/* TAB 1: ARQUEO DE EFECTIVO */}
               {closeModalTab === "arqueo" && (
                 <div className="space-y-4 animate-in fade-in duration-150">
-                  {/* Desglose Matemático */}
+                  {/* Desglose Matemático de Efectivo */}
                   <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-2 text-xs">
                     <div className="text-[11px] font-bold uppercase tracking-wider text-stone-400 pb-1 border-b border-stone-800/80">
-                      Balance Teórico en Gaveta
+                      Balance Teórico en Gaveta (Efectivo)
                     </div>
                     <div className="flex justify-between items-center py-0.5">
                       <span className="text-stone-400">Fondo Inicial de Caja:</span>
@@ -1553,6 +1602,76 @@ export default function CashRegisterSection() {
                     </div>
                   </div>
 
+                  {/* Resumen Prominente de Ventas por Métodos de Pago */}
+                  <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 space-y-3 text-xs">
+                    <div className="flex items-center justify-between pb-1 border-b border-stone-800/80">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
+                        Resumen de Ventas por Métodos de Pago
+                      </span>
+                      <span className="font-mono font-bold text-amber-400 text-xs">
+                        Total Ventas: S/{summary.totalSales.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {paymentMethods.map((m) => (
+                        <div key={m.key} className="p-2.5 rounded-lg bg-stone-900 border border-stone-800/80">
+                          <div className="flex items-center justify-between text-[11px] text-stone-400">
+                            <span className="font-bold capitalize">{m.name || m.key}</span>
+                            <span className="text-[10px] text-stone-500">{m.count || 0} pedidos</span>
+                          </div>
+                          <p className="text-sm font-black font-mono text-white mt-1">
+                            S/{m.amount.toFixed(2)}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Balance y Control de Yape */}
+                  <div className="p-4 rounded-xl bg-stone-950 border border-purple-500/20 space-y-2.5 text-xs">
+                    <div className="flex items-center justify-between pb-1 border-b border-stone-800">
+                      <span className="text-[11px] font-bold uppercase tracking-wider text-purple-400">
+                        Control de Yape (Saldo y Ventas)
+                      </span>
+                      <span className="text-[10px] text-stone-400">
+                        {paymentMethods.find((p) => p.key === "yape")?.count || 0} cobros recibidos
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 text-center">
+                      <div className="p-2 rounded-lg bg-stone-900 border border-stone-800">
+                        <span className="text-[10px] text-stone-400 block">Saldo Inicial</span>
+                        <span className="font-mono font-bold text-stone-200 text-xs">
+                          S/{(Number(activeShift?.initial_yape_amount) || 0).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="p-2 rounded-lg bg-stone-900 border border-stone-800">
+                        <span className="text-[10px] text-stone-400 block">Ventas Yape</span>
+                        <span className="font-mono font-bold text-purple-400 text-xs">
+                          + S/{(paymentMethods.find((p) => p.key === "yape")?.amount || 0).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="p-2 rounded-lg bg-stone-900 border border-stone-800">
+                        <span className="text-[10px] text-stone-400 block">Total Esperado</span>
+                        <span className="font-mono font-bold text-emerald-400 text-xs">
+                          S/{((Number(activeShift?.initial_yape_amount) || 0) + (paymentMethods.find((p) => p.key === "yape")?.amount || 0)).toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="pt-1">
+                      <label className="text-[11px] font-semibold text-stone-300 block mb-1">
+                        Saldo Real en Yape al Cierre (Opcional)
+                      </label>
+                      <input
+                        type="number"
+                        step="0.10"
+                        value={countedYapeInput}
+                        onChange={(e) => setCountedYapeInput(e.target.value)}
+                        placeholder={`Esperado: S/${((Number(activeShift?.initial_yape_amount) || 0) + (paymentMethods.find((p) => p.key === "yape")?.amount || 0)).toFixed(2)}`}
+                        className="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-800 text-white font-mono text-xs focus:outline-none focus:border-purple-500"
+                      />
+                    </div>
+                  </div>
+
                   {/* Input de Efectivo Real */}
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center">
@@ -1562,7 +1681,7 @@ export default function CashRegisterSection() {
                       <button
                         type="button"
                         onClick={() => setCountedCashInput(summary.totalInCash.toFixed(2))}
-                        className="text-[11px] text-amber-400 hover:text-amber-300 underline font-medium"
+                        className="text-[11px] text-amber-400 hover:text-amber-300 underline font-medium cursor-pointer"
                       >
                         Copiar esperado (S/{summary.totalInCash.toFixed(2)})
                       </button>
@@ -1601,7 +1720,7 @@ export default function CashRegisterSection() {
                         )}
                         <span>
                           {Math.abs(parseFloat(countedCashInput) - summary.totalInCash) < 0.05
-                            ? "¡Caja Cuadrada Exactamente!"
+                            ? "Caja Cuadrada Exactamente"
                             : parseFloat(countedCashInput) > summary.totalInCash
                             ? "Sobrante de Efectivo:"
                             : "Faltante de Efectivo:"}
@@ -1822,6 +1941,151 @@ export default function CashRegisterSection() {
                 className="w-full py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold transition-all"
               >
                 Cerrar Detalle
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* MODAL 6: RESUMEN DETALLADO DE TURNO CERRADO                                */}
+      {/* ========================================================================= */}
+      {viewClosedShiftModal && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div className="bg-stone-900 border border-stone-800 rounded-2xl max-w-lg w-full my-auto shadow-2xl flex flex-col max-h-[92vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-5 py-4 border-b border-stone-800 flex items-center justify-between bg-stone-900/90 shrink-0">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center text-emerald-400">
+                  <Receipt size={20} />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white flex items-center gap-2">
+                    Resumen de Cierre de Caja
+                  </h3>
+                  <p className="text-xs text-stone-400">
+                    Cajero: <strong className="text-stone-300">{viewClosedShiftModal.cashier_name || "Cajero"}</strong> • #{viewClosedShiftModal.id?.slice(-6)}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewClosedShiftModal(null)}
+                className="text-stone-400 hover:text-white p-1 rounded-lg hover:bg-stone-800 transition-colors"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="p-5 overflow-y-auto space-y-4 text-xs">
+              {/* Fechas de Turno */}
+              <div className="p-3 bg-stone-950 rounded-xl border border-stone-800 flex justify-between text-stone-400">
+                <div>
+                  <span className="block text-[10px] uppercase font-bold text-stone-500">Apertura</span>
+                  <span className="font-mono text-stone-200">
+                    {viewClosedShiftModal.opened_at ? new Date(viewClosedShiftModal.opened_at).toLocaleString("es-PE") : "-"}
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="block text-[10px] uppercase font-bold text-stone-500">Cierre</span>
+                  <span className="font-mono text-stone-200">
+                    {viewClosedShiftModal.closed_at ? new Date(viewClosedShiftModal.closed_at).toLocaleString("es-PE") : "-"}
+                  </span>
+                </div>
+              </div>
+
+              {/* Arqueo Efectivo */}
+              <div className="p-3.5 bg-stone-950 rounded-xl border border-stone-800 space-y-1.5">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 block pb-1 border-b border-stone-800">
+                  Arqueo de Efectivo
+                </span>
+                <div className="flex justify-between text-stone-400">
+                  <span>Monto Inicial Efectivo:</span>
+                  <span className="font-mono font-bold text-white">S/{Number(viewClosedShiftModal.initial_amount || 0).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-stone-400">
+                  <span>Ventas en Efectivo:</span>
+                  <span className="font-mono font-bold text-emerald-400">+ S/{Number(viewClosedShiftModal.cash_sales || 0).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-stone-400">
+                  <span>Efectivo Teórico Esperado:</span>
+                  <span className="font-mono font-bold text-white">S/{Number(viewClosedShiftModal.expected_cash || 0).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between text-stone-400">
+                  <span>Efectivo Real Contado:</span>
+                  <span className="font-mono font-bold text-white">S/{Number(viewClosedShiftModal.counted_cash || 0).toFixed(2)}</span>
+                </div>
+                <div className="flex justify-between pt-1 border-t border-stone-800 font-bold">
+                  <span className="text-stone-300">Diferencia:</span>
+                  <span className={`font-mono ${Number(viewClosedShiftModal.difference || 0) === 0 ? "text-emerald-400" : Number(viewClosedShiftModal.difference || 0) > 0 ? "text-amber-400" : "text-rose-400"}`}>
+                    {Number(viewClosedShiftModal.difference || 0) >= 0 ? "+" : ""}S/{Number(viewClosedShiftModal.difference || 0).toFixed(2)}
+                  </span>
+                </div>
+              </div>
+
+              {/* Control de Yape si existe */}
+              {(viewClosedShiftModal.initial_yape_amount !== undefined || viewClosedShiftModal.expected_yape !== undefined) && (
+                <div className="p-3.5 bg-stone-950 rounded-xl border border-purple-500/20 space-y-1.5">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-purple-400 block pb-1 border-b border-stone-800">
+                    Control de Yape
+                  </span>
+                  <div className="flex justify-between text-stone-400">
+                    <span>Saldo Inicial Yape:</span>
+                    <span className="font-mono font-bold text-white">S/{Number(viewClosedShiftModal.initial_yape_amount || 0).toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-stone-400">
+                    <span>Ventas Yape:</span>
+                    <span className="font-mono font-bold text-purple-400">+ S/{Number(viewClosedShiftModal.yape_sales || (viewClosedShiftModal.payment_methods_breakdown?.yape?.amount ?? viewClosedShiftModal.payment_methods_breakdown?.yape) || 0).toFixed(2)}</span>
+                  </div>
+                  <div className="flex justify-between text-stone-400">
+                    <span>Total Esperado en Yape:</span>
+                    <span className="font-mono font-bold text-emerald-400">S/{Number(viewClosedShiftModal.expected_yape || 0).toFixed(2)}</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Desglose por Métodos de Pago */}
+              <div className="p-3.5 bg-stone-950 rounded-xl border border-stone-800 space-y-2">
+                <div className="flex justify-between items-center pb-1 border-b border-stone-800">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-stone-400">
+                    Desglose por Métodos de Pago
+                  </span>
+                  <span className="font-mono font-bold text-white">
+                    Total: S/{Number(viewClosedShiftModal.total_sales || 0).toFixed(2)} ({viewClosedShiftModal.sales_count || 0} ventas)
+                  </span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {Object.entries(viewClosedShiftModal.payment_methods_breakdown || {}).map(([key, val]: [string, any]) => {
+                    const amt = typeof val === "object" ? Number(val.amount || 0) : Number(val || 0);
+                    const cnt = typeof val === "object" ? val.count : null;
+                    return (
+                      <div key={key} className="p-2 rounded-lg bg-stone-900 border border-stone-800/80">
+                        <div className="flex justify-between text-[11px] text-stone-400 capitalize">
+                          <span>{key}</span>
+                          {cnt !== null && <span className="text-stone-500">{cnt} ord.</span>}
+                        </div>
+                        <span className="font-mono font-bold text-white text-xs block mt-0.5">S/{amt.toFixed(2)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Observaciones */}
+              {viewClosedShiftModal.closing_notes && (
+                <div className="p-3 bg-stone-950 rounded-xl border border-stone-800 text-stone-300">
+                  <span className="text-[10px] uppercase font-bold text-stone-500 block mb-0.5">Observaciones de Cierre</span>
+                  <p className="italic text-xs">{viewClosedShiftModal.closing_notes}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="p-4 border-t border-stone-800 bg-stone-900/90 flex justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setViewClosedShiftModal(null)}
+                className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-bold transition-all cursor-pointer"
+              >
+                Cerrar
               </button>
             </div>
           </div>

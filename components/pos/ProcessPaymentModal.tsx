@@ -33,6 +33,7 @@ import ReceiptPrintModal from "@/components/pos/ReceiptPrintModal";
 import type { IssuedInvoice } from "@/lib/services/billing.service";
 import { PaymentGlobalSettings, DEFAULT_PAYMENT_CONFIG } from "@/types";
 import { useAuthStore } from "@/lib/stores/auth";
+import { useCashShiftStore } from "@/lib/stores/cash-shift";
 
 export type PaymentMethodType = "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Transferencia" | "Mixto" | (string & {});
 export type SinglePaymentMethod = "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Transferencia";
@@ -116,6 +117,16 @@ export default function ProcessPaymentModal({
     : internalBillingPermission;
 
   const [selectedMethod, setSelectedMethod] = useState<PaymentMethodType>(initialPaymentMethod);
+  const { user } = useAuthStore();
+  const { isOpen: isCashOpen, fetchShiftStatus } = useCashShiftStore();
+
+  useEffect(() => {
+    if (isOpen) {
+      const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+      fetchShiftStatus(tenantTarget);
+    }
+  }, [isOpen, user, fetchShiftStatus]);
+
   const [docType, setDocType] = useState<DocumentType>(() => {
     if (!effectiveBillingPermission && (initialDocType === "BOLETA" || initialDocType === "FACTURA")) {
       return "NTV";
@@ -164,7 +175,6 @@ export default function ProcessPaymentModal({
 
   const { lookup, loading: isLookingUp, error: lookupError, data: lookupData, clear: clearLookup } = useDniRucLookup();
 
-  const { user } = useAuthStore();
   const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
 
   // Configuración de QR (cargada dinámicamente)
@@ -538,9 +548,15 @@ export default function ProcessPaymentModal({
                 <h2 className="text-base sm:text-lg font-black text-white tracking-tight">
                   Procesar Venta & Cobro
                 </h2>
-                <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400 uppercase tracking-wider">
-                  Caja Activa
-                </span>
+                {isCashOpen ? (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-bold text-emerald-400 uppercase tracking-wider">
+                    Caja Activa
+                  </span>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full bg-rose-500/15 border border-rose-500/30 text-[10px] font-bold text-rose-400 uppercase tracking-wider">
+                    Caja Cerrada
+                  </span>
+                )}
               </div>
               <p className="text-xs text-stone-400">
                 {orderTitle} {customerName ? `• ${customerName}` : ""}
@@ -566,6 +582,18 @@ export default function ProcessPaymentModal({
           {/* COLUMNA IZQUIERDA (7 cols): Resumen + Comprobante + Métodos */}
           {/* ---------------------------------------------------- */}
           <div className="lg:col-span-7 space-y-5">
+            {!isCashOpen && (
+              <div className="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-2xl flex items-center gap-3 text-rose-300 text-xs">
+                <AlertCircle className="w-5 h-5 text-rose-400 shrink-0" />
+                <div className="flex-1">
+                  <p className="font-bold">Caja Cerrada</p>
+                  <p className="text-[11px] text-rose-300/80 mt-0.5">
+                    No puedes confirmar ventas ni cobros mientras no exista un turno de caja activo.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {/* Total Hero Banner */}
             <div className="bg-gradient-to-br from-stone-950 via-stone-950 to-stone-900 border border-stone-800 p-4 sm:p-5 rounded-2xl flex items-center justify-between shadow-inner">
               <div>
@@ -1633,6 +1661,7 @@ export default function ProcessPaymentModal({
                 type="button"
                 onClick={handleSubmit}
                 disabled={
+                  !isCashOpen ||
                   isSubmitting ||
                   isIssuingInvoice ||
                   (selectedMethod === "Efectivo" && isCashInsufficient) ||

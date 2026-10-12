@@ -173,6 +173,29 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Faltan campos requeridos' }, { status: 400 });
     }
 
+    // Si el pedido se intenta registrar directamente como pagado/cobrado, la caja debe estar abierta
+    if (payment_status === 'paid') {
+      const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+      const activeShiftKey = isDefault ? 'komi_active_cash_shift' : `komi_active_cash_shift_${tenant.slug}`;
+      const supabaseCheck = createAdminClient();
+      const { data: shiftSetting } = await supabaseCheck
+        .from('site_settings')
+        .select('value')
+        .eq('key', activeShiftKey)
+        .maybeSingle();
+
+      const activeShift = shiftSetting?.value;
+      if (!activeShift || activeShift.status !== 'open') {
+        return NextResponse.json(
+          {
+            error: 'No se pueden procesar cobros ni ventas con la caja cerrada. Por favor apertura un turno de caja en el módulo de Caja.',
+            cash_closed: true,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
     const normalizedItems = (items || []).map((it: any) => {
       const isBarOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina|cuzque[ñn]a|cusque[ñn]a|pilsen|cristal|corona|heineken|trident|chicle|sublime|triangulo|inka corn|inka chips|lays|pringles|doritos?|chizitos?|tortees|fanta|sprite|coca|inka kola|monster|red bull|powerade|gatorade|san mateo|san luis|cielo|socosani|whisky|ron|vodka|tequila|pisco/i.test(
         String(it.title || '')
