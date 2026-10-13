@@ -456,6 +456,31 @@ export default function AdminStaffPage() {
 
     setIsSaving(true);
     try {
+      const FUNCTIONAL_TAB_MAP: Record<string, string[]> = {
+        "tab.pos": ["pos.orders.checkout", "pos.orders.create", "pos.orders.takeaway", "pos.orders.cancel", "pos.price.modify"],
+        "tab.mesas": ["pos.orders.create", "pos.orders.takeaway"],
+        "tab.orders": ["pos.orders.create", "pos.orders.checkout", "pos.orders.cancel"],
+        "tab.kds": ["kds.view", "kds.update_status"],
+        "tab.despachos": ["kds.dispatch.view"],
+        "tab.menu_dia": ["chef.menu_dia.manage"],
+        "tab.products": ["menu.manage", "menu.view", "menu.delete"],
+        "tab.categories": ["menu.categories.manage"],
+        "tab.caja": ["cash.shift.manage", "cash.expenses.register", "cash.reports.view"],
+        "tab.store": ["admin.settings.manage"],
+        "tab.staff": ["admin.staff.manage"],
+        "tab.settings": ["admin.settings.manage", "admin.tables.manage"],
+        "tab.dashboard": ["admin.dashboard.view"],
+      };
+
+      const finalPermissions = Array.from(new Set(formData.permissions));
+      for (const [tabKey, funcs] of Object.entries(FUNCTIONAL_TAB_MAP)) {
+        if (funcs.some((f) => finalPermissions.includes(f))) {
+          if (!finalPermissions.includes(tabKey)) {
+            finalPermissions.push(tabKey);
+          }
+        }
+      }
+
       if (editingUser) {
         // Edit existing
         const payload: any = {
@@ -464,7 +489,7 @@ export default function AdminStaffPage() {
           role: formData.role,
           branch: formData.branch.trim(),
           base_salary: Number(formData.baseSalary) || 0,
-          permissions: formData.permissions,
+          permissions: finalPermissions,
         };
         if (formData.password.trim()) {
           payload.new_password = formData.password.trim();
@@ -493,7 +518,7 @@ export default function AdminStaffPage() {
           role: formData.role,
           branch: formData.branch.trim(),
           base_salary: Number(formData.baseSalary) || 0,
-          permissions: formData.permissions,
+          permissions: finalPermissions,
         };
 
         const res = await fetch(`/api/admin/staff${tenantQs}`, {
@@ -746,23 +771,33 @@ export default function AdminStaffPage() {
 
       {/* --- 4 KPI CARDS --- */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Card 1: Total Usuarios */}
+        {/* Card 1: Usuarios en Plan */}
         <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 flex flex-col justify-between shadow-sm hover:border-stone-700/70 transition-all">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-stone-400">Total Usuarios</span>
+            <span className="text-xs font-medium text-stone-400">Usuarios en Plan</span>
             <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center">
               <Users size={16} />
             </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-bold text-white tracking-tight">{totalCount} / 10</div>
+            <div className="text-2xl font-bold text-white tracking-tight">
+              {activeCount} / {maxUsersLabel}
+            </div>
             <div className="mt-2 w-full bg-stone-800 h-1.5 rounded-full overflow-hidden">
               <div
                 className="bg-amber-500 h-full rounded-full transition-all duration-500"
-                style={{ width: `${Math.min((totalCount / 10) * 100, 100)}%` }}
+                style={{
+                  width: `${
+                    maxUsersAllowed === Infinity
+                      ? Math.min((activeCount / 10) * 100, 100)
+                      : Math.min((activeCount / maxUsersAllowed) * 100, 100)
+                  }%`,
+                }}
               />
             </div>
-            <p className="text-[11px] text-stone-500 mt-1.5">{totalCount} de 10 usuarios usados</p>
+            <p className="text-[11px] text-stone-500 mt-1.5">
+              {activeCount} de {maxUsersLabel} usuarios usados
+            </p>
           </div>
         </div>
 
@@ -864,8 +899,8 @@ export default function AdminStaffPage() {
         </div>
       </div>
 
-      {/* --- USERS TABLE --- */}
-      <div className="bg-stone-900/90 border border-stone-800 rounded-2xl overflow-hidden shadow-sm">
+      {/* --- DESKTOP USERS TABLE (>= 768px) --- */}
+      <div className="hidden md:block bg-stone-900/90 border border-stone-800 rounded-2xl overflow-hidden shadow-sm">
         <div className="overflow-x-auto min-h-[300px]">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -1032,6 +1067,191 @@ export default function AdminStaffPage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* --- MOBILE USERS CARDS (< 768px) --- */}
+      <div className="block md:hidden space-y-3">
+        {filteredStaff.length === 0 ? (
+          <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-8 text-center">
+            <Users size={32} className="mx-auto text-stone-600 mb-2" />
+            <p className="text-stone-400 font-medium text-sm">No se encontraron usuarios</p>
+            <p className="text-stone-500 text-xs mt-0.5">Prueba cambiando los filtros o agregando uno nuevo.</p>
+          </div>
+        ) : (
+          filteredStaff.map((user) => {
+            const roleCfg = ROLE_CONFIG[user.role] || ROLE_CONFIG.staff;
+            const RoleIcon = roleCfg.icon;
+            const initial = user.name.trim().charAt(0).toUpperCase() || "U";
+            const isSelf = user.id === currentUser?.uid;
+
+            return (
+              <div
+                key={user.id}
+                className="bg-stone-900/90 border border-stone-800/80 rounded-2xl p-4 shadow-sm space-y-3 relative"
+              >
+                {/* Cabecera de la tarjeta: Avatar, Nombre, Estado y Menú de opciones */}
+                <div className="flex items-start justify-between gap-2.5">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center font-bold text-sm shrink-0 border ${roleCfg.avatarBg}`}
+                    >
+                      {initial}
+                    </div>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-bold text-white text-sm truncate">{user.name}</span>
+                        {isSelf && (
+                          <span className="text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 px-1.5 py-0.2 rounded-md font-semibold">
+                            Tú
+                          </span>
+                        )}
+                      </div>
+                      <span className="text-xs text-stone-400 block truncate">{user.email}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1 shrink-0 relative" ref={activeMenuId === user.id ? menuRef : null}>
+                    {user.is_active ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        Activo
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-stone-800 text-stone-400 border border-stone-700/60">
+                        <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
+                        Inactivo
+                      </span>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveMenuId(activeMenuId === user.id ? null : user.id)}
+                      className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
+                      title="Opciones"
+                    >
+                      <MoreVertical size={16} />
+                    </button>
+
+                    {/* Menú desplegable flotante móvil */}
+                    {activeMenuId === user.id && (
+                      <div className="absolute right-0 top-8 w-48 bg-stone-900 border border-stone-700/80 rounded-2xl shadow-2xl z-40 py-1.5 animate-in fade-in zoom-in-95 text-left">
+                        <button
+                          type="button"
+                          onClick={() => { setActiveMenuId(null); handleOpenEditModal(user); }}
+                          className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:text-white hover:bg-stone-800 transition-colors"
+                        >
+                          <Edit2 size={14} className="text-amber-400" />
+                          <span>Editar usuario</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => { setActiveMenuId(null); handleOpenPasswordModal(user); }}
+                          className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:text-white hover:bg-stone-800 transition-colors"
+                        >
+                          <Key size={14} className="text-sky-400" />
+                          <span>Cambiar contraseña</span>
+                        </button>
+
+                        {!isSelf && (
+                          <button
+                            type="button"
+                            onClick={() => { setActiveMenuId(null); handleToggleStatus(user); }}
+                            className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:text-white hover:bg-stone-800 transition-colors"
+                          >
+                            {user.is_active ? (
+                              <>
+                                <ToggleLeft size={14} className="text-amber-400" />
+                                <span>Desactivar usuario</span>
+                              </>
+                            ) : (
+                              <>
+                                <ToggleRight size={14} className="text-emerald-400" />
+                                <span>Activar usuario</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+
+                        {!isSelf && (
+                          <>
+                            <div className="my-1 border-t border-stone-800" />
+                            <button
+                              type="button"
+                              onClick={() => { setActiveMenuId(null); handleDeleteUser(user); }}
+                              className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
+                            >
+                              <Trash2 size={14} />
+                              <span>Eliminar usuario</span>
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Fila intermedia: Badges de Rol, DNI y Sucursal */}
+                <div className="flex items-center gap-2 flex-wrap pt-0.5 text-xs">
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg text-[11px] font-semibold ${roleCfg.badgeClass}`}
+                  >
+                    <RoleIcon size={12} />
+                    {roleCfg.label}
+                  </span>
+
+                  {user.dni && (
+                    <span className="text-stone-400 font-mono text-[11px] bg-stone-800/80 px-2 py-0.5 rounded-md border border-stone-750">
+                      DNI: {user.dni}
+                    </span>
+                  )}
+
+                  <div className="flex items-center gap-1 text-stone-400 text-[11px] ml-auto">
+                    <Building2 size={12} className="text-stone-500 shrink-0" />
+                    <span>{user.branch || "QUEBRAVAZO!"}</span>
+                  </div>
+                </div>
+
+                {/* Acciones Rápidas Móviles */}
+                <div className="flex items-center gap-2 pt-2 border-t border-stone-800/60">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenEditModal(user)}
+                    className="flex-1 py-1.5 px-2 rounded-xl bg-stone-800/90 hover:bg-stone-750 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 border border-stone-700/60 transition-colors"
+                  >
+                    <Edit2 size={12} className="text-amber-400" />
+                    <span>Editar</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleOpenPasswordModal(user)}
+                    className="py-1.5 px-3 rounded-xl bg-stone-800/90 hover:bg-stone-750 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 border border-stone-700/60 transition-colors"
+                    title="Contraseña"
+                  >
+                    <Key size={12} className="text-sky-400" />
+                    <span>Clave</span>
+                  </button>
+
+                  {!isSelf && (
+                    <button
+                      type="button"
+                      onClick={() => handleToggleStatus(user)}
+                      className={`p-1.5 rounded-xl border transition-colors ${
+                        user.is_active
+                          ? "bg-amber-500/10 border-amber-500/20 text-amber-400 hover:bg-amber-500/20"
+                          : "bg-emerald-500/10 border-emerald-500/20 text-emerald-400 hover:bg-emerald-500/20"
+                      }`}
+                      title={user.is_active ? "Desactivar" : "Activar"}
+                    >
+                      {user.is_active ? <ToggleLeft size={16} /> : <ToggleRight size={16} />}
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
 
       {/* ============================================================ */}

@@ -701,8 +701,8 @@ export default function AdminOrdersSection({
         </div>
       </div>
 
-      {/* 4. Tabla de Transacciones */}
-      <div className="bg-stone-900 border border-stone-800 rounded-2xl overflow-hidden shadow-lg">
+      {/* 4. Tabla de Transacciones (Desktop >= 768px) */}
+      <div className="hidden md:block bg-stone-900 border border-stone-800 rounded-2xl overflow-hidden shadow-lg">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs sm:text-sm">
             <thead>
@@ -900,6 +900,162 @@ export default function AdminOrdersSection({
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* 4. Tarjetas de Transacciones (Móvil < 768px) */}
+      <div className="block md:hidden space-y-3">
+        {loading ? (
+          <div className="bg-stone-900 border border-stone-800 rounded-2xl p-8 text-center text-stone-500">
+            <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+            Cargando transacciones...
+          </div>
+        ) : filteredOrders.length === 0 ? (
+          <div className="bg-stone-900 border border-stone-800 rounded-2xl p-8 text-center text-stone-500">
+            <p className="text-sm font-medium">No se encontraron transacciones con los filtros seleccionados.</p>
+          </div>
+        ) : (
+          filteredOrders.map((order) => {
+            const orderNum = getOrderNumber(order);
+            const isRefunded = order.status === "refunded" || order.payment_status === "refunded";
+            const isPaid = order.payment_status === "paid" || order.status === "completed" || order.status === "paid";
+            const method = (order.payment_method || "Efectivo").toLowerCase();
+
+            const customerDisplay =
+              order.customer_name ||
+              (order.order_type === "mesa"
+                ? `Mesa ${order.table_number || "?"}`
+                : order.waiter_name || "Cliente sin registrar");
+
+            return (
+              <div
+                key={order.id}
+                className="bg-stone-900 border border-stone-800/90 rounded-2xl p-4 shadow-sm space-y-3"
+              >
+                {/* Cabecera Móvil: #Orden, Fecha y Estado */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-white font-black text-sm">#{orderNum}</span>
+                    <span className="text-stone-400 text-xs">
+                      {new Date(order.created_at).toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit" })}
+                    </span>
+                  </div>
+
+                  <div>
+                    {isRefunded ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/25">
+                        <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                        Devolución
+                      </span>
+                    ) : isPaid ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        Completada
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/25">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                        Pendiente
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Cliente / Canal y Total */}
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-800/50">
+                  <div className="min-w-0">
+                    <span className="text-xs text-stone-400 block">Cliente / Canal</span>
+                    <span className="text-sm font-semibold text-stone-200 truncate block">
+                      {customerDisplay}
+                    </span>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <span className="text-xs text-stone-400 block">Monto Total</span>
+                    <span className="text-base font-black text-amber-400 font-mono">
+                      S/{order.total.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Método de pago */}
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] font-semibold uppercase tracking-wider ${
+                      method === "yape"
+                        ? "bg-purple-500/10 text-purple-400 border border-purple-500/20"
+                        : method === "plin"
+                        ? "bg-teal-500/10 text-teal-400 border border-teal-500/20"
+                        : method === "tarjeta"
+                        ? "bg-violet-500/10 text-violet-400 border border-violet-500/20"
+                        : method === "mixto"
+                        ? "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                        : "bg-stone-800 text-stone-300 border border-stone-700"
+                    }`}
+                  >
+                    {method === "yape" && <QrCode size={11} />}
+                    {method === "plin" && <Smartphone size={11} />}
+                    {method === "tarjeta" && <CreditCard size={11} />}
+                    {method === "efectivo" && <Banknote size={11} />}
+                    {method === "mixto" && <Wallet size={11} />}
+                    {order.payment_method || "Efectivo"}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => handleCopyTransaction(order)}
+                    className="p-1 text-stone-400 hover:text-white transition-colors cursor-pointer"
+                    title="Copiar transacción"
+                  >
+                    {copiedId === order.id ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                  </button>
+                </div>
+
+                {/* Botones de acción móviles */}
+                <div className="flex items-center gap-2 pt-2 border-t border-stone-800/60">
+                  <button
+                    type="button"
+                    onClick={() => setViewingOrder(order)}
+                    className="flex-1 py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <Eye size={12} />
+                    <span>Ver</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setReceiptOrder(order)}
+                    className="flex-1 py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                  >
+                    <Receipt size={12} />
+                    <span>Recibo</span>
+                  </button>
+
+                  {!isPaid && !isRefunded && (
+                    <button
+                      type="button"
+                      onClick={() => setPayingOrder(order)}
+                      className="py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    >
+                      <DollarSign size={12} />
+                      <span>Cobrar</span>
+                    </button>
+                  )}
+
+                  {!isRefunded && isPaid && (
+                    <button
+                      type="button"
+                      onClick={() => setRefundOrder(order)}
+                      className="py-1.5 px-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                      title="Devolución"
+                    >
+                      <Undo2 size={12} />
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
 
       {/* ========================================================================= */}

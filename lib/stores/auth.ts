@@ -118,9 +118,30 @@ export const useAuthStore = create<AuthState>()(
         const { user } = get();
         if (!user) return false;
         if (user.role === 'owner' || user.role === 'superadmin') return true;
-        if (Array.isArray(user.permissions)) {
-          return user.permissions.includes(permission);
+        if (!user.permissions || !Array.isArray(user.permissions)) return false;
+        if (user.permissions.includes(permission)) return true;
+
+        const FUNCTIONAL_TAB_MAP: Record<string, string[]> = {
+          'tab.pos': ['pos.orders.checkout', 'pos.orders.create', 'pos.orders.takeaway', 'pos.orders.cancel', 'pos.price.modify'],
+          'tab.mesas': ['pos.orders.create', 'pos.orders.takeaway'],
+          'tab.orders': ['pos.orders.create', 'pos.orders.checkout', 'pos.orders.cancel'],
+          'tab.kds': ['kds.view', 'kds.update_status'],
+          'tab.despachos': ['kds.dispatch.view'],
+          'tab.menu_dia': ['chef.menu_dia.manage'],
+          'tab.products': ['menu.manage', 'menu.view', 'menu.delete'],
+          'tab.categories': ['menu.categories.manage'],
+          'tab.caja': ['cash.shift.manage', 'cash.expenses.register', 'cash.reports.view'],
+          'tab.store': ['admin.settings.manage'],
+          'tab.staff': ['admin.staff.manage'],
+          'tab.settings': ['admin.settings.manage', 'admin.tables.manage'],
+          'tab.dashboard': ['admin.dashboard.view'],
+        };
+
+        const related = FUNCTIONAL_TAB_MAP[permission];
+        if (related && related.some((p) => user.permissions?.includes(p))) {
+          return true;
         }
+
         return false;
       },
     }),

@@ -977,7 +977,8 @@ export default function CashRegisterSection() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Vista Desktop (Tabla) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-stone-800 text-[11px] uppercase tracking-wider text-stone-400 bg-stone-950/40">
                 <tr>
@@ -1024,6 +1025,56 @@ export default function CashRegisterSection() {
                 ))}
               </tbody>
             </table>
+          </div>
+
+          {/* Vista Movil (Tarjetas táctiles sin scroll lateral) */}
+          <div className="block md:hidden space-y-3">
+            {filteredSales.length === 0 ? (
+              <div className="py-8 text-center text-xs text-stone-500 bg-stone-950/40 rounded-xl border border-stone-800/50">
+                No se encontraron ventas para este turno.
+              </div>
+            ) : (
+              filteredSales.map((sale) => (
+                <div
+                  key={sale.id}
+                  className="bg-stone-950/60 border border-stone-800/80 rounded-xl p-3.5 space-y-2.5 transition-colors hover:border-stone-700"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-white text-xs">{sale.code}</span>
+                      <span className="text-[11px] text-stone-400 font-mono">{sale.time}</span>
+                    </div>
+                    <span className="font-mono font-extrabold text-amber-400 text-sm">
+                      S/{sale.amount.toFixed(2)}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-stone-300 font-medium truncate max-w-[180px]">{sale.customer}</span>
+                    <span className="text-stone-400 text-[11px]">{sale.cashier}</span>
+                  </div>
+
+                  <div className="pt-2 border-t border-stone-800/60 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="px-2 py-0.5 rounded-full bg-stone-800 text-stone-300 text-[10px]">
+                        {sale.table}
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/20 text-[10px] font-bold uppercase">
+                        {sale.payment_method}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSale(sale)}
+                      className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white text-xs font-medium flex items-center gap-1 transition-colors"
+                    >
+                      <Eye size={12} />
+                      <span>Ver</span>
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
@@ -1361,7 +1412,8 @@ export default function CashRegisterSection() {
             <p className="text-xs text-stone-400">Auditoría de aperturas, cierres y cuadres de caja</p>
           </div>
 
-          <div className="overflow-x-auto">
+          {/* Vista Desktop (Tabla) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="border-b border-stone-800 text-[11px] uppercase tracking-wider text-stone-400 bg-stone-950/40">
                 <tr>
@@ -1434,6 +1486,82 @@ export default function CashRegisterSection() {
                 )}
               </tbody>
             </table>
+          </div>
+
+          {/* Vista Movil (Tarjetas táctiles sin scroll lateral) */}
+          <div className="block md:hidden space-y-3">
+            {closedShifts.length === 0 ? (
+              <div className="py-8 text-center text-xs text-stone-500 bg-stone-950/40 rounded-xl border border-stone-800/50">
+                No hay historial de turnos cerrados aún.
+              </div>
+            ) : (
+              closedShifts.map((c) => {
+                const diff = Number(c.difference || 0);
+                return (
+                  <div
+                    key={c.id}
+                    className="bg-stone-950/60 border border-stone-800/80 rounded-xl p-3.5 space-y-2.5 transition-colors hover:border-stone-700"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono font-bold text-white text-xs">#{c.id.slice(-6)}</span>
+                        <span className="text-xs text-stone-300 font-medium">{c.cashier_name}</span>
+                      </div>
+                      <span
+                        className={`text-xs font-bold font-mono px-2 py-0.5 rounded-full border ${
+                          diff === 0
+                            ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
+                            : diff > 0
+                            ? "bg-amber-500/10 text-amber-400 border-amber-500/20"
+                            : "bg-rose-500/10 text-rose-400 border-rose-500/20"
+                        }`}
+                      >
+                        {diff >= 0 ? "+" : ""}S/{diff.toFixed(2)}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] text-stone-400 flex items-center justify-between font-mono">
+                      <span>
+                        Apertura: {new Date(c.opened_at).toLocaleDateString("es-PE", { day: "2-digit", month: "short" })}{" "}
+                        {new Date(c.opened_at).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                      <span>
+                        Cierre:{" "}
+                        {c.closed_at
+                          ? new Date(c.closed_at).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })
+                          : "-"}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 bg-stone-900/60 p-2 rounded-lg border border-stone-800/50 text-xs">
+                      <div>
+                        <span className="text-[10px] text-stone-500 block uppercase">Inicial / Ventas</span>
+                        <span className="text-stone-300 font-mono text-[11px]">
+                          S/{Number(c.initial_amount || 0).toFixed(2)} / S/{Number(c.cash_sales || 0).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[10px] text-stone-500 block uppercase">Esperado / Contado</span>
+                        <span className="text-white font-mono font-bold text-[11px]">
+                          S/{Number(c.expected_cash || 0).toFixed(2)} / S/{Number(c.counted_cash || 0).toFixed(2)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="pt-1 flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => setViewClosedShiftModal(c)}
+                        className="w-full py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <Eye size={13} />
+                        <span>Ver Arqueo Completo</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
           </div>
         </div>
       )}

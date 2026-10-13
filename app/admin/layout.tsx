@@ -53,6 +53,17 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false); // Móvil drawer
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [isMobileScreen, setIsMobileScreen] = useState(false);
+
+  useEffect(() => {
+    const checkMobile = () => setIsMobileScreen(window.innerWidth < 768);
+    checkMobile();
+    window.addEventListener("resize", checkMobile);
+    return () => window.removeEventListener("resize", checkMobile);
+  }, []);
+
+  // En pantallas móviles (< 768px), el drawer siempre permanece expandido y legible
+  const effectivelyCollapsed = isCollapsed && !isMobileScreen;
 
   // Secciones del Menú Lateral
   const isVentasSection =
@@ -107,7 +118,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const flyoutCloseTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const openFlyout = (sec: SidebarSectionKey) => {
-    if (!isCollapsed) return;
+    if (!effectivelyCollapsed) return;
     if (flyoutCloseTimerRef.current) {
       clearTimeout(flyoutCloseTimerRef.current);
       flyoutCloseTimerRef.current = null;
@@ -251,6 +262,22 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     });
   };
 
+  const FUNCTIONAL_TAB_MAP: Record<string, string[]> = {
+    "tab.pos": ["pos.orders.checkout", "pos.orders.create", "pos.orders.takeaway", "pos.orders.cancel", "pos.price.modify"],
+    "tab.mesas": ["pos.orders.create", "pos.orders.takeaway"],
+    "tab.orders": ["pos.orders.create", "pos.orders.checkout", "pos.orders.cancel"],
+    "tab.kds": ["kds.view", "kds.update_status"],
+    "tab.despachos": ["kds.dispatch.view"],
+    "tab.menu_dia": ["chef.menu_dia.manage"],
+    "tab.products": ["menu.manage", "menu.view", "menu.delete"],
+    "tab.categories": ["menu.categories.manage"],
+    "tab.caja": ["cash.shift.manage", "cash.expenses.register", "cash.reports.view"],
+    "tab.store": ["admin.settings.manage"],
+    "tab.staff": ["admin.staff.manage"],
+    "tab.settings": ["admin.settings.manage", "admin.tables.manage"],
+    "tab.dashboard": ["admin.dashboard.view"],
+  };
+
   // Granular Tab Permissions Checker
   const canAccessTab = (tabPerm: string) => {
     if (!user) return true;
@@ -266,20 +293,27 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
       if (storeModuleActive === true) {
         if (user.role === "owner" || user.role === "admin") return true;
         if (Array.isArray(user.permissions)) {
-          return user.permissions.includes("tab.store");
+          return user.permissions.includes("tab.store") || user.permissions.includes("admin.settings.manage");
         }
         return true;
       }
       // 3. Mientras carga el estado del módulo desde el servidor:
       if (Array.isArray(user.permissions)) {
-        return user.permissions.includes("tab.store");
+        return user.permissions.includes("tab.store") || user.permissions.includes("admin.settings.manage");
       }
       return false;
     }
 
     if (user.role === "owner") return true;
     if (!user.permissions || user.permissions.length === 0) return true;
-    return user.permissions.includes(tabPerm);
+    if (user.permissions.includes(tabPerm)) return true;
+
+    const related = FUNCTIONAL_TAB_MAP[tabPerm];
+    if (related && related.some((p) => user.permissions?.includes(p))) {
+      return true;
+    }
+
+    return false;
   };
 
   const hasAnyVentasTab =
@@ -305,8 +339,11 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
       return;
     }
     if (user.role !== "admin" && user.role !== "owner" && user.role !== "superadmin") {
-      const hasAnyAdminTab = Array.isArray(user.permissions) && user.permissions.some((p: string) => p.startsWith("tab."));
-      if (!hasAnyAdminTab) {
+      const hasAnyAdminAccess = Array.isArray(user.permissions) && (
+        user.permissions.some((p: string) => p.startsWith("tab.")) ||
+        user.permissions.some((p: string) => p.startsWith("pos.") || p.startsWith("kds.") || p.startsWith("menu.") || p.startsWith("cash.") || p.startsWith("admin."))
+      );
+      if (!hasAnyAdminAccess) {
         router.replace("/");
         return;
       }
@@ -314,7 +351,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     fetch("/api/admin/verify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: user.email }),
+      body: JSON.stringify({ email: user.email, dni: (user as any).dni }),
     })
       .then((r) => r.json())
       .then((res) => {
@@ -337,7 +374,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
         setVerifyError(true);
       })
       .finally(() => setVerifying(false));
-  }, [isHydrated, isLoggedIn, user?.email, user?.role, router]);
+  }, [isHydrated, isLoggedIn, user?.email, (user as any)?.dni, user?.role, router]);
 
   if (!isHydrated || verifying) {
     return (
@@ -427,12 +464,12 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:w-72 max-md:shadow-2xl
           ${sidebarOpen ? 'max-md:translate-x-0' : 'max-md:-translate-x-full'}
           md:relative md:translate-x-0
-          ${isCollapsed ? 'md:w-20' : 'md:w-64'}
+          ${effectivelyCollapsed ? 'md:w-20' : 'md:w-64'}
         `}
       >
         {/* Cabecera Sidebar (Logo + Nombre + Botón Colapsar / Expandir) */}
         <div className="p-4 border-b border-stone-800/80 flex-shrink-0">
-          {!isCollapsed ? (
+          {!effectivelyCollapsed ? (
             <div className="space-y-3">
               {/* Fila 1: Logo + Nombre */}
               <div className="flex items-center justify-between gap-2 min-w-0">
@@ -476,8 +513,14 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
                 <button
                   type="button"
-                  onClick={toggleCollapsed}
-                  title="Colapsar menú lateral"
+                  onClick={() => {
+                    if (isMobileScreen) {
+                      setSidebarOpen(false);
+                    } else {
+                      toggleCollapsed();
+                    }
+                  }}
+                  title={isMobileScreen ? "Cerrar menú lateral" : "Colapsar menú lateral"}
                   className="p-1.5 rounded-xl border border-stone-700/80 hover:bg-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -516,22 +559,40 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* Navegación Principal Organizada Semánticamente */}
-        <nav className={`flex-1 py-3 space-y-1.5 no-scrollbar ${isCollapsed ? "px-2 flex flex-col items-center overflow-visible" : "px-3 overflow-y-auto overflow-x-hidden"}`}>
+        <nav className={`flex-1 py-3 space-y-1.5 no-scrollbar ${effectivelyCollapsed ? "px-2 flex flex-col items-center overflow-visible" : "px-3 overflow-y-auto overflow-x-hidden"}`}>
+          {/* Enlace Volver a Modo Mesero (si es staff) */}
+          {user?.role === "staff" && (
+            <Link
+              href="/waiter"
+              onClick={() => setSidebarOpen(false)}
+              title="Panel Mesero"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group text-amber-400/90 hover:text-amber-300 hover:bg-amber-500/10 border border-amber-500/20 mb-2 ${
+                effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2 w-full"
+              }`}
+            >
+              <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 bg-amber-500/20 text-amber-400">
+                <Utensils size={18} />
+              </div>
+              {!effectivelyCollapsed && <span className="text-xs font-bold">Vista Mesero</span>}
+            </Link>
+          )}
+
           {/* 1. Dashboard */}
           {canAccessTab("tab.dashboard") && (
             <Link
               href="/admin"
+              onClick={() => setSidebarOpen(false)}
               title="Dashboard"
               className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
                 isDashboardActive
                   ? "bg-orange-500/15 text-orange-400 shadow-sm border border-orange-500/30 font-bold"
                   : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-              } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
             >
               <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isDashboardActive ? "bg-orange-500/20 text-orange-400" : "text-stone-400 group-hover:text-white"}`}>
                 <LayoutDashboard size={19} />
               </div>
-              {!isCollapsed && <span>Dashboard</span>}
+              {!effectivelyCollapsed && <span>Dashboard</span>}
             </Link>
           )}
 
@@ -539,14 +600,14 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           {hasAnyVentasTab && (
             <div
               data-sidebar-flyout="true"
-              className={isCollapsed ? "w-full flex justify-center relative" : "w-full"}
+              className={effectivelyCollapsed ? "w-full flex justify-center relative" : "w-full"}
               onMouseEnter={() => openFlyout("ventas")}
               onMouseLeave={scheduleCloseFlyout}
             >
               <button
                 type="button"
                 onClick={() => {
-                  if (isCollapsed) {
+                  if (effectivelyCollapsed) {
                     if (flyoutCloseTimerRef.current) clearTimeout(flyoutCloseTimerRef.current);
                     setCollapsedFlyout((prev) => (prev === "ventas" ? null : "ventas"));
                   } else {
@@ -558,14 +619,14 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                   isVentasSection
                     ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
                     : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-                } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+                } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
               >
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                   isVentasSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
                 }`}>
                   <ShoppingBag size={19} />
                 </div>
-                {!isCollapsed && (
+                {!effectivelyCollapsed && (
                   <>
                     <span className="flex-1 text-left">Ventas</span>
                     <ChevronDown
@@ -579,7 +640,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               </button>
 
               {/* Submenú de Ventas (Modo Expandido) */}
-              {!isCollapsed && ventasOpen && (
+              {!effectivelyCollapsed && ventasOpen && (
                 <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                   {canAccessTab("tab.mesas") && (
                     <Link
@@ -640,7 +701,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               )}
 
               {/* Flyout Flotante en Modo Colapsado */}
-              {isCollapsed && collapsedFlyout === "ventas" && (
+              {effectivelyCollapsed && collapsedFlyout === "ventas" && (
                 <div
                   data-sidebar-flyout="true"
                   className="absolute left-full top-0 pl-2.5 z-[999] w-64 pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
@@ -731,14 +792,14 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           {hasAnyMenuTab && (
             <div
               data-sidebar-flyout="true"
-              className={isCollapsed ? "w-full flex justify-center relative" : "w-full"}
+              className={effectivelyCollapsed ? "w-full flex justify-center relative" : "w-full"}
               onMouseEnter={() => openFlyout("menu")}
               onMouseLeave={scheduleCloseFlyout}
             >
               <button
                 type="button"
                 onClick={() => {
-                  if (isCollapsed) {
+                  if (effectivelyCollapsed) {
                     if (flyoutCloseTimerRef.current) clearTimeout(flyoutCloseTimerRef.current);
                     setCollapsedFlyout((prev) => (prev === "menu" ? null : "menu"));
                   } else {
@@ -750,14 +811,14 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                   isMenuSection
                     ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
                     : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-                } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+                } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
               >
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                   isMenuSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
                 }`}>
                   <UtensilsCrossed size={19} />
                 </div>
-                {!isCollapsed && (
+                {!effectivelyCollapsed && (
                   <>
                     <span className="flex-1 text-left">Carta & Menú</span>
                     <ChevronDown
@@ -771,7 +832,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               </button>
 
               {/* Submenú de Carta (Modo Expandido) */}
-              {!isCollapsed && menuOpen && (
+              {!effectivelyCollapsed && menuOpen && (
                 <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                   {canAccessTab("tab.products") && (
                     <Link
@@ -818,7 +879,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               )}
 
               {/* Flyout Flotante en Modo Colapsado */}
-              {isCollapsed && collapsedFlyout === "menu" && (
+              {effectivelyCollapsed && collapsedFlyout === "menu" && (
                 <div
                   data-sidebar-flyout="true"
                   className="absolute left-full top-0 pl-2.5 z-[999] w-64 pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
@@ -892,14 +953,14 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           {canAccessTab("tab.caja") && (
             <div
               data-sidebar-flyout="true"
-              className={isCollapsed ? "w-full flex justify-center relative" : "w-full"}
+              className={effectivelyCollapsed ? "w-full flex justify-center relative" : "w-full"}
               onMouseEnter={() => openFlyout("finanzas")}
               onMouseLeave={scheduleCloseFlyout}
             >
               <button
                 type="button"
                 onClick={() => {
-                  if (isCollapsed) {
+                  if (effectivelyCollapsed) {
                     if (flyoutCloseTimerRef.current) clearTimeout(flyoutCloseTimerRef.current);
                     setCollapsedFlyout((prev) => (prev === "finanzas" ? null : "finanzas"));
                   } else {
@@ -911,7 +972,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                   isFinanzasSection
                     ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
                     : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-                } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+                } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
               >
                 <div
                   className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
@@ -920,7 +981,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 >
                   <Coins size={19} />
                 </div>
-                {!isCollapsed && (
+                {!effectivelyCollapsed && (
                   <>
                     <span className="flex-1 text-left">Finanzas</span>
                     <ChevronDown
@@ -934,7 +995,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               </button>
 
               {/* Submenú de Finanzas (Modo Expandido) */}
-              {!isCollapsed && finanzasOpen && (
+              {!effectivelyCollapsed && finanzasOpen && (
                 <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                   <Link
                     href="/admin/caja"
@@ -975,7 +1036,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               )}
 
               {/* Flyout Flotante en Modo Colapsado */}
-              {isCollapsed && collapsedFlyout === "finanzas" && (
+              {effectivelyCollapsed && collapsedFlyout === "finanzas" && (
                 <div
                   data-sidebar-flyout="true"
                   className="absolute left-full top-0 pl-2.5 z-[999] w-64 pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
@@ -1045,9 +1106,9 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
           {hasAnyConfigTab && (
             <div
               data-sidebar-flyout="true"
-              className={isCollapsed ? "w-full flex justify-center relative" : "w-full"}
-              onMouseEnter={() => { if (isCollapsed) openFlyout("settings"); }}
-              onMouseLeave={() => { if (isCollapsed) scheduleCloseFlyout(); }}
+              className={effectivelyCollapsed ? "w-full flex justify-center relative" : "w-full"}
+              onMouseEnter={() => { if (effectivelyCollapsed) openFlyout("settings"); }}
+              onMouseLeave={() => { if (effectivelyCollapsed) scheduleCloseFlyout(); }}
             >
               <button
                 type="button"
@@ -1056,7 +1117,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                     clearTimeout(flyoutCloseTimerRef.current);
                     flyoutCloseTimerRef.current = null;
                   }
-                  if (isCollapsed) {
+                  if (effectivelyCollapsed) {
                     setCollapsedFlyout((prev) => (prev === "settings" ? null : "settings"));
                   } else {
                     toggleSection("settings");
@@ -1067,14 +1128,14 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                   isSettingsSection
                     ? "bg-amber-500/15 text-amber-400 border border-amber-500/30 font-bold"
                     : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-                } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+                } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
               >
                 <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
                   isSettingsSection ? "bg-amber-500/20 text-amber-400" : "text-stone-400"
                 }`}>
                   <Settings size={19} />
                 </div>
-                {!isCollapsed && (
+                {!effectivelyCollapsed && (
                   <>
                     <span className="flex-1 text-left">Configuración</span>
                     <ChevronDown
@@ -1088,7 +1149,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               </button>
 
               {/* Submenú de Configuración (Modo Expandido) */}
-              {!isCollapsed && settingsOpen && (
+              {!effectivelyCollapsed && settingsOpen && (
                 <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
                   {canAccessTab("tab.settings") && (
                     <Link
@@ -1159,7 +1220,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               )}
 
               {/* Flyout Flotante en Modo Colapsado */}
-              {isCollapsed && collapsedFlyout === "settings" && (
+              {effectivelyCollapsed && collapsedFlyout === "settings" && (
                 <div
                   data-sidebar-flyout="true"
                   className="absolute left-full top-0 pl-2.5 z-[999] w-64 pointer-events-auto animate-in fade-in zoom-in-95 duration-150"
@@ -1253,13 +1314,13 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 href="/super-admin"
                 title="Centro Super Admin 360°"
                 className={`flex items-center gap-3 rounded-2xl text-xs font-bold bg-gradient-to-r from-amber-500/15 via-orange-500/15 to-amber-500/15 border border-amber-500/30 text-amber-300 hover:from-amber-500/25 hover:to-orange-500/25 hover:text-white transition-all shadow-sm ${
-                  isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"
+                  effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"
                 }`}
               >
                 <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
                   <ShieldAlert size={16} />
                 </div>
-                {!isCollapsed && (
+                {!effectivelyCollapsed && (
                   <div className="flex-1 flex items-center justify-between min-w-0">
                     <span className="truncate">Super Admin 360°</span>
                     <span className="text-[9px] uppercase px-1.5 py-0.5 rounded bg-amber-500/30 text-amber-200 font-extrabold shrink-0">
@@ -1273,7 +1334,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
         </nav>
 
         {/* Sección Inferior del Sidebar (Perfil de Usuario y Popover Mi Cuenta) */}
-        <div className={`relative border-t border-stone-800/80 flex-shrink-0 bg-stone-950/90 ${isCollapsed ? "p-2 flex flex-col items-center" : "p-3 sm:p-3.5"} pb-[max(1rem,env(safe-area-inset-bottom))]`}>
+        <div className={`relative border-t border-stone-800/80 flex-shrink-0 bg-stone-950/90 ${effectivelyCollapsed ? "p-2 flex flex-col items-center" : "p-3 sm:p-3.5"} pb-[max(1rem,env(safe-area-inset-bottom))]`}>
           {/* Menú Desplegable "Mi Cuenta" */}
           {accountMenuOpen && (
             <>
@@ -1282,8 +1343,8 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 className="fixed inset-0 z-40"
                 onClick={() => setAccountMenuOpen(false)}
               />
-              <div className={`absolute bottom-full mb-2 z-50 bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl p-1.5 animate-in fade-in slide-in-from-bottom-2 duration-150 ${
-                isCollapsed ? "left-2 w-56" : "left-3 right-3 sm:left-3.5 sm:right-3.5"
+              <div className={`absolute bottom-full mb-2 z-50 bg-stone-900 border border-stone-800 rounded-2xl shadow-2xl p-1.5 animate-in fade-in slide-from-bottom-2 duration-150 ${
+                effectivelyCollapsed ? "left-2 w-56" : "left-3 right-3 sm:left-3.5 sm:right-3.5"
               }`}>
                 <div className="px-3 py-2 border-b border-stone-800/70 mb-1">
                   <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
@@ -1332,21 +1393,21 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
             onClick={() => setAccountMenuOpen(!accountMenuOpen)}
             title="Mi Cuenta"
             className={`rounded-2xl bg-stone-900/90 hover:bg-stone-800/90 border border-stone-800 hover:border-amber-500/30 transition-all flex items-center gap-2.5 cursor-pointer text-left ${
-              isCollapsed ? "w-11 h-11 justify-center p-0" : "p-2.5 w-full"
+              effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "p-2.5 w-full"
             } ${accountMenuOpen ? "border-amber-500/50 bg-stone-800/80 ring-1 ring-amber-500/30" : ""}`}
           >
             <div className="w-8 h-8 rounded-full bg-amber-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0 font-bold text-xs">
               {user?.name?.charAt(0) || user?.email?.charAt(0) || "A"}
             </div>
 
-            {!isCollapsed && (
+            {!effectivelyCollapsed && (
               <>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs text-white font-semibold truncate leading-tight">
                     {user?.name || user?.email}
                   </p>
                   <p className="text-[10px] text-stone-400 font-medium truncate mt-0.5">
-                    {user?.role === "owner" ? "Dueño / Propietario" : user?.role === "superadmin" ? "Super Admin" : "Administrador"}
+                    {user?.role === "owner" ? "Dueño / Propietario" : user?.role === "superadmin" ? "Super Admin" : user?.role === "staff" ? "Mesero" : user?.role === "cashier" ? "Cajero" : user?.role === "chef" ? "Cocina" : "Administrador"}
                   </p>
                 </div>
                 <ChevronUp

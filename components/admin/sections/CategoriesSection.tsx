@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Plus, Edit2, Trash2, ChevronUp, ChevronDown, X, Check, Loader2 } from "lucide-react";
+import { Plus, Edit2, Trash2, ChevronUp, ChevronDown, X, Check, Loader2, Package, Zap, Ban, UtensilsCrossed } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth";
 
 interface Category {
@@ -267,7 +267,8 @@ export default function AdminCategories() {
       {/* Table */}
       {categories.length > 0 && (
         <div className="bg-stone-900 border border-stone-800 rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Vista Desktop (Tabla) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
               <tr className="border-b border-stone-800">
@@ -321,7 +322,7 @@ export default function AdminCategories() {
                           type="button"
                           onClick={() => handleToggleTaper(cat)}
                           title={cat.charges_taper !== false ? "Cobra S/1.00 de táper para llevar (clic para alternar)" : "Exento de táper para llevar (clic para alternar)"}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-bold border transition-all cursor-pointer ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-bold border transition-all cursor-pointer ${
                             cat.charges_taper !== false
                               ? "bg-amber-500/10 text-amber-400 border-amber-500/30 hover:bg-amber-500/20"
                               : "bg-stone-800 text-stone-400 border-stone-700 hover:border-stone-600"
@@ -329,12 +330,12 @@ export default function AdminCategories() {
                         >
                           {cat.charges_taper !== false ? (
                             <>
-                              <span>🥡</span>
+                              <Package size={12} />
                               <span>+S/ 1.00</span>
                             </>
                           ) : (
                             <>
-                              <span>🚫</span>
+                              <Ban size={12} />
                               <span>Sin táper</span>
                             </>
                           )}
@@ -345,7 +346,7 @@ export default function AdminCategories() {
                           type="button"
                           onClick={() => handleToggleKitchen(cat)}
                           title={cat.send_to_kitchen !== false ? "Va a Cocina KDS (clic para cambiar a Venta Directa)" : "Venta Directa sin cocina (clic para cambiar a Cocina KDS)"}
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-bold border transition-all cursor-pointer ${
+                          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] sm:text-xs font-bold border transition-all cursor-pointer ${
                             cat.send_to_kitchen !== false
                               ? "bg-orange-500/10 text-orange-400 border-orange-500/30 hover:bg-orange-500/20"
                               : "bg-emerald-500/10 text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/20"
@@ -353,12 +354,12 @@ export default function AdminCategories() {
                         >
                           {cat.send_to_kitchen !== false ? (
                             <>
-                              <span>👨‍🍳</span>
+                              <UtensilsCrossed size={12} />
                               <span>Cocina (KDS)</span>
                             </>
                           ) : (
                             <>
-                              <span>⚡</span>
+                              <Zap size={12} />
                               <span>Venta Directa</span>
                             </>
                           )}
@@ -399,6 +400,135 @@ export default function AdminCategories() {
                 })}
               </tbody>
             </table>
+          </div>
+
+          {/* Vista Movil (Tarjetas táctiles sin scroll lateral) */}
+          <div className="block md:hidden p-3 space-y-3">
+            {categories.map((cat, i) => {
+              const menu = getMenuLabel(cat.menu_type);
+              return (
+                <div
+                  key={cat.id}
+                  className="bg-stone-950/70 border border-stone-800/80 rounded-xl p-3.5 space-y-3 transition-colors hover:border-stone-700"
+                >
+                  {/* Fila superior: Orden + Nombre + Switch activo */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-0.5 bg-stone-900 px-1 py-0.5 rounded-lg border border-stone-800">
+                        <button
+                          onClick={() => handleReorder(cat.id, "up")}
+                          disabled={i === 0}
+                          className="p-0.5 text-stone-400 hover:text-white disabled:opacity-20 disabled:cursor-not-allowed"
+                        >
+                          <ChevronUp size={12} />
+                        </button>
+                        <span className="text-stone-300 font-mono text-[10px] w-3 text-center">{i + 1}</span>
+                        <button
+                          onClick={() => handleReorder(cat.id, "down")}
+                          disabled={i === categories.length - 1}
+                          className="p-0.5 text-stone-400 hover:text-white disabled:opacity-20 disabled:cursor-not-allowed"
+                        >
+                          <ChevronDown size={12} />
+                        </button>
+                      </div>
+                      <h4 className="text-white font-bold text-sm tracking-tight">{cat.name}</h4>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] text-stone-400">
+                        {cat.is_active ? "Activo" : "Inactivo"}
+                      </span>
+                      <button
+                        onClick={() => handleToggle(cat)}
+                        className={`w-8 h-4 rounded-full transition-colors relative ${
+                          cat.is_active ? "bg-emerald-500" : "bg-stone-700"
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-0.5 left-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${
+                            cat.is_active ? "translate-x-4" : "translate-x-0"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Fila central: Badges y controles */}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium ${menu.color}`}>
+                      {menu.label}
+                    </span>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleTaper(cat)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all cursor-pointer ${
+                        cat.charges_taper !== false
+                          ? "bg-amber-500/10 text-amber-400 border-amber-500/30"
+                          : "bg-stone-800 text-stone-400 border-stone-700"
+                      }`}
+                    >
+                      {cat.charges_taper !== false ? (
+                        <>
+                          <Package size={10} />
+                          <span>+S/ 1.00</span>
+                        </>
+                      ) : (
+                        <>
+                          <Ban size={10} />
+                          <span>Sin táper</span>
+                        </>
+                      )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleToggleKitchen(cat)}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border transition-all cursor-pointer ${
+                        cat.send_to_kitchen !== false
+                          ? "bg-orange-500/10 text-orange-400 border-orange-500/30"
+                          : "bg-emerald-500/10 text-emerald-400 border-emerald-500/30"
+                      }`}
+                    >
+                      {cat.send_to_kitchen !== false ? (
+                        <>
+                          <UtensilsCrossed size={10} />
+                          <span>Cocina (KDS)</span>
+                        </>
+                      ) : (
+                        <>
+                          <Zap size={10} />
+                          <span>Venta Directa</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Fila inferior: Slug y acciones */}
+                  <div className="pt-2 border-t border-stone-800/60 flex items-center justify-between">
+                    <code className="text-stone-400 text-[10px] bg-stone-900 px-2 py-0.5 rounded font-mono border border-stone-800">
+                      {cat.slug}
+                    </code>
+
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        onClick={() => openEdit(cat)}
+                        className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white text-xs font-medium flex items-center gap-1 transition-colors"
+                      >
+                        <Edit2 size={12} />
+                        <span>Editar</span>
+                      </button>
+                      <button
+                        onClick={() => setDeleteId(cat.id)}
+                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-colors"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}
@@ -468,11 +598,12 @@ export default function AdminCategories() {
               </div>
 
               {/* Cobro de Táper para Llevar (+S/ 1.00) */}
+              {/* Cobro de Táper para Llevar (+S/ 1.00) */}
               <div className="p-3.5 rounded-xl bg-stone-850 bg-stone-800/80 border border-stone-700/80 space-y-2">
                 <div className="flex items-center justify-between gap-3">
                   <div className="space-y-0.5">
                     <label className="text-sm font-bold text-white flex items-center gap-1.5">
-                      <span>🥡</span>
+                      <Package size={16} className="text-amber-400" />
                       <span>Cobro de táper para llevar (+S/ 1.00)</span>
                     </label>
                     <p className="text-[11px] text-stone-400">
@@ -495,7 +626,10 @@ export default function AdminCategories() {
                 </div>
                 <div className="text-[11px] font-semibold pt-1 border-t border-stone-700/50">
                   {form.charges_taper ? (
-                    <span className="text-amber-400">✓ Cobra +S/ 1.00 por táper en pedidos para llevar</span>
+                    <span className="text-amber-400 flex items-center gap-1">
+                      <Check size={12} />
+                      <span>Cobra +S/ 1.00 por táper en pedidos para llevar</span>
+                    </span>
                   ) : (
                     <span className="text-stone-400">Exento de costo de táper</span>
                   )}
@@ -523,8 +657,8 @@ export default function AdminCategories() {
                         : "bg-stone-900 border-stone-700 text-stone-400 hover:text-white"
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 font-bold text-xs">
-                      <span>👨‍🍳</span>
+                    <div className="flex items-center gap-1.5 font-bold text-xs text-orange-400">
+                      <UtensilsCrossed size={14} />
                       <span>Cocina (KDS)</span>
                     </div>
                     <p className="text-[10px] text-stone-400 mt-1 leading-snug">
@@ -541,8 +675,8 @@ export default function AdminCategories() {
                         : "bg-stone-900 border-stone-700 text-stone-400 hover:text-white"
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 font-bold text-xs">
-                      <span>⚡</span>
+                    <div className="flex items-center gap-1.5 font-bold text-xs text-emerald-400">
+                      <Zap size={14} />
                       <span>Venta Directa</span>
                     </div>
                     <p className="text-[10px] text-stone-400 mt-1 leading-snug">

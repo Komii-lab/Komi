@@ -19,6 +19,10 @@ import {
   Settings,
   BookOpen,
   Calendar,
+  Calculator,
+  Coins,
+  Flame,
+  LayoutDashboard,
 } from "lucide-react";
 import { useSubscriptionStatus } from "@/lib/hooks/useSubscriptionStatus";
 import SubscriptionBlockedModal from "@/components/subscription/SubscriptionBlockedModal";
@@ -26,8 +30,35 @@ import SubscriptionBlockedModal from "@/components/subscription/SubscriptionBloc
 export default function WaiterLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { user, isLoggedIn, isHydrated, logout } = useAuthStore();
+  const { user, isLoggedIn, isHydrated, logout, setUser } = useAuthStore();
   const { status: subStatus, isBlocked, refetch: refetchSub } = useSubscriptionStatus();
+
+  // Sincronizar permisos en tiempo real si el administrador o dueño los modificó
+  useEffect(() => {
+    if (!user) return;
+    const syncPermissions = () => {
+      fetch("/api/admin/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: user.email, dni: (user as any).dni }),
+      })
+        .then((r) => r.json())
+        .then((res) => {
+          if (res.user?.permissions && user) {
+            const freshPerms = res.user.permissions;
+            const currentPerms = user.permissions || [];
+            if (JSON.stringify(freshPerms) !== JSON.stringify(currentPerms)) {
+              setUser({ ...user, permissions: freshPerms });
+            }
+          }
+        })
+        .catch(() => {});
+    };
+
+    syncPermissions();
+    window.addEventListener("focus", syncPermissions);
+    return () => window.removeEventListener("focus", syncPermissions);
+  }, [user?.email, (user as any)?.dni]);
 
   // Estado de colapso de la barra lateral (Mini-rail vs Expandido)
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -149,6 +180,34 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
     return "Mesero";
   };
 
+  const FUNCTIONAL_TAB_MAP: Record<string, string[]> = {
+    "tab.pos": ["pos.orders.checkout", "pos.orders.create", "pos.orders.takeaway", "pos.orders.cancel", "pos.price.modify"],
+    "tab.mesas": ["pos.orders.create", "pos.orders.takeaway"],
+    "tab.orders": ["pos.orders.create", "pos.orders.checkout", "pos.orders.cancel"],
+    "tab.kds": ["kds.view", "kds.update_status"],
+    "tab.despachos": ["kds.dispatch.view"],
+    "tab.menu_dia": ["chef.menu_dia.manage"],
+    "tab.products": ["menu.manage", "menu.view", "menu.delete"],
+    "tab.categories": ["menu.categories.manage"],
+    "tab.caja": ["cash.shift.manage", "cash.expenses.register", "cash.reports.view"],
+    "tab.store": ["admin.settings.manage"],
+    "tab.staff": ["admin.staff.manage"],
+    "tab.settings": ["admin.settings.manage", "admin.tables.manage"],
+    "tab.dashboard": ["admin.dashboard.view"],
+  };
+
+  const canAccess = (perm: string) => {
+    if (!user) return false;
+    if (user.role === "owner" || user.role === "admin" || user.role === "superadmin") return true;
+    if (!user.permissions || user.permissions.length === 0) return false;
+    if (user.permissions.includes(perm)) return true;
+    const related = FUNCTIONAL_TAB_MAP[perm];
+    if (related && related.some((p) => user.permissions?.includes(p))) {
+      return true;
+    }
+    return false;
+  };
+
   return (
     <div className="fixed inset-0 h-screen h-[100dvh] w-screen bg-stone-950 flex overflow-hidden select-none z-30">
       {/* Overlay Móvil */}
@@ -208,7 +267,7 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
                 </button>
               </div>
 
-              {/* Fila 2: Indicador En línea + Botón Colapsar (Solo escritorio) */}
+              {/* Fila 2: Indicador En línea + Botón Colapsar */}
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-400 font-semibold">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
@@ -217,9 +276,15 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
 
                 <button
                   type="button"
-                  onClick={toggleCollapsed}
-                  title="Colapsar menú lateral"
-                  className="hidden md:flex p-1.5 rounded-xl border border-stone-700/80 hover:bg-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
+                  onClick={() => {
+                    if (isMobileScreen) {
+                      setSidebarOpen(false);
+                    } else {
+                      toggleCollapsed();
+                    }
+                  }}
+                  title={isMobileScreen ? "Cerrar menú lateral" : "Colapsar menú lateral"}
+                  className="p-1.5 rounded-xl border border-stone-700/80 hover:bg-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <rect width="18" height="18" x="3" y="3" rx="3" />
@@ -308,6 +373,97 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
             </div>
             {!effectivelyCollapsed && <span>Menú del Día</span>}
           </Link>
+
+          {/* Módulos Habilitados por Permisos */}
+          {canAccess("tab.pos") && (
+            <Link
+              href="/admin/pos"
+              onClick={() => setSidebarOpen(false)}
+              title="Punto de Venta (POS)"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+                pathname.startsWith("/admin/pos")
+                  ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${pathname.startsWith("/admin/pos") ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+                <Calculator size={19} />
+              </div>
+              {!effectivelyCollapsed && <span>Punto de Venta (POS)</span>}
+            </Link>
+          )}
+
+          {canAccess("tab.caja") && (
+            <Link
+              href="/admin/caja"
+              onClick={() => setSidebarOpen(false)}
+              title="Caja & Arqueo"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+                pathname.startsWith("/admin/caja")
+                  ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${pathname.startsWith("/admin/caja") ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+                <Coins size={19} />
+              </div>
+              {!effectivelyCollapsed && <span>Caja & Arqueo</span>}
+            </Link>
+          )}
+
+          {canAccess("tab.kds") && (
+            <Link
+              href="/admin/kds"
+              onClick={() => setSidebarOpen(false)}
+              title="Cocina (KDS)"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+                pathname.startsWith("/admin/kds")
+                  ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${pathname.startsWith("/admin/kds") ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+                <Flame size={19} />
+              </div>
+              {!effectivelyCollapsed && <span>Cocina (KDS)</span>}
+            </Link>
+          )}
+
+          {canAccess("tab.products") && (
+            <Link
+              href="/admin/menu"
+              onClick={() => setSidebarOpen(false)}
+              title="Carta & Menú"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+                pathname.startsWith("/admin/menu")
+                  ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${pathname.startsWith("/admin/menu") ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+                <BookOpen size={19} />
+              </div>
+              {!effectivelyCollapsed && <span>Carta & Menú</span>}
+            </Link>
+          )}
+
+          {canAccess("tab.dashboard") && (
+            <Link
+              href="/admin"
+              onClick={() => setSidebarOpen(false)}
+              title="Panel / Dashboard"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+                pathname === "/admin"
+                  ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${pathname === "/admin" ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+                <LayoutDashboard size={19} />
+              </div>
+              {!effectivelyCollapsed && <span>Dashboard</span>}
+            </Link>
+          )}
 
           {/* Enlace rápido: Ver Carta Online (Solo si el negocio tiene habilitado el módulo) */}
           {hasOnlineStore && (

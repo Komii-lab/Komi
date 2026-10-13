@@ -27,7 +27,10 @@ import {
   Archive,
   ImageIcon,
   Images,
-  SlidersHorizontal
+  SlidersHorizontal,
+  Home,
+  Zap,
+  UtensilsCrossed
 } from "lucide-react";
 import { createProduct, updateProduct, deleteProduct } from "@/lib/api/products";
 import { useAuthStore } from "@/lib/stores/auth";
@@ -1608,15 +1611,16 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                               </span>
                             )}
                             {p.available_for_delivery === false && (
-                              <span className="bg-orange-600/95 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow backdrop-blur-sm flex items-center gap-0.5">
-                                <span>🏠</span>
+                              <span className="bg-orange-600/95 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow backdrop-blur-sm flex items-center gap-1">
+                                <Home size={10} />
                                 <span>Solo Local</span>
                               </span>
                             )}
                           </div>
                           {p.send_to_kitchen === false && (
-                            <span className="absolute bottom-1.5 left-1.5 bg-stone-900/90 text-amber-300/90 text-[9px] font-semibold px-1.5 py-0.5 rounded border border-amber-500/30 backdrop-blur-sm">
-                              ⚡ Sin cocina
+                            <span className="absolute bottom-1.5 left-1.5 bg-stone-900/90 text-amber-300/90 text-[9px] font-semibold px-1.5 py-0.5 rounded border border-amber-500/30 backdrop-blur-sm flex items-center gap-1">
+                              <Zap size={10} />
+                              <span>Sin cocina</span>
                             </span>
                           )}
                           {p.is_addon && (
@@ -1701,7 +1705,8 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       ) : (
         /* Vista de Tabla Alternativa en Oscuro */
         <div className="bg-stone-900 border border-stone-800 rounded-2xl overflow-hidden shadow-lg">
-          <div className="overflow-x-auto">
+          {/* Vista Desktop (Tabla) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-stone-950/80 border-b border-stone-800 text-stone-400 text-xs uppercase tracking-wider font-semibold">
                 <tr>
@@ -1736,11 +1741,13 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                       <div>{p.category_name || "Sin categoría"}</div>
                       {p.send_to_kitchen === false ? (
                         <span className="inline-flex items-center gap-1 mt-0.5 text-[9px] px-1.5 py-0.5 text-stone-400 bg-stone-800 rounded border border-stone-750 font-medium">
-                          ⚡ Barra / Sin cocina
+                          <Zap size={10} />
+                          <span>Barra / Sin cocina</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 mt-0.5 text-[9px] px-1.5 py-0.5 text-orange-400/80 bg-orange-500/10 rounded font-medium">
-                          🍳 Cocina
+                          <UtensilsCrossed size={10} />
+                          <span>Cocina</span>
                         </span>
                       )}
                     </td>
@@ -1771,6 +1778,77 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                 ))}
               </tbody>
             </table>
+          </div>
+
+          {/* Vista Movil (Tarjetas táctiles sin scroll lateral) */}
+          <div className="block md:hidden p-3 space-y-3">
+            {filteredProducts.map((p) => (
+              <div
+                key={p.ventify_id}
+                className="bg-stone-950/70 border border-stone-800/80 rounded-xl p-3.5 space-y-3 transition-colors hover:border-stone-700"
+              >
+                <div className="flex items-start gap-3">
+                  <div className="w-12 h-12 rounded-xl overflow-hidden bg-stone-800 relative shrink-0 border border-stone-800">
+                    <Image src={p.image} alt={p.title} fill className="object-cover" unoptimized />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <h4 className="font-bold text-white text-sm truncate">{p.title}</h4>
+                      <span className="font-mono font-bold text-amber-400 text-sm shrink-0">
+                        S/{p.price.toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-xs text-stone-400 mt-0.5">
+                      <span className="font-mono text-[11px] text-stone-500">SKU: {p.sku}</span>
+                      <span>•</span>
+                      <span className="text-[11px] font-mono text-stone-300">Stock: {p.stock ?? 25}</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2 flex-wrap text-xs pt-1 border-t border-stone-800/60">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="px-2 py-0.5 rounded-full bg-stone-850 bg-stone-800 text-stone-300 text-[10px] border border-stone-750">
+                      {p.category_name || "Sin categoría"}
+                    </span>
+                    {p.send_to_kitchen === false ? (
+                      <span className="inline-flex items-center gap-1 text-[9px] px-1.5 py-0.5 text-stone-400 bg-stone-800 rounded border border-stone-700 font-medium">
+                        <Zap size={10} />
+                        <span>Barra</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[9px] px-1.5 py-0.5 text-orange-400/90 bg-orange-500/10 rounded border border-orange-500/20 font-medium">
+                        <UtensilsCrossed size={10} />
+                        <span>Cocina</span>
+                      </span>
+                    )}
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                      p.is_active ? "bg-emerald-500/15 text-emerald-400" : "bg-stone-800 text-stone-500"
+                    }`}>
+                      {p.is_active ? "Activo" : "Inactivo"}
+                    </span>
+                  </div>
+
+                  {!readOnly && (
+                    <div className="flex items-center gap-1.5 ml-auto">
+                      <button
+                        onClick={() => handleOpenEdit(p)}
+                        className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white text-xs font-medium flex items-center gap-1 transition-colors"
+                      >
+                        <Pencil size={12} />
+                        <span>Editar</span>
+                      </button>
+                      <button
+                        onClick={() => handleDelete(p)}
+                        className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-colors"
+                      >
+                        <Trash2 size={12} />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
       )}

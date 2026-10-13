@@ -986,78 +986,156 @@ export default function CentroDeReportesPage() {
                 </Link>
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-stone-300">
-                  <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
-                    <tr>
-                      <th className="py-3 px-4">Sesión / ID</th>
-                      <th className="py-3 px-4">Fecha Cierre</th>
-                      <th className="py-3 px-4">Cajero</th>
-                      <th className="py-3 px-4 text-right">Esp. Efectivo</th>
-                      <th className="py-3 px-4 text-right">Contado</th>
-                      <th className="py-3 px-4 text-right">Diferencia</th>
-                      <th className="py-3 px-4 text-right">Venta Total</th>
-                      <th className="py-3 px-4 text-center">Acción</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#1E293B]/70">
-                    {filteredClosedShifts.map((s) => {
-                      const diff = Number(s.difference) || 0;
-                      const hasDeficit = diff < -0.1;
-                      const hasSurplus = diff > 0.1;
-                      return (
-                        <tr key={s.id} className="hover:bg-stone-800/30 transition-colors">
-                          <td className="py-3 px-4 font-bold text-white whitespace-nowrap">
-                            #{s.id.slice(-6).toUpperCase()}
-                          </td>
-                          <td className="py-3 px-4 text-stone-300 whitespace-nowrap">
-                            {new Date(s.closed_at).toLocaleString("es-PE", {
-                              day: "2-digit",
-                              month: "short",
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })}
-                          </td>
-                          <td className="py-3 px-4 font-medium text-stone-200">
-                            {s.cashier_name}
-                          </td>
-                          <td className="py-3 px-4 text-right text-stone-300">
-                            S/ {Number(s.expected_cash || 0).toFixed(2)}
-                          </td>
-                          <td className="py-3 px-4 text-right font-semibold text-white">
-                            S/ {Number(s.counted_cash || 0).toFixed(2)}
-                          </td>
-                          <td className="py-3 px-4 text-right font-bold">
-                            <span
-                              className={`inline-block px-2 py-0.5 rounded-full text-[11px] ${
-                                hasDeficit
-                                  ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                                  : hasSurplus
-                                  ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                                  : "bg-stone-800 text-stone-400"
-                              }`}
-                            >
-                              {diff >= 0 ? "+" : ""}S/ {diff.toFixed(2)}
+              <>
+                {/* Vista Desktop (Tabla) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs text-stone-300">
+                    <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
+                      <tr>
+                        <th className="py-3 px-4">Sesión / ID</th>
+                        <th className="py-3 px-4">Fecha Cierre</th>
+                        <th className="py-3 px-4">Cajero</th>
+                        <th className="py-3 px-4 text-right">Esp. Efectivo</th>
+                        <th className="py-3 px-4 text-right">Contado</th>
+                        <th className="py-3 px-4 text-right">Diferencia</th>
+                        <th className="py-3 px-4 text-right">Venta Total</th>
+                        <th className="py-3 px-4 text-center">Acción</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1E293B]/70">
+                      {filteredClosedShifts.map((s) => {
+                        const diff = Number(s.difference) || 0;
+                        const hasDeficit = diff < -0.1;
+                        const hasSurplus = diff > 0.1;
+                        return (
+                          <tr key={s.id} className="hover:bg-stone-800/30 transition-colors">
+                            <td className="py-3 px-4 font-bold text-white whitespace-nowrap">
+                              #{s.id.slice(-6).toUpperCase()}
+                            </td>
+                            <td className="py-3 px-4 text-stone-300 whitespace-nowrap">
+                              {new Date(s.closed_at).toLocaleString("es-PE", {
+                                day: "2-digit",
+                                month: "short",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })}
+                            </td>
+                            <td className="py-3 px-4 font-medium text-stone-200">
+                              {s.cashier_name}
+                            </td>
+                            <td className="py-3 px-4 text-right text-stone-300">
+                              S/ {Number(s.expected_cash || 0).toFixed(2)}
+                            </td>
+                            <td className="py-3 px-4 text-right font-semibold text-white">
+                              S/ {Number(s.counted_cash || 0).toFixed(2)}
+                            </td>
+                            <td className="py-3 px-4 text-right font-bold">
+                              <span
+                                className={`inline-block px-2 py-0.5 rounded-full text-[11px] ${
+                                  hasDeficit
+                                    ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
+                                    : hasSurplus
+                                    ? "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                                    : "bg-stone-800 text-stone-400"
+                                }`}
+                              >
+                                {diff >= 0 ? "+" : ""}S/ {diff.toFixed(2)}
+                              </span>
+                            </td>
+                            <td className="py-3 px-4 text-right font-black text-amber-400">
+                              S/ {Number(s.total_sales || 0).toFixed(2)}
+                            </td>
+                            <td className="py-3 px-4 text-center">
+                              <button
+                                onClick={() => setSelectedShift(s)}
+                                className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold transition-colors flex items-center gap-1 mx-auto"
+                              >
+                                <Eye className="w-3 h-3 text-orange-400" />
+                                <span>Ver Z</span>
+                              </button>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Vista Movil (Tarjetas táctiles sin scroll lateral) */}
+                <div className="block md:hidden space-y-3">
+                  {filteredClosedShifts.map((s) => {
+                    const diff = Number(s.difference) || 0;
+                    const hasDeficit = diff < -0.1;
+                    const hasSurplus = diff > 0.1;
+                    return (
+                      <div
+                        key={s.id}
+                        className="bg-stone-950/70 border border-stone-800/80 rounded-xl p-3.5 space-y-2.5 transition-colors hover:border-stone-700"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="font-mono font-bold text-white text-xs">
+                              #{s.id.slice(-6).toUpperCase()}
                             </span>
-                          </td>
-                          <td className="py-3 px-4 text-right font-black text-amber-400">
+                            <span className="text-xs text-stone-300 font-medium">{s.cashier_name}</span>
+                          </div>
+                          <span className="font-mono font-extrabold text-amber-400 text-sm">
                             S/ {Number(s.total_sales || 0).toFixed(2)}
-                          </td>
-                          <td className="py-3 px-4 text-center">
-                            <button
-                              onClick={() => setSelectedShift(s)}
-                              className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold transition-colors flex items-center gap-1 mx-auto"
-                            >
-                              <Eye className="w-3 h-3 text-orange-400" />
-                              <span>Ver Z</span>
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
+                          </span>
+                        </div>
+
+                        <div className="text-[11px] text-stone-400 font-mono">
+                          {new Date(s.closed_at).toLocaleString("es-PE", {
+                            day: "2-digit",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-2 bg-stone-900/60 p-2 rounded-lg border border-stone-800/50 text-xs">
+                          <div>
+                            <span className="text-[10px] text-stone-500 block uppercase">Esp. Efectivo</span>
+                            <span className="text-stone-300 font-mono text-[11px]">
+                              S/ {Number(s.expected_cash || 0).toFixed(2)}
+                            </span>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-[10px] text-stone-500 block uppercase">Contado / Dif.</span>
+                            <div className="flex items-center justify-end gap-1 font-mono text-[11px]">
+                              <span className="text-white font-bold">
+                                S/ {Number(s.counted_cash || 0).toFixed(2)}
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
+                                  hasDeficit
+                                    ? "bg-rose-500/15 text-rose-400"
+                                    : hasSurplus
+                                    ? "bg-emerald-500/15 text-emerald-400"
+                                    : "bg-stone-800 text-stone-400"
+                                }`}
+                              >
+                                {diff >= 0 ? "+" : ""}S/ {diff.toFixed(2)}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="pt-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => setSelectedShift(s)}
+                            className="w-full py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5 text-orange-400" />
+                            <span>Ver Arqueo Z</span>
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1268,46 +1346,86 @@ export default function CentroDeReportesPage() {
                     No hay ventas registradas en el período seleccionado.
                   </div>
                 ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs text-stone-300">
-                      <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
-                        <tr>
-                          <th className="py-2.5 px-4">Fecha</th>
-                          <th className="py-2.5 px-4 text-center">Comandas</th>
-                          <th className="py-2.5 px-4 text-right">Efectivo</th>
-                          <th className="py-2.5 px-4 text-right">Digital</th>
-                          <th className="py-2.5 px-4 text-right">Ticket Prom.</th>
-                          <th className="py-2.5 px-4 text-right font-black text-white">Total Día</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-[#1E293B]/70">
-                        {ventasByDay.map((d) => (
-                          <tr key={d.dateKey} className="hover:bg-stone-800/30">
-                            <td className="py-2.5 px-4 font-bold text-white capitalize">
-                              {d.dateLabel}
-                            </td>
-                            <td className="py-2.5 px-4 text-center">
-                              <span className="px-2 py-0.5 rounded-md bg-stone-800 text-stone-300 font-semibold text-[11px]">
-                                {d.ordersCount}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-4 text-right text-emerald-400">
-                              S/ {d.cash.toFixed(2)}
-                            </td>
-                            <td className="py-2.5 px-4 text-right text-sky-400">
-                              S/ {d.digital.toFixed(2)}
-                            </td>
-                            <td className="py-2.5 px-4 text-right text-stone-400">
-                              S/ {(d.ordersCount > 0 ? d.total / d.ordersCount : 0).toFixed(2)}
-                            </td>
-                            <td className="py-2.5 px-4 text-right font-black text-amber-400 text-sm">
-                              S/ {d.total.toFixed(2)}
-                            </td>
+                  <>
+                    {/* Vista Desktop (Tabla) */}
+                    <div className="hidden md:block overflow-x-auto">
+                      <table className="w-full text-left text-xs text-stone-300">
+                        <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
+                          <tr>
+                            <th className="py-2.5 px-4">Fecha</th>
+                            <th className="py-2.5 px-4 text-center">Comandas</th>
+                            <th className="py-2.5 px-4 text-right">Efectivo</th>
+                            <th className="py-2.5 px-4 text-right">Digital</th>
+                            <th className="py-2.5 px-4 text-right">Ticket Prom.</th>
+                            <th className="py-2.5 px-4 text-right font-black text-white">Total Día</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+                        </thead>
+                        <tbody className="divide-y divide-[#1E293B]/70">
+                          {ventasByDay.map((d) => (
+                            <tr key={d.dateKey} className="hover:bg-stone-800/30">
+                              <td className="py-2.5 px-4 font-bold text-white capitalize">
+                                {d.dateLabel}
+                              </td>
+                              <td className="py-2.5 px-4 text-center">
+                                <span className="px-2 py-0.5 rounded-md bg-stone-800 text-stone-300 font-semibold text-[11px]">
+                                  {d.ordersCount}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-4 text-right text-emerald-400">
+                                S/ {d.cash.toFixed(2)}
+                              </td>
+                              <td className="py-2.5 px-4 text-right text-sky-400">
+                                S/ {d.digital.toFixed(2)}
+                              </td>
+                              <td className="py-2.5 px-4 text-right text-stone-400">
+                                S/ {(d.ordersCount > 0 ? d.total / d.ordersCount : 0).toFixed(2)}
+                              </td>
+                              <td className="py-2.5 px-4 text-right font-black text-amber-400 text-sm">
+                                S/ {d.total.toFixed(2)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Vista Movil (Tarjetas táctiles sin scroll lateral) */}
+                    <div className="block md:hidden space-y-2.5">
+                      {ventasByDay.map((d) => (
+                        <div
+                          key={d.dateKey}
+                          className="bg-stone-950/70 border border-stone-800/80 rounded-xl p-3.5 space-y-2.5 transition-colors hover:border-stone-700"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-white text-xs capitalize">{d.dateLabel}</span>
+                            <span className="font-mono font-extrabold text-amber-400 text-sm">
+                              S/ {d.total.toFixed(2)}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between text-xs text-stone-400">
+                            <span className="px-2 py-0.5 rounded bg-stone-900 border border-stone-800 text-stone-300 text-[11px] font-semibold">
+                              {d.ordersCount} comandas
+                            </span>
+                            <span className="text-[11px] font-mono">
+                              Ticket prom: S/ {(d.ordersCount > 0 ? d.total / d.ordersCount : 0).toFixed(2)}
+                            </span>
+                          </div>
+
+                          <div className="grid grid-cols-2 gap-2 bg-stone-900/60 p-2 rounded-lg border border-stone-800/50 text-xs font-mono">
+                            <div>
+                              <span className="text-[10px] text-stone-500 block uppercase">Efectivo</span>
+                              <span className="text-emerald-400 font-bold text-xs">S/ {d.cash.toFixed(2)}</span>
+                            </div>
+                            <div className="text-right">
+                              <span className="text-[10px] text-stone-500 block uppercase">Digital</span>
+                              <span className="text-sky-400 font-bold text-xs">S/ {d.digital.toFixed(2)}</span>
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </>
                 )}
               </div>
             )}
@@ -1437,60 +1555,111 @@ export default function CentroDeReportesPage() {
                 No hay consumo de platos registrado en este período.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-stone-300">
-                  <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
-                    <tr>
-                      <th className="py-3 px-4 w-12 text-center">#</th>
-                      <th className="py-3 px-4">Plato / Bebida</th>
-                      <th className="py-3 px-4">Categoría</th>
-                      <th className="py-3 px-4 text-center">Unidades</th>
-                      <th className="py-3 px-4 text-right">Precio Prom.</th>
-                      <th className="py-3 px-4 text-right font-black text-white">Recaudación</th>
-                      <th className="py-3 px-4 w-32">% Ventas</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#1E293B]/70">
-                    {dishesRanking.map((p, idx) => (
-                      <tr key={p.title} className="hover:bg-stone-800/30">
-                        <td className="py-3 px-4 text-center font-bold text-stone-500">
-                           {idx + 1}
-                        </td>
-                        <td className="py-3 px-4 font-bold text-white whitespace-nowrap">
-                          {p.title}
-                        </td>
-                        <td className="py-3 px-4 text-stone-400">
-                          <span className="px-2 py-0.5 rounded bg-stone-800/80 text-[10px] border border-stone-700/60">
-                            {p.category}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-center font-black text-orange-400">
-                          {p.quantity}
-                        </td>
-                        <td className="py-3 px-4 text-right text-stone-400">
-                          S/ {p.avgPrice.toFixed(2)}
-                        </td>
-                        <td className="py-3 px-4 text-right font-black text-amber-400">
-                          S/ {p.revenue.toFixed(2)}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-2">
-                            <div className="flex-1 bg-stone-800 h-1.5 rounded-full overflow-hidden">
-                              <div
-                                className="bg-amber-500 h-full rounded-full"
-                                style={{ width: `${Math.min(100, p.share)}%` }}
-                              />
-                            </div>
-                            <span className="text-[10px] font-semibold text-stone-400 w-8 text-right">
-                              {p.share.toFixed(0)}%
-                            </span>
-                          </div>
-                        </td>
+              <>
+                {/* Vista Desktop (Tabla) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs text-stone-300">
+                    <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
+                      <tr>
+                        <th className="py-3 px-4 w-12 text-center">#</th>
+                        <th className="py-3 px-4">Plato / Bebida</th>
+                        <th className="py-3 px-4">Categoría</th>
+                        <th className="py-3 px-4 text-center">Unidades</th>
+                        <th className="py-3 px-4 text-right">Precio Prom.</th>
+                        <th className="py-3 px-4 text-right font-black text-white">Recaudación</th>
+                        <th className="py-3 px-4 w-32">% Ventas</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-[#1E293B]/70">
+                      {dishesRanking.map((p, idx) => (
+                        <tr key={p.title} className="hover:bg-stone-800/30">
+                          <td className="py-3 px-4 text-center font-bold text-stone-500">
+                             {idx + 1}
+                          </td>
+                          <td className="py-3 px-4 font-bold text-white whitespace-nowrap">
+                            {p.title}
+                          </td>
+                          <td className="py-3 px-4 text-stone-400">
+                            <span className="px-2 py-0.5 rounded bg-stone-800/80 text-[10px] border border-stone-700/60">
+                              {p.category}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-center font-black text-orange-400">
+                            {p.quantity}
+                          </td>
+                          <td className="py-3 px-4 text-right text-stone-400">
+                            S/ {p.avgPrice.toFixed(2)}
+                          </td>
+                          <td className="py-3 px-4 text-right font-black text-amber-400">
+                            S/ {p.revenue.toFixed(2)}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 bg-stone-800 h-1.5 rounded-full overflow-hidden">
+                                <div
+                                  className="bg-amber-500 h-full rounded-full"
+                                  style={{ width: `${Math.min(100, p.share)}%` }}
+                                />
+                              </div>
+                              <span className="text-[10px] font-semibold text-stone-400 w-8 text-right">
+                                {p.share.toFixed(0)}%
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Vista Movil (Tarjetas táctiles sin scroll lateral) */}
+                <div className="block md:hidden space-y-2.5">
+                  {dishesRanking.map((p, idx) => (
+                    <div
+                      key={p.title}
+                      className="bg-stone-950/70 border border-stone-800/80 rounded-xl p-3.5 space-y-2.5 transition-colors hover:border-stone-700"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="w-5 h-5 rounded-md bg-stone-900 border border-stone-800 text-stone-400 text-[10px] font-bold flex items-center justify-center shrink-0">
+                            {idx + 1}
+                          </span>
+                          <span className="font-bold text-white text-xs truncate">{p.title}</span>
+                        </div>
+                        <span className="px-2 py-0.5 rounded bg-stone-800/80 text-[10px] text-stone-300 border border-stone-700/60 shrink-0">
+                          {p.category}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 bg-stone-900/60 p-2 rounded-lg border border-stone-800/50 text-xs">
+                        <div>
+                          <span className="text-[10px] text-stone-500 block uppercase">Unidades</span>
+                          <span className="font-black text-orange-400 text-xs">{p.quantity} und</span>
+                        </div>
+                        <div className="text-center">
+                          <span className="text-[10px] text-stone-500 block uppercase">Precio Prom.</span>
+                          <span className="text-stone-300 font-mono text-[11px]">S/ {p.avgPrice.toFixed(2)}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[10px] text-stone-500 block uppercase">Recaudado</span>
+                          <span className="font-black text-amber-400 font-mono text-xs">S/ {p.revenue.toFixed(2)}</span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1 border-t border-stone-800/60">
+                        <span className="text-[10px] text-stone-500 uppercase font-semibold">Participación:</span>
+                        <div className="flex-1 bg-stone-850 bg-stone-900 h-1.5 rounded-full overflow-hidden border border-stone-800">
+                          <div
+                            className="bg-amber-500 h-full rounded-full"
+                            style={{ width: `${Math.min(100, p.share)}%` }}
+                          />
+                        </div>
+                        <span className="text-[10px] font-bold text-stone-400">{p.share.toFixed(0)}%</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1677,30 +1846,65 @@ export default function CentroDeReportesPage() {
                 No hay movimientos registrados para el rango seleccionado.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-stone-300">
-                  <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
-                    <tr>
-                      <th className="py-2.5 px-4">Fecha & Hora</th>
-                      <th className="py-2.5 px-4">Tipo</th>
-                      <th className="py-2.5 px-4">Concepto / Motivo</th>
-                      <th className="py-2.5 px-4">Categoría</th>
-                      <th className="py-2.5 px-4">Responsable</th>
-                      <th className="py-2.5 px-4 text-right font-black text-white">Monto</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#1E293B]/70">
-                    {filteredMovements.map((m) => (
-                      <tr key={m.id} className="hover:bg-stone-800/30">
-                        <td className="py-2.5 px-4 text-stone-400 whitespace-nowrap">
-                          {new Date(m.created_at).toLocaleString("es-PE", {
-                            day: "2-digit",
-                            month: "short",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </td>
-                        <td className="py-2.5 px-4">
+              <>
+                {/* Vista Desktop (Tabla) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs text-stone-300">
+                    <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
+                      <tr>
+                        <th className="py-2.5 px-4">Fecha & Hora</th>
+                        <th className="py-2.5 px-4">Tipo</th>
+                        <th className="py-2.5 px-4">Concepto / Motivo</th>
+                        <th className="py-2.5 px-4">Categoría</th>
+                        <th className="py-2.5 px-4">Responsable</th>
+                        <th className="py-2.5 px-4 text-right font-black text-white">Monto</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1E293B]/70">
+                      {filteredMovements.map((m) => (
+                        <tr key={m.id} className="hover:bg-stone-800/30">
+                          <td className="py-2.5 px-4 text-stone-400 whitespace-nowrap">
+                            {new Date(m.created_at).toLocaleString("es-PE", {
+                              day: "2-digit",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </td>
+                          <td className="py-2.5 px-4">
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                m.type === "egreso"
+                                  ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
+                                  : m.type === "adelanto"
+                                  ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
+                                  : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                              }`}
+                            >
+                              {m.type}
+                            </span>
+                          </td>
+                          <td className="py-2.5 px-4 font-semibold text-white">{m.reason}</td>
+                          <td className="py-2.5 px-4 text-stone-400">{m.category || "General"}</td>
+                          <td className="py-2.5 px-4 text-stone-300">{m.responsible}</td>
+                          <td className="py-2.5 px-4 text-right font-black text-white">
+                            S/ {Number(m.amount).toFixed(2)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Vista Movil (Tarjetas táctiles sin scroll lateral) */}
+                <div className="block md:hidden space-y-2.5">
+                  {filteredMovements.map((m) => (
+                    <div
+                      key={m.id}
+                      className="bg-stone-950/70 border border-stone-800/80 rounded-xl p-3.5 space-y-2.5 transition-colors hover:border-stone-700"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <span
                             className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
                               m.type === "egreso"
@@ -1712,18 +1916,33 @@ export default function CentroDeReportesPage() {
                           >
                             {m.type}
                           </span>
-                        </td>
-                        <td className="py-2.5 px-4 font-semibold text-white">{m.reason}</td>
-                        <td className="py-2.5 px-4 text-stone-400">{m.category || "General"}</td>
-                        <td className="py-2.5 px-4 text-stone-300">{m.responsible}</td>
-                        <td className="py-2.5 px-4 text-right font-black text-white">
+                          <span className="font-bold text-white text-xs">{m.reason}</span>
+                        </div>
+                        <span className="font-mono font-extrabold text-white text-sm shrink-0">
                           S/ {Number(m.amount).toFixed(2)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-xs text-stone-400 pt-1 border-t border-stone-800/60">
+                        <span className="text-[11px] font-mono">
+                          {new Date(m.created_at).toLocaleString("es-PE", {
+                            day: "2-digit",
+                            month: "short",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-[10px] bg-stone-900 border border-stone-800 px-2 py-0.5 rounded text-stone-400">
+                            {m.category || "General"}
+                          </span>
+                          <span className="text-stone-300 text-[11px] font-medium">{m.responsible}</span>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         </div>
@@ -1851,55 +2070,104 @@ export default function CentroDeReportesPage() {
                 No hay datos de atención para este período.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs text-stone-300">
-                  <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
-                    <tr>
-                      <th className="py-3 px-4">Colaborador</th>
-                      <th className="py-3 px-4 text-center">Comandas Atendidas</th>
-                      <th className="py-3 px-4 text-right">Ticket Promedio</th>
-                      <th className="py-3 px-4 text-right font-black text-white">Total Vendido</th>
-                      <th className="py-3 px-4 w-32">% Ventas</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[#1E293B]/70">
-                    {waitersBreakdown.map((w) => (
-                      <tr key={w.waiter} className="hover:bg-stone-800/30">
-                        <td className="py-3 px-4 font-bold text-white flex items-center gap-2">
+              <>
+                {/* Vista Desktop (Tabla) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs text-stone-300">
+                    <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
+                      <tr>
+                        <th className="py-3 px-4">Colaborador</th>
+                        <th className="py-3 px-4 text-center">Comandas Atendidas</th>
+                        <th className="py-3 px-4 text-right">Ticket Promedio</th>
+                        <th className="py-3 px-4 text-right font-black text-white">Total Vendido</th>
+                        <th className="py-3 px-4 w-32">% Ventas</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#1E293B]/70">
+                      {waitersBreakdown.map((w) => (
+                        <tr key={w.waiter} className="hover:bg-stone-800/30">
+                          <td className="py-3 px-4 font-bold text-white flex items-center gap-2">
+                            <div className="w-7 h-7 rounded-full bg-stone-800 text-stone-300 flex items-center justify-center font-bold text-[11px] shrink-0 border border-stone-700">
+                              {w.waiter.slice(0, 2).toUpperCase()}
+                            </div>
+                            <span>{w.waiter}</span>
+                          </td>
+                          <td className="py-3 px-4 text-center">
+                            <span className="px-2 py-0.5 rounded-full bg-stone-800 text-stone-300 font-semibold text-[11px]">
+                              {w.count}
+                            </span>
+                          </td>
+                          <td className="py-3 px-4 text-right text-stone-400 font-medium">
+                            S/ {w.avgTicket.toFixed(2)}
+                          </td>
+                          <td className="py-3 px-4 text-right font-black text-amber-400 text-sm">
+                            S/ {w.revenue.toFixed(2)}
+                          </td>
+                          <td className="py-3 px-4">
+                            <div className="flex items-center gap-2">
+                              <div className="flex-1 bg-stone-800 h-1.5 rounded-full overflow-hidden">
+                                <div
+                                  className="bg-orange-500 h-full rounded-full"
+                                  style={{ width: `${Math.min(100, w.share)}%` }}
+                                />
+                              </div>
+                              <span className="text-[10px] font-semibold text-stone-400 w-8 text-right">
+                                {w.share.toFixed(0)}%
+                              </span>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Vista Movil (Tarjetas táctiles sin scroll lateral) */}
+                <div className="block md:hidden space-y-2.5">
+                  {waitersBreakdown.map((w) => (
+                    <div
+                      key={w.waiter}
+                      className="bg-stone-950/70 border border-stone-800/80 rounded-xl p-3.5 space-y-2.5 transition-colors hover:border-stone-700"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
                           <div className="w-7 h-7 rounded-full bg-stone-800 text-stone-300 flex items-center justify-center font-bold text-[11px] shrink-0 border border-stone-700">
                             {w.waiter.slice(0, 2).toUpperCase()}
                           </div>
-                          <span>{w.waiter}</span>
-                        </td>
-                        <td className="py-3 px-4 text-center">
-                          <span className="px-2 py-0.5 rounded-full bg-stone-800 text-stone-300 font-semibold text-[11px]">
-                            {w.count}
-                          </span>
-                        </td>
-                        <td className="py-3 px-4 text-right text-stone-400 font-medium">
-                          S/ {w.avgTicket.toFixed(2)}
-                        </td>
-                        <td className="py-3 px-4 text-right font-black text-amber-400 text-sm">
+                          <span className="font-bold text-white text-xs truncate">{w.waiter}</span>
+                        </div>
+                        <span className="font-mono font-extrabold text-amber-400 text-sm shrink-0">
                           S/ {w.revenue.toFixed(2)}
-                        </td>
-                        <td className="py-3 px-4">
-                          <div className="flex items-center gap-2">
-                            <div className="flex-1 bg-stone-800 h-1.5 rounded-full overflow-hidden">
-                              <div
-                                className="bg-orange-500 h-full rounded-full"
-                                style={{ width: `${Math.min(100, w.share)}%` }}
-                              />
-                            </div>
-                            <span className="text-[10px] font-semibold text-stone-400 w-8 text-right">
-                              {w.share.toFixed(0)}%
-                            </span>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2 bg-stone-900/60 p-2 rounded-lg border border-stone-800/50 text-xs">
+                        <div>
+                          <span className="text-[10px] text-stone-500 block uppercase">Comandas Atendidas</span>
+                          <span className="font-bold text-stone-200 text-xs">{w.count}</span>
+                        </div>
+                        <div className="text-right">
+                          <span className="text-[10px] text-stone-500 block uppercase">Ticket Promedio</span>
+                          <span className="font-mono font-semibold text-stone-300 text-[11px]">
+                            S/ {w.avgTicket.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 pt-1 border-t border-stone-800/60">
+                        <span className="text-[10px] text-stone-500 uppercase font-semibold">Participación:</span>
+                        <div className="flex-1 bg-stone-850 bg-stone-900 h-1.5 rounded-full overflow-hidden border border-stone-800">
+                          <div
+                            className="bg-orange-500 h-full rounded-full"
+                            style={{ width: `${Math.min(100, w.share)}%` }}
+                          />
+                        </div>
+                        <span className="text-[10px] font-bold text-stone-400">{w.share.toFixed(0)}%</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
           </div>
         </div>

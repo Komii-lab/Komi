@@ -207,7 +207,8 @@ export default function AdminSchedules({ hideHeader = false }: { hideHeader?: bo
 
       {schedules.length > 0 && (
         <div className="bg-stone-900 border border-stone-800 rounded-2xl overflow-hidden">
-          <div className="overflow-x-auto">
+          {/* Vista Desktop (Tabla) */}
+          <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-stone-800">
@@ -264,6 +265,75 @@ export default function AdminSchedules({ hideHeader = false }: { hideHeader?: bo
                 })}
               </tbody>
             </table>
+          </div>
+
+          {/* Vista Movil (Tarjetas táctiles sin scroll lateral) */}
+          <div className="block md:hidden p-3 space-y-3">
+            {schedules.map((sched) => {
+              const menu = getMenuStyle(sched.menu_type);
+              return (
+                <div
+                  key={sched.id}
+                  className="bg-stone-950/70 border border-stone-800/80 rounded-xl p-3.5 space-y-3 transition-colors hover:border-stone-700"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-medium ${menu.color}`}>
+                        {menu.label}
+                      </span>
+                      <span className="text-white font-bold text-sm">{sched.label || "Sin etiqueta"}</span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] text-stone-400">
+                        {sched.is_active ? "Activo" : "Inactivo"}
+                      </span>
+                      <button
+                        onClick={() => handleToggle(sched)}
+                        className={`w-8 h-4 rounded-full transition-colors relative ${
+                          sched.is_active ? "bg-emerald-500" : "bg-stone-700"
+                        }`}
+                      >
+                        <span
+                          className={`absolute top-0.5 left-0.5 w-3 h-3 bg-white rounded-full shadow transition-transform ${
+                            sched.is_active ? "translate-x-4" : "translate-x-0"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1 text-xs">
+                    <div className="flex items-center justify-between text-stone-300">
+                      <span className="text-stone-500 text-[11px]">Días:</span>
+                      <span className="font-medium text-right">{getDayLabel(sched)}</span>
+                    </div>
+                    <div className="flex items-center justify-between text-stone-300">
+                      <span className="text-stone-500 text-[11px]">Horario:</span>
+                      <span className="font-mono font-bold text-white text-right">
+                        {formatTime(sched.start_time)} - {formatTime(sched.end_time)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="pt-2 border-t border-stone-800/60 flex items-center justify-end gap-1.5">
+                    <button
+                      onClick={() => openEdit(sched)}
+                      className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white text-xs font-medium flex items-center gap-1 transition-colors"
+                    >
+                      <Edit2 size={12} />
+                      <span>Editar</span>
+                    </button>
+                    <button
+                      onClick={() => setDeleteId(sched.id)}
+                      className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition-colors"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
           </div>
         </div>
       )}

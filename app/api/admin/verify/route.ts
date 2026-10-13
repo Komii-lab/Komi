@@ -9,22 +9,29 @@ export async function POST(req: Request) {
     const supabase = createAdminClient();
     const query = (dni || email).trim();
 
-    let { data, error } = await supabase
-      .from('admin_users')
-      .select('id, name, role, permissions, restaurant_id')
-      .eq('dni', query)
-      .eq('is_active', true)
-      .maybeSingle();
+    let data: any = null;
+    let error: any = null;
 
-    if (!data && !error && !dni) {
+    if (dni && String(dni).trim()) {
       const res = await supabase
         .from('admin_users')
         .select('id, name, role, permissions, restaurant_id')
-        .eq('email', email.toLowerCase())
+        .eq('dni', String(dni).trim())
         .eq('is_active', true)
         .maybeSingle();
       data = res.data;
       error = res.error;
+    }
+
+    if (!data && email && String(email).trim()) {
+      const res = await supabase
+        .from('admin_users')
+        .select('id, name, role, permissions, restaurant_id')
+        .eq('email', String(email).trim().toLowerCase())
+        .eq('is_active', true)
+        .maybeSingle();
+      data = res.data;
+      if (res.error && !error) error = res.error;
     }
 
     if (!data) {
