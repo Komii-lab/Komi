@@ -24,6 +24,7 @@ import {
   Flame,
   LayoutDashboard,
 } from "lucide-react";
+import { DEFAULT_ROLE_PERMISSIONS } from "@/app/admin/staff/page";
 import { useSubscriptionStatus } from "@/lib/hooks/useSubscriptionStatus";
 import SubscriptionBlockedModal from "@/components/subscription/SubscriptionBlockedModal";
 
@@ -57,7 +58,19 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
 
     syncPermissions();
     window.addEventListener("focus", syncPermissions);
-    return () => window.removeEventListener("focus", syncPermissions);
+    window.addEventListener("komi_permissions_updated", syncPermissions);
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "komi_permissions_updated_at") {
+        syncPermissions();
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener("focus", syncPermissions);
+      window.removeEventListener("komi_permissions_updated", syncPermissions);
+      window.removeEventListener("storage", handleStorage);
+    };
   }, [user?.email, (user as any)?.dni]);
 
   // Estado de colapso de la barra lateral (Mini-rail vs Expandido)
@@ -199,13 +212,11 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
   const canAccess = (perm: string) => {
     if (!user) return false;
     if (user.role === "owner" || user.role === "admin" || user.role === "superadmin") return true;
-    if (!user.permissions || user.permissions.length === 0) return false;
-    if (user.permissions.includes(perm)) return true;
-    const related = FUNCTIONAL_TAB_MAP[perm];
-    if (related && related.some((p) => user.permissions?.includes(p))) {
-      return true;
+    if (!user.permissions || user.permissions.length === 0) {
+      // Si el usuario no tiene permisos configurados, usar los permisos por defecto de su rol
+      return (DEFAULT_ROLE_PERMISSIONS[user.role] || []).includes(perm);
     }
-    return false;
+    return user.permissions.includes(perm);
   };
 
   return (
@@ -324,55 +335,61 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
         {/* Navegación Principal del Mesero */}
         <nav className={`flex-1 py-3 space-y-1.5 overflow-y-auto overflow-x-hidden no-scrollbar ${effectivelyCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
           {/* 1. Tomar Pedido (Mesas) */}
-          <Link
-            href="/waiter"
-            onClick={() => setSidebarOpen(false)}
-            title="Tomar Pedido (Mesas)"
-            className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
-              isPosActive
-                ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
-                : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-            } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-          >
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isPosActive ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
-              <Utensils size={19} />
-            </div>
-            {!effectivelyCollapsed && <span>Tomar Pedido (Mesas)</span>}
-          </Link>
+          {canAccess("tab.mesas") && (
+            <Link
+              href="/waiter"
+              onClick={() => setSidebarOpen(false)}
+              title="Tomar Pedido (Mesas)"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+                isPosActive
+                  ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isPosActive ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+                <Utensils size={19} />
+              </div>
+              {!effectivelyCollapsed && <span>Tomar Pedido (Mesas)</span>}
+            </Link>
+          )}
 
           {/* 2. Historial de Pedidos */}
-          <Link
-            href="/waiter/mis-pedidos"
-            onClick={() => setSidebarOpen(false)}
-            title="Historial de Pedidos"
-            className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
-              isOrdersActive
-                ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
-                : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-            } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-          >
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isOrdersActive ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
-              <ClipboardList size={19} />
-            </div>
-            {!effectivelyCollapsed && <span>Historial de Pedidos</span>}
-          </Link>
+          {canAccess("tab.orders") && (
+            <Link
+              href="/waiter/mis-pedidos"
+              onClick={() => setSidebarOpen(false)}
+              title="Historial de Pedidos"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+                isOrdersActive
+                  ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isOrdersActive ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+                <ClipboardList size={19} />
+              </div>
+              {!effectivelyCollapsed && <span>Historial de Pedidos</span>}
+            </Link>
+          )}
 
           {/* 3. Menú del Día */}
-          <Link
-            href="/waiter/menu-dia"
-            onClick={() => setSidebarOpen(false)}
-            title="Menú del Día (Porciones)"
-            className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
-              isDailyMenuActive
-                ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
-                : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-            } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-          >
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isDailyMenuActive ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
-              <Calendar size={19} />
-            </div>
-            {!effectivelyCollapsed && <span>Menú del Día</span>}
-          </Link>
+          {canAccess("tab.menu_dia") && (
+            <Link
+              href="/waiter/menu-dia"
+              onClick={() => setSidebarOpen(false)}
+              title="Menú del Día (Porciones)"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+                isDailyMenuActive
+                  ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isDailyMenuActive ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+                <Calendar size={19} />
+              </div>
+              {!effectivelyCollapsed && <span>Menú del Día</span>}
+            </Link>
+          )}
 
           {/* Módulos Habilitados por Permisos */}
           {canAccess("tab.pos") && (

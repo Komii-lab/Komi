@@ -176,16 +176,18 @@ export async function GET(req: Request) {
         return NextResponse.json({ data: fallbackStaff, plan: planInfo });
       }
 
+      const defaultBranch = tenant.name || 'Sucursal Principal';
       data = (fallback.data || []).map((u: any) => ({
         ...u,
-        branch: 'QUEBRAVAZO!',
+        branch: defaultBranch,
         base_salary: 0,
         permissions: [],
       }));
     } else {
+      const defaultBranch = tenant.name || 'Sucursal Principal';
       data = (data || []).map((u: any) => ({
         ...u,
-        branch: u.branch || (isDefault ? 'QUEBRAVAZO!' : tenant.name),
+        branch: u.branch || defaultBranch,
         base_salary: u.base_salary ? Number(u.base_salary) : 0,
         permissions: Array.isArray(u.permissions) ? u.permissions : [],
       }));
@@ -286,7 +288,8 @@ export async function POST(req: Request) {
 
     const password_hash = await bcrypt.hash(password, 10);
     const numericSalary = base_salary !== undefined && !isNaN(Number(base_salary)) ? Number(base_salary) : 0;
-    const branchName = (branch || 'QUEBRAVAZO!').trim();
+    const defaultBranch = tenant.name || 'Sucursal Principal';
+    const branchName = (branch || defaultBranch).trim();
     const permList = Array.isArray(permissions) ? permissions : [];
 
     // Attempt insert with all attributes

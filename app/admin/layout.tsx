@@ -306,14 +306,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
     if (user.role === "owner") return true;
     if (!user.permissions || user.permissions.length === 0) return true;
-    if (user.permissions.includes(tabPerm)) return true;
-
-    const related = FUNCTIONAL_TAB_MAP[tabPerm];
-    if (related && related.some((p) => user.permissions?.includes(p))) {
-      return true;
-    }
-
-    return false;
+    return user.permissions.includes(tabPerm);
   };
 
   const hasAnyVentasTab =
@@ -348,32 +341,50 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
         return;
       }
     }
-    fetch("/api/admin/verify", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: user.email, dni: (user as any).dni }),
-    })
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.admin) {
-          setAuthorized(true);
-          if (res.user?.permissions && user) {
-            const freshPerms = res.user.permissions;
-            const currentPerms = user.permissions || [];
-            if (JSON.stringify(freshPerms) !== JSON.stringify(currentPerms)) {
-              setUser({ ...user, permissions: freshPerms });
+    const syncVerify = () => {
+      fetch("/api/admin/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: user.email, dni: (user as any).dni }),
+      })
+        .then((r) => r.json())
+        .then((res) => {
+          if (res.admin) {
+            setAuthorized(true);
+            if (res.user?.permissions && user) {
+              const freshPerms = res.user.permissions;
+              const currentPerms = user.permissions || [];
+              if (JSON.stringify(freshPerms) !== JSON.stringify(currentPerms)) {
+                setUser({ ...user, permissions: freshPerms });
+              }
             }
+          } else if (res.error) {
+            setVerifyError(true);
+          } else {
+            setAuthorized(false);
           }
-        } else if (res.error) {
+        })
+        .catch(() => {
           setVerifyError(true);
-        } else {
-          setAuthorized(false);
-        }
-      })
-      .catch(() => {
-        setVerifyError(true);
-      })
-      .finally(() => setVerifying(false));
+        })
+        .finally(() => setVerifying(false));
+    };
+
+    syncVerify();
+    window.addEventListener("focus", syncVerify);
+    window.addEventListener("komi_permissions_updated", syncVerify);
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "komi_permissions_updated_at") {
+        syncVerify();
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener("focus", syncVerify);
+      window.removeEventListener("komi_permissions_updated", syncVerify);
+      window.removeEventListener("storage", handleStorage);
+    };
   }, [isHydrated, isLoggedIn, user?.email, (user as any)?.dni, user?.role, router]);
 
   if (!isHydrated || verifying) {

@@ -133,7 +133,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
       data = {
         ...retry.data,
-        branch: updates.branch || 'QUEBRAVAZO!',
+        branch: updates.branch || 'Sucursal Principal',
         base_salary: updates.base_salary || 0,
         permissions: updates.permissions || [],
       };

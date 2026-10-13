@@ -234,7 +234,6 @@ export default function AdminStaffPage() {
 
   // Actions menu state
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
 
   // Form fields for User Modal (Create/Edit)
   const [formData, setFormData] = useState({
@@ -243,7 +242,7 @@ export default function AdminStaffPage() {
     dni: "",
     password: "",
     role: "staff" as StaffRole,
-    branch: "QUEBRAVAZO!",
+    branch: "Sucursal Principal",
     baseSalary: 1200,
     permissions: [] as string[],
   });
@@ -268,7 +267,8 @@ export default function AdminStaffPage() {
   // Close actions menu when clicking outside
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      const target = e.target as HTMLElement | null;
+      if (target && !target.closest("[data-staff-menu]")) {
         setActiveMenuId(null);
       }
     }
@@ -309,14 +309,27 @@ export default function AdminStaffPage() {
     fetchStaff();
   }, [fetchStaff]);
 
-  // Unique branches for the filter dropdown
+  // Dynamic roles present in the tenant staff list
+  const roleOptions = useMemo(() => {
+    const presentRoles = new Set<string>();
+    staff.forEach((s) => {
+      if (s.role) presentRoles.add(s.role);
+    });
+    return Array.from(presentRoles).sort();
+  }, [staff]);
+
+  // Unique branches for the filter dropdown (derived dynamically from actual staff or tenant)
+  const defaultBranchName = user?.branch || user?.restaurantName || "Sucursal Principal";
   const branchOptions = useMemo(() => {
-    const list = new Set<string>(["QUEBRAVAZO!"]);
+    const list = new Set<string>();
     staff.forEach((s) => {
       if (s.branch && s.branch.trim()) list.add(s.branch.trim());
     });
+    if (list.size === 0) {
+      list.add(defaultBranchName);
+    }
     return Array.from(list);
-  }, [staff]);
+  }, [staff, defaultBranchName]);
 
   // Filtered users
   const filteredStaff = useMemo(() => {
@@ -327,7 +340,8 @@ export default function AdminStaffPage() {
         (u.dni && u.dni.includes(searchTerm));
 
       const matchesRole = filterRole === "all" || u.role === filterRole;
-      const matchesBranch = filterBranch === "all" || (u.branch || "QUEBRAVAZO!") === filterBranch;
+      const userBranch = u.branch?.trim() || defaultBranchName;
+      const matchesBranch = filterBranch === "all" || userBranch === filterBranch;
       const matchesStatus =
         filterStatus === "all" ||
         (filterStatus === "active" && u.is_active) ||
@@ -335,7 +349,7 @@ export default function AdminStaffPage() {
 
       return matchesSearch && matchesRole && matchesBranch && matchesStatus;
     });
-  }, [staff, searchTerm, filterRole, filterBranch, filterStatus]);
+  }, [staff, searchTerm, filterRole, filterBranch, filterStatus, defaultBranchName]);
 
   // KPIs
   const totalCount = staff.length;
@@ -396,7 +410,7 @@ export default function AdminStaffPage() {
       dni: user.dni || "",
       password: "",
       role,
-      branch: user.branch || "QUEBRAVAZO!",
+      branch: user.branch || defaultBranchName,
       baseSalary: user.base_salary !== undefined ? Number(user.base_salary) : 1200,
       permissions: [...userPermissions],
     });
@@ -424,6 +438,36 @@ export default function AdminStaffPage() {
         : [...prev.permissions, permId];
       return { ...prev, permissions: nextPermissions };
     });
+  };
+
+  // Select all permissions in a category
+  const handleSelectAllCategory = (cat: string) => {
+    const perms = PERMISSIONS_LIST.filter((p) => p.category === cat).map((p) => p.id);
+    setFormData((prev) => ({
+      ...prev,
+      permissions: Array.from(new Set([...prev.permissions, ...perms])),
+    }));
+  };
+
+  // Deselect all permissions in a category
+  const handleDeselectAllCategory = (cat: string) => {
+    const permIdsToRemove = new Set(PERMISSIONS_LIST.filter((p) => p.category === cat).map((p) => p.id));
+    setFormData((prev) => ({
+      ...prev,
+      permissions: prev.permissions.filter((p) => !permIdsToRemove.has(p)),
+    }));
+  };
+
+  // Expand all categories
+  const handleExpandAllCategories = () => {
+    const nextState: Record<string, boolean> = {};
+    PERMISSION_CATEGORIES.forEach((c) => { nextState[c] = true; });
+    setOpenCategories(nextState);
+  };
+
+  // Collapse all categories
+  const handleCollapseAllCategories = () => {
+    setOpenCategories({});
   };
 
   // Reset permissions to role defaults
@@ -473,13 +517,6 @@ export default function AdminStaffPage() {
       };
 
       const finalPermissions = Array.from(new Set(formData.permissions));
-      for (const [tabKey, funcs] of Object.entries(FUNCTIONAL_TAB_MAP)) {
-        if (funcs.some((f) => finalPermissions.includes(f))) {
-          if (!finalPermissions.includes(tabKey)) {
-            finalPermissions.push(tabKey);
-          }
-        }
-      }
 
       if (editingUser) {
         // Edit existing
@@ -507,6 +544,13 @@ export default function AdminStaffPage() {
           showToast("success", `Usuario "${formData.name}" actualizado correctamente.`);
           setIsUserModalOpen(false);
           await fetchStaff();
+
+          // Sincronizar en tiempo real en pestañas abiertas (mesero, cocina, cajero, etc.)
+          try {
+            const now = Date.now().toString();
+            localStorage.setItem("komi_permissions_updated_at", now);
+            window.dispatchEvent(new CustomEvent("komi_permissions_updated", { detail: { userId: editingUser.id, permissions: finalPermissions } }));
+          } catch {}
         }
       } else {
         // Create new
@@ -533,6 +577,12 @@ export default function AdminStaffPage() {
           showToast("success", `Usuario "${formData.name}" creado con éxito.`);
           setIsUserModalOpen(false);
           await fetchStaff();
+
+          try {
+            const now = Date.now().toString();
+            localStorage.setItem("komi_permissions_updated_at", now);
+            window.dispatchEvent(new CustomEvent("komi_permissions_updated", { detail: { permissions: finalPermissions } }));
+          } catch {}
         }
       }
     } catch {
@@ -634,13 +684,14 @@ export default function AdminStaffPage() {
       return;
     }
 
+    const tenantFileSlug = (user?.storeSlug || user?.restaurantName || "restaurante").toLowerCase().replace(/[^a-z0-9_-]/g, '_');
     const headers = ["Nombre", "Email", "DNI", "Rol", "Sucursal", "Sueldo Base", "Estado", "Fecha Registro"];
     const rows = filteredStaff.map((u) => [
       `"${u.name.replace(/"/g, '""')}"`,
       `"${u.email}"`,
       `"${u.dni || ""}"`,
       `"${ROLE_CONFIG[u.role]?.label || u.role}"`,
-      `"${u.branch || "QUEBRAVAZO!"}"`,
+      `"${u.branch || defaultBranchName}"`,
       `"${Number(u.base_salary || 0).toFixed(2)}"`,
       `"${u.is_active ? "Activo" : "Inactivo"}"`,
       `"${new Date(u.created_at).toLocaleDateString()}"`,
@@ -650,7 +701,7 @@ export default function AdminStaffPage() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `usuarios_quebravazo_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute("download", `usuarios_${tenantFileSlug}_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -665,13 +716,14 @@ export default function AdminStaffPage() {
       return;
     }
 
+    const tenantFileSlug = (user?.storeSlug || user?.restaurantName || "restaurante").toLowerCase().replace(/[^a-z0-9_-]/g, '_');
     const headers = ["Colaborador", "Email", "DNI", "Rol", "Sucursal", "Sueldo Base (PEN)"];
     const rows = activeStaff.map((u) => [
       `"${u.name.replace(/"/g, '""')}"`,
       `"${u.email}"`,
       `"${u.dni || ""}"`,
       `"${ROLE_CONFIG[u.role]?.label || u.role}"`,
-      `"${u.branch || "QUEBRAVAZO!"}"`,
+      `"${u.branch || defaultBranchName}"`,
       `"${Number(u.base_salary || 0).toFixed(2)}"`,
     ]);
 
@@ -682,7 +734,7 @@ export default function AdminStaffPage() {
     const encodedUri = encodeURI(csvContent);
     const link = document.createElement("a");
     link.setAttribute("href", encodedUri);
-    link.setAttribute("download", `nomina_quebravazo_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute("download", `nomina_${tenantFileSlug}_${new Date().toISOString().slice(0, 10)}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -867,11 +919,11 @@ export default function AdminStaffPage() {
             className="bg-stone-950/70 border border-stone-800 rounded-xl px-3 py-2 text-xs font-medium text-stone-300 focus:outline-none focus:border-amber-500/50 transition-colors"
           >
             <option value="all">Todos los roles</option>
-            <option value="owner">Propietario</option>
-            <option value="admin">Administrador</option>
-            <option value="cashier">Cajero</option>
-            <option value="staff">Mesero</option>
-            <option value="chef">Cocina</option>
+            {roleOptions.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_CONFIG[r as StaffRole]?.label || r}
+              </option>
+            ))}
           </select>
 
           {/* Sucursal Filter */}
@@ -976,7 +1028,7 @@ export default function AdminStaffPage() {
                       <td className="py-3.5 px-4">
                         <div className="flex items-center gap-1.5 text-stone-300 text-xs font-medium">
                           <Building2 size={13} className="text-stone-500 shrink-0" />
-                          <span>{user.branch || "QUEBRAVAZO!"}</span>
+                          <span>{user.branch || defaultBranchName}</span>
                         </div>
                       </td>
 
@@ -997,10 +1049,11 @@ export default function AdminStaffPage() {
 
                       {/* ACCIONES */}
                       <td className="py-3.5 px-4 text-right relative">
-                        <div className="relative inline-block text-left" ref={activeMenuId === user.id ? menuRef : null}>
+                        <div className="relative inline-block text-left" data-staff-menu={user.id}>
                           <button
+                            type="button"
                             onClick={() => setActiveMenuId(activeMenuId === user.id ? null : user.id)}
-                            className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 transition-colors"
+                            className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
                             title="Opciones de usuario"
                           >
                             <MoreVertical size={16} />
@@ -1010,16 +1063,18 @@ export default function AdminStaffPage() {
                           {activeMenuId === user.id && (
                             <div className="absolute right-0 mt-1 w-48 bg-stone-900 border border-stone-700/80 rounded-2xl shadow-2xl z-40 py-1.5 animate-in fade-in zoom-in-95 text-left">
                               <button
-                                onClick={() => handleOpenEditModal(user)}
-                                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:text-white hover:bg-stone-800 transition-colors"
+                                type="button"
+                                onClick={() => { setActiveMenuId(null); handleOpenEditModal(user); }}
+                                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
                               >
                                 <Edit2 size={14} className="text-amber-400" />
                                 <span>Editar usuario</span>
                               </button>
 
                               <button
-                                onClick={() => handleOpenPasswordModal(user)}
-                                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:text-white hover:bg-stone-800 transition-colors"
+                                type="button"
+                                onClick={() => { setActiveMenuId(null); handleOpenPasswordModal(user); }}
+                                className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
                               >
                                 <Key size={14} className="text-sky-400" />
                                 <span>Cambiar contraseña</span>
@@ -1027,8 +1082,9 @@ export default function AdminStaffPage() {
 
                               {!isSelf && (
                                 <button
-                                  onClick={() => handleToggleStatus(user)}
-                                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:text-white hover:bg-stone-800 transition-colors"
+                                  type="button"
+                                  onClick={() => { setActiveMenuId(null); handleToggleStatus(user); }}
+                                  className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-stone-200 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
                                 >
                                   {user.is_active ? (
                                     <>
@@ -1048,8 +1104,9 @@ export default function AdminStaffPage() {
                                 <>
                                   <div className="my-1 border-t border-stone-800" />
                                   <button
-                                    onClick={() => handleDeleteUser(user)}
-                                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors"
+                                    type="button"
+                                    onClick={() => { setActiveMenuId(null); handleDeleteUser(user); }}
+                                    className="w-full flex items-center gap-2.5 px-3.5 py-2 text-xs font-medium text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 transition-colors cursor-pointer"
                                   >
                                     <Trash2 size={14} />
                                     <span>Eliminar usuario</span>
@@ -1110,7 +1167,7 @@ export default function AdminStaffPage() {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1 shrink-0 relative" ref={activeMenuId === user.id ? menuRef : null}>
+                  <div className="flex items-center gap-1 shrink-0 relative" data-staff-menu={user.id}>
                     {user.is_active ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
@@ -1208,7 +1265,7 @@ export default function AdminStaffPage() {
 
                   <div className="flex items-center gap-1 text-stone-400 text-[11px] ml-auto">
                     <Building2 size={12} className="text-stone-500 shrink-0" />
-                    <span>{user.branch || "QUEBRAVAZO!"}</span>
+                    <span>{user.branch || defaultBranchName}</span>
                   </div>
                 </div>
 
@@ -1375,7 +1432,7 @@ export default function AdminStaffPage() {
                     type="text"
                     value={formData.branch}
                     onChange={(e) => setFormData({ ...formData, branch: e.target.value })}
-                    placeholder="QUEBRAVAZO!"
+                    placeholder={defaultBranchName}
                     className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-white text-sm focus:outline-none focus:border-amber-500/50"
                   />
                 </div>
@@ -1402,14 +1459,21 @@ export default function AdminStaffPage() {
 
               {/* --- COLLAPSIBLE PERMISSIONS ACCORDION (Matching Ventify Reference) --- */}
               <div className="space-y-3 mt-4">
-                <div className="flex items-center justify-between px-4 py-3 rounded-2xl bg-stone-950/60 border border-stone-800">
+                <div
+                  onClick={() => setIsPermissionsOpen(!isPermissionsOpen)}
+                  className="flex items-center justify-between px-4 py-3 rounded-2xl bg-stone-950/60 border border-stone-800 hover:border-stone-700/80 transition-colors cursor-pointer select-none"
+                >
                   <div className="flex items-center gap-2.5">
-                    <SlidersHorizontal size={15} className="text-stone-300" />
+                    <SlidersHorizontal size={15} className="text-amber-400" />
                     <span className="text-xs font-semibold text-white">Personalizar permisos</span>
+                    {isCustomizedPermissions && (
+                      <span className="text-[10px] bg-amber-500/15 text-amber-400 border border-amber-500/30 px-1.5 py-0.5 rounded-md font-medium">
+                        Personalizado
+                      </span>
+                    )}
                   </div>
                   <button
                     type="button"
-                    onClick={() => setIsPermissionsOpen(!isPermissionsOpen)}
                     className="text-xs text-stone-400 hover:text-white transition-colors cursor-pointer font-medium"
                   >
                     {isPermissionsOpen ? "Ocultar" : "Mostrar"}
@@ -1420,7 +1484,7 @@ export default function AdminStaffPage() {
                 {isPermissionsOpen && (
                   <div className="space-y-3 pt-1 animate-in fade-in duration-200">
                     {/* Header info & Reset button */}
-                    <div className="flex items-start justify-between gap-4 px-1">
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 px-1 pb-1">
                       <div className="space-y-1">
                         <div className="flex items-center gap-1.5 text-xs font-semibold text-white">
                           <Shield size={14} className="text-stone-300" />
@@ -1434,15 +1498,28 @@ export default function AdminStaffPage() {
                           vienen del rol base. Puedes agregar o quitar permisos individualmente.
                         </p>
                       </div>
-                      {isCustomizedPermissions && (
+                      <div className="flex items-center gap-3 shrink-0 self-end sm:self-start">
                         <button
                           type="button"
-                          onClick={handleResetToRolePermissions}
-                          className="text-[11px] text-orange-400 hover:text-orange-300 hover:underline shrink-0 font-medium cursor-pointer"
+                          onClick={() => {
+                            const anyOpen = Object.values(openCategories).some(Boolean);
+                            if (anyOpen) handleCollapseAllCategories();
+                            else handleExpandAllCategories();
+                          }}
+                          className="text-[11px] text-stone-400 hover:text-white transition-colors cursor-pointer"
                         >
-                          Restablecer por defecto
+                          {Object.values(openCategories).some(Boolean) ? "Colapsar todo" : "Expandir todo"}
                         </button>
-                      )}
+                        {isCustomizedPermissions && (
+                          <button
+                            type="button"
+                            onClick={handleResetToRolePermissions}
+                            className="text-[11px] text-orange-400 hover:text-orange-300 hover:underline font-medium cursor-pointer"
+                          >
+                            Restablecer por defecto
+                          </button>
+                        )}
+                      </div>
                     </div>
 
                     {/* Accordion List Container */}
@@ -1453,28 +1530,43 @@ export default function AdminStaffPage() {
                         const activeCount = perms.filter((p) => formData.permissions.includes(p.id)).length;
                         const totalCount = perms.length;
                         const isOpen = !!openCategories[cat];
+                        const isAllSelected = activeCount === totalCount && totalCount > 0;
 
                         return (
                           <div key={cat} className="transition-colors">
                             {/* Accordion Category Row */}
-                            <button
-                              type="button"
-                              onClick={() => toggleCategory(cat)}
-                              className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-stone-800/40 transition-colors cursor-pointer select-none"
-                            >
-                              <span className="text-xs font-semibold text-stone-200">{cat}</span>
-                              <div className="flex items-center gap-2">
-                                <span className="text-xs text-stone-400 font-mono">
-                                  {activeCount}/{totalCount}
-                                </span>
+                            <div className="w-full px-4 py-3 flex items-center justify-between text-left hover:bg-stone-800/40 transition-colors select-none">
+                              <button
+                                type="button"
+                                onClick={() => toggleCategory(cat)}
+                                className="flex items-center gap-2 flex-1 text-left cursor-pointer"
+                              >
+                                <span className="text-xs font-semibold text-stone-200">{cat}</span>
                                 <ChevronDown
-                                  size={15}
+                                  size={14}
                                   className={`text-stone-400 transition-transform duration-200 ${
                                     isOpen ? "rotate-180" : ""
                                   }`}
                                 />
+                              </button>
+                              <div className="flex items-center gap-2.5">
+                                <span className="text-xs text-stone-400 font-mono">
+                                  {activeCount}/{totalCount}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    if (isAllSelected) handleDeselectAllCategory(cat);
+                                    else handleSelectAllCategory(cat);
+                                  }}
+                                  className="text-[10px] font-semibold text-stone-400 hover:text-amber-400 transition-colors px-1.5 py-0.5 rounded bg-stone-800/60 hover:bg-stone-800 cursor-pointer"
+                                  title={isAllSelected ? "Deseleccionar todos de esta categoría" : "Seleccionar todos de esta categoría"}
+                                >
+                                  {isAllSelected ? "Quitar todos" : "Todos"}
+                                </button>
                               </div>
-                            </button>
+                            </div>
 
                             {/* Accordion Category Items */}
                             {isOpen && (
@@ -1615,7 +1707,7 @@ export default function AdminStaffPage() {
                           <div>
                             <span className="text-xs font-semibold text-white block">{member.name}</span>
                             <span className="text-[11px] text-stone-500">
-                              {ROLE_CONFIG[member.role]?.label || member.role} • {member.branch || "QUEBRAVAZO!"}
+                              {ROLE_CONFIG[member.role]?.label || member.role} • {member.branch || defaultBranchName}
                             </span>
                           </div>
                         </div>

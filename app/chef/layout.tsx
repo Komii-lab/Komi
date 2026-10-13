@@ -38,6 +38,45 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
   const [cocinaOpen, setCocinaOpen] = useState(true);
   const [menuOpen, setMenuOpen] = useState(true);
 
+  // Sincronizar permisos en tiempo real si el administrador o dueño los modificó
+  useEffect(() => {
+    if (!user) return;
+    const syncPermissions = () => {
+      fetch("/api/admin/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: user.email, dni: (user as any).dni }),
+      })
+        .then((r) => r.json())
+        .then((res) => {
+          if (res.user?.permissions && user) {
+            const freshPerms = res.user.permissions;
+            const currentPerms = user.permissions || [];
+            if (JSON.stringify(freshPerms) !== JSON.stringify(currentPerms)) {
+              useAuthStore.getState().setUser({ ...user, permissions: freshPerms });
+            }
+          }
+        })
+        .catch(() => {});
+    };
+
+    syncPermissions();
+    window.addEventListener("focus", syncPermissions);
+    window.addEventListener("komi_permissions_updated", syncPermissions);
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === "komi_permissions_updated_at") {
+        syncPermissions();
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+
+    return () => {
+      window.removeEventListener("focus", syncPermissions);
+      window.removeEventListener("komi_permissions_updated", syncPermissions);
+      window.removeEventListener("storage", handleStorage);
+    };
+  }, [user?.email, (user as any)?.dni]);
+
   // Verificar si el negocio tiene permiso para Tienda Online / Carta Digital
   useEffect(() => {
     let isMounted = true;
@@ -157,6 +196,20 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
     return "Personal Cocina";
   };
 
+  const FUNCTIONAL_TAB_MAP: Record<string, string[]> = {
+    "tab.kds": ["kds.view", "kds.update_status"],
+    "tab.despachos": ["kds.dispatch.view"],
+    "tab.menu_dia": ["chef.menu_dia.manage"],
+    "tab.products": ["menu.manage", "menu.view", "menu.delete", "chef.stock.toggle"],
+  };
+
+  const canAccess = (perm: string) => {
+    if (!user) return false;
+    if (user.role === "owner" || user.role === "admin" || user.role === "superadmin") return true;
+    if (!user.permissions || user.permissions.length === 0) return true;
+    return user.permissions.includes(perm);
+  };
+
   return (
     <div className="fixed inset-0 h-screen h-[100dvh] w-screen bg-stone-950 flex overflow-hidden select-none z-30">
       {/* Overlay Móvil */}
@@ -267,142 +320,154 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
         {/* Navegación Principal del Cocinero */}
         <nav className={`flex-1 py-3 space-y-1.5 overflow-y-auto overflow-x-hidden no-scrollbar ${effectivelyCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
           {/* 1. SECCIÓN COCINA (KDS + Historial de Despachos) */}
-          <div className={effectivelyCollapsed ? "w-full flex justify-center" : "w-full"}>
-            <button
-              type="button"
-              onClick={() => {
-                if (effectivelyCollapsed) {
-                  setIsCollapsed(false);
-                  setCocinaOpen(true);
-                } else {
-                  setCocinaOpen(!cocinaOpen);
-                }
-              }}
-              title="Cocina (KDS, Despachos)"
-              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
-                isCocinaSection
-                  ? "bg-orange-500/15 text-orange-400 border border-orange-500/30 font-bold"
-                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-            >
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                isCocinaSection ? "bg-orange-500/20 text-orange-400" : "text-stone-400"
-              }`}>
-                <CookingPot size={19} />
-              </div>
-              {!effectivelyCollapsed && (
-                <>
-                  <span className="flex-1 text-left">Cocina</span>
-                  <ChevronDown
-                    size={15}
-                    className={`transition-transform duration-200 text-stone-400 ${
-                      cocinaOpen ? "rotate-0" : "-rotate-90"
-                    }`}
-                  />
-                </>
+          {(canAccess("tab.kds") || canAccess("tab.despachos")) && (
+            <div className={effectivelyCollapsed ? "w-full flex justify-center" : "w-full"}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (effectivelyCollapsed) {
+                    setIsCollapsed(false);
+                    setCocinaOpen(true);
+                  } else {
+                    setCocinaOpen(!cocinaOpen);
+                  }
+                }}
+                title="Cocina (KDS, Despachos)"
+                className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                  isCocinaSection
+                    ? "bg-orange-500/15 text-orange-400 border border-orange-500/30 font-bold"
+                    : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+                } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+              >
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  isCocinaSection ? "bg-orange-500/20 text-orange-400" : "text-stone-400"
+                }`}>
+                  <CookingPot size={19} />
+                </div>
+                {!effectivelyCollapsed && (
+                  <>
+                    <span className="flex-1 text-left">Cocina</span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 text-stone-400 ${
+                        cocinaOpen ? "rotate-0" : "-rotate-90"
+                      }`}
+                    />
+                  </>
+                )}
+              </button>
+
+              {/* Submenú de Cocina */}
+              {!effectivelyCollapsed && cocinaOpen && (
+                <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  {canAccess("tab.kds") && (
+                    <Link
+                      href="/chef"
+                      onClick={() => setSidebarOpen(false)}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isKdsActive
+                          ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <CookingPot size={14} className={isKdsActive ? "text-orange-400" : "text-stone-500"} />
+                      <span>Comandas en Vivo (KDS)</span>
+                    </Link>
+                  )}
+
+                  {canAccess("tab.despachos") && (
+                    <Link
+                      href="/chef/despachos"
+                      onClick={() => setSidebarOpen(false)}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isDespachosActive
+                          ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <ClipboardCheck size={14} className={isDespachosActive ? "text-orange-400" : "text-stone-500"} />
+                      <span>Historial de Despachos</span>
+                    </Link>
+                  )}
+                </div>
               )}
-            </button>
-
-            {/* Submenú de Cocina */}
-            {!effectivelyCollapsed && cocinaOpen && (
-              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                <Link
-                  href="/chef"
-                  onClick={() => setSidebarOpen(false)}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isKdsActive
-                      ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <CookingPot size={14} className={isKdsActive ? "text-orange-400" : "text-stone-500"} />
-                  <span>Comandas en Vivo (KDS)</span>
-                </Link>
-
-                <Link
-                  href="/chef/despachos"
-                  onClick={() => setSidebarOpen(false)}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isDespachosActive
-                      ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <ClipboardCheck size={14} className={isDespachosActive ? "text-orange-400" : "text-stone-500"} />
-                  <span>Historial de Despachos</span>
-                </Link>
-              </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* 2. SECCIÓN CARTA & COCINA (Menú del Día, Disponibilidad/Carta) */}
-          <div className={effectivelyCollapsed ? "w-full flex justify-center" : "w-full"}>
-            <button
-              type="button"
-              onClick={() => {
-                if (effectivelyCollapsed) {
-                  setIsCollapsed(false);
-                  setMenuOpen(true);
-                } else {
-                  setMenuOpen(!menuOpen);
-                }
-              }}
-              title="Carta & Cocina"
-              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
-                isMenuSection
-                  ? "bg-orange-500/15 text-orange-400 border border-orange-500/30 font-bold"
-                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
-              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-            >
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-                isMenuSection ? "bg-orange-500/20 text-orange-400" : "text-stone-400"
-              }`}>
-                <BookOpen size={19} />
-              </div>
-              {!effectivelyCollapsed && (
-                <>
-                  <span className="flex-1 text-left">Carta & Cocina</span>
-                  <ChevronDown
-                    size={15}
-                    className={`transition-transform duration-200 text-stone-400 ${
-                      menuOpen ? "rotate-0" : "-rotate-90"
-                    }`}
-                  />
-                </>
+          {(canAccess("tab.menu_dia") || canAccess("tab.products")) && (
+            <div className={effectivelyCollapsed ? "w-full flex justify-center" : "w-full"}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (effectivelyCollapsed) {
+                    setIsCollapsed(false);
+                    setMenuOpen(true);
+                  } else {
+                    setMenuOpen(!menuOpen);
+                  }
+                }}
+                title="Carta & Cocina"
+                className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all cursor-pointer ${
+                  isMenuSection
+                    ? "bg-orange-500/15 text-orange-400 border border-orange-500/30 font-bold"
+                    : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+                } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+              >
+                <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+                  isMenuSection ? "bg-orange-500/20 text-orange-400" : "text-stone-400"
+                }`}>
+                  <BookOpen size={19} />
+                </div>
+                {!effectivelyCollapsed && (
+                  <>
+                    <span className="flex-1 text-left">Carta & Cocina</span>
+                    <ChevronDown
+                      size={15}
+                      className={`transition-transform duration-200 text-stone-400 ${
+                        menuOpen ? "rotate-0" : "-rotate-90"
+                      }`}
+                    />
+                  </>
+                )}
+              </button>
+
+              {/* Submenú de Carta & Cocina */}
+              {!effectivelyCollapsed && menuOpen && (
+                <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
+                  {canAccess("tab.menu_dia") && (
+                    <Link
+                      href="/chef/menu-dia"
+                      onClick={() => setSidebarOpen(false)}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isDailyMenuActive
+                          ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <Calendar size={14} className={isDailyMenuActive ? "text-orange-400" : "text-stone-500"} />
+                      <span>Menú del Día (Porciones)</span>
+                    </Link>
+                  )}
+
+                  {canAccess("tab.products") && (
+                    <Link
+                      href="/chef/carta"
+                      onClick={() => setSidebarOpen(false)}
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isCartaActive
+                          ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <BookOpen size={14} className={isCartaActive ? "text-orange-400" : "text-stone-500"} />
+                      <span>Disponibilidad / Carta</span>
+                    </Link>
+                  )}
+                </div>
               )}
-            </button>
-
-            {/* Submenú de Carta & Cocina */}
-            {!effectivelyCollapsed && menuOpen && (
-              <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                <Link
-                  href="/chef/menu-dia"
-                  onClick={() => setSidebarOpen(false)}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isDailyMenuActive
-                      ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <Calendar size={14} className={isDailyMenuActive ? "text-orange-400" : "text-stone-500"} />
-                  <span>Menú del Día (Porciones)</span>
-                </Link>
-
-                <Link
-                  href="/chef/carta"
-                  onClick={() => setSidebarOpen(false)}
-                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                    isCartaActive
-                      ? "bg-orange-500/15 text-orange-400 font-bold border border-orange-500/20"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
-                >
-                  <BookOpen size={14} className={isCartaActive ? "text-orange-400" : "text-stone-500"} />
-                  <span>Disponibilidad / Carta</span>
-                </Link>
-              </div>
-            )}
-          </div>
+            </div>
+          )}
 
           {/* Enlace rápido: Ver Carta Online (Solo si el negocio tiene habilitado el módulo) */}
           {hasOnlineStore && (
