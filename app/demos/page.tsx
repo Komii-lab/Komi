@@ -100,10 +100,10 @@ const DEVICES: { key: DeviceKey; label: string; icon: React.ElementType }[] = [
 ];
 
 const BUSINESS_OPTIONS: { key: BusinessType; label: string; plan: string; icon: string; sub: string }[] = [
-  { key: "sangucheria", label: "Sanguchería & Burgers", plan: "Starter S/79", icon: "🥪", sub: "El Bajonero" },
-  { key: "cevicheria", label: "Cevichería & Restobar", plan: "Pro S/149", icon: "🐟", sub: "El Arrecife Marino" },
-  { key: "criollo", label: "Caldos, Criollo & Broaster", plan: "Pro S/149", icon: "🍲", sub: "El Rincón de la Gallina" },
-  { key: "restobar", label: "Restobar & Grill", plan: "Pro S/149", icon: "🍸", sub: "¡Qué Bravazo!" },
+  { key: "sangucheria", label: "Sanguchería y Burgers", plan: "Starter S/79", icon: "SANGUCHE", sub: "El Bajonero" },
+  { key: "cevicheria", label: "Cevichería y Restobar", plan: "Pro S/149", icon: "CEVICHE", sub: "El Arrecife Marino" },
+  { key: "criollo", label: "Caldos, Criollo y Broaster", plan: "Pro S/149", icon: "CRIOLLO", sub: "El Rincón de la Gallina" },
+  { key: "restobar", label: "Restobar y Grill", plan: "Pro S/149", icon: "RESTOBAR", sub: "¡Qué Bravazo!" },
 ];
 
 // ---------------------------------------------------------------------------
@@ -353,6 +353,7 @@ function DeviceModal({
   }, [isOpen, onClose]);
 
   const winWidth = useWindowWidth();
+  if (!isOpen) return null;
   const maxAvailableModalW = Math.max(260, winWidth - 36);
 
   // Each device: screenW/H = the modal's visible screen area, naturalW = what content renders at
@@ -414,10 +415,12 @@ function DeviceModal({
               Empezar Gratis
             </Link>
             <button
+              type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-stone-800 hover:bg-stone-700 flex items-center justify-center text-stone-300 hover:text-white transition-colors"
+              aria-label="Cerrar modal de demo"
+              className="w-9 h-9 rounded-full bg-stone-800 hover:bg-red-500/20 hover:text-red-400 border border-stone-700 flex items-center justify-center text-stone-200 transition-colors cursor-pointer"
             >
-              <X className="w-4 h-4" />
+              <X className="w-5 h-5" />
             </button>
           </div>
         </div>
@@ -473,7 +476,13 @@ function DeviceModal({
           </div>
         )}
 
-        <p className="text-stone-600 text-xs">ESC o clic fuera para cerrar</p>
+        <button
+          type="button"
+          onClick={onClose}
+          className="text-stone-400 hover:text-white text-xs underline cursor-pointer py-1"
+        >
+          Cerrar vista ampliada (o presiona ESC)
+        </button>
       </div>
     </div>
   );
@@ -654,7 +663,9 @@ function DemosPageContent() {
                         : "border-stone-800 bg-stone-950/40 text-stone-400 hover:border-stone-700 hover:text-stone-200"
                     }`}
                   >
-                    <span className="text-lg shrink-0">{b.icon}</span>
+                    <div className="w-8 h-8 rounded-lg bg-orange-500/10 flex items-center justify-center shrink-0 text-orange-400">
+                      <UtensilsCrossed className="w-4 h-4" />
+                    </div>
                     <div className="min-w-0">
                       <p className="truncate font-semibold text-xs">{b.sub}</p>
                       <p className="text-[10px] text-stone-400 truncate">{b.plan}</p>
@@ -727,7 +738,7 @@ function DemosPageContent() {
               {/* Disclaimer */}
               <div className="bg-stone-900/60 border border-stone-800 rounded-xl p-4">
                 <p className="text-stone-400 text-xs leading-relaxed">
-                  <span className="block text-stone-300 font-semibold text-sm mb-1">ℹ️ Datos de ejemplo</span>
+                  <span className="block text-stone-300 font-semibold text-sm mb-1">Datos de ejemplo</span>
                   Todos los datos mostrados son ficticios y sólo tienen fines demostrativos.
                   La demo es completamente interactiva — prueba hacer clic en los elementos.
                 </p>

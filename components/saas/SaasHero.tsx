@@ -90,12 +90,12 @@ export default function SaasHero() {
       {/* Grid sutil de fondo con máscara radial */}
       <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff05_1px,transparent_1px),linear-gradient(to_bottom,#ffffff05_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] -z-10 pointer-events-none" />
 
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* COMPOSICIÓN HERO SUPERIOR EN 2 COLUMNAS (GRID 5.5 / 6.5 o 6 / 6) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+      <div className="max-w-7xl 2xl:max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
+        {/* COMPOSICIÓN HERO SUPERIOR EN 2 COLUMNAS (ALTO APROVECHAMIENTO DE ANCHO) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 xl:gap-12 items-center">
           
-          {/* COLUMNA IZQUIERDA: COPYWRITING DE ALTO IMPACTO (5 COLUMNAS EN LG) */}
-          <div className="lg:col-span-5 xl:col-span-5 flex flex-col justify-center space-y-6 text-left">
+          {/* COLUMNA IZQUIERDA: COPYWRITING DE ALTO IMPACTO (6 COLUMNAS EN LG) */}
+          <div className="lg:col-span-6 flex flex-col justify-center space-y-6 text-left">
             {/* Tag superior */}
             <span className="inline-flex items-center gap-2 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-orange-400 bg-orange-950/40 border border-orange-500/20 rounded-full w-fit">
               <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
@@ -154,11 +154,11 @@ export default function SaasHero() {
               </Link>
 
               <a
-                href="#simulador"
+                href="#precios"
                 className="flex items-center justify-center gap-2.5 bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 rounded-xl px-6 py-3.5 font-medium transition-all"
               >
-                <Play className="w-4 h-4 text-orange-400 fill-orange-400" />
-                <span>Explorar Demos</span>
+                <span>Ver Precios</span>
+                <ArrowRight className="w-4 h-4 text-orange-400" />
               </a>
             </div>
 
@@ -179,8 +179,8 @@ export default function SaasHero() {
             </div>
           </div>
 
-          {/* COLUMNA DERECHA: VENTANA FLOTANTE DE CRISTAL (7 COLUMNAS EN LG) */}
-          <div className="lg:col-span-7 xl:col-span-7 relative mt-4 lg:mt-0">
+          {/* COLUMNA DERECHA: VENTANA FLOTANTE DE CRISTAL (6 COLUMNAS EN LG) */}
+          <div className="lg:col-span-6 xl:col-span-6 relative mt-4 lg:mt-0">
             {/* Halo de luz naranja difuso con desenfoque alto (blur-[120px]) y opacidad suave (15-20%) para profundidad */}
             <div className="pointer-events-none absolute -inset-6 sm:-inset-10 bg-orange-500/20 blur-[120px] rounded-full -z-10" />
             <div className="pointer-events-none absolute -inset-4 sm:-inset-6 bg-gradient-to-tr from-orange-600/20 via-amber-500/15 to-orange-500/10 blur-3xl rounded-3xl -z-10" />
@@ -313,7 +313,7 @@ export default function SaasHero() {
                   }`}
                 >
                   <span className="text-[10px] font-mono text-neutral-400">03</span>
-                  <p className="text-xs font-semibold text-white">Despacho y Caja</p>
+                  <p className="text-xs font-semibold text-white">Despacho</p>
                 </button>
               </div>
             </div>
@@ -321,7 +321,7 @@ export default function SaasHero() {
         </div>
 
         {/* 4. BARRA DE MÉTRICAS (STATS) ABIERTA Y MINIMALISTA */}
-        <div className="mt-14 pt-8 border-t border-neutral-900 grid grid-cols-2 sm:grid-cols-4 gap-6 text-left">
+        <div className="mt-14 pt-8 border-t border-neutral-900 grid grid-cols-2 sm:grid-cols-4 gap-6 text-left max-w-7xl mx-auto">
           <div>
             <p className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">2 seg</p>
             <p className="text-xs text-neutral-400 mt-1">Comanda en cocina al instante</p>
@@ -441,9 +441,9 @@ export default function SaasHero() {
                 </span>
                 <Link
                   href={
-                    activeTab === 'waiter' ? '/waiter' :
-                    activeTab === 'chef' ? '/chef' :
-                    activeTab === 'menu' ? '/t/quebravazo' : '/admin'
+                    activeTab === 'waiter' ? '/demos?role=waiter' :
+                    activeTab === 'chef' ? '/demos?role=chef' :
+                    activeTab === 'menu' ? '/demos?role=store' : '/demos?role=admin'
                   }
                   className="text-xs font-semibold text-orange-400 hover:text-orange-300 flex items-center gap-1 hover:underline shrink-0"
                 >
@@ -483,7 +483,7 @@ export default function SaasHero() {
                   </ul>
                   <div className="pt-2">
                     <Link
-                      href="/waiter"
+                      href="/demos?role=waiter"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-semibold text-sm shadow-md transition-colors"
                     >
                       <span>Probar Demo de Mesero en Vivo</span>
@@ -551,7 +551,7 @@ export default function SaasHero() {
                   </ul>
                   <div className="pt-2">
                     <Link
-                      href="/chef"
+                      href="/demos?role=chef"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm shadow-md transition-colors"
                     >
                       <span>Probar Demo de Cocina KDS en Vivo</span>
@@ -718,7 +718,7 @@ export default function SaasHero() {
                   </ul>
                   <div className="pt-2">
                     <Link
-                      href="/admin"
+                      href="/demos?role=admin"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-sm shadow-md transition-colors"
                     >
                       <span>Probar Demo de Dueño en Vivo</span>

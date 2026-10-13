@@ -377,16 +377,16 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
           {/* Módulos Habilitados por Permisos */}
           {canAccess("tab.pos") && (
             <Link
-              href="/admin/pos"
+              href="/waiter/pos"
               onClick={() => setSidebarOpen(false)}
               title="Punto de Venta (POS)"
               className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
-                pathname.startsWith("/admin/pos")
+                pathname.startsWith("/waiter/pos")
                   ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
                   : "text-stone-400 hover:text-white hover:bg-stone-800/50"
               } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
             >
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${pathname.startsWith("/admin/pos") ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${pathname.startsWith("/waiter/pos") ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
                 <Calculator size={19} />
               </div>
               {!effectivelyCollapsed && <span>Punto de Venta (POS)</span>}
@@ -395,34 +395,34 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
 
           {canAccess("tab.caja") && (
             <Link
-              href="/admin/caja"
+              href="/waiter/caja"
               onClick={() => setSidebarOpen(false)}
-              title="Caja & Arqueo"
+              title="Caja y Arqueo"
               className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
-                pathname.startsWith("/admin/caja")
+                pathname.startsWith("/waiter/caja")
                   ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
                   : "text-stone-400 hover:text-white hover:bg-stone-800/50"
               } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
             >
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${pathname.startsWith("/admin/caja") ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${pathname.startsWith("/waiter/caja") ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
                 <Coins size={19} />
               </div>
-              {!effectivelyCollapsed && <span>Caja & Arqueo</span>}
+              {!effectivelyCollapsed && <span>Caja y Arqueo</span>}
             </Link>
           )}
 
           {canAccess("tab.kds") && (
             <Link
-              href="/admin/kds"
+              href="/waiter/kds"
               onClick={() => setSidebarOpen(false)}
               title="Cocina (KDS)"
               className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
-                pathname.startsWith("/admin/kds")
+                pathname.startsWith("/waiter/kds")
                   ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
                   : "text-stone-400 hover:text-white hover:bg-stone-800/50"
               } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
             >
-              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${pathname.startsWith("/admin/kds") ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${pathname.startsWith("/waiter/kds") ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
                 <Flame size={19} />
               </div>
               {!effectivelyCollapsed && <span>Cocina (KDS)</span>}

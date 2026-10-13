@@ -67,8 +67,8 @@ export default function SaasFooter() {
                 </Link>
               </li>
               <li>
-                <Link href="/delivery" className="hover:text-orange-400 transition-colors">
-                  Tienda Delivery Cliente
+                <Link href="/restaurantes" className="hover:text-orange-400 transition-colors">
+                  Tiendas Delivery Clientes
                 </Link>
               </li>
             </ul>

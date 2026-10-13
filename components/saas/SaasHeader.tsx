@@ -223,8 +223,32 @@ export default function SaasHeader() {
 
       {/* Menú Móvil Desplegable */}
       {mobileMenuOpen && (
-        <div className="relative z-50 md:hidden bg-neutral-950/98 backdrop-blur-2xl border-b border-neutral-800 px-4 pt-3 pb-8 space-y-4 max-h-[calc(100dvh-5rem)] overflow-y-auto shadow-2xl animate-in slide-in-from-top-2 duration-200">
-          <div className="grid grid-cols-1 gap-2 pt-2">
+        <div className="fixed inset-x-0 top-0 z-50 md:hidden bg-neutral-950/98 backdrop-blur-2xl border-b border-neutral-800 px-4 pt-4 pb-8 space-y-4 max-h-[100dvh] overflow-y-auto shadow-2xl animate-in slide-in-from-top-2 duration-200">
+          {/* Header dentro del menú móvil con botón de cierre garantizado */}
+          <div className="flex items-center justify-between pb-3 border-b border-neutral-800">
+            <div className="flex items-center gap-2.5">
+              <div className="relative w-8 h-8 rounded-full overflow-hidden bg-white border border-orange-500/30 shrink-0">
+                <Image
+                  src="/logokomi.png"
+                  alt="Komi"
+                  fill
+                  className="object-cover scale-[1.2] object-center"
+                  unoptimized
+                />
+              </div>
+              <span className="font-bold text-white text-base tracking-tight">KOMI.COM</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="p-2 rounded-xl bg-neutral-900 border border-neutral-800 text-neutral-300 hover:text-white hover:bg-neutral-800 cursor-pointer transition-colors"
+              aria-label="Cerrar menú"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-1 pt-1">
             <a
               href="#modulos"
               onClick={() => setMobileMenuOpen(false)}

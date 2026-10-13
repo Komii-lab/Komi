@@ -23,6 +23,8 @@ export interface SaaSAccount {
   branchesCount: number;
   has_online_store?: boolean;
   has_billing_permission?: boolean;
+  logo_url?: string;
+  banner_url?: string;
 }
 
 export interface SaaSUser {
@@ -1001,6 +1003,8 @@ class SuperAdminService {
             branchesCount: 1,
             has_online_store: hasOnlineStore,
             has_billing_permission: hasBillingPermission,
+            logo_url: r.logo_url || (isQueBravazo ? '/logokomi.png' : ''),
+            banner_url: r.banner_url || (isQueBravazo ? '/Fondo restaurante.png' : ''),
           };
         });
 

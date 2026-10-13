@@ -33,7 +33,8 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
                    pathname === '/login' || 
                    pathname === '/register' ||
                    pathname?.startsWith('/delivery/checkout') ||
-                   pathname?.startsWith('/demos');
+                   pathname?.startsWith('/demos') ||
+                   pathname?.startsWith('/restaurantes');
 
   return (
     <>
