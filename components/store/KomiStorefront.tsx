@@ -639,9 +639,13 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
           .join(" | "),
       };
 
-      const res = await fetch("/api/orders", {
+      const targetSlug = slug || storeConfig.slug || "quebravazo";
+      const res = await fetch(`/api/orders?slug=${encodeURIComponent(targetSlug)}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-restaurant-id": targetSlug,
+        },
         body: JSON.stringify(orderPayload),
       });
 

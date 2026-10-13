@@ -226,7 +226,7 @@ export interface ActiveOrder {
   waiter_id: string;
   waiter_name: string;
   table_number: string | null;
-  order_type: "mesa" | "llevar";
+  order_type: "mesa" | "llevar" | "delivery";
   items: Array<{
     product_id: string;
     title: string;
@@ -242,6 +242,8 @@ export interface ActiveOrder {
   payment_method?: string | null;
   created_at: string;
   customer_name?: string;
+  customer_phone?: string;
+  notes?: string;
 }
 
 export type DocumentType = "NTV" | "BOLETA" | "FACTURA";
@@ -286,7 +288,7 @@ export default function TableOrderSection() {
   }, [tenantTarget, fetchShiftStatus]);
 
   // Selected Target
-  const [orderType, setOrderType] = useState<"mesa" | "llevar">("mesa");
+  const [orderType, setOrderType] = useState<"mesa" | "llevar" | "delivery">("mesa");
   const [selectedTable, setSelectedTable] = useState<string>("1");
   const [customerName, setCustomerName] = useState<string>("");
 
@@ -730,13 +732,33 @@ export default function TableOrderSection() {
         (o) => o.payment_status !== "paid" && o.status !== "cancelled"
       );
 
-      // Detección en tiempo real si cocina marcó una comanda como LISTO ("served")
+      // Detección en tiempo real:
+      // 1. Si ingresó un NUEVO pedido (por ejemplo, desde la tienda online por WhatsApp o mesa remota)
+      // 2. Si cocina marcó una comanda como LISTO ("served")
       if (!isFirstWaiterLoadRef.current) {
         current.forEach((o) => {
           const prevStatus = prevOrdersStatusMapRef.current.get(o.id);
-          // Si pasó a served (Listo para servir) y antes no lo estaba
-          if (o.status === "served" && prevStatus && prevStatus !== "served") {
-            const tableStr = o.order_type === "mesa" ? `Mesa ${o.table_number || "?"}` : "Para Llevar";
+          
+          // Nuevo pedido entrante
+          if (prevStatus === undefined) {
+            const isDelivery = o.order_type === "delivery";
+            const isTakeaway = o.order_type === "llevar";
+            const orderLabel = isDelivery
+              ? "Delivery Web"
+              : isTakeaway
+              ? "Pedido Para Llevar"
+              : `Mesa ${o.table_number || "?"}`;
+
+            notify({
+              type: "new_order",
+              title: `¡Nuevo Pedido! ${orderLabel}`,
+              subtitle: `${o.customer_name || "Cliente"} • Total S/${o.total.toFixed(2)} (${o.items.length} platos)`,
+              tableNumber: o.table_number,
+              orderType: o.order_type,
+            });
+          } else if (o.status === "served" && prevStatus !== "served") {
+            // Plato terminado en cocina
+            const tableStr = o.order_type === "mesa" ? `Mesa ${o.table_number || "?"}` : (o.order_type === "delivery" ? "Delivery Web" : "Para Llevar");
             notify({
               type: "order_ready",
               title: `¡Platos Listos! ${tableStr}`,
@@ -794,9 +816,9 @@ export default function TableOrderSection() {
     return map;
   }, [activeOrders]);
 
-  // Active Takeaway orders
+  // Active Takeaway & Delivery orders
   const activeTakeaways = useMemo(() => {
-    return activeOrders.filter((o) => o.order_type === "llevar");
+    return activeOrders.filter((o) => o.order_type === "llevar" || o.order_type === "delivery");
   }, [activeOrders]);
 
   // Products
@@ -1394,6 +1416,9 @@ export default function TableOrderSection() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {activeTakeaways.map((ord) => {
                     const isReady = ord.status === "served";
+                    const isDelivery = ord.order_type === "delivery";
+                    const isOnlineStore = ord.table_number === "Delivery Web" || ord.table_number === "Retiro Web" || isDelivery;
+
                     return (
                       <div
                         key={ord.id}
@@ -1401,23 +1426,41 @@ export default function TableOrderSection() {
                         className={`p-4 rounded-2xl flex items-center justify-between transition-all cursor-pointer group shadow-sm ${
                           isReady
                             ? "bg-emerald-950/40 border-2 border-emerald-500/80 hover:border-emerald-400 ring-1 ring-emerald-500/30 shadow-emerald-500/10"
+                            : isDelivery
+                            ? "bg-stone-900 border border-sky-500/40 hover:border-sky-400"
                             : "bg-stone-900 border border-amber-500/30 hover:border-amber-500"
                         }`}
                       >
                         <div>
-                          <div className="flex items-center gap-2">
+                          <div className="flex items-center gap-2 flex-wrap">
                             <span className={`text-sm font-bold transition-colors ${
-                              isReady ? "text-emerald-300 group-hover:text-emerald-200" : "text-white group-hover:text-amber-400"
-                            }`}>
-                              {ord.customer_name || "Cliente Llevar"}
-                            </span>
-                            <span className={`px-2 py-0.5 text-[10px] font-bold rounded-lg border ${
                               isReady
-                                ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
-                                : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                                ? "text-emerald-300 group-hover:text-emerald-200"
+                                : isDelivery
+                                ? "text-sky-300 group-hover:text-sky-200"
+                                : "text-white group-hover:text-amber-400"
                             }`}>
+                              {ord.customer_name || (isDelivery ? "Cliente Delivery" : "Cliente Llevar")}
+                            </span>
+
+                            {isDelivery ? (
+                              <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg border bg-sky-500/15 text-sky-300 border-sky-500/30">
+                                🛵 Delivery Web
+                              </span>
+                            ) : isOnlineStore ? (
+                              <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg border bg-amber-500/15 text-amber-300 border-amber-500/30">
+                                🏪 Recojo en Local
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg border bg-amber-500/10 text-amber-400 border-amber-500/20">
+                                Para Llevar
+                              </span>
+                            )}
+
+                            <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg border bg-stone-800 text-stone-300 border-stone-700">
                               {ord.items.length} platos
                             </span>
+
                             {isReady && (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black border border-emerald-400 animate-pulse shadow-md shadow-emerald-500/20">
                                 <span className="w-1.5 h-1.5 rounded-full bg-black" />
@@ -1825,6 +1868,9 @@ export default function TableOrderSection() {
                   <div className="space-y-2 overflow-y-auto no-scrollbar max-h-[320px] flex-1">
                     {activeTakeaways.map((ord) => {
                       const isReady = ord.status === "served";
+                      const isDelivery = ord.order_type === "delivery";
+                      const isOnlineStore = ord.table_number === "Delivery Web" || ord.table_number === "Retiro Web" || isDelivery;
+
                       return (
                         <div
                           key={ord.id}
@@ -1832,23 +1878,41 @@ export default function TableOrderSection() {
                           className={`p-3 rounded-2xl flex items-center justify-between transition-all cursor-pointer group shadow-sm ${
                             isReady
                               ? "bg-emerald-950/40 border-2 border-emerald-500/80 hover:border-emerald-400 ring-1 ring-emerald-500/30 shadow-emerald-500/10"
+                              : isDelivery
+                              ? "bg-stone-950 border border-sky-500/40 hover:border-sky-400"
                               : "bg-stone-950 border border-amber-500/30 hover:border-amber-500"
                           }`}
                         >
                           <div className="min-w-0 flex-1 pr-2">
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-1.5 flex-wrap">
                               <span className={`text-xs font-bold transition-colors truncate ${
-                                isReady ? "text-emerald-300 group-hover:text-emerald-200" : "text-white group-hover:text-amber-400"
+                                isReady
+                                  ? "text-emerald-300 group-hover:text-emerald-200"
+                                  : isDelivery
+                                  ? "text-sky-300 group-hover:text-sky-200"
+                                  : "text-white group-hover:text-amber-400"
                               }`}>
-                                {ord.customer_name || "Cliente Llevar"}
+                                {ord.customer_name || (isDelivery ? "Cliente Delivery" : "Cliente Llevar")}
                               </span>
+
+                              {isDelivery ? (
+                                <span className="px-1.5 py-0.2 text-[9px] font-bold rounded border bg-sky-500/15 text-sky-300 border-sky-500/30 shrink-0">
+                                  🛵 Delivery
+                                </span>
+                              ) : isOnlineStore ? (
+                                <span className="px-1.5 py-0.2 text-[9px] font-bold rounded border bg-amber-500/15 text-amber-300 border-amber-500/30 shrink-0">
+                                  🏪 Recojo
+                                </span>
+                              ) : null}
+
                               <span className={`px-1.5 py-0.2 text-[10px] font-bold rounded border shrink-0 ${
                                 isReady
                                   ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
-                                  : "bg-amber-500/10 text-amber-400 border border-amber-500/20"
+                                  : "bg-stone-800 text-stone-300 border-stone-700"
                               }`}>
                                 {ord.items.length}p
                               </span>
+
                               {isReady && (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-black bg-emerald-500 text-black border border-emerald-400 animate-pulse shadow-sm shadow-emerald-500/20 shrink-0">
                                   <span className="w-1 h-1 rounded-full bg-black" />
@@ -2406,19 +2470,34 @@ export default function TableOrderSection() {
                   {occupiedModalTable ? <Utensils size={22} /> : <ShoppingBag size={22} />}
                 </div>
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <h3 className="text-base font-black text-white">
                       {occupiedModalTable
                         ? `Mesa ${occupiedModalTable}`
-                        : (occupiedModalOrder.customer_name || "Pedido Para Llevar")}
+                        : (occupiedModalOrder.customer_name || (occupiedModalOrder.order_type === "delivery" ? "Pedido Delivery Web" : "Pedido Para Llevar"))}
                     </h3>
-                    <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-extrabold flex items-center gap-1">
-                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                      Ocupada
-                    </span>
+                    {occupiedModalOrder.order_type === "delivery" ? (
+                      <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-400 text-[10px] font-extrabold flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
+                        🛵 Delivery Web
+                      </span>
+                    ) : occupiedModalOrder.table_number === "Retiro Web" ? (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-extrabold flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                        🏪 Recojo en Tienda
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-extrabold flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                        Ocupada
+                      </span>
+                    )}
                   </div>
                   <p className="text-xs text-stone-400 mt-0.5">
-                    Atiende: <span className="text-stone-300 font-semibold">{occupiedModalOrder.waiter_name || "Mesero"}</span> • Abierta hace {timeSince(occupiedModalOrder.created_at)}
+                    {occupiedModalOrder.notes ? (
+                      <span className="text-stone-300 block mb-0.5 font-medium">{occupiedModalOrder.notes}</span>
+                    ) : null}
+                    Atiende: <span className="text-stone-300 font-semibold">{occupiedModalOrder.waiter_name || "Sistema Web"}</span> • Creado hace {timeSince(occupiedModalOrder.created_at)}
                   </p>
                 </div>
               </div>
@@ -2508,13 +2587,19 @@ export default function TableOrderSection() {
                     setOrderType("mesa");
                   } else {
                     setSelectedTable("");
-                    setOrderType("llevar");
+                    setOrderType(occupiedModalOrder.order_type === "delivery" ? "delivery" : "llevar");
                   }
                   setExistingOrder(occupiedModalOrder);
                   setCustomerName(occupiedModalOrder.customer_name || "");
                   setCart([]);
                   setCashReceived("");
-                  setPaymentMethod("Yape");
+                  setPaymentMethod(
+                    occupiedModalOrder.payment_method?.toLowerCase().includes("yape")
+                      ? "Yape"
+                      : occupiedModalOrder.payment_method?.toLowerCase().includes("plin")
+                      ? "Plin"
+                      : "Efectivo"
+                  );
                   setIsPaymentModalOpen(true);
                 }}
                 className={`w-full py-3.5 px-4 font-black text-sm rounded-2xl flex items-center justify-center gap-2.5 shadow-xl active:scale-[0.98] transition-all cursor-pointer ${
@@ -2621,7 +2706,13 @@ export default function TableOrderSection() {
         onClose={() => setIsPaymentModalOpen(false)}
         total={totalCalculated}
         subtotal={newCartSubtotal}
-        orderTitle={orderType === "mesa" ? `Mesa ${selectedTable}` : "Pedido Para Llevar"}
+        orderTitle={
+          orderType === "mesa"
+            ? `Mesa ${selectedTable}`
+            : orderType === "delivery"
+            ? "Pedido Delivery Web"
+            : "Pedido Para Llevar"
+        }
         customerName={customerName}
         hasBillingPermission={hasBillingPermission}
         initialDocType={paymentDocType}

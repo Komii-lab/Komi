@@ -76,6 +76,7 @@ export async function POST(request: Request) {
           : (payload.paymentMethod || 'efectivo'),
         payment_status: 'pending',
         notes: fullNotes,
+        customer_name: customerName,
         restaurant_id: tenantId,
       };
 

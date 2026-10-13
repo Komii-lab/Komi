@@ -8,7 +8,7 @@ export interface OpsNotification {
   title: string;
   subtitle?: string;
   tableNumber?: string | null;
-  orderType?: 'mesa' | 'llevar';
+  orderType?: 'mesa' | 'llevar' | 'delivery';
   timestamp: number;
 }
 
