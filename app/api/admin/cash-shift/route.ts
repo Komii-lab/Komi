@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 interface CashShift {
   id: string;
@@ -85,27 +86,29 @@ export async function GET(req: Request) {
       .select('*')
       .order('created_at', { ascending: false });
 
+    let cachedOtherIds: string[] = [];
+
     if (isDefault) {
-      // Para Que Bravazo, excluir órdenes de otros restaurantes
-      const { data: otherRestaurants } = await supabase
-        .from('restaurants')
-        .select('id')
-        .neq('slug', 'quebravazo');
-      const otherIds = (otherRestaurants || []).map((r: any) => r.id).filter(Boolean);
+      // Para Que Bravazo, excluir órdenes de otros restaurantes con caché de 3 min
+      cachedOtherIds = await memoryCache.getOrSet('admin:other_restaurant_ids', async () => {
+        const { data: otherRestaurants } = await supabase
+          .from('restaurants')
+          .select('id')
+          .neq('slug', 'quebravazo');
+        return (otherRestaurants || []).map((r: any) => r.id).filter(Boolean);
+      }, 180);
 
-      if (otherIds.length > 0) {
-        ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
-      } else {
-        ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
-      }
+      ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
     } else {
-      // Para un tenant específico, buscar por restaurant_id o por usuarios del staff
-      const { data: restUsers } = await supabase
-        .from('admin_users')
-        .select('id')
-        .eq('restaurant_id', tenantId);
+      // Para un tenant específico, buscar por restaurant_id o por usuarios del staff con caché
+      const userIds = await memoryCache.getOrSet(`tenant:staff_user_ids:${tenantId}`, async () => {
+        const { data: restUsers } = await supabase
+          .from('admin_users')
+          .select('id')
+          .eq('restaurant_id', tenantId);
+        return (restUsers || []).map((u: any) => u.id).filter(Boolean);
+      }, 120);
 
-      const userIds = (restUsers || []).map((u: any) => u.id).filter(Boolean);
       if (userIds.length > 0) {
         ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},waiter_id.in.(${userIds.join(',')})`);
       } else {
@@ -127,15 +130,9 @@ export async function GET(req: Request) {
     }
 
     let orders = ordersData || [];
-    if (isDefault) {
-      const { data: otherRestaurants } = await supabase
-        .from('restaurants')
-        .select('id')
-        .neq('slug', 'quebravazo');
-      const otherIds = new Set((otherRestaurants || []).map((r: any) => r.id).filter(Boolean));
-      if (otherIds.size > 0) {
-        orders = orders.filter((o: any) => !o.restaurant_id || !otherIds.has(o.restaurant_id));
-      }
+    if (isDefault && cachedOtherIds.length > 0) {
+      const otherSet = new Set(cachedOtherIds);
+      orders = orders.filter((o: any) => !o.restaurant_id || !otherSet.has(o.restaurant_id));
     }
 
     // Solo consideramos ventas pagadas o servidas

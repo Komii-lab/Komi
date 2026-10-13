@@ -29,11 +29,16 @@ const DEFAULT_FALLBACK: ResolvedTenant = {
   is_default: true,
 };
 
+let isDemoSeededLocally = false;
 let seedingPromise: Promise<void> | null = null;
 
 export async function ensureDemoRestaurantsSeeded(): Promise<void> {
+  if (isDemoSeededLocally) return;
   const isSeeded = memoryCache.get('system:demo_restaurants_seeded');
-  if (isSeeded) return;
+  if (isSeeded) {
+    isDemoSeededLocally = true;
+    return;
+  }
 
   if (!seedingPromise) {
     seedingPromise = (async () => {
@@ -50,7 +55,8 @@ export async function ensureDemoRestaurantsSeeded(): Promise<void> {
           const { runRestaurantSeed } = await import('@/lib/seed-restaurants');
           await runRestaurantSeed();
         }
-        memoryCache.set('system:demo_restaurants_seeded', true, 3600);
+        memoryCache.set('system:demo_restaurants_seeded', true, 86400 * 7);
+        isDemoSeededLocally = true;
       } catch (err) {
         console.warn('[TenantResolver] Auto-seed check error:', err);
       } finally {

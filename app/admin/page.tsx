@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useAuthStore } from "@/lib/stores/auth";
 import {
@@ -85,8 +85,30 @@ export default function AdminDashboard() {
     };
   }, []);
 
-  // Fetch real data from database
-  const fetchData = async (silent = false) => {
+  // Cargar configuración estática (categorías, productos, mesas) solo al inicio o cambio de sucursal
+  const fetchInitialConfig = useCallback(async () => {
+    try {
+      const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+      const headers: Record<string, string> = {};
+      if (tenantTarget) headers['x-restaurant-id'] = tenantTarget;
+      const qs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+
+      const [catRes, prodRes, tablesRes] = await Promise.all([
+        fetch(`/api/admin/categories${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
+        fetch(`/api/products${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
+        fetch(`/api/admin/tables${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: null })),
+      ]);
+
+      setCategories(catRes.data || []);
+      setProducts(prodRes.data || []);
+      if (tablesRes?.data) setTablesData(tablesRes.data);
+    } catch (e) {
+      console.error("Error fetching static config data:", e);
+    }
+  }, [user]);
+
+  // Cargar datos dinámicos (órdenes y arqueo de caja)
+  const fetchDynamicData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
       const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
@@ -94,39 +116,53 @@ export default function AdminDashboard() {
       if (tenantTarget) headers['x-restaurant-id'] = tenantTarget;
       const qs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
 
-      const [ordersRes, catRes, prodRes, cashRes, tablesRes] = await Promise.all([
+      const [ordersRes, cashRes] = await Promise.all([
         fetch(`/api/admin/orders${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
-        fetch(`/api/admin/categories${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
-        fetch(`/api/products${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
         fetch(`/api/admin/cash-shift${qs}`, { headers }).then((r) => r.json()).catch(() => ({})),
-        fetch(`/api/admin/tables${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: null })),
       ]);
 
       setOrders(ordersRes.data || []);
-      setCategories(catRes.data || []);
-      setProducts(prodRes.data || []);
       if (cashRes?.data || cashRes?.summary) {
         setCashShiftData(cashRes.data || cashRes);
       }
-      if (tablesRes?.data) {
-        setTablesData(tablesRes.data);
-      }
     } catch (e) {
-      console.error("Error fetching dashboard data:", e);
+      console.error("Error fetching dashboard dynamic data:", e);
     } finally {
       if (!silent) setLoading(false);
     }
-  };
+  }, [user]);
+
+  // Refresco manual completo para el botón de actualizar
+  const fetchData = useCallback(async (silent = false) => {
+    await Promise.all([fetchInitialConfig(), fetchDynamicData(silent)]);
+  }, [fetchInitialConfig, fetchDynamicData]);
 
   const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
 
   useEffect(() => {
-    fetchData();
+    fetchInitialConfig();
+    fetchDynamicData();
+
+    // Polling inteligente cada 15 segundos que se pausa si la pestaña está oculta
     const interval = setInterval(() => {
-      fetchData(true);
-    }, 10000);
-    return () => clearInterval(interval);
-  }, [tenantTarget]);
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchDynamicData(true);
+    }, 15000);
+
+    // Refresco inmediato al volver a la pestaña activa
+    const handleVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        fetchDynamicData(true);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [tenantTarget, fetchInitialConfig, fetchDynamicData]);
 
   // Filtrado reactivo de comandas según el período y sucursal seleccionada
   const { filteredOrders, previousPeriodOrders, comparisonLabel } = useMemo(() => {

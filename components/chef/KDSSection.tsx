@@ -103,7 +103,8 @@ export default function KDSSection() {
 
   const fetchOrders = useCallback(async () => {
     try {
-      const res = await fetch(`/api/waiter/orders${tenantQs}`, { headers: tenantHeaders });
+      const activeQs = tenantQs ? `${tenantQs}&active_only=true` : '?active_only=true';
+      const res = await fetch(`/api/waiter/orders${activeQs}`, { headers: tenantHeaders });
       const json = await res.json();
       const all = (json.data || []) as WaiterOrder[];
       const validStatuses = ["pending", "confirmed", "preparing", "served"];
@@ -138,11 +139,26 @@ export default function KDSSection() {
     }
   }, [tenantQs, tenantHeaders, notify]);
 
-  // Polling ágil cada 4.5 segundos para reflejar pedidos en tiempo real
+  // Polling ágil que se pausa automáticamente si la pantalla o pestaña está inactiva
   useEffect(() => {
     fetchOrders();
-    const interval = setInterval(fetchOrders, 4500);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchOrders();
+    }, 5500);
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        fetchOrders();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [fetchOrders]);
 
   // Actualizar estado de comanda con 1 solo toque

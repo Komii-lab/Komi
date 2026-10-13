@@ -202,15 +202,27 @@ export default function CashRegisterSection() {
 
   useEffect(() => {
     fetchCashData();
-    const interval = setInterval(fetchCashData, 20000);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchCashData();
+    }, 25000);
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        fetchCashData();
+      }
+    };
 
     const handleSettingsUpdate = () => {
       fetchCashData();
     };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("komi_payment_methods_updated", handleSettingsUpdate);
 
     return () => {
       clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("komi_payment_methods_updated", handleSettingsUpdate);
     };
   }, [tenantTarget]);

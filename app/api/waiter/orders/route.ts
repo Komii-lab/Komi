@@ -14,30 +14,49 @@ export async function GET(req: Request) {
     const waiterId = searchParams.get('waiter_id');
     const status = searchParams.get('status');
     const includeArchived = searchParams.get('archived') === 'true';
+    const activeOnly = searchParams.get('active_only') === 'true' || searchParams.get('active') === 'true';
+    const limitParam = searchParams.get('limit');
+    const limit = limitParam ? Math.min(500, Math.max(1, parseInt(limitParam))) : (activeOnly ? 100 : 250);
 
     const supabase = createAdminClient();
 
-    // Obtener los usuarios asociados a este restaurante
-    const { data: restUsers } = await supabase
-      .from('admin_users')
-      .select('id')
-      .eq('restaurant_id', tenantId);
-
-    const userIds = (restUsers || []).map((u: any) => u.id);
+    // Obtener los usuarios asociados a este restaurante con caché de 2 minutos
+    const userIds = await memoryCache.getOrSet(
+      `tenant:staff_user_ids:${tenantId}`,
+      async () => {
+        const { data: restUsers } = await supabase
+          .from('admin_users')
+          .select('id')
+          .eq('restaurant_id', tenantId);
+        return (restUsers || []).map((u: any) => u.id);
+      },
+      120
+    );
 
     let ordersData: any[] = [];
     let success = false;
+
+    // Límite de tiempo para órdenes activas (últimas 48 horas) para no escanear histórico
+    const activeTimeThreshold = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
 
     // Intento 1: Filtrar usando restaurant_id (si la columna existe en waiter_orders)
     try {
       let query = supabase
         .from('waiter_orders')
         .select('*')
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(limit);
 
       if (!includeArchived) query = query.eq('archived', false);
       if (waiterId) query = query.eq('waiter_id', waiterId);
-      if (status) query = query.eq('status', status);
+
+      if (activeOnly) {
+        query = query
+          .in('status', ['pending', 'confirmed', 'preparing', 'served'])
+          .gte('created_at', activeTimeThreshold);
+      } else if (status) {
+        query = query.eq('status', status);
+      }
 
       if (!isDefault) {
         if (userIds.length > 0) {
@@ -61,11 +80,19 @@ export async function GET(req: Request) {
       let fallbackQuery = supabase
         .from('waiter_orders')
         .select('*')
-        .order('created_at', { ascending: false });
+        .order('created_at', { ascending: false })
+        .limit(limit);
 
       if (!includeArchived) fallbackQuery = fallbackQuery.eq('archived', false);
       if (waiterId) fallbackQuery = fallbackQuery.eq('waiter_id', waiterId);
-      if (status) fallbackQuery = fallbackQuery.eq('status', status);
+
+      if (activeOnly) {
+        fallbackQuery = fallbackQuery
+          .in('status', ['pending', 'confirmed', 'preparing', 'served'])
+          .gte('created_at', activeTimeThreshold);
+      } else if (status) {
+        fallbackQuery = fallbackQuery.eq('status', status);
+      }
 
       if (!isDefault) {
         if (userIds.length > 0) {
@@ -78,26 +105,42 @@ export async function GET(req: Request) {
       } else {
         const { data } = await fallbackQuery;
         // Para Qué Bravazo, excluir órdenes pertenecientes a otros restaurantes
-        const { data: otherUsers } = await supabase
-          .from('admin_users')
-          .select('id')
-          .neq('restaurant_id', tenantId)
-          .not('restaurant_id', 'is', null);
-        const otherIds = new Set((otherUsers || []).map((u: any) => u.id));
-        ordersData = (data || []).filter((o: any) => !otherIds.has(o.waiter_id));
+        const otherIds = await memoryCache.getOrSet('admin:other_tenant_user_ids', async () => {
+          const { data: otherUsers } = await supabase
+            .from('admin_users')
+            .select('id')
+            .neq('restaurant_id', tenantId)
+            .not('restaurant_id', 'is', null);
+          return (otherUsers || []).map((u: any) => u.id);
+        }, 120);
+        const otherSet = new Set(otherIds);
+        ordersData = (data || []).filter((o: any) => !otherSet.has(o.waiter_id));
       }
     }
 
     const yapeKey = isDefault ? 'yape_config' : `yape_config_${tenant.slug}`;
-    const [globalRes, ownersRes] = await Promise.all([
-      supabase.from('site_settings').select('value').eq('key', yapeKey).maybeSingle(),
-      supabase.from('admin_users').select('id, yape_qr_url, yape_name').eq('role', 'owner'),
-    ]);
+    const { globalConfig, ownerMapData } = await memoryCache.getOrSet(
+      `tenant:yape_configs:${tenant.slug || tenantId}`,
+      async () => {
+        const [globalRes, ownersRes] = await Promise.all([
+          supabase.from('site_settings').select('value').eq('key', yapeKey).maybeSingle(),
+          supabase.from('admin_users').select('id, yape_qr_url, yape_name').eq('role', 'owner'),
+        ]);
+        return {
+          globalConfig: globalRes.data?.value ?? { qr_url: '', name: tenant.name || 'Komi Restobar' },
+          ownerMapData: (ownersRes.data || []).map((o: any) => ({
+            id: o.id,
+            qr_url: o.yape_qr_url || '',
+            name: o.yape_name || '',
+          })),
+        };
+      },
+      60
+    );
 
-    const globalConfig = globalRes.data?.value ?? { qr_url: '', name: tenant.name || 'Komi Restobar' };
     const ownerMap = new Map<string, { qr_url: string; name: string }>();
-    for (const o of ownersRes.data || []) {
-      ownerMap.set(o.id, { qr_url: o.yape_qr_url || '', name: o.yape_name || '' });
+    for (const o of ownerMapData) {
+      ownerMap.set(o.id, { qr_url: o.qr_url, name: o.name });
     }
 
     const orders = ordersData.map((order: any) => {

@@ -721,7 +721,8 @@ export default function TableOrderSection() {
   // Fetch active orders to display table occupancy and kitchen ready events
   const fetchActiveOrders = useCallback(async () => {
     try {
-      const res = await fetch(`/api/waiter/orders${tenantQs}`, { headers: tenantHeaders });
+      const activeQs = tenantQs ? `${tenantQs}&active_only=true` : '?active_only=true';
+      const res = await fetch(`/api/waiter/orders${activeQs}`, { headers: tenantHeaders });
       const json = await res.json();
       const all = (json.data || []) as ActiveOrder[];
       // Filter out paid or cancelled orders
@@ -762,9 +763,24 @@ export default function TableOrderSection() {
 
   useEffect(() => {
     fetchActiveOrders();
-    // Polling ágil cada 4.5 segundos para sincronización en tiempo real
-    const interval = setInterval(fetchActiveOrders, 4500);
-    return () => clearInterval(interval);
+    // Polling ágil que se pausa automáticamente si la pantalla o pestaña está oculta
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchActiveOrders();
+    }, 5000);
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        fetchActiveOrders();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [fetchActiveOrders]);
 
   // Map tables to active orders

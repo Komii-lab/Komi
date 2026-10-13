@@ -587,8 +587,23 @@ export default function POSSection() {
 
   useEffect(() => {
     fetchPendingOrders();
-    const interval = setInterval(fetchPendingOrders, 15000);
-    return () => clearInterval(interval);
+    const interval = setInterval(() => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      fetchPendingOrders();
+    }, 15000);
+
+    const handleVisibilityChange = () => {
+      if (typeof document !== "undefined" && !document.hidden) {
+        fetchPendingOrders();
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
   }, [tenantTarget]);
 
   // Configuración dinámica de mesas del restaurante
