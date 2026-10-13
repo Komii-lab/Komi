@@ -51,8 +51,10 @@ export async function GET(req: Request) {
       if (waiterId) query = query.eq('waiter_id', waiterId);
 
       if (activeOnly) {
+        // Incluir pedidos activos en preparación/entrega O pedidos que aún no han sido cobrados
         query = query
-          .in('status', ['pending', 'confirmed', 'preparing', 'served'])
+          .or('status.in.(pending,confirmed,preparing,served),payment_status.eq.pending')
+          .neq('status', 'cancelled')
           .gte('created_at', activeTimeThreshold);
       } else if (status) {
         query = query.eq('status', status);
@@ -88,7 +90,8 @@ export async function GET(req: Request) {
 
       if (activeOnly) {
         fallbackQuery = fallbackQuery
-          .in('status', ['pending', 'confirmed', 'preparing', 'served'])
+          .or('status.in.(pending,confirmed,preparing,served),payment_status.eq.pending')
+          .neq('status', 'cancelled')
           .gte('created_at', activeTimeThreshold);
       } else if (status) {
         fallbackQuery = fallbackQuery.eq('status', status);

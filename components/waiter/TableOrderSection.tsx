@@ -1589,6 +1589,11 @@ export default function TableOrderSection() {
                             <span className="w-1.5 h-1.5 rounded-full bg-black" />
                             ¡LISTO!
                           </span>
+                        ) : isOccupied && active.status === "completed" ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                            Por Cobrar
+                          </span>
                         ) : (
                           <span
                             className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -1741,6 +1746,11 @@ export default function TableOrderSection() {
                           <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black border border-emerald-400 animate-bounce shadow-md shadow-emerald-500/20">
                             <span className="w-1.5 h-1.5 rounded-full bg-black" />
                             ¡LISTO!
+                          </span>
+                        ) : isOccupied && active.status === "completed" ? (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                            Por Cobrar
                           </span>
                         ) : (
                           <span
