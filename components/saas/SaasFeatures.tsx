@@ -21,32 +21,32 @@ export default function SaasFeatures() {
     },
     {
       icon: Smartphone,
-      color: "from-orange-500 to-amber-600",
+      color: "from-orange-600 to-amber-600",
       title: "Cero Inversión en Hardware",
       desc: "No compres costosas terminales táctiles de miles de soles. El sistema funciona en cualquier smartphone, tablet o laptop que tu equipo ya posee."
     },
     {
       icon: Percent,
-      color: "from-emerald-500 to-teal-500",
+      color: "from-amber-500 to-orange-500",
       title: "0% Comisiones por Pedido",
       desc: "Vende por delivery con tu propia carta web interactiva. Los pagos con Yape, Plin o efectivo van directo a tu bolsillo sin pagarle el 28% a plataformas de terceros."
     },
     {
       icon: Zap,
-      color: "from-amber-500 to-yellow-500",
+      color: "from-orange-500 to-amber-500",
       title: "Sincronización a la Velocidad de la Luz",
       desc: "Apenas el mesero presiona 'Enviar Comanda', la orden aparece al instante en la pantalla KDS de la cocina. Cero demoras, cero gritos y cero platos equivocados."
     },
     {
       icon: QrCode,
-      color: "from-pink-500 to-rose-500",
+      color: "from-amber-600 to-orange-600",
       title: "Carta QR Dinámica con Horarios",
       desc: "Muestra menú criollo al mediodía y comida rápida en la noche de manera 100% automatizada según el horario programado. Cambia precios y fotos con un clic."
     },
     {
       icon: ShieldCheck,
-      color: "from-purple-500 to-indigo-500",
-      title: "Control de Personal & Antifraude",
+      color: "from-orange-500 to-amber-600",
+      title: "Control de Personal y Antifraude",
       desc: "Tus meseros ingresan de forma segura con su DNI. Registro exacto de quién tomó cada comanda, anulaciones restringidas y auditoría de cada sol cobrado."
     }
   ];

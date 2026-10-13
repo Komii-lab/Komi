@@ -35,11 +35,11 @@ export default function SaasPricing() {
 
   const starterHref = `/register?plan=starter${
     starterSunat && starterStore
-      ? "&addons=sunat,store"
+      ? "yaddons=sunat,store"
       : starterSunat
-      ? "&addons=sunat"
+      ? "yaddons=sunat"
       : starterStore
-      ? "&addons=store"
+      ? "yaddons=store"
       : ""
   }`;
 
@@ -106,8 +106,8 @@ export default function SaasPricing() {
                   Plan de Entrada
                 </span>
                 <h3 className="text-xl font-heading font-black text-white">Básico / Emprendedor</h3>
-                <p className="text-xs text-neutral-400 mt-1 font-medium">
-                  Ideal para huariques, cafeterías y restobares ágiles
+                <p className="text-xs text-amber-400/90 mt-1.5 font-medium leading-relaxed">
+                  Ideal para cafeterías, sangucherías o locales con 1 caja y delivery propio.
                 </p>
               </div>
 
@@ -212,7 +212,7 @@ export default function SaasPricing() {
                     }`}>
                       {starterStore && <Check className="w-3 h-3 stroke-[3]" />}
                     </div>
-                    <span className="font-semibold text-neutral-200">Tienda Online & Delivery WhatsApp</span>
+                    <span className="font-semibold text-neutral-200">Tienda Online y Delivery WhatsApp</span>
                   </div>
                   <span className="text-[11px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 whitespace-nowrap ml-2">
                     +S/ 20 / mes
@@ -250,8 +250,8 @@ export default function SaasPricing() {
                 <h3 className="text-xl font-heading font-black text-white flex items-center gap-2">
                   <span>Pro / Todo Incluido</span>
                 </h3>
-                <p className="text-xs text-orange-300/80 mt-1 font-medium">
-                  El más elegido por restobares y pollerías
+                <p className="text-xs text-orange-300 mt-1.5 font-medium leading-relaxed">
+                  Para restobares y restaurantes con salón concurrido que necesitan comandas a cocina y control total de caja.
                 </p>
               </div>
 
@@ -297,7 +297,7 @@ export default function SaasPricing() {
                 <div className="flex items-center justify-between text-xs sm:text-sm text-neutral-200">
                   <div className="flex items-start gap-2.5">
                     <Check className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-                    <span>Tienda Online & Catálogo QR</span>
+                    <span>Tienda Online y Catálogo QR</span>
                   </div>
                   <span className="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                     INCLUIDA
@@ -360,8 +360,8 @@ export default function SaasPricing() {
                   Corporativo
                 </span>
                 <h3 className="text-xl font-heading font-black text-white">Enterprise / Franquicias</h3>
-                <p className="text-xs text-neutral-400 mt-1 font-medium">
-                  Para cadenas de restaurantes
+                <p className="text-xs text-purple-300 mt-1.5 font-medium leading-relaxed">
+                  Para restaurantes de alto volumen o con múltiples sucursales.
                 </p>
               </div>
 

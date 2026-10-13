@@ -4,13 +4,14 @@ import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/stores/auth";
 import SaasHeader from "@/components/saas/SaasHeader";
 import SaasHero from "@/components/saas/SaasHero";
-import SaasLiveDemos from "@/components/saas/SaasLiveDemos";
+import SaasComparison from "@/components/saas/SaasComparison";
 import SaasFeatures from "@/components/saas/SaasFeatures";
 import SaasCalculator from "@/components/saas/SaasCalculator";
 import SaasPricing from "@/components/saas/SaasPricing";
 import SaasFaq from "@/components/saas/SaasFaq";
 import SaasCta from "@/components/saas/SaasCta";
 import SaasFooter from "@/components/saas/SaasFooter";
+import SaasWhatsAppButton from "@/components/saas/SaasWhatsAppButton";
 
 export default function SaasLandingPage() {
   const router = useRouter();
@@ -46,8 +47,8 @@ export default function SaasLandingPage() {
       {/* Hero Section con simulador interactivo de módulos */}
       <SaasHero />
 
-      {/* Demos en Vivo interactivas (Mesero, Cocina KDS, Carta QR, Dueño) */}
-      <SaasLiveDemos />
+      {/* Garantías y Comparativa Operativa: Antes vs. Con Komi */}
+      <SaasComparison />
 
       {/* Módulos y Ventajas Competitivas */}
       <SaasFeatures />
@@ -66,6 +67,9 @@ export default function SaasLandingPage() {
 
       {/* Footer SaaS */}
       <SaasFooter />
+
+      {/* Botón Flotante de WhatsApp para conversión y atención directa */}
+      <SaasWhatsAppButton />
     </div>
   );
 }

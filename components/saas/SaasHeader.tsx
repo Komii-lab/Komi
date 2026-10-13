@@ -78,7 +78,7 @@ export default function SaasHeader() {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between">
-          {/* Logo & Marca */}
+          {/* Logo y Marca */}
           <Link href="/" className="flex items-center gap-3 group">
             <div className="relative w-11 h-11 rounded-full overflow-hidden bg-white shadow-lg shadow-orange-500/10 group-hover:scale-105 transition-transform border border-orange-500/30 shrink-0">
               <Image
@@ -91,13 +91,9 @@ export default function SaasHeader() {
               />
             </div>
             <div className="flex flex-col">
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-400 border border-orange-500/30">
-                  SaaS
-                </span>
-              </div>
+              <span className="font-bold text-white text-lg tracking-tight leading-tight">KOMI.COM</span>
               <span className="text-[11px] text-neutral-400 font-medium hidden sm:inline-block">
-                Software &amp; Catálogo Digital para Comercios
+                Software Operativo para Restaurantes y Bares
               </span>
             </div>
           </Link>
@@ -198,20 +194,13 @@ export default function SaasHeader() {
               className="flex items-center gap-1.5 px-3.5 lg:px-5 py-2 text-xs lg:text-sm font-semibold text-white bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 rounded-lg shadow-lg shadow-orange-600/30 hover:shadow-orange-600/50 transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
               <UtensilsCrossed className="w-4 h-4 shrink-0" />
-              <span className="whitespace-nowrap">Crear Restaurante</span>
+              <span className="whitespace-nowrap">Probar Gratis 14 Días</span>
               <ArrowRight className="w-3.5 h-3.5 hidden lg:inline-block" />
             </Link>
           </div>
 
-          {/* Botón Móvil */}
-          <div className="flex md:hidden items-center gap-2">
-            <Link
-              href="/login"
-              className="p-2 text-neutral-300 hover:text-white bg-neutral-900 border border-neutral-800 rounded-lg"
-              title="Iniciar sesión"
-            >
-              <LogIn className="w-4 h-4" />
-            </Link>
+          {/* Botón Menú Hamburguesa Móvil */}
+          <div className="flex md:hidden items-center">
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -294,14 +283,24 @@ export default function SaasHeader() {
               })}
             </div>
 
-            <Link
-              href="/register"
-              onClick={() => setMobileMenuOpen(false)}
-              className="w-full flex items-center justify-center gap-2 mt-4 px-4 py-2.5 text-sm font-semibold text-white bg-gradient-to-r from-orange-600 to-amber-600 rounded-lg shadow-lg"
-            >
-              <UtensilsCrossed className="w-4 h-4" />
-              <span>Empezar Gratis 14 Días</span>
-            </Link>
+            <div className="grid grid-cols-2 gap-2 mt-4 pt-4 border-t border-neutral-800">
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-neutral-900 border border-neutral-800 text-sm font-semibold text-neutral-200 hover:text-white"
+              >
+                <LogIn className="w-4 h-4 text-orange-400" />
+                <span>Acceso</span>
+              </Link>
+              <Link
+                href="/register"
+                onClick={() => setMobileMenuOpen(false)}
+                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-gradient-to-r from-orange-600 to-amber-600 text-sm font-semibold text-white shadow-lg"
+              >
+                <UtensilsCrossed className="w-4 h-4" />
+                <span>Probar Gratis</span>
+              </Link>
+            </div>
           </div>
         </div>
       )}

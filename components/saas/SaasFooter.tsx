@@ -8,7 +8,7 @@ export default function SaasFooter() {
     <footer className="bg-neutral-950 border-t border-neutral-900 text-neutral-400 text-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-8 sm:gap-10">
-          {/* Logo & Marca */}
+          {/* Logo y Marca */}
           <div className="sm:col-span-2 md:col-span-3 lg:col-span-2 space-y-4">
             <Link href="/" className="flex items-center gap-3">
               <div className="relative w-10 h-10 rounded-full overflow-hidden bg-white shadow-lg border border-orange-500/30 shrink-0">
@@ -20,10 +20,9 @@ export default function SaasFooter() {
                   unoptimized
                 />
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] uppercase font-bold tracking-wider px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-400 border border-orange-500/30">
-                  SaaS
-                </span>
+              <div className="flex flex-col">
+                <span className="font-bold text-white text-base tracking-tight leading-none">KOMI.COM</span>
+                <span className="text-[11px] text-neutral-400 font-medium mt-1">Software Operativo para Restaurantes y Bares</span>
               </div>
             </Link>
 
@@ -75,7 +74,7 @@ export default function SaasFooter() {
             </ul>
           </div>
 
-          {/* Producto & Planes */}
+          {/* Producto y Planes */}
           <div className="space-y-3">
             <p className="font-bold text-xs uppercase tracking-wider text-neutral-200">
               Plataforma
@@ -112,7 +111,7 @@ export default function SaasFooter() {
           {/* Legal y Cumplimiento */}
           <div className="space-y-3">
             <p className="font-bold text-xs uppercase tracking-wider text-neutral-200">
-              Legal & Privacidad
+              Legal y Privacidad
             </p>
             <ul className="space-y-2 text-xs">
               <li>
@@ -141,7 +140,7 @@ export default function SaasFooter() {
             </ul>
           </div>
 
-          {/* Acceso & Soporte */}
+          {/* Acceso y Soporte */}
           <div className="space-y-3">
             <p className="font-bold text-xs uppercase tracking-wider text-neutral-200">
               Acceso Clientes
@@ -189,7 +188,7 @@ export default function SaasFooter() {
             </Link>
             <span>·</span>
             <Link href="/politicas-de-cookies" className="hover:text-amber-400 transition-colors">
-              Cookies & Seguridad
+              Cookies y Seguridad
             </Link>
           </div>
         </div>

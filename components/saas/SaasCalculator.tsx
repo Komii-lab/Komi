@@ -134,7 +134,7 @@ export default function SaasCalculator() {
               </div>
 
               {/* Caja de Ahorro Destacado */}
-              <div className="bg-gradient-to-tr from-emerald-950/60 to-emerald-900/30 border border-emerald-500/40 rounded-xl p-5 sm:p-6 text-center space-y-2">
+              <div className="bg-gradient-to-tr from-emerald-950/60 to-emerald-900/30 border border-emerald-500/40 rounded-xl p-5 sm:p-6 text-center space-y-2.5">
                 <p className="text-xs uppercase font-bold text-emerald-400 tracking-wider flex items-center justify-center gap-1.5">
                   <TrendingUp className="w-4 h-4" />
                   Tu Ahorro Neto Mensual
@@ -148,6 +148,9 @@ export default function SaasCalculator() {
                 <p suppressHydrationWarning className="text-xs text-emerald-200/80">
                   ¡Ahorras aproximadamente <strong className="text-white">S/ {mounted ? formatNumber(annualSavings) : annualSavings}</strong> al año en comisiones!
                 </p>
+                <div className="mt-3 pt-3 border-t border-emerald-500/20 text-xs text-emerald-100/90 leading-relaxed bg-emerald-950/40 rounded-lg p-2.5">
+                  Komi cuesta desde <strong className="text-white font-bold">S/ 50 al mes</strong>. Te ahorras <strong className="text-emerald-300 font-extrabold">S/ {mounted ? formatNumber(Math.max(0, thirdPartyCommission - 50)) : (thirdPartyCommission - 50)} limpios</strong> en tu cuenta bancaria desde el primer mes.
+                </div>
               </div>
 
               <div className="pt-2">

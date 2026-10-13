@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { 
   Smartphone, 
@@ -8,142 +8,417 @@ import {
   BarChart3, 
   ArrowRight, 
   Play, 
-  UtensilsCrossed,
+  Volume2, 
+  VolumeX, 
+  UtensilsCrossed, 
   CheckCircle2, 
+  Check,
   Clock, 
-  ShieldCheck, 
-  Flame,
-  Receipt,
-  Users,
-  Layers,
-  ChevronRight
+  ChevronRight 
 } from "lucide-react";
 
 export default function SaasHero() {
   const [activeTab, setActiveTab] = useState<'waiter' | 'chef' | 'menu' | 'owner'>('waiter');
 
+  // Video State
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [isMuted, setIsMuted] = useState<boolean>(true);
+  const [currentStep, setCurrentStep] = useState<number>(1);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+
+    const handleTimeUpdate = () => {
+      const cur = video.currentTime;
+
+      // El software interactivo ocurre entre 0s y 9.1s.
+      // Si llega a 9.1s (inicio de la placa fija con texto), reinicia en bucle continuo a 0s.
+      if (cur >= 9.1) {
+        video.currentTime = 0;
+        video.play().catch(() => {});
+        setCurrentStep(1);
+        return;
+      }
+
+      if (cur < 4) {
+        setCurrentStep(1);
+      } else if (cur < 7.4) {
+        setCurrentStep(2);
+      } else {
+        setCurrentStep(3);
+      }
+    };
+
+    const handleEnded = () => {
+      if (videoRef.current) {
+        videoRef.current.currentTime = 0;
+        videoRef.current.play().catch(() => {});
+        setCurrentStep(1);
+      }
+    };
+
+    video.addEventListener("timeupdate", handleTimeUpdate);
+    video.addEventListener("ended", handleEnded);
+
+    return () => {
+      video.removeEventListener("timeupdate", handleTimeUpdate);
+      video.removeEventListener("ended", handleEnded);
+    };
+  }, []);
+
+  const toggleMute = () => {
+    if (!videoRef.current) return;
+    const nextMuted = !isMuted;
+    videoRef.current.muted = nextMuted;
+    setIsMuted(nextMuted);
+  };
+
+  const jumpToStep = (stepNumber: number) => {
+    if (!videoRef.current) return;
+    if (stepNumber === 1) videoRef.current.currentTime = 0;
+    else if (stepNumber === 2) videoRef.current.currentTime = 4;
+    else if (stepNumber === 3) videoRef.current.currentTime = 7.4;
+    videoRef.current.play().catch(() => {});
+  };
+
   return (
-    <section className="relative pt-32 pb-20 md:pt-40 md:pb-28 overflow-hidden">
-      {/* Luces y degradados de fondo */}
-      <div className="absolute top-1/4 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[400px] bg-gradient-to-tr from-orange-600/20 to-amber-500/10 blur-[130px] -z-10 pointer-events-none rounded-full" />
-      <div className="absolute top-1/3 right-10 w-[350px] h-[350px] bg-orange-500/10 blur-[120px] -z-10 pointer-events-none" />
+    <section className="relative overflow-hidden bg-[#0A0A0A] py-20 lg:py-28">
+      {/* Glow / Halo de luz desenfocado detrás de la sección interactiva */}
+      <div className="pointer-events-none absolute top-1/2 right-0 -translate-y-1/2 translate-x-1/4 w-[600px] h-[600px] bg-gradient-to-tr from-orange-600/20 to-amber-500/10 blur-[130px] rounded-full -z-10" />
+
+      {/* Grid sutil de fondo con máscara radial */}
+      <div className="absolute inset-0 bg-[linear-gradient(to_right,#ffffff05_1px,transparent_1px),linear-gradient(to_bottom,#ffffff05_1px,transparent_1px)] bg-[size:4rem_4rem] [mask-image:radial-gradient(ellipse_60%_50%_at_50%_0%,#000_70%,transparent_100%)] -z-10 pointer-events-none" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Encabezado Principal */}
-        <div className="text-center max-w-4xl mx-auto space-y-6">
-          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-neutral-900/90 border border-orange-500/30 text-orange-400 shadow-inner">
-            <span className="flex h-2 w-2 rounded-full bg-orange-500 animate-ping" />
-            <span className="text-xs font-semibold tracking-wide uppercase">
-              SaaS Multi-Restaurante de Nueva Generación
+        {/* COMPOSICIÓN HERO SUPERIOR EN 2 COLUMNAS (GRID 5.5 / 6.5 o 6 / 6) */}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+          
+          {/* COLUMNA IZQUIERDA: COPYWRITING DE ALTO IMPACTO (5 COLUMNAS EN LG) */}
+          <div className="lg:col-span-5 xl:col-span-5 flex flex-col justify-center space-y-6 text-left">
+            {/* Tag superior */}
+            <span className="inline-flex items-center gap-2 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-orange-400 bg-orange-950/40 border border-orange-500/20 rounded-full w-fit">
+              <span className="w-1.5 h-1.5 rounded-full bg-orange-400 animate-pulse" />
+              SISTEMA OPERATIVO Y COMANDERO INTELIGENTE
             </span>
+
+            {/* H1 con gradiente limpio y max-w-2xl para lectura fluida */}
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white leading-[1.15]">
+              El Sistema Operativo para Restaurantes que{" "}
+              <span className="bg-gradient-to-r from-orange-400 via-amber-400 to-orange-500 bg-clip-text text-transparent">
+                Acelera tu Cocina y Elimina el Caos
+              </span>
+            </h1>
+
+            {/* Frase de impacto y beneficios escaneables (Checkmarks CRO) */}
+            <p className="mt-4 text-base sm:text-lg text-neutral-200 font-medium leading-relaxed">
+              El sistema en la nube que conecta tus mozos, cocina y caja desde cualquier celular o tablet.
+            </p>
+
+            <ul className="mt-4 space-y-2.5 text-sm sm:text-base text-neutral-300">
+              <li className="flex items-start gap-2.5">
+                <span className="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-orange-500/20 text-orange-400">
+                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                </span>
+                <span>
+                  <strong className="text-white font-semibold">Comandas directas:</strong> de la mesa a la cocina en 2 segundos, sin papelitos.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-orange-500/20 text-orange-400">
+                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                </span>
+                <span>
+                  <strong className="text-white font-semibold">Caja blindada:</strong> arqueo ciego y cobros sin descuadres al final del turno.
+                </span>
+              </li>
+              <li className="flex items-start gap-2.5">
+                <span className="mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-orange-500/20 text-orange-400">
+                  <Check className="w-2.5 h-2.5 stroke-[3]" />
+                </span>
+                <span>
+                  <strong className="text-white font-semibold">Delivery propio:</strong> pedidos por QR y WhatsApp con 0% de comisiones.
+                </span>
+              </li>
+            </ul>
+
+            {/* Botones de acción CTA */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-2">
+              <Link
+                href="/register"
+                className="flex items-center justify-center gap-3 bg-gradient-to-r from-orange-500 to-amber-600 hover:brightness-110 shadow-lg shadow-orange-500/25 rounded-xl px-6 py-3.5 font-medium text-white transition-all hover:scale-[1.01] active:scale-[0.99]"
+              >
+                <UtensilsCrossed className="w-5 h-5 text-amber-200" />
+                <span>Probar Gratis 14 Días</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+
+              <a
+                href="#simulador"
+                className="flex items-center justify-center gap-2.5 bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 rounded-xl px-6 py-3.5 font-medium transition-all"
+              >
+                <Play className="w-4 h-4 text-orange-400 fill-orange-400" />
+                <span>Explorar Demos</span>
+              </a>
+            </div>
+
+            {/* Badges de confianza sutiles */}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-neutral-400 pt-1 pb-4 lg:pb-0">
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                14 días de prueba gratis
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                Sin tarjeta de crédito
+              </span>
+              <span className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                Multiplataforma
+              </span>
+            </div>
           </div>
 
-          <h1 className="text-4xl sm:text-5xl lg:text-6xl font-heading font-black tracking-tight text-white leading-[1.12]">
-            El Sistema Operativo que tu Restaurante necesita para{" "}
-            <span className="bg-gradient-to-r from-orange-400 via-amber-400 to-orange-500 bg-clip-text text-transparent">
-              Vender Más y Erradicar el Caos
-            </span>
-          </h1>
+          {/* COLUMNA DERECHA: VENTANA FLOTANTE DE CRISTAL (7 COLUMNAS EN LG) */}
+          <div className="lg:col-span-7 xl:col-span-7 relative mt-4 lg:mt-0">
+            {/* Halo de luz naranja difuso con desenfoque alto (blur-[120px]) y opacidad suave (15-20%) para profundidad */}
+            <div className="pointer-events-none absolute -inset-6 sm:-inset-10 bg-orange-500/20 blur-[120px] rounded-full -z-10" />
+            <div className="pointer-events-none absolute -inset-4 sm:-inset-6 bg-gradient-to-tr from-orange-600/20 via-amber-500/15 to-orange-500/10 blur-3xl rounded-3xl -z-10" />
 
-          <p className="text-base sm:text-lg lg:text-xl text-neutral-300 max-w-2xl mx-auto leading-relaxed font-normal">
-            Comandero móvil para meseros, pantalla KDS de cocina en vivo, menú QR con pedidos directos al 0% de comisiones y control total de caja. Todo sincronizado en tiempo real en la nube.
-          </p>
+            <div className="relative rounded-2xl border border-neutral-700/80 bg-neutral-900/60 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.8),0_0_40px_rgba(249,115,22,0.12)] p-2 sm:p-3 overflow-hidden">
+              
+              {/* Header de ventana tipo Mac / Navegador */}
+              <div className="flex items-center justify-between px-3 py-2 border-b border-neutral-800/60 mb-2">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-red-500/80" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-yellow-500/80" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-green-500/80" />
+                  <span className="text-xs text-neutral-400 font-medium ml-2">Mesa 3 • Salón Principal</span>
+                </div>
+                
+                <div className="flex items-center gap-3">
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    En Servicio
+                  </span>
+                  
+                  {/* Micro-botón circular translúcido de audio */}
+                  <button 
+                    type="button"
+                    onClick={toggleMute} 
+                    className="p-1.5 rounded-full bg-neutral-800 hover:bg-neutral-700 text-neutral-300 transition-colors cursor-pointer"
+                    title={isMuted ? "Activar sonido" : "Silenciar"}
+                  >
+                    {isMuted ? <VolumeX className="w-3.5 h-3.5" /> : <Volume2 className="w-3.5 h-3.5 text-orange-400" />}
+                  </button>
+                </div>
+              </div>
 
-          {/* Botones de Acción */}
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
-            <Link
-              href="/register"
-              className="w-full sm:w-auto flex items-center justify-center gap-3 px-8 py-4 text-base font-bold text-white bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 rounded-xl shadow-xl shadow-orange-600/30 hover:shadow-orange-600/50 transition-all hover:scale-[1.02] active:scale-[0.98]"
-            >
-              <UtensilsCrossed className="w-5 h-5 text-amber-200" />
-              <span>Crear mi Restaurante Gratis</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
+              {/* Contenedor del video */}
+              <div className="relative aspect-video rounded-lg overflow-hidden bg-black group">
+                <video
+                  ref={videoRef}
+                  src="/Videohero.mp4"
+                  autoPlay
+                  muted={isMuted}
+                  playsInline
+                  className="w-full h-full object-cover select-none rounded-lg"
+                />
+              </div>
 
-            <Link
-              href="/demos"
-              className="w-full sm:w-auto flex items-center justify-center gap-2 px-7 py-4 text-base font-semibold text-neutral-200 hover:text-white bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-700/80 rounded-xl transition-all"
-            >
-              <Play className="w-4 h-4 text-orange-400 fill-orange-400" />
-              <span>Ver Demos en Vivo</span>
-            </Link>
-          </div>
+              {/* Stepper dinámico adaptativo: barra segmentada en móvil y tarjetas completas en tablet/desktop */}
+              {/* Vista móvil: Barra de progreso segmentada continua con 3 botones táctiles */}
+              <div className="grid grid-cols-3 gap-1.5 sm:hidden mt-2.5 pt-1 border-t border-neutral-800/50">
+                <button
+                  type="button"
+                  onClick={() => jumpToStep(1)}
+                  className="flex flex-col gap-1 py-1 px-1.5 text-left cursor-pointer"
+                >
+                  <div className={`h-1.5 w-full rounded-full transition-all ${
+                    currentStep === 1 ? 'bg-orange-500 shadow-sm shadow-orange-500/50' : 'bg-neutral-800'
+                  }`} />
+                  <span className={`text-[10px] truncate font-medium ${
+                    currentStep === 1 ? 'text-orange-400 font-bold' : 'text-neutral-400'
+                  }`}>
+                    1. Comandero
+                  </span>
+                </button>
 
-          {/* Badges de confianza */}
-          <div className="pt-4 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 text-xs sm:text-sm text-neutral-400">
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              14 días de prueba gratis
-            </span>
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              Sin tarjeta de crédito
-            </span>
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              Funciona en cualquier celular o tablet
-            </span>
-            <span className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-              0% comisiones por pedido
-            </span>
+                <button
+                  type="button"
+                  onClick={() => jumpToStep(2)}
+                  className="flex flex-col gap-1 py-1 px-1.5 text-left cursor-pointer"
+                >
+                  <div className={`h-1.5 w-full rounded-full transition-all ${
+                    currentStep === 2 ? 'bg-orange-500 shadow-sm shadow-orange-500/50' : 'bg-neutral-800'
+                  }`} />
+                  <span className={`text-[10px] truncate font-medium ${
+                    currentStep === 2 ? 'text-orange-400 font-bold' : 'text-neutral-400'
+                  }`}>
+                    2. Cocina KDS
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => jumpToStep(3)}
+                  className="flex flex-col gap-1 py-1 px-1.5 text-left cursor-pointer"
+                >
+                  <div className={`h-1.5 w-full rounded-full transition-all ${
+                    currentStep === 3 ? 'bg-orange-500 shadow-sm shadow-orange-500/50' : 'bg-neutral-800'
+                  }`} />
+                  <span className={`text-[10px] truncate font-medium ${
+                    currentStep === 3 ? 'text-orange-400 font-bold' : 'text-neutral-400'
+                  }`}>
+                    3. Despacho
+                  </span>
+                </button>
+              </div>
+
+              {/* Vista tablet / desktop: 3 Tarjetas interactivas con numeración */}
+              <div className="hidden sm:grid sm:grid-cols-3 gap-2 mt-3">
+                <button
+                  type="button"
+                  onClick={() => jumpToStep(1)}
+                  className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                    currentStep === 1 
+                      ? 'border-orange-500/80 bg-orange-500/10' 
+                      : 'border-neutral-800/80 bg-neutral-900/20 hover:border-neutral-700'
+                  }`}
+                >
+                  <span className="text-[10px] font-mono text-neutral-400">01</span>
+                  <p className="text-xs font-semibold text-white">Comanda Móvil</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => jumpToStep(2)}
+                  className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                    currentStep === 2 
+                      ? 'border-orange-500/80 bg-orange-500/10' 
+                      : 'border-neutral-800/80 bg-neutral-900/20 hover:border-neutral-700'
+                  }`}
+                >
+                  <span className="text-[10px] font-mono text-neutral-400">02</span>
+                  <p className="text-xs font-semibold text-white">Pantalla de Cocina</p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => jumpToStep(3)}
+                  className={`p-2 rounded-lg border text-left transition-all cursor-pointer ${
+                    currentStep === 3 
+                      ? 'border-orange-500/80 bg-orange-500/10' 
+                      : 'border-neutral-800/80 bg-neutral-900/20 hover:border-neutral-700'
+                  }`}
+                >
+                  <span className="text-[10px] font-mono text-neutral-400">03</span>
+                  <p className="text-xs font-semibold text-white">Despacho y Caja</p>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Simulador Interactivo de Módulos (Hero Interactive Preview) */}
-        <div className="mt-14 max-w-5xl mx-auto">
-          {/* Barra de pestañas */}
-          <div className="flex items-center gap-1.5 p-1.5 bg-neutral-900/90 border border-neutral-800 rounded-2xl max-w-4xl mx-auto shadow-2xl overflow-x-auto no-scrollbar justify-start sm:justify-center">
+        {/* 4. BARRA DE MÉTRICAS (STATS) ABIERTA Y MINIMALISTA */}
+        <div className="mt-14 pt-8 border-t border-neutral-900 grid grid-cols-2 sm:grid-cols-4 gap-6 text-left">
+          <div>
+            <p className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">2 seg</p>
+            <p className="text-xs text-neutral-400 mt-1">Comanda en cocina al instante</p>
+          </div>
+          <div>
+            <p className="text-2xl sm:text-3xl font-extrabold text-emerald-400 tracking-tight">0%</p>
+            <p className="text-xs text-neutral-400 mt-1">Comisiones en pedidos y delivery</p>
+          </div>
+          <div>
+            <p className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">100%</p>
+            <p className="text-xs text-neutral-400 mt-1">En cualquier celular o tablet</p>
+          </div>
+          <div>
+            <p className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">14 Días</p>
+            <p className="text-xs text-neutral-400 mt-1">Prueba gratis sin tarjeta</p>
+          </div>
+        </div>
+
+        {/* SIMULADOR INTERACTIVO DE MÓDULOS (SECCIÓN DE EXPLORACIÓN DETALLADA) */}
+        <div id="simulador" className="mt-20 max-w-5xl mx-auto scroll-mt-24">
+          <div className="text-center mb-8 space-y-2">
+            <h3 className="text-2xl sm:text-3xl font-heading font-black text-white">
+              Simulador Interactivo de Pantallas
+            </h3>
+            <p className="text-sm text-neutral-400 max-w-xl mx-auto">
+              Haz clic en cada rol para ver cómo interactúan meseros, cocina, clientes y dueños en tiempo real.
+            </p>
+          </div>
+
+          {/* Barra de pestañas adaptativa: píldora expandible en móvil, completa en desktop */}
+          <div className="flex items-center gap-1.5 p-1.5 bg-neutral-900/90 border border-neutral-800 rounded-2xl max-w-4xl mx-auto shadow-2xl justify-between sm:justify-center">
+            {/* 1. Comandero Mesero */}
             <button
               type="button"
               onClick={() => setActiveTab('waiter')}
-              className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 sm:flex-1 justify-center ${
+              aria-label="Comandero Mesero"
+              className={`flex items-center gap-2 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 sm:flex-1 justify-center ${
                 activeTab === 'waiter'
-                  ? 'bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-md'
-                  : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
+                  ? 'flex-1 sm:flex-1 px-3 sm:px-5 bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-md'
+                  : 'w-10 h-10 p-0 sm:w-auto sm:h-auto sm:px-5 text-neutral-400 hover:text-white hover:bg-neutral-800/60'
               }`}
             >
               <Smartphone className="w-4 h-4 shrink-0" />
-              <span><span className="hidden sm:inline">1. </span>Comandero Mesero</span>
+              <span className={activeTab === 'waiter' ? 'inline' : 'hidden sm:inline'}>
+                <span className="hidden sm:inline">1. </span>Mesero
+              </span>
             </button>
 
+            {/* 2. Cocina KDS */}
             <button
               type="button"
               onClick={() => setActiveTab('chef')}
-              className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 sm:flex-1 justify-center ${
+              aria-label="Cocina KDS"
+              className={`flex items-center gap-2 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 sm:flex-1 justify-center ${
                 activeTab === 'chef'
-                  ? 'bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-md'
-                  : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
+                  ? 'flex-1 sm:flex-1 px-3 sm:px-5 bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-md'
+                  : 'w-10 h-10 p-0 sm:w-auto sm:h-auto sm:px-5 text-neutral-400 hover:text-white hover:bg-neutral-800/60'
               }`}
             >
               <ChefHat className="w-4 h-4 shrink-0" />
-              <span><span className="hidden sm:inline">2. </span>Cocina KDS</span>
+              <span className={activeTab === 'chef' ? 'inline' : 'hidden sm:inline'}>
+                <span className="hidden sm:inline">2. </span>Cocina KDS
+              </span>
             </button>
 
+            {/* 3. Carta QR / Delivery */}
             <button
               type="button"
               onClick={() => setActiveTab('menu')}
-              className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 sm:flex-1 justify-center ${
+              aria-label="Carta QR / Delivery"
+              className={`flex items-center gap-2 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 sm:flex-1 justify-center ${
                 activeTab === 'menu'
-                  ? 'bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-md'
-                  : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
+                  ? 'flex-1 sm:flex-1 px-3 sm:px-5 bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-md'
+                  : 'w-10 h-10 p-0 sm:w-auto sm:h-auto sm:px-5 text-neutral-400 hover:text-white hover:bg-neutral-800/60'
               }`}
             >
               <Store className="w-4 h-4 shrink-0" />
-              <span><span className="hidden sm:inline">3. </span>Carta QR / Delivery</span>
+              <span className={activeTab === 'menu' ? 'inline' : 'hidden sm:inline'}>
+                <span className="hidden sm:inline">3. </span>Carta QR
+              </span>
             </button>
 
+            {/* 4. Panel de Dueño */}
             <button
               type="button"
               onClick={() => setActiveTab('owner')}
-              className={`flex items-center gap-2 px-3.5 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 sm:flex-1 justify-center ${
+              aria-label="Panel de Dueño"
+              className={`flex items-center gap-2 py-2.5 rounded-xl text-xs sm:text-sm font-semibold transition-all whitespace-nowrap cursor-pointer shrink-0 sm:flex-1 justify-center ${
                 activeTab === 'owner'
-                  ? 'bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-md'
-                  : 'text-neutral-400 hover:text-white hover:bg-neutral-800/60'
+                  ? 'flex-1 sm:flex-1 px-3 sm:px-5 bg-gradient-to-r from-orange-600 to-amber-600 text-white shadow-md'
+                  : 'w-10 h-10 p-0 sm:w-auto sm:h-auto sm:px-5 text-neutral-400 hover:text-white hover:bg-neutral-800/60'
               }`}
             >
               <BarChart3 className="w-4 h-4 shrink-0" />
-              <span><span className="hidden sm:inline">4. </span>Panel de Dueño</span>
+              <span className={activeTab === 'owner' ? 'inline' : 'hidden sm:inline'}>
+                <span className="hidden sm:inline">4. </span>Dueño
+              </span>
             </button>
           </div>
 
@@ -168,7 +443,7 @@ export default function SaasHero() {
                   href={
                     activeTab === 'waiter' ? '/waiter' :
                     activeTab === 'chef' ? '/chef' :
-                    activeTab === 'menu' ? '/t/quebravazo' : '/owner'
+                    activeTab === 'menu' ? '/t/quebravazo' : '/admin'
                   }
                   className="text-xs font-semibold text-orange-400 hover:text-orange-300 flex items-center gap-1 hover:underline shrink-0"
                 >
@@ -211,7 +486,7 @@ export default function SaasHero() {
                       href="/waiter"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-orange-600 hover:bg-orange-500 text-white font-semibold text-sm shadow-md transition-colors"
                     >
-                      <span>Probar Comandero de Mesero</span>
+                      <span>Probar Demo de Mesero en Vivo</span>
                       <ArrowRight className="w-4 h-4" />
                     </Link>
                   </div>
@@ -279,7 +554,7 @@ export default function SaasHero() {
                       href="/chef"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm shadow-md transition-colors"
                     >
-                      <span>Probar Pantalla de Cocina</span>
+                      <span>Probar Demo de Cocina KDS en Vivo</span>
                       <ArrowRight className="w-4 h-4" />
                     </Link>
                   </div>
@@ -298,9 +573,9 @@ export default function SaasHero() {
                       </div>
                       <div className="text-neutral-200 text-xs space-y-1">
                         <div className="font-semibold">1x 1/4 Pollo a la Brasa</div>
-                        <div className="text-[11px] text-neutral-400 pl-2">• Papas crocantes</div>
+                        <div className="text-[11px] text-neutral-400 pl-2">Papas crocantes</div>
                         <div className="font-semibold">1x Alitas BBQ (x12)</div>
-                        <div className="text-[11px] text-amber-300 pl-2">• Salsa aparte</div>
+                        <div className="text-[11px] text-amber-300 pl-2">Salsa aparte</div>
                       </div>
                       <div className="pt-1">
                         <span className="inline-block w-full py-1 text-center bg-emerald-600/30 text-emerald-300 rounded text-[10px] font-bold">
@@ -320,7 +595,7 @@ export default function SaasHero() {
                       </div>
                       <div className="text-neutral-200 text-xs space-y-1">
                         <div className="font-semibold">2x Hamburguesa Royale</div>
-                        <div className="text-[11px] text-neutral-400 pl-2">• Con huevo y queso</div>
+                        <div className="text-[11px] text-neutral-400 pl-2">Con huevo y queso</div>
                         <div className="font-semibold">1x Porción Tequeños</div>
                       </div>
                       <div className="pt-1">
@@ -339,7 +614,7 @@ export default function SaasHero() {
                 <div className="md:col-span-6 space-y-4">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-sky-500/20 text-sky-400 text-xs font-semibold">
                     <Store className="w-3.5 h-3.5" />
-                    Menú Digital QR & Delivery Propio
+                    Menú Digital QR y Delivery Propio
                   </div>
                   <h3 className="text-2xl sm:text-3xl font-heading font-black text-white">
                     Vende online directamente sin comisiones abusivas
@@ -366,7 +641,7 @@ export default function SaasHero() {
                       href="/t/quebravazo"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white font-semibold text-sm shadow-md transition-colors"
                     >
-                      <span>Ver Carta QR Digital</span>
+                      <span>Probar Carta QR y Delivery en Vivo</span>
                       <ArrowRight className="w-4 h-4" />
                     </Link>
                   </div>
@@ -382,8 +657,8 @@ export default function SaasHero() {
                     </div>
                     <div className="space-y-2.5">
                       <div className="flex gap-3 items-center p-2 rounded-lg bg-neutral-950 border border-neutral-800/80">
-                        <div className="w-12 h-12 rounded-lg bg-orange-600/30 flex items-center justify-center text-orange-400 text-lg">
-                          🍔
+                        <div className="w-12 h-12 rounded-lg bg-orange-600/30 flex items-center justify-center text-orange-400 font-bold text-xs">
+                          BURGER
                         </div>
                         <div className="flex-1">
                           <p className="text-xs font-bold text-white">Bravaza Doble Queso</p>
@@ -393,8 +668,8 @@ export default function SaasHero() {
                       </div>
 
                       <div className="flex gap-3 items-center p-2 rounded-lg bg-neutral-950 border border-neutral-800/80">
-                        <div className="w-12 h-12 rounded-lg bg-amber-600/30 flex items-center justify-center text-amber-400 text-lg">
-                          🍗
+                        <div className="w-12 h-12 rounded-lg bg-amber-600/30 flex items-center justify-center text-amber-400 font-bold text-xs">
+                          POLLO
                         </div>
                         <div className="flex-1">
                           <p className="text-xs font-bold text-white">1/4 Broaster Clásico</p>
@@ -419,7 +694,7 @@ export default function SaasHero() {
                 <div className="md:col-span-6 space-y-4">
                   <div className="inline-flex items-center gap-2 px-3 py-1 rounded-md bg-purple-500/20 text-purple-400 text-xs font-semibold">
                     <BarChart3 className="w-3.5 h-3.5" />
-                    Panel de Control & Dueño
+                    Panel de Control y Dueño
                   </div>
                   <h3 className="text-2xl sm:text-3xl font-heading font-black text-white">
                     Toma decisiones con métricas reales de tu negocio
@@ -443,10 +718,10 @@ export default function SaasHero() {
                   </ul>
                   <div className="pt-2">
                     <Link
-                      href="/owner"
+                      href="/admin"
                       className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-purple-600 hover:bg-purple-500 text-white font-semibold text-sm shadow-md transition-colors"
                     >
-                      <span>Ver Panel de Dueño</span>
+                      <span>Probar Demo de Dueño en Vivo</span>
                       <ArrowRight className="w-4 h-4" />
                     </Link>
                   </div>

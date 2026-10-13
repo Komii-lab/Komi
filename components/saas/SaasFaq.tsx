@@ -7,8 +7,12 @@ export default function SaasFaq() {
 
   const faqs = [
     {
-      q: "¿Necesito comprar hardware costoso o terminales especiales?",
-      a: "No, para nada. Komi funciona 100% en la nube a través de la web. Tus meseros y cajeros pueden usar sus propios teléfonos móviles, tablets o computadoras comunes, y la tienda online funciona al instante sin instalar nada."
+      q: "¿Qué pasa si se corta el internet en pleno servicio?",
+      a: "Tu operación no se detiene. Komi cuenta con arquitectura offline-first con sincronización automática en segundo plano: los mozos pueden seguir enviando comandas y registrando pedidos en red local interna o mediante datos móviles (4G/5G). En cuanto el internet regresa, todos los datos se consolidan en la nube en menos de 1 segundo sin perder ninguna orden."
+    },
+    {
+      q: "¿Necesito comprar impresoras o pantallas especiales?",
+      a: "No, cero inversión forzosa. Komi corre en cualquier navegador de smartphones, tablets o laptops que tu equipo ya tenga. Si ya posees impresoras térmicas de tickets (USB, Bluetooth o de red), el sistema se conecta a ellas directamente; si prefieres cero papel, la pantalla KDS reemplaza las impresoras al 100%."
     },
     {
       q: "¿Cómo funciona la carta QR y el cobro con Yape o Plin?",
@@ -25,10 +29,6 @@ export default function SaasFaq() {
     {
       q: "¿Qué sucede al terminar los 14 días de prueba gratis?",
       a: "Puedes probar todas las funciones durante 14 días sin ingresar ninguna tarjeta de crédito. Al finalizar el período, podrás elegir el plan que mejor se adapte a tu restaurante (Starter, Pro o Enterprise) para continuar operando sin perder ninguna configuración ni dato."
-    },
-    {
-      q: "¿Puedo programar menús diferentes para el almuerzo y la noche?",
-      a: "¡Sí! El sistema incluye un programador de horarios de menú. Por ejemplo, puedes activar automáticamente platos criollos de 12:00 pm a 6:00 pm y cambiar la carta a hamburguesas, alitas y tragos de 6:00 pm a medianoche."
     }
   ];
 
