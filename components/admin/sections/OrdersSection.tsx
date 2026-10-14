@@ -617,10 +617,10 @@ export default function AdminOrdersSection({
 
       {/* 2. Filtros y Búsqueda (Estilo idéntico a la referencia en Dark Mode) */}
       <div className="bg-stone-900 border border-stone-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-md">
-        {/* Fila 1: Buscador + Sucursales + Métodos + Orden */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+        {/* Filtros: buscador a lo ancho + controles 2x2 en móvil */}
+        <div className="grid grid-cols-2 lg:grid-cols-12 gap-3">
           {/* Input Buscador */}
-          <div className="lg:col-span-4 relative">
+          <div className="col-span-2 lg:col-span-4 relative min-w-0">
             <Search className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
@@ -632,7 +632,7 @@ export default function AdminOrdersSection({
           </div>
 
           {/* Selector de Sucursales / Tipo */}
-          <div className="lg:col-span-3 relative">
+          <div className="lg:col-span-3 relative min-w-0">
             <select
               value={selectedBranch}
               onChange={(e) => setSelectedBranch(e.target.value)}
@@ -647,7 +647,7 @@ export default function AdminOrdersSection({
           </div>
 
           {/* Selector de Métodos de Pago */}
-          <div className="lg:col-span-3 relative">
+          <div className="lg:col-span-3 relative min-w-0">
             <select
               value={selectedMethod}
               onChange={(e) => setSelectedMethod(e.target.value)}
@@ -664,7 +664,7 @@ export default function AdminOrdersSection({
           </div>
 
           {/* Selector de Ordenamiento */}
-          <div className="lg:col-span-2 relative">
+          <div className="lg:col-span-2 relative min-w-0">
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
@@ -677,12 +677,9 @@ export default function AdminOrdersSection({
             </select>
             <ChevronDown className="w-4 h-4 text-stone-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           </div>
-        </div>
 
-        {/* Fila 2: Desde fecha + Hasta fecha + Botón Limpiar */}
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {/* Desde fecha */}
-          <div className="flex-1 relative">
+          <div className="lg:col-span-4 relative min-w-0">
             <Calendar className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="date"
@@ -693,7 +690,7 @@ export default function AdminOrdersSection({
           </div>
 
           {/* Hasta fecha */}
-          <div className="flex-1 relative">
+          <div className="lg:col-span-4 relative min-w-0">
             <Calendar className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="date"
@@ -707,7 +704,7 @@ export default function AdminOrdersSection({
           <button
             type="button"
             onClick={handleClearFilters}
-            className="flex items-center justify-center gap-1.5 px-4 py-2 bg-stone-950 hover:bg-stone-800 border border-stone-800 rounded-xl text-xs sm:text-sm font-semibold text-stone-400 hover:text-white transition-colors cursor-pointer"
+            className="w-full lg:col-span-4 flex items-center justify-center gap-1.5 px-4 py-2 bg-stone-950 hover:bg-stone-800 border border-stone-800 rounded-xl text-xs sm:text-sm font-semibold text-stone-400 hover:text-white transition-colors cursor-pointer"
           >
             <RotateCcw size={14} />
             <span>Limpiar</span>
@@ -770,20 +767,20 @@ export default function AdminOrdersSection({
         </div>
       </div>
 
-      {/* 3.5. Filtro de Pestañas: Activos en Cocina / Archivados */}
-      <div className="flex flex-wrap items-center justify-between gap-3 bg-stone-900/90 border border-stone-800 p-2 sm:p-2.5 rounded-2xl">
-        <div className="flex items-center gap-1.5 overflow-x-auto">
+      {/* 3.5. Filtro de Pestañas: Todos / Activos / Archivados (sin scroll lateral) */}
+      <div className="bg-stone-900/90 border border-stone-800 p-2 sm:p-2.5 rounded-2xl space-y-2">
+        <div className="grid grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => setArchiveFilter("all")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`min-w-0 w-full px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               archiveFilter === "all"
                 ? "bg-amber-500 text-stone-950 shadow-sm shadow-amber-500/20"
                 : "bg-stone-950 text-stone-400 hover:text-white hover:bg-stone-800"
             }`}
           >
-            <span>Todos</span>
-            <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${archiveFilter === "all" ? "bg-black/20 text-black font-black" : "bg-stone-800 text-stone-300"}`}>
+            <span className="truncate">Todos</span>
+            <span className={`shrink-0 px-1.5 py-0.5 rounded-full text-[10px] ${archiveFilter === "all" ? "bg-black/20 text-black font-black" : "bg-stone-800 text-stone-300"}`}>
               {archiveCounts.all}
             </span>
           </button>
@@ -791,15 +788,16 @@ export default function AdminOrdersSection({
           <button
             type="button"
             onClick={() => setArchiveFilter("active")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`min-w-0 w-full px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               archiveFilter === "active"
                 ? "bg-amber-500 text-stone-950 shadow-sm shadow-amber-500/20"
                 : "bg-stone-950 text-stone-400 hover:text-white hover:bg-stone-800"
             }`}
           >
-            <CookingPot size={13} />
-            <span>Activos en Cocina / Sala</span>
-            <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${archiveFilter === "active" ? "bg-black/20 text-black font-black" : "bg-stone-800 text-stone-300"}`}>
+            <CookingPot size={13} className="shrink-0" />
+            <span className="truncate sm:hidden">Activos</span>
+            <span className="truncate hidden sm:inline">Activos en Cocina / Sala</span>
+            <span className={`shrink-0 px-1.5 py-0.5 rounded-full text-[10px] ${archiveFilter === "active" ? "bg-black/20 text-black font-black" : "bg-stone-800 text-stone-300"}`}>
               {archiveCounts.active}
             </span>
           </button>
@@ -807,21 +805,22 @@ export default function AdminOrdersSection({
           <button
             type="button"
             onClick={() => setArchiveFilter("archived")}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+            className={`min-w-0 w-full px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               archiveFilter === "archived"
                 ? "bg-purple-600 text-white shadow-sm shadow-purple-600/30"
                 : "bg-stone-950 text-stone-400 hover:text-white hover:bg-stone-800"
             }`}
           >
-            <Archive size={13} />
-            <span>Archivados / Despachados</span>
-            <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${archiveFilter === "archived" ? "bg-white/20 text-white font-black" : "bg-purple-500/20 text-purple-300"}`}>
+            <Archive size={13} className="shrink-0" />
+            <span className="truncate sm:hidden">Archivados</span>
+            <span className="truncate hidden sm:inline">Archivados / Despachados</span>
+            <span className={`shrink-0 px-1.5 py-0.5 rounded-full text-[10px] ${archiveFilter === "archived" ? "bg-white/20 text-white font-black" : "bg-purple-500/20 text-purple-300"}`}>
               {archiveCounts.archived}
             </span>
           </button>
         </div>
 
-        <div className="text-[11px] text-stone-400 hidden sm:block pr-2 font-medium">
+        <div className="text-[11px] text-stone-400 text-center sm:text-left sm:pl-2 font-medium">
           {archiveFilter === "archived"
             ? "Mostrando comandas archivadas o finalizadas de cocina"
             : archiveFilter === "active"
