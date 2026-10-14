@@ -46,8 +46,11 @@ import {
   Download,
   Camera,
   FileDown,
-  Info
+  Info,
+  XCircle,
+  Loader2,
 } from "lucide-react";
+import { komiConfirm } from "@/lib/stores/dialog";
 import {
   printThermalTicket,
   sendTicketViaWhatsApp,
@@ -244,6 +247,7 @@ export interface ActiveOrder {
   customer_name?: string;
   customer_phone?: string;
   notes?: string;
+  archived?: boolean;
 }
 
 export type DocumentType = "NTV" | "BOLETA" | "FACTURA";
@@ -355,6 +359,7 @@ export default function TableOrderSection() {
   const [isOccupiedModalOpen, setIsOccupiedModalOpen] = useState(false);
   const [occupiedModalTable, setOccupiedModalTable] = useState<string | null>(null);
   const [occupiedModalOrder, setOccupiedModalOrder] = useState<ActiveOrder | null>(null);
+  const [isCancellingOrder, setIsCancellingOrder] = useState(false);
 
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [paymentDocType, setPaymentDocType] = useState<DocumentType>("NTV");
@@ -472,7 +477,7 @@ export default function TableOrderSection() {
       );
 
       if (res.mode === "copied") {
-        showToast("success", "📸 ¡Imagen copiada al portapapeles! Pega con Ctrl+V en WhatsApp");
+        showToast("success", "Imagen copiada al portapapeles. Pega con Ctrl+V en WhatsApp");
       } else if (res.mode === "shared") {
         showToast("success", "¡Comprobante compartido correctamente!");
       } else {
@@ -729,7 +734,7 @@ export default function TableOrderSection() {
       const all = (json.data || []) as ActiveOrder[];
       // Filter out paid or cancelled orders
       const current = all.filter(
-        (o) => o.payment_status !== "paid" && o.status !== "cancelled"
+        (o) => o.payment_status !== "paid" && o.status !== "cancelled" && !o.archived
       );
 
       // Detección en tiempo real:
@@ -785,11 +790,18 @@ export default function TableOrderSection() {
 
   useEffect(() => {
     fetchActiveOrders();
-    // Polling ágil que se pausa automáticamente si la pantalla o pestaña está oculta
+    // Polling ágil continuo para detectar nuevos pedidos de mesas y online al instante
     const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.hidden) return;
       fetchActiveOrders();
-    }, 5000);
+    }, 4500);
+
+    const handleSync = () => fetchActiveOrders();
+    window.addEventListener("komi_new_order_created", handleSync);
+    window.addEventListener("storage", (e) => {
+      if (e.key === "komi_new_order_created") {
+        handleSync();
+      }
+    });
 
     const handleVisibilityChange = () => {
       if (typeof document !== "undefined" && !document.hidden) {
@@ -801,6 +813,7 @@ export default function TableOrderSection() {
 
     return () => {
       clearInterval(interval);
+      window.removeEventListener("komi_new_order_created", handleSync);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [fetchActiveOrders]);
@@ -809,8 +822,18 @@ export default function TableOrderSection() {
   const tableOrderMap = useMemo(() => {
     const map = new Map<string, ActiveOrder>();
     for (const ord of activeOrders) {
-      if (ord.order_type === "mesa" && ord.table_number) {
-        map.set(String(ord.table_number), ord);
+      if (
+        ord.order_type === "mesa" &&
+        ord.table_number &&
+        ord.status !== "cancelled" &&
+        ord.payment_status !== "paid" &&
+        !ord.archived
+      ) {
+        const tblKey = String(ord.table_number);
+        // Only keep the most recent active order per table (activeOrders is ordered newest first)
+        if (!map.has(tblKey)) {
+          map.set(tblKey, ord);
+        }
       }
     }
     return map;
@@ -818,7 +841,13 @@ export default function TableOrderSection() {
 
   // Active Takeaway & Delivery orders
   const activeTakeaways = useMemo(() => {
-    return activeOrders.filter((o) => o.order_type === "llevar" || o.order_type === "delivery");
+    return activeOrders.filter(
+      (o) =>
+        (o.order_type === "llevar" || o.order_type === "delivery") &&
+        o.status !== "cancelled" &&
+        o.payment_status !== "paid" &&
+        !o.archived
+    );
   }, [activeOrders]);
 
   // Products
@@ -1334,6 +1363,63 @@ export default function TableOrderSection() {
     }
   };
 
+  const handleCancelActiveOrder = async () => {
+    if (!occupiedModalOrder) return;
+    const isMesa = Boolean(occupiedModalTable);
+    const targetLabel = isMesa
+      ? `la Mesa ${occupiedModalTable}`
+      : occupiedModalOrder.order_type === "delivery"
+      ? "el pedido de Delivery Web"
+      : "el pedido Para Llevar";
+
+    const confirmed = await komiConfirm({
+      title: isMesa ? "Cancelar Comanda" : "Cancelar Pedido",
+      message: `Estas seguro de cancelar ${targetLabel} por un total de S/ ${occupiedModalOrder.total.toFixed(2)}?\n\nEsta accion anulara el pedido, liberara la mesa de inmediato y restaurara el stock de los productos.`,
+      type: "danger",
+      badge: "ANULAR COMANDA",
+      confirmText: isMesa ? "Si, Cancelar Comanda" : "Si, Cancelar Pedido",
+      cancelText: "Mantener Comanda",
+    });
+
+    if (!confirmed) return;
+
+    const orderToCancel = occupiedModalOrder;
+    const tableToFree = occupiedModalTable;
+
+    // 1. CERRAR MODAL INMEDIATAMENTE - CERO LATENCIA
+    setIsOccupiedModalOpen(false);
+    setOccupiedModalOrder(null);
+    setOccupiedModalTable(null);
+
+    // 2. ACTUALIZACION OPTIMISTA EN MEMORIA PARA LIBERAR MESA AL INSTANTE
+    setActiveOrders((prev) =>
+      prev.filter((o) => {
+        if (o.id === orderToCancel.id) return false;
+        if (tableToFree && o.order_type === "mesa" && String(o.table_number) === String(tableToFree)) {
+          return false;
+        }
+        return true;
+      })
+    );
+
+    showToast("success", `Comanda de ${targetLabel} cancelada exitosamente.`);
+
+    // 3. PERSISTIR EN EL SERVIDOR EN SEGUNDO PLANO
+    try {
+      const res = await fetch(`/api/waiter/orders/${orderToCancel.id}`, {
+        method: "DELETE",
+        headers: tenantHeaders,
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Error al cancelar comanda");
+
+      await fetchActiveOrders();
+    } catch (err: any) {
+      showToast("error", err.message || "Error al sincronizar la cancelacion con el servidor.");
+      await fetchActiveOrders();
+    }
+  };
+
   return (
     <div className="relative flex-1 flex flex-col h-full min-h-0 bg-stone-950 text-white overflow-hidden select-none">
       {/* Toast Alert */}
@@ -1445,11 +1531,11 @@ export default function TableOrderSection() {
 
                             {isDelivery ? (
                               <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg border bg-sky-500/15 text-sky-300 border-sky-500/30">
-                                🛵 Delivery Web
+                                Delivery Web
                               </span>
                             ) : isOnlineStore ? (
                               <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg border bg-amber-500/15 text-amber-300 border-amber-500/30">
-                                🏪 Recojo en Local
+                                Recojo en Local
                               </span>
                             ) : (
                               <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg border bg-amber-500/10 text-amber-400 border-amber-500/20">
@@ -1907,11 +1993,11 @@ export default function TableOrderSection() {
 
                               {isDelivery ? (
                                 <span className="px-1.5 py-0.2 text-[9px] font-bold rounded border bg-sky-500/15 text-sky-300 border-sky-500/30 shrink-0">
-                                  🛵 Delivery
+                                  Delivery
                                 </span>
                               ) : isOnlineStore ? (
                                 <span className="px-1.5 py-0.2 text-[9px] font-bold rounded border bg-amber-500/15 text-amber-300 border-amber-500/30 shrink-0">
-                                  🏪 Recojo
+                                  Recojo
                                 </span>
                               ) : null}
 
@@ -2489,12 +2575,12 @@ export default function TableOrderSection() {
                     {occupiedModalOrder.order_type === "delivery" ? (
                       <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-400 text-[10px] font-extrabold flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
-                        🛵 Delivery Web
+                        Delivery Web
                       </span>
                     ) : occupiedModalOrder.table_number === "Retiro Web" ? (
                       <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-extrabold flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                        🏪 Recojo en Tienda
+                        Recojo en Tienda
                       </span>
                     ) : (
                       <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-extrabold flex items-center gap-1">
@@ -2559,29 +2645,43 @@ export default function TableOrderSection() {
 
             {/* Botones de Acción */}
             <div className="space-y-2.5 pt-1">
-              {/* Opción 1: Editar comanda (agregar platos o notas) */}
-              <button
-                type="button"
-                onClick={() => {
-                  setIsOccupiedModalOpen(false);
-                  if (occupiedModalTable) {
-                    setSelectedTable(occupiedModalTable);
-                    setOrderType("mesa");
-                  } else {
-                    setSelectedTable("");
-                    setOrderType("llevar");
-                  }
-                  setExistingOrder(occupiedModalOrder);
-                  setCustomerName(occupiedModalOrder.customer_name || "");
-                  setCart([]);
-                  setOrderNotes("");
-                  setViewMode("order");
-                }}
-                className="w-full py-3.5 px-4 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-black font-black text-sm rounded-2xl flex items-center justify-center gap-2.5 shadow-xl shadow-amber-500/20 active:scale-[0.98] transition-all cursor-pointer"
-              >
-                <CookingPot size={18} />
-                <span> Editar Comanda / Agregar Platos</span>
-              </button>
+              {/* Fila: Editar Comanda y Cancelar Comanda */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {/* Opción 1: Editar comanda */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsOccupiedModalOpen(false);
+                    if (occupiedModalTable) {
+                      setSelectedTable(occupiedModalTable);
+                      setOrderType("mesa");
+                    } else {
+                      setSelectedTable("");
+                      setOrderType(occupiedModalOrder.order_type === "delivery" ? "delivery" : "llevar");
+                    }
+                    setExistingOrder(occupiedModalOrder);
+                    setCustomerName(occupiedModalOrder.customer_name || "");
+                    setCart([]);
+                    setOrderNotes("");
+                    setViewMode("order");
+                  }}
+                  className="w-full py-3.5 px-3 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-black font-black text-xs sm:text-sm rounded-2xl flex items-center justify-center gap-2 shadow-xl shadow-amber-500/20 active:scale-[0.98] transition-all cursor-pointer"
+                >
+                  <CookingPot size={18} />
+                  <span>Editar Comanda</span>
+                </button>
+
+                {/* Opción Cancelar comanda */}
+                <button
+                  type="button"
+                  onClick={handleCancelActiveOrder}
+                  disabled={isCancellingOrder}
+                  className="w-full py-3.5 px-3 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 hover:border-rose-500/50 text-rose-400 hover:text-rose-300 font-black text-xs sm:text-sm rounded-2xl flex items-center justify-center gap-2 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+                >
+                  {isCancellingOrder ? <Loader2 size={18} className="animate-spin" /> : <XCircle size={18} />}
+                  <span>{occupiedModalTable ? "Cancelar Comanda" : "Cancelar Pedido"}</span>
+                </button>
+              </div>
 
               {/* Opción 2: Cobrar cuenta */}
               <button
@@ -2879,7 +2979,7 @@ export default function TableOrderSection() {
                     </div>
 
                     <p className="text-[10.5px] text-stone-400 leading-snug">
-                      💡 Al presionar el botón verde <strong>WhatsApp</strong> de abajo, se enviará la imagen del comprobante a este número.
+                      Al presionar el boton verde <strong>WhatsApp</strong> de abajo, se enviara la imagen del comprobante a este numero.
                     </p>
                   </div>
 
@@ -2913,7 +3013,7 @@ export default function TableOrderSection() {
                           onClick={handleConnectBluetooth}
                           className="flex-1 py-2 px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-amber-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700/60"
                         >
-                          <span>📶 Vincular Bluetooth</span>
+                          <span>Vincular Bluetooth</span>
                         </button>
                       )}
                       {isUsbSerialSupported() && (
@@ -2922,7 +3022,7 @@ export default function TableOrderSection() {
                           onClick={handleConnectUsb}
                           className="flex-1 py-2 px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-cyan-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700/60"
                         >
-                          <span>🔌 Vincular Cable USB</span>
+                          <span>Vincular Cable USB</span>
                         </button>
                       )}
                     </div>

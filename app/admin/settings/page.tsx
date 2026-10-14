@@ -824,8 +824,9 @@ export default function BusinessSettingsPage() {
         localStorage.setItem("komi_payment_methods_settings", JSON.stringify(paymentSettings));
       }
 
-      // 3. Notificar a componentes en escucha (como el Sidebar o POS)
+      // 3. Notificar a componentes en escucha (como el Sidebar, POS o Tienda Online en otra pestaña)
       if (typeof window !== "undefined") {
+        localStorage.setItem("komi_store_settings_updated", String(Date.now()));
         window.dispatchEvent(new Event("komi_store_settings_updated"));
         window.dispatchEvent(new Event("komi_sunat_settings_updated"));
         window.dispatchEvent(new Event("komi_payment_methods_updated"));

@@ -75,15 +75,20 @@ export async function POST(request: Request) {
           ? 'plin'
           : (payload.paymentMethod || 'efectivo'),
         payment_status: 'pending',
-        notes: fullNotes,
-        customer_name: customerName,
+        customer_name: fullNotes ? `${customerName} (${fullNotes})` : customerName,
         restaurant_id: tenantId,
       };
 
       const insertRes = await supabase.from('waiter_orders').insert([orderRecord]);
-      if (insertRes.error && insertRes.error.message.includes('restaurant_id')) {
-        delete (orderRecord as any).restaurant_id;
-        await supabase.from('waiter_orders').insert([orderRecord]);
+      if (insertRes.error) {
+        console.warn('First insert attempt failed:', insertRes.error.message);
+        // Si falló por restaurant_id o alguna columna extra, reintentar sin ella
+        const fallbackRecord: any = { ...orderRecord };
+        delete fallbackRecord.restaurant_id;
+        const res2 = await supabase.from('waiter_orders').insert([fallbackRecord]);
+        if (res2.error) {
+          console.error('CRITICAL: Failed to insert order into waiter_orders:', res2.error);
+        }
       }
 
       // Descontar stock de los productos vendidos

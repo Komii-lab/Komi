@@ -153,11 +153,25 @@ export default function KDSSection() {
       }
     };
 
+    const handleImmediateOrderArrival = () => {
+      fetchOrders();
+    };
+
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key === "komi_new_order_created") {
+        fetchOrders();
+      }
+    };
+
     document.addEventListener("visibilitychange", handleVisibilityChange);
+    window.addEventListener("komi_new_order_created", handleImmediateOrderArrival);
+    window.addEventListener("storage", handleStorageChange);
 
     return () => {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      window.removeEventListener("komi_new_order_created", handleImmediateOrderArrival);
+      window.removeEventListener("storage", handleStorageChange);
     };
   }, [fetchOrders]);
 

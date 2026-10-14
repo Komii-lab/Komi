@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useCallback } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -77,7 +77,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
   const [isStoreModuleActive, setIsStoreModuleActive] = useState<boolean | null>(null);
 
-  useEffect(() => {
+  const loadStoreSettings = useCallback(() => {
     // 1. Carga inmediata desde localStorage aislada por tienda
     try {
       const savedRest = slug
@@ -129,13 +129,13 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       console.warn("Could not read local store settings", e);
     }
 
-    // 2. Sincronización en tiempo real desde Supabase (store settings + restaurant settings + media + estado de módulo)
+    // 2. Sincronización en tiempo real desde Supabase sin caché obsoleto
     const slugQuery = slug ? `&slug=${encodeURIComponent(slug)}` : "";
     Promise.all([
-      fetch(`/api/admin/settings?key=komi_store_settings${slugQuery}`).then((r) => r.json()).catch(() => ({})),
-      fetch(`/api/admin/settings?key=restaurant_settings${slugQuery}`).then((r) => r.json()).catch(() => ({})),
-      fetch(`/api/admin/media${slug ? `?slug=${encodeURIComponent(slug)}` : ""}`).then((r) => r.json()).catch(() => ({})),
-      fetch(`/api/admin/modules/status?slug=${encodeURIComponent(slug || "quebravazo")}`).then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/admin/settings?key=komi_store_settings${slugQuery}`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/admin/settings?key=restaurant_settings${slugQuery}`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/admin/media${slug ? `?slug=${encodeURIComponent(slug)}` : ""}`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/admin/modules/status?slug=${encodeURIComponent(slug || "quebravazo")}`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
     ])
       .then(([storeRes, restRes, mediaRes, moduleRes]) => {
         if (moduleRes?.ok && moduleRes?.has_online_store !== undefined) {
@@ -218,6 +218,32 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       .catch((e) => console.warn("Could not fetch remote store settings", e));
   }, [slug, isQueBravazo]);
 
+  useEffect(() => {
+    loadStoreSettings();
+
+    const handleSync = () => loadStoreSettings();
+    window.addEventListener("komi_store_settings_updated", handleSync);
+    window.addEventListener("storage", (e) => {
+      if (
+        e.key === "komi_store_settings_updated" ||
+        e.key === `komi_store_settings_${slug}` ||
+        e.key === "komi_store_settings"
+      ) {
+        handleSync();
+      }
+    });
+    window.addEventListener("focus", handleSync);
+
+    // Polling ligero cada 15 segundos para reflejar cambios en tiempo real
+    const interval = setInterval(loadStoreSettings, 15000);
+
+    return () => {
+      window.removeEventListener("komi_store_settings_updated", handleSync);
+      window.removeEventListener("focus", handleSync);
+      clearInterval(interval);
+    };
+  }, [loadStoreSettings, slug]);
+
   // Carga de categorías para configuración de cobro de táperes (+S/ 1.00) y KDS
   const [categoriesMap, setCategoriesMap] = useState<
     Record<string, { charges_taper: boolean; send_to_kitchen: boolean; name?: string; slug?: string }>
@@ -298,6 +324,12 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
   const [detailQuantity, setDetailQuantity] = useState(1);
   const [copiedLink, setCopiedLink] = useState(false);
   const [isAddonsExpanded, setIsAddonsExpanded] = useState(false);
+
+  useEffect(() => {
+    if (isCheckoutOpen) {
+      loadStoreSettings();
+    }
+  }, [isCheckoutOpen, loadStoreSettings]);
 
   // Estados para Código QR
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
@@ -651,6 +683,14 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
       const data = await res.json().catch(() => ({}));
       const orderId = data.orderId || `KM-${Date.now().toString().slice(-4)}`;
+
+      // Notificar a pestañas abiertas del restaurante (Mesas / POS / Cocina)
+      if (typeof window !== "undefined") {
+        try {
+          localStorage.setItem("komi_new_order_created", String(Date.now()));
+          window.dispatchEvent(new Event("komi_new_order_created"));
+        } catch {}
+      }
 
       // 2. Formato de mensaje WhatsApp estructurado y profesional
       const lines: string[] = [];

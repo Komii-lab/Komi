@@ -48,11 +48,21 @@ export function OpsNotificationBanner() {
                       : "bg-amber-500/20 border-amber-500/30 text-amber-300"
                   }`}
                 >
-                  {isReady ? "¡LISTO PARA ENTREGAR!" : "NUEVA COMANDA EN COCINA"}
+                  {isReady
+                    ? "¡LISTO PARA ENTREGAR!"
+                    : n.orderType === "delivery"
+                    ? "NUEVO DELIVERY ONLINE"
+                    : n.orderType === "llevar"
+                    ? "NUEVO PEDIDO PARA LLEVAR"
+                    : "NUEVA COMANDA EN COCINA"}
                 </span>
                 {n.tableNumber ? (
                   <span className="text-[11px] font-extrabold text-white">
                     Mesa {n.tableNumber}
+                  </span>
+                ) : n.orderType === "delivery" ? (
+                  <span className="text-[11px] font-extrabold text-amber-400">
+                    Delivery Web
                   </span>
                 ) : n.orderType === "llevar" ? (
                   <span className="text-[11px] font-extrabold text-amber-400">

@@ -52,16 +52,87 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     const { id } = await params;
     const supabase = createAdminClient();
 
+    // 1. Cancelar y archivar la orden objetivo
     const { data, error } = await supabase
       .from('waiter_orders')
-      .update({ status: 'cancelled', updated_at: new Date().toISOString() })
+      .update({
+        status: 'cancelled',
+        archived: true,
+        updated_at: new Date().toISOString()
+      })
       .eq('id', id)
       .select()
       .single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     if (!data) return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
-    return NextResponse.json({ data });
+
+    // 2. Si es una comanda de mesa, archivar cualquier otra orden pendiente o huerfana de esa mesa
+    if (data.order_type === 'mesa' && data.table_number) {
+      try {
+        let cleanQuery = supabase
+          .from('waiter_orders')
+          .update({
+            status: 'cancelled',
+            archived: true,
+            updated_at: new Date().toISOString()
+          })
+          .eq('table_number', String(data.table_number))
+          .eq('order_type', 'mesa')
+          .eq('archived', false);
+
+        if (data.restaurant_id) {
+          cleanQuery = cleanQuery.eq('restaurant_id', data.restaurant_id);
+        }
+        await cleanQuery;
+      } catch (cleanErr) {
+        console.warn('Error archiving table orders:', cleanErr);
+      }
+    }
+
+    // 3. Restaurar stock en segundo plano (asincrono, no bloqueante para respuesta instantanea)
+    if (Array.isArray(data.items) && data.items.length > 0) {
+      (async () => {
+        try {
+          const restId = data.restaurant_id;
+          const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+          for (const item of data.items) {
+            const qty = Number(item.quantity) || 1;
+            const productId = item.id || item.product_id;
+            const itemTitle = String(item.title || '').trim();
+
+            let prodQuery = supabase
+              .from('product_mappings')
+              .select('id, ventify_id, title, stock');
+
+            if (restId && isUuid.test(restId)) {
+              prodQuery = prodQuery.or(`restaurant_id.eq.${restId},restaurant_id.is.null`);
+            }
+            if (productId && isUuid.test(productId)) {
+              prodQuery = prodQuery.or(`id.eq.${productId},ventify_id.eq.${productId}`);
+            } else if (productId) {
+              prodQuery = prodQuery.eq('ventify_id', String(productId));
+            } else if (itemTitle) {
+              prodQuery = prodQuery.ilike('title', itemTitle);
+            }
+
+            const { data: matchedProds } = await prodQuery.limit(1);
+            const matched = matchedProds?.[0];
+            if (matched && matched.stock !== null && matched.stock !== undefined) {
+              await supabase
+                .from('product_mappings')
+                .update({ stock: Number(matched.stock) + qty })
+                .eq('id', matched.id);
+            }
+          }
+        } catch (stockErr) {
+          console.warn('Could not restore stock on order cancellation:', stockErr);
+        }
+      })();
+    }
+
+    return NextResponse.json({ ok: true, data });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });
   }

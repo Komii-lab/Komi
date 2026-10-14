@@ -20,47 +20,76 @@ interface OpsNotificationState {
   dismiss: (id: string) => void;
 }
 
-// Reproductor de Chime sutil sintetizado con Web Audio API (cero dependencias externas de red o archivos mp3)
-export function playChimeSound(type: OpsNotificationType = 'new_order') {
+// Reproductor de Chime sintetizado con Web Audio API de alta fidelidad
+let sharedAudioCtx: AudioContext | null = null;
+
+function getAudioContext(): AudioContext | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    if (!sharedAudioCtx) {
+      const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
+      if (AudioCtx) sharedAudioCtx = new AudioCtx();
+    }
+  } catch {}
+  return sharedAudioCtx;
+}
+
+if (typeof window !== 'undefined') {
+  const unlock = () => {
+    try {
+      const ctx = getAudioContext();
+      if (ctx && ctx.state === 'suspended') {
+        ctx.resume().catch(() => {});
+      }
+    } catch {}
+  };
+  window.addEventListener('click', unlock, { passive: true });
+  window.addEventListener('touchstart', unlock, { passive: true });
+  window.addEventListener('keydown', unlock, { passive: true });
+}
+
+export async function playChimeSound(type: OpsNotificationType = 'new_order') {
   if (typeof window === 'undefined') return;
   try {
-    const AudioCtx = window.AudioContext || (window as any).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+    const ctx = getAudioContext();
+    if (!ctx) return;
 
     if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
+      await ctx.resume().catch(() => {});
     }
 
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    const playTone = (freq: number, startDelay: number, duration: number, gainLevel: number = 0.3) => {
+      const t = ctx.currentTime + startDelay;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
 
-    osc.type = 'sine';
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.exponentialRampToValueAtTime(gainLevel, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + duration);
+
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+
+      osc.start(t);
+      osc.stop(t + duration);
+    };
 
     if (type === 'order_ready' || type === 'item_ready') {
-      // Doble ding ascendente alegre (plato listo)
-      osc.frequency.setValueAtTime(587.33, now); // D5
-      osc.frequency.exponentialRampToValueAtTime(880, now + 0.12); // A5
-      gain.gain.setValueAtTime(0.2, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.45);
+      // Doble ding ascendente alegre (plato listo en cocina)
+      playTone(587.33, 0, 0.35, 0.28); // D5
+      playTone(880.00, 0.12, 0.45, 0.32); // A5
     } else {
-      // Ding de campana de cocina cálido (nuevo pedido)
-      osc.frequency.setValueAtTime(783.99, now); // G5
-      osc.frequency.exponentialRampToValueAtTime(1046.5, now + 0.08); // C6
-      gain.gain.setValueAtTime(0.22, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(now);
-      osc.stop(now + 0.5);
+      // Timbre de campana de restaurante para nuevo pedido (Uber Eats / POS bell)
+      // Acorde armónico ascendente nítido: C5 (523Hz) -> G5 (784Hz) -> C6 (1046Hz)
+      playTone(523.25, 0, 0.28, 0.28);
+      playTone(783.99, 0.12, 0.32, 0.32);
+      playTone(1046.50, 0.25, 0.55, 0.38);
     }
-  } catch {
-    // Si el navegador bloquea audio antes de interacción de usuario, ignorar silenciosamente
+  } catch (e) {
+    console.warn('Audio chime warning:', e);
   }
 }
 

@@ -94,7 +94,7 @@ export async function GET(req: Request) {
                   .eq('key', 'komi_saas_account_modules')
                   .maybeSingle();
                 const modulesMap = modSetting?.value || {};
-                const tMod = modulesMap[targetSlug];
+                const tMod = modulesMap[targetSlug] || (tenant.id ? modulesMap[tenant.id] : undefined);
                 if (tMod?.has_online_store !== undefined) {
                   val.has_online_store = Boolean(tMod.has_online_store);
                   if (!tMod.has_online_store) val.isOpen = false;
@@ -191,12 +191,14 @@ export async function GET(req: Request) {
         if (error) throw new Error(error.message);
         return { data };
       },
-      60 // 1 minuto de TTL para evitar datos obsoletos tras guardar
+      key === 'komi_store_settings' || key === 'restaurant_settings' ? 0 : 60
     );
 
     return NextResponse.json(result, {
       headers: {
-        'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=60',
+        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+        'Pragma': 'no-cache',
+        'Expires': '0',
       },
     });
   } catch (err: any) {

@@ -400,7 +400,9 @@ function StoreSettingsContent() {
       localStorage.setItem(`komi_store_settings_${cleanSlug}`, JSON.stringify(config));
 
       if (typeof window !== "undefined") {
+        localStorage.setItem("komi_store_settings_updated", String(Date.now()));
         window.dispatchEvent(new Event("komi_store_settings_updated"));
+        window.dispatchEvent(new CustomEvent("komi_store_settings_updated", { detail: config }));
       }
 
       setSavedSuccess(true);
@@ -412,7 +414,9 @@ function StoreSettingsContent() {
       }
       localStorage.setItem(`komi_store_settings_${cleanSlug}`, JSON.stringify(config));
       if (typeof window !== "undefined") {
+        localStorage.setItem("komi_store_settings_updated", String(Date.now()));
         window.dispatchEvent(new Event("komi_store_settings_updated"));
+        window.dispatchEvent(new CustomEvent("komi_store_settings_updated", { detail: config }));
       }
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 3500);
