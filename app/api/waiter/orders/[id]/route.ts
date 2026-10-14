@@ -25,19 +25,37 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const body = await req.json();
     const supabase = createAdminClient();
 
-    const allowed = ['table_number', 'order_type', 'items', 'subtotal', 'takeaway_charge', 'total', 'status', 'archived', 'payment_method', 'payment_status', 'customer_name'];
+    const allowed = ['table_number', 'order_type', 'items', 'subtotal', 'takeaway_charge', 'total', 'status', 'archived', 'payment_method', 'payment_status', 'customer_name', 'customer_phone', 'customer_doc', 'customer_doc_type', 'customer_id', 'doc_type'];
     const updates: Record<string, any> = {};
     for (const key of allowed) {
       if (body[key] !== undefined) updates[key] = body[key];
     }
     updates.updated_at = new Date().toISOString();
 
-    const { data, error } = await supabase
+    let updateRes = await supabase
       .from('waiter_orders')
       .update(updates)
       .eq('id', id)
       .select()
       .single();
+
+    // Fallback si la migración CRM aún no se ejecutó (columnas inexistentes)
+    if (updateRes.error && /customer_phone|customer_doc|customer_doc_type|customer_id|doc_type/i.test(updateRes.error.message)) {
+      const safeUpdates = { ...updates };
+      delete safeUpdates.customer_phone;
+      delete safeUpdates.customer_doc;
+      delete safeUpdates.customer_doc_type;
+      delete safeUpdates.customer_id;
+      delete safeUpdates.doc_type;
+      updateRes = await supabase
+        .from('waiter_orders')
+        .update(safeUpdates)
+        .eq('id', id)
+        .select()
+        .single();
+    }
+
+    const { data, error } = updateRes;
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     if (!data) return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });

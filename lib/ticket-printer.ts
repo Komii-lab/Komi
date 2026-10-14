@@ -975,6 +975,10 @@ export function printThermalTicket(
           <span class="info-label">DOC:</span>
           <span>${data.customerDoc || "00000000"}</span>
         </div>
+        ${data.customerPhone ? `<div class="info-row">
+          <span class="info-label">WHATSAPP:</span>
+          <span class="bold">${data.customerPhone}</span>
+        </div>` : ''}
         <div class="info-row">
           <span class="info-label">UBICACIÓN:</span>
           <span class="bold">${location}</span>

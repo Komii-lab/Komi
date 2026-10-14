@@ -49,6 +49,7 @@ import {
   Info,
   XCircle,
   Loader2,
+  UserRound,
 } from "lucide-react";
 import { komiConfirm } from "@/lib/stores/dialog";
 import {
@@ -246,6 +247,10 @@ export interface ActiveOrder {
   created_at: string;
   customer_name?: string;
   customer_phone?: string;
+  customer_doc?: string;
+  customer_doc_type?: string;
+  customer_id?: string;
+  doc_type?: string;
   notes?: string;
   archived?: boolean;
 }
@@ -295,6 +300,20 @@ export default function TableOrderSection() {
   const [orderType, setOrderType] = useState<"mesa" | "llevar" | "delivery">("mesa");
   const [selectedTable, setSelectedTable] = useState<string>("1");
   const [customerName, setCustomerName] = useState<string>("");
+  const [customerPhone, setCustomerPhone] = useState<string>("");
+  const [customerDoc, setCustomerDoc] = useState<string>("");
+  const [customerDocType, setCustomerDocType] = useState<string>("");
+  const [customerId, setCustomerId] = useState<string>("");
+
+  // Modal de Cliente (Agregar / Buscar)
+  const [clientModalOpen, setClientModalOpen] = useState(false);
+  const [clientMode, setClientMode] = useState<"search" | "create">("search");
+  const [clientSearch, setClientSearch] = useState("");
+  const [clientResults, setClientResults] = useState<Array<{ id: string; name: string; phone: string; doc_type: string; doc_number: string; address?: string }>>([]);
+  const [clientLoading, setClientLoading] = useState(false);
+  const [clientError, setClientError] = useState<string | null>(null);
+  const [clientForm, setClientForm] = useState({ name: "", phone: "", doc_type: "dni", doc_number: "" });
+  const [clientSaving, setClientSaving] = useState(false);
 
   // Orders State from Server
   const [activeOrders, setActiveOrders] = useState<ActiveOrder[]>([]);
@@ -732,10 +751,16 @@ export default function TableOrderSection() {
       const res = await fetch(`/api/waiter/orders${activeQs}`, { headers: tenantHeaders });
       const json = await res.json();
       const all = (json.data || []) as ActiveOrder[];
-      // Filter out paid or cancelled orders
-      const current = all.filter(
-        (o) => o.payment_status !== "paid" && o.status !== "cancelled" && !o.archived
-      );
+      // Mantener pedidos activos:
+      // - Mesa: activa mientras no esté cancelada ni archivada y aún no haya sido pagada
+      // - Para llevar o delivery: activo mientras no esté cancelado ni archivado (incluso si ya fue pagado en caja/POS, para que el mesero sepa que cocina lo está preparando o ya lo terminó y pueda entregarlo)
+      const current = all.filter((o) => {
+        if (o.status === "cancelled" || o.archived) return false;
+        if (o.order_type === "mesa") {
+          return o.payment_status !== "paid";
+        }
+        return true;
+      });
 
       // Detección en tiempo real:
       // 1. Si ingresó un NUEVO pedido (por ejemplo, desde la tienda online por WhatsApp o mesa remota)
@@ -797,8 +822,9 @@ export default function TableOrderSection() {
 
     const handleSync = () => fetchActiveOrders();
     window.addEventListener("komi_new_order_created", handleSync);
+    window.addEventListener("komi_order_delivered", handleSync);
     window.addEventListener("storage", (e) => {
-      if (e.key === "komi_new_order_created") {
+      if (e.key === "komi_new_order_created" || e.key === "komi_order_delivered_sync") {
         handleSync();
       }
     });
@@ -814,6 +840,7 @@ export default function TableOrderSection() {
     return () => {
       clearInterval(interval);
       window.removeEventListener("komi_new_order_created", handleSync);
+      window.removeEventListener("komi_order_delivered", handleSync);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
   }, [fetchActiveOrders]);
@@ -839,13 +866,12 @@ export default function TableOrderSection() {
     return map;
   }, [activeOrders]);
 
-  // Active Takeaway & Delivery orders
+  // Active Takeaway & Delivery orders (incluye pedidos pagados que aún no han sido entregados al cliente)
   const activeTakeaways = useMemo(() => {
     return activeOrders.filter(
       (o) =>
         (o.order_type === "llevar" || o.order_type === "delivery") &&
         o.status !== "cancelled" &&
-        o.payment_status !== "paid" &&
         !o.archived
     );
   }, [activeOrders]);
@@ -997,6 +1023,10 @@ export default function TableOrderSection() {
       setOrderType("mesa");
       setExistingOrder(null);
       setCustomerName("");
+      setCustomerPhone("");
+      setCustomerDoc("");
+      setCustomerDocType("");
+      setCustomerId("");
       setCart([]);
       setOrderNotes("");
       setViewMode("order");
@@ -1009,6 +1039,10 @@ export default function TableOrderSection() {
     setOrderType("llevar");
     setExistingOrder(null);
     setCustomerName(name.trim() || "Cliente para llevar");
+    setCustomerPhone("");
+    setCustomerDoc("");
+    setCustomerDocType("");
+    setCustomerId("");
     setCart([]);
     setOrderNotes("");
     setIsTakeawayModalOpen(false);
@@ -1021,6 +1055,109 @@ export default function TableOrderSection() {
     setOccupiedModalOrder(order);
     setIsOccupiedModalOpen(true);
   };
+
+  // --- CLIENTE (CRM) ---
+  const resetClientFields = () => {
+    setCustomerName("");
+    setCustomerPhone("");
+    setCustomerDoc("");
+    setCustomerDocType("");
+    setCustomerId("");
+  };
+
+  const applyClient = (client: { id?: string; name: string; phone?: string; doc_type?: string; doc_number?: string }) => {
+    setCustomerName(client.name || "");
+    setCustomerPhone(client.phone || "");
+    setCustomerDoc(client.doc_number || "");
+    setCustomerDocType(client.doc_type || "");
+    setCustomerId(client.id || "");
+    setClientModalOpen(false);
+    setClientError(null);
+    showToast("success", `Cliente asignado: ${client.name}`);
+  };
+
+  const handleClearClient = () => {
+    resetClientFields();
+    showToast("info", "Cliente removido del pedido.");
+  };
+
+  const searchCustomers = async (q: string) => {
+    setClientLoading(true);
+    setClientError(null);
+    try {
+      const res = await fetch(`/api/waiter/customers?q=${encodeURIComponent(q)}${tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : ""}`, {
+        headers: tenantHeaders,
+      });
+      const json = await res.json();
+      if (json.migration_pending) {
+        setClientError("El módulo de clientes aún no está habilitado (falta la migración SQL).");
+        setClientResults([]);
+      } else {
+        setClientResults(json.data || []);
+      }
+    } catch {
+      setClientError("No se pudo buscar clientes.");
+    } finally {
+      setClientLoading(false);
+    }
+  };
+
+  const openClientModal = (mode: "search" | "create") => {
+    setClientMode(mode);
+    setClientError(null);
+    if (mode === "create") {
+      setClientForm({ name: customerName || "", phone: customerPhone || "", doc_type: customerDocType || "dni", doc_number: customerDoc || "" });
+    } else {
+      setClientSearch(customerName || "");
+    }
+    setClientModalOpen(true);
+  };
+
+  const handleCreateCustomer = async () => {
+    if (!clientForm.name.trim()) {
+      setClientError("El nombre del cliente es obligatorio.");
+      return;
+    }
+    if (!clientForm.phone.trim() && !clientForm.doc_number.trim()) {
+      setClientError("Ingresa al menos un WhatsApp o un documento (DNI/RUC).");
+      return;
+    }
+    setClientSaving(true);
+    setClientError(null);
+    try {
+      const res = await fetch(`/api/waiter/customers${tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : ""}`, {
+        method: "POST",
+        headers: tenantHeaders,
+        body: JSON.stringify(clientForm),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        if (json.conflict && json.existing) {
+          setClientError(`${json.error} Puedes asignarlo directamente.`);
+          setClientResults([json.existing]);
+          setClientMode("search");
+        } else {
+          setClientError(json.error || "No se pudo registrar el cliente.");
+        }
+        return;
+      }
+      applyClient(json.data);
+    } catch {
+      setClientError("Error de conexión al registrar el cliente.");
+    } finally {
+      setClientSaving(false);
+    }
+  };
+
+  // Búsqueda de clientes con debounce mientras el modal está abierto en modo búsqueda
+  useEffect(() => {
+    if (!clientModalOpen || clientMode !== "search") return;
+    const handle = setTimeout(() => {
+      searchCustomers(clientSearch.trim());
+    }, 300);
+    return () => clearTimeout(handle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientSearch, clientModalOpen, clientMode]);
 
   // Add product to cart
   const handleAddToCart = (product: Product) => {
@@ -1124,6 +1261,11 @@ export default function TableOrderSection() {
             subtotal: updatedSubtotal,
             total: updatedTotal,
             status: "confirmed", // sends new items to kitchen
+            customer_name: customerName?.trim() || existingOrder.customer_name || undefined,
+            customer_phone: customerPhone?.trim() || existingOrder.customer_phone || undefined,
+            customer_doc: customerDoc?.trim() || existingOrder.customer_doc || undefined,
+            customer_doc_type: customerDocType || undefined,
+            customer_id: customerId || undefined,
           }),
         });
 
@@ -1168,7 +1310,11 @@ export default function TableOrderSection() {
           subtotal: newCartSubtotal,
           takeaway_charge: takeawayCharge,
           total: totalCalculated,
-          customer_name: customerName,
+          customer_name: customerName?.trim() || undefined,
+          customer_phone: customerPhone?.trim() || undefined,
+          customer_doc: customerDoc?.trim() || undefined,
+          customer_doc_type: customerDocType || undefined,
+          customer_id: customerId || undefined,
           status: "confirmed",
         };
 
@@ -1267,6 +1413,10 @@ export default function TableOrderSection() {
           takeaway_charge: takeawayCharge,
           total: totalCalculated,
           customer_name: customerName,
+          customer_phone: customerPhone?.trim() || undefined,
+          customer_doc: customerDoc?.trim() || undefined,
+          customer_doc_type: customerDocType || undefined,
+          customer_id: customerId || undefined,
           status: "confirmed",
           payment_status: "paid",
           payment_method: finalMethod.toLowerCase(),
@@ -1305,6 +1455,11 @@ export default function TableOrderSection() {
             payment_status: "paid",
             payment_method: finalMethod.toLowerCase(),
             doc_type: finalDocType,
+            customer_name: customerName || existingOrder?.customer_name || undefined,
+            customer_phone: customerPhone?.trim() || undefined,
+            customer_doc: customerDoc?.trim() || undefined,
+            customer_doc_type: customerDocType || undefined,
+            customer_id: customerId || undefined,
             status: "served", // completed
           }),
         });
@@ -1312,7 +1467,8 @@ export default function TableOrderSection() {
       }
 
       const finalCustomerName = (data as any)?.customerDoc?.name || customerName || "Cliente sin registrar";
-      const finalCustomerPhone = (data as any)?.customerDoc?.phone || "";
+      const finalCustomerPhone = (data as any)?.customerDoc?.phone || customerPhone || "";
+      const finalCustomerDoc = (data as any)?.customerDoc?.docNumber || customerDoc || "";
 
       const receiptPayload = {
         id: orderIdToPay || `ord_${Date.now()}`,
@@ -1320,7 +1476,7 @@ export default function TableOrderSection() {
         order_type: orderType,
         customer_name: finalCustomerName,
         customer_phone: finalCustomerPhone,
-        customer_doc: (data as any)?.customerDoc?.docNumber || "",
+        customer_doc: finalCustomerDoc,
         total: totalCalculated,
         payment_method: finalMethod,
         doc_type: finalDocType,
@@ -1420,6 +1576,38 @@ export default function TableOrderSection() {
     }
   };
 
+  // --- ENTREGAR PEDIDO PARA LLEVAR / DELIVERY (Despachar al cliente) ---
+  const [isDeliveringOrder, setIsDeliveringOrder] = useState(false);
+
+  const handleDeliverOrder = async (orderId: string) => {
+    setIsDeliveringOrder(true);
+    // 1. Actualización optimista instantánea (0 ms)
+    setActiveOrders((prev) => prev.filter((o) => o.id !== orderId));
+    setIsOccupiedModalOpen(false);
+    setOccupiedModalOrder(null);
+    setOccupiedModalTable(null);
+    showToast("success", "¡Pedido entregado con éxito al cliente!");
+
+    // 2. Persistir en backend
+    try {
+      const res = await fetch(`/api/waiter/orders/${orderId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
+        body: JSON.stringify({ status: "completed", archived: true }),
+      });
+      if (!res.ok) throw new Error();
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("komi_order_delivered"));
+        localStorage.setItem("komi_order_delivered_sync", Date.now().toString());
+      }
+    } catch {
+      showToast("error", "Error al registrar la entrega en el servidor.");
+      await fetchActiveOrders();
+    } finally {
+      setIsDeliveringOrder(false);
+    }
+  };
+
   return (
     <div className="relative flex-1 flex flex-col h-full min-h-0 bg-stone-950 text-white overflow-hidden select-none">
       {/* Toast Alert */}
@@ -1501,7 +1689,10 @@ export default function TableOrderSection() {
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {activeTakeaways.map((ord) => {
-                    const isReady = ord.status === "served";
+                    const isServed = ord.status === "served";
+                    const isCompleted = ord.status === "completed";
+                    const isReady = isServed || isCompleted;
+                    const isPreparing = ord.status === "preparing";
                     const isDelivery = ord.order_type === "delivery";
                     const isOnlineStore = ord.table_number === "Delivery Web" || ord.table_number === "Retiro Web" || isDelivery;
 
@@ -1547,10 +1738,36 @@ export default function TableOrderSection() {
                               {ord.items.length} platos
                             </span>
 
-                            {isReady && (
+                            {ord.payment_status === "paid" ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                PAGADO
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                                POR COBRAR
+                              </span>
+                            )}
+
+                            {isServed ? (
                               <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black border border-emerald-400 animate-pulse shadow-md shadow-emerald-500/20">
                                 <span className="w-1.5 h-1.5 rounded-full bg-black" />
                                 ¡LISTO!
+                              </span>
+                            ) : isCompleted ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                ¡LISTO! (Despachado)
+                              </span>
+                            ) : isPreparing ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
+                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                                En Cocina
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-800 text-stone-400 border border-stone-700">
+                                En Espera
                               </span>
                             )}
                           </div>
@@ -1640,7 +1857,7 @@ export default function TableOrderSection() {
                       onClick={() => handleSelectTable(tableNum)}
                       className={`relative p-4 rounded-3xl border transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[140px] group shadow-sm active:scale-[0.98] ${
                         isOccupied
-                          ? active?.status === "served"
+                          ? active?.status === "served" || active?.status === "completed"
                             ? "bg-emerald-500/10 border-emerald-500/60 ring-1 ring-emerald-500/30 hover:border-emerald-400 hover:shadow-lg hover:shadow-emerald-500/10"
                             : "bg-amber-500/10 border-amber-500/40 hover:border-amber-500 hover:shadow-lg hover:shadow-amber-500/10"
                           : "bg-stone-900/80 border-stone-800/80 hover:border-stone-700 hover:bg-stone-900"
@@ -1702,6 +1919,12 @@ export default function TableOrderSection() {
                       <div className="mt-3 pt-2.5 border-t border-stone-800/60">
                         {isOccupied ? (
                           <div className="space-y-1">
+                            {active.customer_name && (
+                              <p className="text-[11px] text-amber-300 font-bold truncate flex items-center gap-1">
+                                <Users size={11} className="shrink-0" />
+                                <span className="truncate">{active.customer_name}</span>
+                              </p>
+                            )}
                             <div className="flex items-center justify-between text-xs">
                               <span className="text-stone-400">Total:</span>
                               <span className="font-extrabold text-amber-400 font-mono">
@@ -1799,7 +2022,7 @@ export default function TableOrderSection() {
                         onClick={() => handleSelectTable(tableNum)}
                         className={`relative p-4 rounded-3xl border transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[140px] group shadow-sm active:scale-[0.98] ${
                           isOccupied
-                            ? active?.status === "served"
+                            ? active?.status === "served" || active?.status === "completed"
                               ? "bg-emerald-500/10 border-emerald-500/60 ring-1 ring-emerald-500/30 hover:border-emerald-400 hover:shadow-lg hover:shadow-emerald-500/10"
                               : "bg-amber-500/10 border-amber-500/40 hover:border-amber-500 hover:shadow-lg hover:shadow-amber-500/10"
                             : "bg-stone-900/80 border-stone-800/80 hover:border-stone-700 hover:bg-stone-900"
@@ -1859,6 +2082,12 @@ export default function TableOrderSection() {
                         <div className="mt-3 pt-2.5 border-t border-stone-800/60">
                           {isOccupied ? (
                             <div className="space-y-1">
+                              {active.customer_name && (
+                                <p className="text-[11px] text-amber-300 font-bold truncate flex items-center gap-1">
+                                  <Users size={11} className="shrink-0" />
+                                  <span className="truncate">{active.customer_name}</span>
+                                </p>
+                              )}
                               <div className="flex items-center justify-between text-xs">
                                 <span className="text-stone-400">Total:</span>
                                 <span className="font-extrabold text-amber-400 font-mono">
@@ -1963,7 +2192,10 @@ export default function TableOrderSection() {
                 ) : (
                   <div className="space-y-2 overflow-y-auto no-scrollbar max-h-[320px] flex-1">
                     {activeTakeaways.map((ord) => {
-                      const isReady = ord.status === "served";
+                      const isServed = ord.status === "served";
+                      const isCompleted = ord.status === "completed";
+                      const isReady = isServed || isCompleted;
+                      const isPreparing = ord.status === "preparing";
                       const isDelivery = ord.order_type === "delivery";
                       const isOnlineStore = ord.table_number === "Delivery Web" || ord.table_number === "Retiro Web" || isDelivery;
 
@@ -2009,10 +2241,35 @@ export default function TableOrderSection() {
                                 {ord.items.length}p
                               </span>
 
-                              {isReady && (
+                              {ord.payment_status === "paid" ? (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
+                                  <span className="w-1 h-1 rounded-full bg-emerald-400" />
+                                  PAGADO
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
+                                  <span className="w-1 h-1 rounded-full bg-amber-400 animate-pulse" />
+                                  POR COBRAR
+                                </span>
+                              )}
+
+                              {isServed ? (
                                 <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-black bg-emerald-500 text-black border border-emerald-400 animate-pulse shadow-sm shadow-emerald-500/20 shrink-0">
                                   <span className="w-1 h-1 rounded-full bg-black" />
                                   ¡LISTO!
+                                </span>
+                              ) : isCompleted ? (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0">
+                                  <span className="w-1 h-1 rounded-full bg-emerald-400" />
+                                  ¡LISTO! (Despachado)
+                                </span>
+                              ) : isPreparing ? (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
+                                  En Cocina
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-stone-800 text-stone-400 border border-stone-700 shrink-0">
+                                  En Espera
                                 </span>
                               )}
                             </div>
@@ -2102,7 +2359,40 @@ export default function TableOrderSection() {
 
               {/* Lado Derecho: Mesero + EQUIS (X) DESTACADA EN LA ESQUINA DERECHA SUPERIOR */}
               <div className="flex items-center gap-3 sm:gap-4">
-                <div className="text-xs text-stone-400 hidden sm:flex items-center gap-1.5">
+                {/* Botón Agregar Cliente (Cabecera del modal de pedido) */}
+                {customerName || customerPhone ? (
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => openClientModal("search")}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs font-bold hover:bg-emerald-500/20 transition-colors max-w-[160px] sm:max-w-[220px]"
+                      title={customerPhone ? `Cliente: ${customerName} · ${customerPhone}` : `Cliente: ${customerName}`}
+                    >
+                      <UserRound size={14} className="shrink-0" />
+                      <span className="truncate">{customerName || "Cliente"}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleClearClient}
+                      className="w-7 h-7 rounded-lg border border-stone-700 text-stone-400 hover:text-rose-400 hover:border-rose-500/40 flex items-center justify-center transition-colors"
+                      title="Quitar cliente del pedido"
+                    >
+                      <X size={13} />
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openClientModal("search")}
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-bold hover:bg-amber-500/20 transition-colors"
+                    title="Agregar o buscar cliente (WhatsApp/DNI)"
+                  >
+                    <UserRound size={14} />
+                    <span className="hidden sm:inline">Agregar Cliente</span>
+                  </button>
+                )}
+
+                <div className="text-xs text-stone-400 hidden sm:flex items-center gap-1.5 border-l border-stone-700/60 pl-3 sm:pl-4">
                   <span>Atiende:</span>
                   <span className="text-white font-bold">{user?.name || "Mesero"}</span>
                 </div>
@@ -2527,7 +2817,7 @@ export default function TableOrderSection() {
 
           {/* Mobile floating bar to view comanda */}
           {!mobileCartOpen && (
-            <div className="lg:hidden fixed bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+4.25rem))] left-3 right-3 z-40">
+            <div className="lg:hidden fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 z-40">
               <button
                 type="button"
                 onClick={() => setMobileCartOpen(true)}
@@ -2572,7 +2862,29 @@ export default function TableOrderSection() {
                         ? `Mesa ${occupiedModalTable}`
                         : (occupiedModalOrder.customer_name || (occupiedModalOrder.order_type === "delivery" ? "Pedido Delivery Web" : "Pedido Para Llevar"))}
                     </h3>
-                    {occupiedModalOrder.order_type === "delivery" ? (
+                    {occupiedModalOrder.payment_status === "paid" ? (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 text-[10px] font-black flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        PAGADO
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[10px] font-black flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                        POR COBRAR
+                      </span>
+                    )}
+
+                    {occupiedModalOrder.status === "served" || occupiedModalOrder.status === "completed" ? (
+                      <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[10px] font-extrabold flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        Listo para Entregar
+                      </span>
+                    ) : occupiedModalOrder.status === "preparing" ? (
+                      <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-extrabold flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                        En Preparacion en Cocina
+                      </span>
+                    ) : occupiedModalOrder.order_type === "delivery" ? (
                       <span className="px-2 py-0.5 rounded-full bg-sky-500/15 border border-sky-500/30 text-sky-400 text-[10px] font-extrabold flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-sky-400 animate-pulse" />
                         Delivery Web
@@ -2585,7 +2897,7 @@ export default function TableOrderSection() {
                     ) : (
                       <span className="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-400 text-[10px] font-extrabold flex items-center gap-1">
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                        Ocupada
+                        {occupiedModalTable ? "Ocupada" : "En Espera de Cocina"}
                       </span>
                     )}
                   </div>
@@ -2612,7 +2924,19 @@ export default function TableOrderSection() {
             <div className="bg-stone-950/70 border border-stone-800/80 rounded-2xl p-4 space-y-3">
               <div className="flex items-center justify-between text-xs font-bold text-stone-400 uppercase tracking-wider">
                 <span>Platos en Comanda ({occupiedModalOrder.items.reduce((s, i) => s + i.quantity, 0)})</span>
-                <span className="text-[11px] text-amber-400">En cocina / Servidos</span>
+                {occupiedModalOrder.status === "served" || occupiedModalOrder.status === "completed" ? (
+                  <span className="text-[11px] font-extrabold text-emerald-400 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                    Listos en Cocina / Por Cobrar
+                  </span>
+                ) : occupiedModalOrder.status === "preparing" ? (
+                  <span className="text-[11px] font-extrabold text-amber-400 flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                    En Preparacion en Cocina
+                  </span>
+                ) : (
+                  <span className="text-[11px] font-bold text-stone-400">En Cola de Cocina</span>
+                )}
               </div>
 
               <div className="space-y-2 max-h-48 overflow-y-auto pr-1 no-scrollbar">
@@ -2624,6 +2948,11 @@ export default function TableOrderSection() {
                       </span>
                       <span className="text-white truncate font-medium">{it.title}</span>
                       {it.notes && <span className="text-[10px] text-stone-400 italic">({it.notes})</span>}
+                      {((it as any).ready || occupiedModalOrder.status === "served" || occupiedModalOrder.status === "completed") && (
+                        <span className="text-[9px] text-emerald-400 font-bold bg-emerald-500/10 px-1.5 py-0.2 rounded border border-emerald-500/30 shrink-0">
+                          Listo
+                        </span>
+                      )}
                     </div>
                     <span className="font-mono font-bold text-stone-300 ml-2">
                       S/{(it.price * it.quantity).toFixed(2)}
@@ -2661,6 +2990,10 @@ export default function TableOrderSection() {
                     }
                     setExistingOrder(occupiedModalOrder);
                     setCustomerName(occupiedModalOrder.customer_name || "");
+                    setCustomerPhone(occupiedModalOrder.customer_phone || "");
+                    setCustomerDoc(occupiedModalOrder.customer_doc || "");
+                    setCustomerDocType((occupiedModalOrder as any).customer_doc_type || "");
+                    setCustomerId((occupiedModalOrder as any).customer_id || "");
                     setCart([]);
                     setOrderNotes("");
                     setViewMode("order");
@@ -2683,48 +3016,91 @@ export default function TableOrderSection() {
                 </button>
               </div>
 
-              {/* Opción 2: Cobrar cuenta */}
-              <button
-                type="button"
-                onClick={() => {
-                  if (!isCashOpen) {
-                    showToast("error", "No se puede cobrar la cuenta porque la caja está cerrada. Por favor abre turno en Caja.");
-                    return;
-                  }
-                  setIsOccupiedModalOpen(false);
-                  if (occupiedModalTable) {
-                    setSelectedTable(occupiedModalTable);
-                    setOrderType("mesa");
-                  } else {
-                    setSelectedTable("");
-                    setOrderType(occupiedModalOrder.order_type === "delivery" ? "delivery" : "llevar");
-                  }
-                  setExistingOrder(occupiedModalOrder);
-                  setCustomerName(occupiedModalOrder.customer_name || "");
-                  setCart([]);
-                  setCashReceived("");
-                  setPaymentMethod(
-                    occupiedModalOrder.payment_method?.toLowerCase().includes("yape")
-                      ? "Yape"
-                      : occupiedModalOrder.payment_method?.toLowerCase().includes("plin")
-                      ? "Plin"
-                      : "Efectivo"
-                  );
-                  setIsPaymentModalOpen(true);
-                }}
-                className={`w-full py-3.5 px-4 font-black text-sm rounded-2xl flex items-center justify-center gap-2.5 shadow-xl active:scale-[0.98] transition-all cursor-pointer ${
-                  !isCashOpen
-                    ? "bg-stone-800 text-stone-500 border border-stone-700/60 cursor-not-allowed opacity-60"
-                    : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/25"
-                }`}
-              >
-                <Receipt size={18} />
-                <span>
-                  {!isCashOpen
-                    ? "Caja Cerrada (No se puede cobrar)"
-                    : `Cobrar Cuenta (S/${occupiedModalOrder.total.toFixed(2)})`}
-                </span>
-              </button>
+              {/* Opción 2: Si ya está pagado, mostrar botón de Entregar Pedido; si no, Cobrar Cuenta */}
+              {occupiedModalOrder.payment_status === "paid" ? (
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => handleDeliverOrder(occupiedModalOrder.id)}
+                    disabled={isDeliveringOrder}
+                    className="w-full py-3.5 px-4 font-black text-sm rounded-2xl flex items-center justify-center gap-2.5 shadow-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/25 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
+                  >
+                    {isDeliveringOrder ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}
+                    <span>Entregar Pedido al Cliente</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsOccupiedModalOpen(false);
+                      setLastCompletedOrder({
+                        id: occupiedModalOrder.id,
+                        table_number: occupiedModalOrder.table_number,
+                        order_type: occupiedModalOrder.order_type,
+                        customer_name: occupiedModalOrder.customer_name || "Cliente sin registrar",
+                        customer_phone: occupiedModalOrder.customer_phone || "",
+                        customer_doc: occupiedModalOrder.customer_doc || "",
+                        total: occupiedModalOrder.total,
+                        payment_method: occupiedModalOrder.payment_method || "Efectivo",
+                        doc_type: occupiedModalOrder.doc_type || "ticket",
+                        created_at: occupiedModalOrder.created_at,
+                        items: occupiedModalOrder.items,
+                      });
+                      setIsReceiptModalOpen(true);
+                    }}
+                    className="w-full py-2.5 px-3 bg-stone-800 hover:bg-stone-700/80 text-stone-300 hover:text-white font-bold text-xs rounded-xl flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  >
+                    <Receipt size={15} />
+                    <span>Ver Comprobante / Ticket</span>
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!isCashOpen) {
+                      showToast("error", "No se puede cobrar la cuenta porque la caja está cerrada. Por favor abre turno en Caja.");
+                      return;
+                    }
+                    setIsOccupiedModalOpen(false);
+                    if (occupiedModalTable) {
+                      setSelectedTable(occupiedModalTable);
+                      setOrderType("mesa");
+                    } else {
+                      setSelectedTable("");
+                      setOrderType(occupiedModalOrder.order_type === "delivery" ? "delivery" : "llevar");
+                    }
+                    setExistingOrder(occupiedModalOrder);
+                    setCustomerName(occupiedModalOrder.customer_name || "");
+                    setCustomerPhone(occupiedModalOrder.customer_phone || "");
+                    setCustomerDoc(occupiedModalOrder.customer_doc || "");
+                    setCustomerDocType((occupiedModalOrder as any).customer_doc_type || "");
+                    setCustomerId((occupiedModalOrder as any).customer_id || "");
+                    setCart([]);
+                    setCashReceived("");
+                    setPaymentMethod(
+                      occupiedModalOrder.payment_method?.toLowerCase().includes("yape")
+                        ? "Yape"
+                        : occupiedModalOrder.payment_method?.toLowerCase().includes("plin")
+                        ? "Plin"
+                        : "Efectivo"
+                    );
+                    setIsPaymentModalOpen(true);
+                  }}
+                  className={`w-full py-3.5 px-4 font-black text-sm rounded-2xl flex items-center justify-center gap-2.5 shadow-xl active:scale-[0.98] transition-all cursor-pointer ${
+                    !isCashOpen
+                      ? "bg-stone-800 text-stone-500 border border-stone-700/60 cursor-not-allowed opacity-60"
+                      : "bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/25"
+                  }`}
+                >
+                  <Receipt size={18} />
+                  <span>
+                    {!isCashOpen
+                      ? "Caja Cerrada (No se puede cobrar)"
+                      : `Cobrar Cuenta (S/${occupiedModalOrder.total.toFixed(2)})`}
+                  </span>
+                </button>
+              )}
 
               {/* Opción 3: Descartar / Cerrar */}
               <button
@@ -2735,6 +3111,188 @@ export default function TableOrderSection() {
                 Descartar y volver a selección de mesas
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
+      {/* --- MODAL: AGREGAR / BUSCAR CLIENTE --- */}
+      {/* ========================================================================= */}
+      {clientModalOpen && (
+        <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-3xl w-full sm:max-w-md shadow-2xl flex flex-col max-h-[88vh] sm:max-h-[80vh]">
+            <div className="flex items-center justify-between border-b border-stone-800 px-5 py-4">
+              <div className="flex items-center gap-2">
+                <UserRound size={18} className="text-amber-400" />
+                <h3 className="text-sm font-bold text-white">Cliente</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setClientModalOpen(false)}
+                className="text-stone-400 hover:text-white p-1"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Tabs */}
+            <div className="flex items-center gap-1.5 px-5 pt-3">
+              <button
+                type="button"
+                onClick={() => { setClientMode("search"); setClientError(null); }}
+                className={`flex-1 py-2 rounded-xl text-xs font-bold transition-colors ${
+                  clientMode === "search" ? "bg-amber-500 text-black" : "bg-stone-800 text-stone-300 hover:bg-stone-700"
+                }`}
+              >
+                Buscar existente
+              </button>
+              <button
+                type="button"
+                onClick={() => { setClientMode("create"); setClientError(null); }}
+                className={`flex-1 py-2 rounded-xl text-xs font-bold transition-colors ${
+                  clientMode === "create" ? "bg-amber-500 text-black" : "bg-stone-800 text-stone-300 hover:bg-stone-700"
+                }`}
+              >
+                Nuevo cliente
+              </button>
+            </div>
+
+            {clientMode === "search" ? (
+              <div className="flex flex-col min-h-0 flex-1">
+                <div className="p-5 pb-3">
+                  <div className="relative">
+                    <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-500" />
+                    <input
+                      type="text"
+                      value={clientSearch}
+                      onChange={(e) => setClientSearch(e.target.value)}
+                      placeholder="Buscar por nombre, WhatsApp o DNI..."
+                      autoFocus
+                      className="w-full pl-10 pr-4 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500/50"
+                    />
+                  </div>
+                </div>
+                <div className="flex-1 overflow-y-auto px-5 pb-5 space-y-2">
+                  {clientLoading ? (
+                    <div className="py-8 flex justify-center">
+                      <Loader2 size={20} className="animate-spin text-amber-400" />
+                    </div>
+                  ) : clientResults.length === 0 ? (
+                    <div className="py-8 text-center space-y-3">
+                      <p className="text-xs text-stone-400">No se encontraron clientes.</p>
+                      <button
+                        type="button"
+                        onClick={() => setClientMode("create")}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-black text-xs font-bold"
+                      >
+                        <Plus size={14} /> Registrar nuevo cliente
+                      </button>
+                    </div>
+                  ) : (
+                    clientResults.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => applyClient(c)}
+                        className="w-full text-left p-3 rounded-xl bg-stone-950/60 border border-stone-800 hover:border-amber-500/50 hover:bg-stone-800/60 transition-colors"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-white truncate">{c.name}</span>
+                          {c.doc_number && (
+                            <span className="text-[10px] text-stone-400 shrink-0">
+                              {(c.doc_type || "doc").toUpperCase()} {c.doc_number}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11px] text-stone-400 mt-0.5">
+                          {c.phone ? `WhatsApp: ${c.phone}` : "Sin WhatsApp"}
+                        </div>
+                      </button>
+                    ))
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="p-5 space-y-3.5 overflow-y-auto">
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                    Nombre *
+                  </label>
+                  <input
+                    type="text"
+                    value={clientForm.name}
+                    onChange={(e) => setClientForm({ ...clientForm, name: e.target.value })}
+                    placeholder="Nombre del cliente"
+                    autoFocus
+                    className="w-full px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500/50"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                    WhatsApp
+                  </label>
+                  <input
+                    type="text"
+                    value={clientForm.phone}
+                    onChange={(e) => setClientForm({ ...clientForm, phone: e.target.value })}
+                    placeholder="Ej: 999888777"
+                    className="w-full px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500/50"
+                  />
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                      Tipo
+                    </label>
+                    <select
+                      value={clientForm.doc_type}
+                      onChange={(e) => setClientForm({ ...clientForm, doc_type: e.target.value })}
+                      className="w-full px-2 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-sm text-white focus:outline-none focus:border-amber-500/50"
+                    >
+                      <option value="dni">DNI</option>
+                      <option value="ruc">RUC</option>
+                      <option value="">Otro</option>
+                    </select>
+                  </div>
+                  <div className="col-span-2">
+                    <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                      Documento
+                    </label>
+                    <input
+                      type="text"
+                      value={clientForm.doc_number}
+                      onChange={(e) => setClientForm({ ...clientForm, doc_number: e.target.value })}
+                      placeholder="Opcional"
+                      className="w-full px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500/50"
+                    />
+                  </div>
+                </div>
+                {clientError && (
+                  <div className="flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-rose-300 text-xs">
+                    <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                    <span>{clientError}</span>
+                  </div>
+                )}
+                <button
+                  type="button"
+                  onClick={handleCreateCustomer}
+                  disabled={clientSaving}
+                  className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-black text-sm font-bold disabled:opacity-60"
+                >
+                  {clientSaving ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+                  <span>Registrar y asignar</span>
+                </button>
+              </div>
+            )}
+
+            {clientError && clientMode === "search" && (
+              <div className="px-5 pb-4">
+                <div className="flex items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-amber-200 text-xs">
+                  <AlertCircle size={14} className="shrink-0 mt-0.5" />
+                  <span>{clientError}</span>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}

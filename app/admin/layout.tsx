@@ -426,6 +426,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   }
 
   const isDashboardActive = pathname === "/admin";
+  const isClientesActive = pathname.startsWith("/admin/clientes");
   const isOrdersActive = pathname.startsWith("/admin/orders");
   const isMesasActive = pathname.startsWith("/admin/mesas");
   const isPosActive = pathname.startsWith("/admin/pos");
@@ -440,6 +441,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
   const getPageTitle = () => {
     if (isDashboardActive) return "Dashboard";
+    if (isClientesActive) return "Clientes";
     if (isInformesActive) return "Finanzas / Informes & Reportes";
     if (isCajaActive) return "Finanzas / Control de Caja";
     if (isMenuSection) {
@@ -607,7 +609,26 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
             </Link>
           )}
 
-          {/* 2. VENTAS (Acordeón Exclusivo + Popover Flotante en modo Colapsado) */}
+          {/* 2. CLIENTES */}
+          {["owner", "admin", "superadmin"].includes(user?.role || "") && (
+            <Link
+              href="/admin/clientes"
+              onClick={() => setSidebarOpen(false)}
+              title="Clientes"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+                isClientesActive
+                  ? "bg-orange-500/15 text-orange-400 shadow-sm border border-orange-500/30 font-bold"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isClientesActive ? "bg-orange-500/20 text-orange-400" : "text-stone-400 group-hover:text-white"}`}>
+                <Users size={19} />
+              </div>
+              {!effectivelyCollapsed && <span>Clientes</span>}
+            </Link>
+          )}
+
+          {/* 3. VENTAS (Acordeón Exclusivo + Popover Flotante en modo Colapsado) */}
           {hasAnyVentasTab && (
             <div
               data-sidebar-flyout="true"

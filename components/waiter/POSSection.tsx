@@ -1068,10 +1068,13 @@ export default function POSSection() {
     type?: 'dni' | 'ruc';
     docType?: 'dni' | 'ruc';
     address?: string;
+    phone?: string;
   }) => {
     const finalNumber = client.number || client.docNumber || "00000000";
     const finalType = client.type || client.docType || (finalNumber.length === 11 ? "ruc" : "dni");
+    const finalPhone = (client.phone || clientForm.phone || "").replace(/\D/g, "");
     setCustomerName(client.name);
+    setClientForm((prev) => ({ ...prev, phone: finalPhone }));
     const docInfo = {
       type: finalType,
       number: finalNumber,
@@ -1097,6 +1100,7 @@ export default function POSSection() {
           name: client.name,
           docNumber: finalNumber,
           docType: finalType,
+          phone: finalPhone || undefined,
           address: client.address,
         },
         ...filtered,
@@ -1106,6 +1110,21 @@ export default function POSSection() {
       }
       return updated;
     });
+
+    // Persistir en la base de datos (CRM) para evitar duplicados entre dispositivos
+    if (finalPhone || (finalNumber && finalNumber !== "00000000")) {
+      fetch(`/api/waiter/customers${tenantQs}`, {
+        method: "POST",
+        headers: tenantHeaders,
+        body: JSON.stringify({
+          name: client.name,
+          phone: finalPhone,
+          doc_type: finalType,
+          doc_number: finalNumber === "00000000" ? "" : finalNumber,
+          address: client.address,
+        }),
+      }).catch(() => {});
+    }
 
     setIsSearchClientInline(false);
     clearLookupPosClient();
@@ -1136,6 +1155,36 @@ export default function POSSection() {
       (c) => c.name.toLowerCase().includes(q) || c.docNumber.includes(q)
     );
   }, [searchClientQuery, registeredClients]);
+
+  // Cargar clientes desde la base de datos (CRM) para búsqueda entre dispositivos
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/waiter/customers${tenantQs}`, { headers: tenantHeaders })
+      .then((r) => r.json())
+      .then((res) => {
+        if (cancelled || !Array.isArray(res?.data) || res.data.length === 0) return;
+        setRegisteredClients((prev) => {
+          const map = new Map<string, { name: string; docNumber: string; docType: 'dni' | 'ruc'; phone?: string; address?: string }>();
+          for (const c of prev) map.set(c.docNumber, c);
+          for (const c of res.data) {
+            const key = c.doc_number || c.phone || c.id;
+            map.set(key, {
+              name: c.name,
+              docNumber: c.doc_number || c.phone || "",
+              docType: (c.doc_type === "ruc" ? "ruc" : "dni") as 'dni' | 'ruc',
+              phone: c.phone || undefined,
+              address: c.address || undefined,
+            });
+          }
+          return Array.from(map.values());
+        });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tenantQs]);
 
   // Mapeo dinámico de categorías (Cobro de táper +S/1 y Enrutamiento KDS)
   const [categoriesMap, setCategoriesMap] = useState<Record<string, { charges_taper: boolean; send_to_kitchen: boolean }>>({});
@@ -2262,13 +2311,14 @@ export default function POSSection() {
                   <span className="text-stone-500 font-medium text-[11px]">Buscar Cliente...</span>
                 )}
               </div>
-              {assignedClientDoc && (
+              {(assignedClientDoc || (customerName && customerName !== "Cliente sin registrar" && customerName !== "Cliente General")) && (
                 <span
                   onClick={(e) => {
                     e.stopPropagation();
                     handleRemoveAssignedClient();
+                    setCustomerName("Cliente sin registrar");
                   }}
-                  className="p-0.5 text-stone-500 hover:text-rose-400 rounded transition-colors ml-1"
+                  className="p-0.5 text-stone-500 hover:text-rose-400 rounded transition-colors ml-1 cursor-pointer"
                   title="Quitar cliente"
                 >
                   <X size={12} />
@@ -2474,6 +2524,26 @@ export default function POSSection() {
                   Registrar
                 </button>
               </div>
+            )}
+
+            {/* Asignar directamente el texto ingresado como nombre de cliente (Opcional sin DNI/RUC) */}
+            {searchClientQuery.trim() !== "" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setCustomerName(searchClientQuery.trim());
+                  setAssignedClientDoc(null);
+                  setIsSearchClientInline(false);
+                  showToast("success", `Cliente establecido como: "${searchClientQuery.trim()}"`);
+                }}
+                className="w-full py-2 px-3 bg-stone-900 hover:bg-stone-850 border border-amber-500/40 rounded-xl text-left flex items-center justify-between text-xs transition cursor-pointer text-amber-300 shadow-sm"
+              >
+                <div className="flex items-center gap-2 truncate min-w-0">
+                  <User size={13} className="text-amber-400 shrink-0" />
+                  <span className="truncate">Usar <strong>"{searchClientQuery.trim()}"</strong> como cliente</span>
+                </div>
+                <span className="text-[10px] font-bold text-amber-400 underline shrink-0 ml-1">Asignar</span>
+              </button>
             )}
 
             {/* Clientes Locales Filtrados (Exacto a Imagen 2) */}
@@ -3112,7 +3182,7 @@ export default function POSSection() {
       {/* --- MOBILE FLOATING BAR (When on small screens) --- */}
       {/* ============================================================== */}
       {cart.length > 0 && !mobileCartOpen && (
-        <div className="lg:hidden fixed bottom-[max(4.5rem,calc(env(safe-area-inset-bottom)+4.25rem))] left-3 right-3 z-40">
+        <div className="lg:hidden fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 z-40">
           <button
             onClick={() => setMobileCartOpen(true)}
             className="w-full py-3.5 px-4 bg-amber-500 text-black font-bold rounded-2xl flex items-center justify-between shadow-2xl shadow-black/80 active:scale-95 transition-all"
@@ -3229,6 +3299,7 @@ export default function POSSection() {
                       name: clientForm.name.trim(),
                       number: clientForm.docNumber.trim(),
                       type: clientForm.docNumber.length === 11 ? "ruc" : "dni",
+                      phone: clientForm.phone.trim(),
                     });
                     setIsAddClientModalOpen(false);
                   }

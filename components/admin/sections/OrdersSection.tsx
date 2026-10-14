@@ -29,7 +29,8 @@ import {
   ArrowUpDown,
   CheckCircle2,
   Clock,
-  ChevronDown
+  ChevronDown,
+  Archive
 } from "lucide-react";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import { useAuthStore } from "@/lib/stores/auth";
@@ -211,6 +212,12 @@ export default function AdminOrdersSection({
   const [sortBy, setSortBy] = useState<"recent" | "oldest" | "highest" | "lowest">("recent");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
+  const [archiveFilter, setArchiveFilter] = useState<"all" | "active" | "archived">("all");
+  const [updatingArchiveId, setUpdatingArchiveId] = useState<string | null>(null);
+
+  const isOrderArchived = useCallback((order: Order) => {
+    return Boolean(order.archived || order.status === "completed");
+  }, []);
 
   // Modales
   const [viewingOrder, setViewingOrder] = useState<Order | null>(null);
@@ -388,7 +395,22 @@ export default function AdminOrdersSection({
     setSortBy("recent");
     setDateFrom("");
     setDateTo("");
+    setArchiveFilter("all");
   };
+
+  // Conteo reactivo de comandas activas vs archivadas
+  const archiveCounts = useMemo(() => {
+    let active = 0;
+    let archived = 0;
+    orders.forEach((o) => {
+      if (isOrderArchived(o)) {
+        archived++;
+      } else {
+        active++;
+      }
+    });
+    return { all: orders.length, active, archived };
+  }, [orders, isOrderArchived]);
 
   // Filtrado y ordenamiento reactivo
   const filteredOrders = useMemo(() => {
@@ -428,7 +450,14 @@ export default function AdminOrdersSection({
           matchDate = matchDate && new Date(order.created_at) <= to;
         }
 
-        return matchSearch && matchBranch && matchMethod && matchDate;
+        // Filtro por archivo (comandas activas vs archivadas)
+        const isArchived = isOrderArchived(order);
+        const matchArchive =
+          archiveFilter === "all" ||
+          (archiveFilter === "active" && !isArchived) ||
+          (archiveFilter === "archived" && isArchived);
+
+        return matchSearch && matchBranch && matchMethod && matchDate && matchArchive;
       })
       .sort((a, b) => {
         if (sortBy === "recent") return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
@@ -437,7 +466,7 @@ export default function AdminOrdersSection({
         if (sortBy === "lowest") return a.total - b.total;
         return 0;
       });
-  }, [orders, searchTerm, selectedBranch, selectedMethod, sortBy, dateFrom, dateTo]);
+  }, [orders, searchTerm, selectedBranch, selectedMethod, sortBy, dateFrom, dateTo, archiveFilter, isOrderArchived]);
 
   // Cálculos para KPIs superiores
   const stats = useMemo(() => {
@@ -493,6 +522,46 @@ export default function AdminOrdersSection({
       alert("Error al procesar la devolución");
     } finally {
       setProcessingRefund(false);
+    }
+  };
+
+  // Archivar o Desarchivar / Reactivar comanda de Cocina (KDS)
+  const handleToggleArchiveOrder = async (order: Order, targetArchived: boolean) => {
+    setUpdatingArchiveId(order.id);
+    try {
+      const newStatus = targetArchived ? "completed" : "served";
+      const res = await fetch(`/api/waiter/orders/${order.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          archived: targetArchived,
+          status: newStatus,
+        }),
+      });
+
+      if (!res.ok) throw new Error();
+
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === order.id
+            ? { ...o, archived: targetArchived, status: newStatus }
+            : o
+        )
+      );
+
+      setViewingOrder((prev) =>
+        prev && prev.id === order.id
+          ? { ...prev, archived: targetArchived, status: newStatus }
+          : prev
+      );
+
+      if (typeof window !== "undefined") {
+        window.dispatchEvent(new Event("komi_new_order_created"));
+      }
+    } catch {
+      alert("Error al actualizar estado de la comanda");
+    } finally {
+      setUpdatingArchiveId(null);
     }
   };
 
@@ -701,6 +770,66 @@ export default function AdminOrdersSection({
         </div>
       </div>
 
+      {/* 3.5. Filtro de Pestañas: Activos en Cocina / Archivados */}
+      <div className="flex flex-wrap items-center justify-between gap-3 bg-stone-900/90 border border-stone-800 p-2 sm:p-2.5 rounded-2xl">
+        <div className="flex items-center gap-1.5 overflow-x-auto">
+          <button
+            type="button"
+            onClick={() => setArchiveFilter("all")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              archiveFilter === "all"
+                ? "bg-amber-500 text-stone-950 shadow-sm shadow-amber-500/20"
+                : "bg-stone-950 text-stone-400 hover:text-white hover:bg-stone-800"
+            }`}
+          >
+            <span>Todos</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${archiveFilter === "all" ? "bg-black/20 text-black font-black" : "bg-stone-800 text-stone-300"}`}>
+              {archiveCounts.all}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setArchiveFilter("active")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              archiveFilter === "active"
+                ? "bg-amber-500 text-stone-950 shadow-sm shadow-amber-500/20"
+                : "bg-stone-950 text-stone-400 hover:text-white hover:bg-stone-800"
+            }`}
+          >
+            <CookingPot size={13} />
+            <span>Activos en Cocina / Sala</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${archiveFilter === "active" ? "bg-black/20 text-black font-black" : "bg-stone-800 text-stone-300"}`}>
+              {archiveCounts.active}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setArchiveFilter("archived")}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer ${
+              archiveFilter === "archived"
+                ? "bg-purple-600 text-white shadow-sm shadow-purple-600/30"
+                : "bg-stone-950 text-stone-400 hover:text-white hover:bg-stone-800"
+            }`}
+          >
+            <Archive size={13} />
+            <span>Archivados / Despachados</span>
+            <span className={`px-1.5 py-0.5 rounded-full text-[10px] ${archiveFilter === "archived" ? "bg-white/20 text-white font-black" : "bg-purple-500/20 text-purple-300"}`}>
+              {archiveCounts.archived}
+            </span>
+          </button>
+        </div>
+
+        <div className="text-[11px] text-stone-400 hidden sm:block pr-2 font-medium">
+          {archiveFilter === "archived"
+            ? "Mostrando comandas archivadas o finalizadas de cocina"
+            : archiveFilter === "active"
+            ? "Mostrando comandas vivas en cocina y salón"
+            : "Mostrando todas las comandas"}
+        </div>
+      </div>
+
       {/* 4. Tabla de Transacciones (Desktop >= 768px) */}
       <div className="hidden md:block bg-stone-900 border border-stone-800 rounded-2xl overflow-hidden shadow-lg">
         <div className="overflow-x-auto">
@@ -712,7 +841,7 @@ export default function AdminOrdersSection({
                 <th className="px-4 py-3.5">Total</th>
                 <th className="px-4 py-3.5">Método</th>
                 <th className="px-4 py-3.5">Fecha</th>
-                <th className="px-4 py-3.5">Estado</th>
+                <th className="px-4 py-3.5">Estado (Pago / Cocina)</th>
                 <th className="px-4 py-3.5 text-center">Acciones</th>
               </tr>
             </thead>
@@ -735,6 +864,7 @@ export default function AdminOrdersSection({
                   const orderNum = getOrderNumber(order);
                   const isRefunded = order.status === "refunded" || order.payment_status === "refunded";
                   const isPaid = order.payment_status === "paid" || order.status === "completed" || order.status === "paid";
+                  const isArchived = isOrderArchived(order);
                   const method = (order.payment_method || "Efectivo").toLowerCase();
 
                   // Nombre del cliente
@@ -797,24 +927,51 @@ export default function AdminOrdersSection({
                         })}
                       </td>
 
-                      {/* Estado */}
+                      {/* Estado (Pago / Cocina) */}
                       <td className="px-4 py-3.5">
-                        {isRefunded ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/25">
-                            <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-                            Devolución
-                          </span>
-                        ) : isPaid ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                            Completada
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/25">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                            Pendiente
-                          </span>
-                        )}
+                        <div className="flex flex-col gap-1 items-start">
+                          {isRefunded ? (
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/25">
+                              <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                              Devolución
+                            </span>
+                          ) : isPaid ? (
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                              Cobrado (Pagado)
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/25">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                              Por Cobrar (Caja)
+                            </span>
+                          )}
+
+                          {isArchived ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                              <Archive size={11} />
+                              Archivado de Cocina
+                            </span>
+                          ) : order.status === "served" ? (
+                            <span className="text-[10px] font-semibold text-emerald-400 flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                              Cocina: Despachado
+                            </span>
+                          ) : order.status === "preparing" ? (
+                            <span className="text-[10px] font-semibold text-amber-400 flex items-center gap-1">
+                              <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                              Cocina: En preparación
+                            </span>
+                          ) : order.status === "cancelled" ? (
+                            <span className="text-[10px] text-rose-400">
+                              Comanda cancelada
+                            </span>
+                          ) : (
+                            <span className="text-[10px] text-stone-500">
+                              Cocina: En cola
+                            </span>
+                          )}
+                        </div>
                       </td>
 
                       {/* Botones de Acción */}
@@ -861,6 +1018,31 @@ export default function AdminOrdersSection({
                               </>
                             )}
                           </button>
+
+                          {/* Reactivar (KDS) o Archivar */}
+                          {isArchived ? (
+                            <button
+                              type="button"
+                              disabled={updatingArchiveId === order.id}
+                              onClick={() => handleToggleArchiveOrder(order, false)}
+                              title="Reactivar comanda y enviarla de nuevo a Cocina (KDS)"
+                              className="px-2.5 py-1.5 rounded-xl border border-purple-500/40 bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 hover:text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <RotateCcw size={13} className={updatingArchiveId === order.id ? "animate-spin" : ""} />
+                              <span>Reactivar (KDS)</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={updatingArchiveId === order.id}
+                              onClick={() => handleToggleArchiveOrder(order, true)}
+                              title="Archivar comanda de la vista activa de cocina"
+                              className="px-2.5 py-1.5 rounded-xl border border-stone-800 hover:border-stone-700 bg-stone-950/80 hover:bg-stone-800 text-stone-400 hover:text-stone-200 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              <Archive size={13} />
+                              <span>Archivar</span>
+                            </button>
+                          )}
 
                           {/* Cobrar (si está pendiente) */}
                           {!isPaid && !isRefunded && (
@@ -918,6 +1100,7 @@ export default function AdminOrdersSection({
             const orderNum = getOrderNumber(order);
             const isRefunded = order.status === "refunded" || order.payment_status === "refunded";
             const isPaid = order.payment_status === "paid" || order.status === "completed" || order.status === "paid";
+            const isArchived = isOrderArchived(order);
             const method = (order.payment_method || "Efectivo").toLowerCase();
 
             const customerDisplay =
@@ -940,21 +1123,46 @@ export default function AdminOrdersSection({
                     </span>
                   </div>
 
-                  <div>
+                  <div className="flex flex-col items-end gap-1">
                     {isRefunded ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/25">
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/10 text-rose-400 border border-rose-500/25">
                         <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
                         Devolución
                       </span>
                     ) : isPaid ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                        Completada
+                        Cobrado (Pagado)
                       </span>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/25">
+                      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/10 text-amber-400 border border-amber-500/25">
                         <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                        Pendiente
+                        Por Cobrar (Caja)
+                      </span>
+                    )}
+
+                    {isArchived ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                        <Archive size={11} />
+                        Archivado Cocina
+                      </span>
+                    ) : order.status === "served" ? (
+                      <span className="text-[10px] font-semibold text-emerald-400 flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                        Cocina: Despachado
+                      </span>
+                    ) : order.status === "preparing" ? (
+                      <span className="text-[10px] font-semibold text-amber-400 flex items-center gap-1">
+                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
+                        Cocina: En preparación
+                      </span>
+                    ) : order.status === "cancelled" ? (
+                      <span className="text-[10px] text-rose-400">
+                        Cancelada
+                      </span>
+                    ) : (
+                      <span className="text-[10px] text-stone-500">
+                        Cocina: En cola
                       </span>
                     )}
                   </div>
@@ -1011,11 +1219,11 @@ export default function AdminOrdersSection({
                 </div>
 
                 {/* Botones de acción móviles */}
-                <div className="flex items-center gap-2 pt-2 border-t border-stone-800/60">
+                <div className="flex items-center gap-1.5 pt-2 border-t border-stone-800/60 flex-wrap">
                   <button
                     type="button"
                     onClick={() => setViewingOrder(order)}
-                    className="flex-1 py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    className="flex-1 py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer min-w-[60px]"
                   >
                     <Eye size={12} />
                     <span>Ver</span>
@@ -1024,11 +1232,35 @@ export default function AdminOrdersSection({
                   <button
                     type="button"
                     onClick={() => setReceiptOrder(order)}
-                    className="flex-1 py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                    className="flex-1 py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer min-w-[60px]"
                   >
                     <Receipt size={12} />
                     <span>Recibo</span>
                   </button>
+
+                  {/* Reactivar (KDS) o Archivar en móvil */}
+                  {isArchived ? (
+                    <button
+                      type="button"
+                      disabled={updatingArchiveId === order.id}
+                      onClick={() => handleToggleArchiveOrder(order, false)}
+                      title="Reactivar comanda en Cocina (KDS)"
+                      className="py-1.5 px-2.5 rounded-xl border border-purple-500/40 bg-purple-500/15 text-purple-300 hover:text-white text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <RotateCcw size={12} className={updatingArchiveId === order.id ? "animate-spin" : ""} />
+                      <span>KDS</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={updatingArchiveId === order.id}
+                      onClick={() => handleToggleArchiveOrder(order, true)}
+                      title="Archivar comanda de la pantalla de cocina"
+                      className="py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-400 hover:text-stone-200 text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <Archive size={12} />
+                    </button>
+                  )}
 
                   {!isPaid && !isRefunded && (
                     <button
@@ -1117,6 +1349,56 @@ export default function AdminOrdersSection({
                   {viewingOrder.payment_method || "Efectivo"}
                 </p>
               </div>
+            </div>
+
+            {/* Estado en Cocina / Archivo */}
+            <div className="px-5 py-2.5 border-b border-stone-800 bg-stone-950/50 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="text-stone-400 font-medium">Cocina:</span>
+                {isOrderArchived(viewingOrder) ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-500/15 text-purple-300 border border-purple-500/30">
+                    <Archive size={12} />
+                    Archivado de Cocina
+                  </span>
+                ) : viewingOrder.status === "served" ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    <CheckCircle2 size={12} />
+                    Despachado / Listo
+                  </span>
+                ) : viewingOrder.status === "preparing" ? (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30">
+                    <Clock size={12} className="animate-spin" />
+                    En preparación
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-stone-800 text-stone-400 border border-stone-700">
+                    En cola de cocina
+                  </span>
+                )}
+              </div>
+
+              {/* Botón de acción para alternar archivo */}
+              {isOrderArchived(viewingOrder) ? (
+                <button
+                  type="button"
+                  disabled={updatingArchiveId === viewingOrder.id}
+                  onClick={() => handleToggleArchiveOrder(viewingOrder, false)}
+                  className="px-3 py-1 bg-purple-600 hover:bg-purple-500 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <RotateCcw size={12} className={updatingArchiveId === viewingOrder.id ? "animate-spin" : ""} />
+                  <span>Reactivar en KDS</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={updatingArchiveId === viewingOrder.id}
+                  onClick={() => handleToggleArchiveOrder(viewingOrder, true)}
+                  className="px-3 py-1 bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white border border-stone-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  <Archive size={12} />
+                  <span>Archivar de Cocina</span>
+                </button>
+              )}
             </div>
 
             {/* Lista de Productos */}
@@ -1265,7 +1547,7 @@ export default function AdminOrdersSection({
                 <p>TICKET: #{getOrderNumber(receiptOrder)}</p>
                 <p>FECHA: {new Date(receiptOrder.created_at).toLocaleDateString("es-PE")}</p>
                 <p>HORA: {new Date(receiptOrder.created_at).toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit" })}</p>
-                <p>CLIENTE: {receiptOrder.customer_name || (receiptOrder.order_type === "mesa" ? `Mesa ${receiptOrder.table_number || "?"}` : "General")}</p>
+                <p>CLIENTE: {receiptOrder.customer_name ? (receiptOrder.order_type === "mesa" && receiptOrder.table_number ? `${receiptOrder.customer_name} (Mesa ${receiptOrder.table_number})` : receiptOrder.customer_name) : (receiptOrder.order_type === "mesa" ? `Mesa ${receiptOrder.table_number || "?"}` : "General")}</p>
                 <p>ATENDIÓ: {receiptOrder.waiter_name || "Caja"}</p>
               </div>
 

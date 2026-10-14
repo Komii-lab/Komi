@@ -20,6 +20,7 @@ import {
   AlertCircle, 
   ChevronRight, 
   ChevronDown,
+  ChevronUp,
   LayoutGrid, 
   List, 
   CheckCircle2,
@@ -126,6 +127,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [filterStatus, setFilterStatus] = useState<"active" | "inactive">("active");
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
+  const [reorderMode, setReorderMode] = useState<boolean>(false);
   const categoryMenuRef = useRef<HTMLDivElement>(null);
 
   // Modal State
@@ -666,6 +668,53 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     setExportProgress(null);
     setIsExporting(false);
     setExportModalOpen(true);
+  }
+
+  // Reordenar productos dentro de su categoría
+  async function moveProduct(product: ProductItem, dir: -1 | 1) {
+    const catId = product.category_id;
+    const peers = products.filter((p) => p.category_id === catId);
+    const idx = peers.findIndex((p) => p.ventify_id === product.ventify_id);
+    const swapIdx = idx + dir;
+    if (swapIdx < 0 || swapIdx >= peers.length) return;
+
+    const reorderedPeers = [...peers];
+    [reorderedPeers[idx], reorderedPeers[swapIdx]] = [reorderedPeers[swapIdx], reorderedPeers[idx]];
+
+    const orderMap = new Map(reorderedPeers.map((p, i) => [p.ventify_id, i * 10]));
+    const newProducts = products.map((p) =>
+      p.category_id === catId ? { ...p, display_order: orderMap.get(p.ventify_id) ?? p.display_order } : p
+    );
+
+    const sortedProducts = [...newProducts].sort((a, b) => {
+      const ao = a.display_order ?? 0;
+      const bo = b.display_order ?? 0;
+      if (ao !== bo) return ao - bo;
+      return 0;
+    });
+
+    setProducts(sortedProducts);
+
+    const items = reorderedPeers.map((p, i) => ({
+      ventify_id: p.ventify_id,
+      display_order: i * 10,
+    }));
+
+    try {
+      const qs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : "";
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+        ...(tenantTarget ? { "x-restaurant-id": tenantTarget } : {}),
+      };
+      await fetch(`/api/admin/product-mappings/reorder${qs}`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ items }),
+      });
+      useProductStore.getState().refresh(tenantTarget);
+    } catch (err) {
+      console.error(err);
+    }
   }
 
   // Ejecutar Exportación según el Modo Elegido
@@ -1522,6 +1571,20 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
         </div>
 
         {/* Toggle Vista Grid / Tabla */}
+        <button
+          type="button"
+          onClick={() => setReorderMode((prev) => !prev)}
+          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-all cursor-pointer text-xs sm:text-sm font-medium shadow-sm ${
+            reorderMode
+              ? "bg-amber-500 text-black border-amber-400 font-bold shadow-md shadow-amber-500/20"
+              : "bg-stone-900 text-stone-300 border-stone-800 hover:bg-stone-800 hover:text-white"
+          }`}
+          title="Ordenar productos por categoría"
+        >
+          <SlidersHorizontal size={14} />
+          <span>{reorderMode ? "Finalizar orden" : "Ordenar"}</span>
+        </button>
+
         <div className="flex items-center bg-stone-900 border border-stone-800 rounded-xl p-1 shadow-sm shrink-0">
           <button
             type="button"
@@ -1547,6 +1610,17 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       </div>
 
       {/* 4. Grid de Tarjetas de Productos (Agrupados por Categoría y Tamaño Compacto) */}
+      {reorderMode && (
+        <div className="flex items-center gap-2.5 px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-200">
+          <SlidersHorizontal size={16} className="text-amber-400 shrink-0" />
+          <div className="text-xs sm:text-sm">
+            <span className="font-bold text-amber-300">Modo ordenar:</span> usa las flechas{" "}
+            <span className="font-mono font-bold">Subir</span> / <span className="font-mono font-bold">Bajar</span> de
+            cada producto para acomodarlos. El orden se guarda dentro de su categoría y es el mismo que verá el cliente
+            en la carta online.
+          </div>
+        </div>
+      )}
       {viewMode === "grid" ? (
         filteredProducts.length === 0 ? (
           <div className="bg-stone-900/60 border border-stone-800 rounded-2xl p-12 text-center text-stone-500 shadow-sm">
@@ -1667,7 +1741,28 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                         </div>
 
                         {/* Botones Inferiores: Editar y Eliminar (Solo Administrador) */}
-                        {!readOnly ? (
+                        {reorderMode ? (
+                          <div className="p-1.5 bg-amber-500/10 border-t border-amber-500/30 grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => moveProduct(p, -1)}
+                              className="flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg border border-amber-500/40 bg-stone-950/60 hover:bg-amber-500/20 text-amber-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                              title="Mover antes"
+                            >
+                              <ChevronUp size={13} />
+                              <span>Subir</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => moveProduct(p, 1)}
+                              className="flex items-center justify-center gap-1 py-1 px-1.5 rounded-lg border border-amber-500/40 bg-stone-950/60 hover:bg-amber-500/20 text-amber-300 text-[11px] font-semibold transition-colors cursor-pointer"
+                              title="Mover después"
+                            >
+                              <ChevronDown size={13} />
+                              <span>Bajar</span>
+                            </button>
+                          </div>
+                        ) : !readOnly ? (
                           <div className="p-1.5 bg-stone-950/60 border-t border-stone-800/80 grid grid-cols-2 gap-1.5">
                             <button
                               type="button"
@@ -1760,6 +1855,24 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                     </td>
                     {!readOnly && (
                       <td className="px-4 py-3 text-right space-x-1.5">
+                        {reorderMode && (
+                          <>
+                            <button
+                              onClick={() => moveProduct(p, -1)}
+                              className="p-1.5 rounded-lg border border-amber-500/40 text-amber-300 hover:bg-amber-500/20"
+                              title="Mover antes"
+                            >
+                              <ChevronUp size={14} />
+                            </button>
+                            <button
+                              onClick={() => moveProduct(p, 1)}
+                              className="p-1.5 rounded-lg border border-amber-500/40 text-amber-300 hover:bg-amber-500/20"
+                              title="Mover después"
+                            >
+                              <ChevronDown size={14} />
+                            </button>
+                          </>
+                        )}
                         <button
                           onClick={() => handleOpenEdit(p)}
                           className="p-1.5 rounded-lg border border-stone-700 text-stone-300 hover:bg-stone-800"

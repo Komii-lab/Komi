@@ -53,7 +53,7 @@ export async function GET(req: Request) {
       if (activeOnly) {
         // Incluir pedidos activos en preparación/entrega O pedidos que aún no han sido cobrados
         query = query
-          .or('status.in.(pending,confirmed,preparing,served),payment_status.eq.pending')
+          .or('status.in.(pending,confirmed,preparing,served,completed),payment_status.eq.pending')
           .neq('status', 'cancelled')
           .gte('created_at', activeTimeThreshold);
       } else if (status) {
@@ -210,6 +210,10 @@ export async function POST(req: Request) {
       takeaway_charge,
       total,
       customer_name,
+      customer_phone,
+      customer_doc,
+      customer_doc_type,
+      customer_id,
       payment_method,
       payment_status,
       status: explicitStatus,
@@ -300,10 +304,18 @@ export async function POST(req: Request) {
       takeaway_charge: takeaway_charge || 0,
       total,
       customer_name: customer_name || '',
+      customer_phone: customer_phone || '',
+      customer_doc: customer_doc || '',
+      customer_doc_type: customer_doc_type || '',
       status,
       payment_status: finalPaymentStatus,
       restaurant_id: tenantId,
     };
+
+    const uuidRegexCustomer = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if (customer_id && uuidRegexCustomer.test(String(customer_id))) {
+      insertPayload.customer_id = customer_id;
+    }
 
     if (safeWaiterId) {
       insertPayload.waiter_id = safeWaiterId;
@@ -322,6 +334,22 @@ export async function POST(req: Request) {
     // Fallback if restaurant_id column does not exist on waiter_orders table
     if (insertRes.error && insertRes.error.message.includes('restaurant_id')) {
       delete insertPayload.restaurant_id;
+      insertRes = await supabase
+        .from('waiter_orders')
+        .insert(insertPayload)
+        .select()
+        .single();
+    }
+
+    // Fallback if customer CRM columns do not exist yet (migration pendiente)
+    if (
+      insertRes.error &&
+      /customer_phone|customer_doc|customer_doc_type|customer_id|doc_type/i.test(insertRes.error.message)
+    ) {
+      delete insertPayload.customer_phone;
+      delete insertPayload.customer_doc;
+      delete insertPayload.customer_doc_type;
+      delete insertPayload.customer_id;
       insertRes = await supabase
         .from('waiter_orders')
         .insert(insertPayload)
