@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuthStore } from "@/lib/stores/auth";
+import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 import { useOpsNotificationStore } from "@/lib/stores/ops-notifications";
 import Image from "next/image";
 import {
@@ -86,6 +87,10 @@ export default function KDSSection() {
   // Registro de órdenes conocidas para disparar aviso cuando entra una NUEVA orden
   const prevOrderIdsRef = useRef<Set<string>>(new Set());
   const isFirstLoadRef = useRef(true);
+  // Espejo de órdenes + marca de última sincronización para polling
+  // incremental (solo trae filas creadas/actualizadas desde esa marca)
+  const ordersRef = useRef<WaiterOrder[]>([]);
+  const lastSyncRef = useRef<string | null>(null);
 
   function isKitchenItem(item: OrderItem): boolean {
     if (item.skip_kitchen === true) return false;
@@ -101,20 +106,38 @@ export default function KDSSection() {
     return kitchenItems.length === 0;
   }
 
-  const fetchOrders = useCallback(async () => {
+  const fetchOrders = useCallback(async (incremental = false) => {
     try {
-      const activeQs = tenantQs ? `${tenantQs}&active_only=true` : '?active_only=true';
+      const useIncremental = incremental && lastSyncRef.current;
+      const sinceParam = useIncremental
+        ? `&updated_since=${encodeURIComponent(lastSyncRef.current as string)}`
+        : "";
+      const activeQs = tenantQs ? `${tenantQs}&active_only=true${sinceParam}` : `?active_only=true${sinceParam}`;
       const res = await fetch(`/api/waiter/orders${activeQs}`, { headers: tenantHeaders });
       const json = await res.json();
       const all = (json.data || []) as WaiterOrder[];
       const validStatuses = ["pending", "confirmed", "preparing", "served"];
-      const kitchenOrders = all
+      const fresh = all
         .filter((o) => validStatuses.includes(o.status))
         .filter((o) => !isNoKitchenOrder(o));
 
+      // En incremental se fusiona con lo ya conocido (upsert por id y se
+      // re-aplica el filtro, así las comandas canceladas/finalizadas salen
+      // solas al llegar su actualización). En carga completa se reemplaza.
+      let merged: WaiterOrder[];
+      if (useIncremental) {
+        const map = new Map(ordersRef.current.map((o) => [o.id, o] as [string, WaiterOrder]));
+        fresh.forEach((o) => map.set(o.id, o));
+        merged = [...map.values()]
+          .filter((o) => validStatuses.includes(o.status))
+          .filter((o) => !isNoKitchenOrder(o));
+      } else {
+        merged = fresh;
+      }
+
       // Detección de nuevos pedidos en tiempo real para notificar al cocinero
       if (!isFirstLoadRef.current) {
-        kitchenOrders.forEach((o) => {
+        merged.forEach((o) => {
           if (!prevOrderIdsRef.current.has(o.id) && (o.status === "pending" || o.status === "confirmed")) {
             const tableStr = o.order_type === "mesa" ? `Mesa ${o.table_number || "?"}` : "Para Llevar";
             const kItems = o.items.filter(isKitchenItem);
@@ -130,8 +153,11 @@ export default function KDSSection() {
       }
 
       isFirstLoadRef.current = false;
-      prevOrderIdsRef.current = new Set(kitchenOrders.map((o) => o.id));
-      setOrders(kitchenOrders);
+      merged.forEach((o) => prevOrderIdsRef.current.add(o.id));
+      ordersRef.current = merged;
+      setOrders(merged);
+      // Margen de 30s para no perder actualizaciones que lleguen durante el fetch
+      lastSyncRef.current = new Date(Date.now() - 30000).toISOString();
     } catch {
       // Silencioso para no romper polling
     } finally {
@@ -143,23 +169,24 @@ export default function KDSSection() {
   useEffect(() => {
     fetchOrders();
     const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.hidden) return;
-      fetchOrders();
-    }, 5500);
+      // KDS: pantalla que se mira sin tocar → tolerancia de 30 min inactivo
+      if (shouldPausePolling(IDLE_TIMEOUTS.kitchen)) return;
+      fetchOrders(true);
+    }, 10000);
 
     const handleVisibilityChange = () => {
       if (typeof document !== "undefined" && !document.hidden) {
-        fetchOrders();
+        fetchOrders(true);
       }
     };
 
     const handleImmediateOrderArrival = () => {
-      fetchOrders();
+      fetchOrders(true);
     };
 
     const handleStorageChange = (e: StorageEvent) => {
       if (e.key === "komi_new_order_created") {
-        fetchOrders();
+        fetchOrders(true);
       }
     };
 

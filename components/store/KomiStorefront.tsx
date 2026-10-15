@@ -38,6 +38,7 @@ import {
 import QRCode from "qrcode";
 import { Product } from "@/types";
 import { useCartStore } from "@/lib/stores/cart";
+import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 import { fetchProducts } from "@/lib/api/products";
 import { getTenantBySlug } from "@/lib/tenant";
 import { getDistrictsForProvince } from "@/lib/constants/peru-locations";
@@ -234,8 +235,13 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     });
     window.addEventListener("focus", handleSync);
 
-    // Polling ligero cada 15 segundos para reflejar cambios en tiempo real
-    const interval = setInterval(loadStoreSettings, 15000);
+    // Polling ligero cada 45 segundos: pausado en 2.º plano o si el visitante
+    // lleva más de 5 min sin interactuar (ahorro de datos/egress).
+    // Los cambios propios llegan al instante por eventos + focus.
+    const interval = setInterval(() => {
+      if (shouldPausePolling(IDLE_TIMEOUTS.storefront)) return;
+      loadStoreSettings();
+    }, 45000);
 
     return () => {
       window.removeEventListener("komi_store_settings_updated", handleSync);

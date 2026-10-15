@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
+import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 import { useProductStore } from "@/lib/stores/products";
 import { useOpsNotificationStore } from "@/lib/stores/ops-notifications";
 import { useCashShiftStore } from "@/lib/stores/cash-shift";
@@ -743,18 +744,34 @@ export default function TableOrderSection() {
   const { notify } = useOpsNotificationStore();
   const prevOrdersStatusMapRef = useRef<Map<string, string>>(new Map());
   const isFirstWaiterLoadRef = useRef(true);
+  // Espejo de órdenes + marca de última sincronización para polling incremental
+  const activeOrdersRef = useRef<ActiveOrder[]>([]);
+  const lastSyncRef = useRef<string | null>(null);
 
   // Fetch active orders to display table occupancy and kitchen ready events
-  const fetchActiveOrders = useCallback(async () => {
+  const fetchActiveOrders = useCallback(async (incremental = false) => {
     try {
-      const activeQs = tenantQs ? `${tenantQs}&active_only=true` : '?active_only=true';
+      const useIncremental = incremental && lastSyncRef.current;
+      const sinceParam = useIncremental
+        ? `&updated_since=${encodeURIComponent(lastSyncRef.current as string)}`
+        : "";
+      const activeQs = tenantQs ? `${tenantQs}&active_only=true${sinceParam}` : `?active_only=true${sinceParam}`;
       const res = await fetch(`/api/waiter/orders${activeQs}`, { headers: tenantHeaders });
       const json = await res.json();
       const all = (json.data || []) as ActiveOrder[];
+      // Fusionar con lo conocido (upsert por id); en carga completa se reemplaza
+      let pool: ActiveOrder[];
+      if (useIncremental) {
+        const map = new Map(activeOrdersRef.current.map((o) => [o.id, o] as [string, ActiveOrder]));
+        all.forEach((o) => map.set(o.id, o));
+        pool = [...map.values()];
+      } else {
+        pool = all;
+      }
       // Mantener pedidos activos:
       // - Mesa: activa mientras no esté cancelada ni archivada y aún no haya sido pagada
       // - Para llevar o delivery: activo mientras no esté cancelado ni archivado (incluso si ya fue pagado en caja/POS, para que el mesero sepa que cocina lo está preparando o ya lo terminó y pueda entregarlo)
-      const current = all.filter((o) => {
+      const current = pool.filter((o) => {
         if (o.status === "cancelled" || o.archived) return false;
         if (o.order_type === "mesa") {
           return o.payment_status !== "paid";
@@ -805,7 +822,10 @@ export default function TableOrderSection() {
       current.forEach((o) => newStatusMap.set(o.id, o.status));
       prevOrdersStatusMapRef.current = newStatusMap;
 
+      activeOrdersRef.current = current;
       setActiveOrders(current);
+      // Margen de 30s para no perder actualizaciones que lleguen durante el fetch
+      lastSyncRef.current = new Date(Date.now() - 30000).toISOString();
     } catch {
       // silently fallback
     } finally {
@@ -815,12 +835,14 @@ export default function TableOrderSection() {
 
   useEffect(() => {
     fetchActiveOrders();
-    // Polling ágil continuo para detectar nuevos pedidos de mesas y online al instante
+    // Polling para detectar nuevos pedidos: pausado si la pestaña está oculta
+    // o si nadie usa la cuenta hace más de 10 min (ahorro de datos/egress)
     const interval = setInterval(() => {
-      fetchActiveOrders();
-    }, 4500);
+      if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
+      fetchActiveOrders(true);
+    }, 8000);
 
-    const handleSync = () => fetchActiveOrders();
+    const handleSync = () => fetchActiveOrders(true);
     window.addEventListener("komi_new_order_created", handleSync);
     window.addEventListener("komi_order_delivered", handleSync);
     window.addEventListener("storage", (e) => {
@@ -831,7 +853,7 @@ export default function TableOrderSection() {
 
     const handleVisibilityChange = () => {
       if (typeof document !== "undefined" && !document.hidden) {
-        fetchActiveOrders();
+        fetchActiveOrders(true);
       }
     };
 

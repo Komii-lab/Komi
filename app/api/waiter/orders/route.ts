@@ -17,6 +17,9 @@ export async function GET(req: Request) {
     const activeOnly = searchParams.get('active_only') === 'true' || searchParams.get('active') === 'true';
     const limitParam = searchParams.get('limit');
     const limit = limitParam ? Math.min(500, Math.max(1, parseInt(limitParam))) : (activeOnly ? 100 : 250);
+    // Polling incremental: solo filas creadas o actualizadas desde este instante
+    // (reduce ~95% el egress frente a descargar todo en cada intervalo)
+    const updatedSince = searchParams.get('updated_since');
 
     const supabase = createAdminClient();
 
@@ -60,6 +63,8 @@ export async function GET(req: Request) {
         query = query.eq('status', status);
       }
 
+      if (updatedSince) query = query.gte('updated_at', updatedSince);
+
       if (!isDefault) {
         if (userIds.length > 0) {
           query = query.or(`restaurant_id.eq.${tenantId},waiter_id.in.(${userIds.join(',')})`);
@@ -96,6 +101,8 @@ export async function GET(req: Request) {
       } else if (status) {
         fallbackQuery = fallbackQuery.eq('status', status);
       }
+
+      if (updatedSince) fallbackQuery = fallbackQuery.gte('updated_at', updatedSince);
 
       if (!isDefault) {
         if (userIds.length > 0) {

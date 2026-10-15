@@ -3,6 +3,7 @@
 import { useEffect, useState, useMemo, useCallback } from "react";
 import Link from "next/link";
 import { useAuthStore } from "@/lib/stores/auth";
+import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 import {
   TrendingUp,
   TrendingDown,
@@ -143,9 +144,10 @@ export default function AdminDashboard() {
     fetchInitialConfig();
     fetchDynamicData();
 
-    // Polling inteligente cada 15 segundos que se pausa si la pestaña está oculta
+    // Polling inteligente cada 15 segundos: pausado si la pestaña está oculta
+    // o si nadie usa la cuenta hace más de 10 min (ahorro de datos/egress)
     const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.hidden) return;
+      if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
       fetchDynamicData(true);
     }, 15000);
 

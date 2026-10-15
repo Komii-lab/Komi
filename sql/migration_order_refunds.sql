@@ -1,83 +1,55 @@
 -- =====================================================
 -- MIGRACIÓN: Permitir devoluciones en waiter_orders
--- Corrige el error "no acepta devolución" en Historial
--- de Pedidos (admin, cocinero, mesero, cajero).
+-- Corrige el error "Error al procesar la devolución"
+-- en Historial de Pedidos (admin, dueño, cocina, mesero, cajero).
 --
--- Causa raíz:
---  1. CHECK (status IN ('pending','confirmed','preparing','served','cancelled'))
---     rechazaba status='refunded'.
---  2. CHECK (payment_status IN ('pending','paid'))
---     rechazaba payment_status='refunded'.
---  3. No existían columnas notes / refund_reason, por lo que
---     el motivo de la devolución se perdía.
--- Ejecutar en Supabase SQL Editor.
+-- Qué hace:
+--  1. Agrega columnas notes y refund_reason (motivo de devolución).
+--  2. Permite status = 'refunded' (antes solo pending/confirmed/
+--     preparing/served/completed/cancelled).
+--  3. Permite payment_status = 'refunded' (antes solo pending/paid).
+--
+-- Cómo ejecutar: Supabase Dashboard → SQL Editor → New query →
+-- pegar todo este script → Run. Es idempotente (se puede correr
+-- varias veces sin daño).
 -- =====================================================
 
 -- 1. Columnas para motivo / notas de devolución
-ALTER TABLE waiter_orders ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
-ALTER TABLE waiter_orders ADD COLUMN IF NOT EXISTS refund_reason TEXT DEFAULT '';
+ALTER TABLE public.waiter_orders ADD COLUMN IF NOT EXISTS notes TEXT DEFAULT '';
+ALTER TABLE public.waiter_orders ADD COLUMN IF NOT EXISTS refund_reason TEXT DEFAULT '';
 
--- 2. Ampliar order_type (el código ya usa 'delivery' además de 'mesa'/'llevar')
+-- 2. Quitar los CHECK viejos de status / payment_status, sea cual sea
+--    su nombre interno (los detecta por su definición).
 DO $$
+DECLARE r RECORD;
 BEGIN
-  -- Eliminar constraint viejo de order_type si existe (nombre puede variar)
-  ALTER TABLE waiter_orders DROP CONSTRAINT IF EXISTS waiter_orders_order_type_check;
-EXCEPTION WHEN OTHERS THEN NULL;
+  FOR r IN
+    SELECT conname FROM pg_constraint
+    WHERE conrelid = 'public.waiter_orders'::regclass
+      AND contype = 'c'
+      AND (
+        pg_get_constraintdef(oid) ILIKE '%payment_status%'
+        OR pg_get_constraintdef(oid) ILIKE '%status%'
+      )
+  LOOP
+    EXECUTE format('ALTER TABLE public.waiter_orders DROP CONSTRAINT %I', r.conname);
+  END LOOP;
 END $$;
 
-ALTER TABLE waiter_orders
-  DROP CONSTRAINT IF EXISTS waiter_orders_order_type_check;
+-- 3. Recrear los CHECK ya permitiendo 'refunded'
+ALTER TABLE public.waiter_orders ADD CONSTRAINT waiter_orders_status_check
+  CHECK (status IN ('pending', 'confirmed', 'preparing', 'served', 'completed', 'paid', 'cancelled', 'refunded'));
 
--- Recrear permitiendo delivery (+ llevar/mesa). Si el constraint no existe, se crea.
-DO $$
-BEGIN
-  ALTER TABLE waiter_orders ADD CONSTRAINT waiter_orders_order_type_check
-    CHECK (order_type IN ('mesa', 'llevar', 'delivery'));
-EXCEPTION WHEN duplicate_object THEN NULL;
-END $$;
+ALTER TABLE public.waiter_orders ADD CONSTRAINT waiter_orders_payment_status_check
+  CHECK (payment_status IN ('pending', 'paid', 'refunded', 'cancelled'));
 
--- 3. Ampliar status para permitir 'refunded', 'completed' y 'paid'
---    (el frontend ya los usa: completed=archivado, paid=cobrado, refunded=devolución)
-DO $$
-BEGIN
-  ALTER TABLE waiter_orders DROP CONSTRAINT IF EXISTS waiter_orders_status_check;
-EXCEPTION WHEN OTHERS THEN NULL;
-END $$;
+-- 4. Índice para filtrar devoluciones rápido
+CREATE INDEX IF NOT EXISTS idx_waiter_orders_refund_status ON public.waiter_orders(status, payment_status);
 
-DO $$
-BEGIN
-  ALTER TABLE waiter_orders ADD CONSTRAINT waiter_orders_status_check
-    CHECK (status IN ('pending', 'confirmed', 'preparing', 'served', 'completed', 'paid', 'cancelled', 'refunded'));
-EXCEPTION WHEN duplicate_object THEN NULL;
-END $$;
-
--- 4. Ampliar payment_status para permitir 'refunded' (y 'cancelled' por consistencia)
-DO $$
-BEGIN
-  ALTER TABLE waiter_orders DROP CONSTRAINT IF EXISTS waiter_orders_payment_status_check;
-EXCEPTION WHEN OTHERS THEN NULL;
-END $$;
-
-DO $$
-BEGIN
-  ALTER TABLE waiter_orders ADD CONSTRAINT waiter_orders_payment_status_check
-    CHECK (payment_status IN ('pending', 'paid', 'refunded', 'cancelled'));
-EXCEPTION WHEN duplicate_object THEN NULL;
-END $$;
-
--- 5. Ampliar payment_method (el código usa efectivo, yape, plin, tarjeta, mixto)
-DO $$
-BEGIN
-  ALTER TABLE waiter_orders DROP CONSTRAINT IF EXISTS waiter_orders_payment_method_check;
-EXCEPTION WHEN OTHERS THEN NULL;
-END $$;
-
-DO $$
-BEGIN
-  ALTER TABLE waiter_orders ADD CONSTRAINT waiter_orders_payment_method_check
-    CHECK (payment_method IS NULL OR payment_method IN ('efectivo', 'yape', 'plin', 'tarjeta', 'mixto', 'cash', 'card', 'transferencia'));
-EXCEPTION WHEN duplicate_object THEN NULL;
-END $$;
-
--- 6. Índice para filtrar devoluciones rápido
-CREATE INDEX IF NOT EXISTS idx_waiter_orders_refund_status ON waiter_orders(status, payment_status);
+-- 5. Verificación: debe mostrar las columnas y los valores permitidos
+SELECT column_name FROM information_schema.columns
+WHERE table_schema = 'public' AND table_name = 'waiter_orders'
+  AND column_name IN ('notes', 'refund_reason');
+SELECT conname, pg_get_constraintdef(oid) AS definicion FROM pg_constraint
+WHERE conrelid = 'public.waiter_orders'::regclass AND contype = 'c'
+  AND (pg_get_constraintdef(oid) ILIKE '%refunded%');

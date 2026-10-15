@@ -31,6 +31,7 @@ import {
   ArrowLeft
 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth";
+import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 
 interface CashMovement {
   id: string;
@@ -203,7 +204,7 @@ export default function CashRegisterSection() {
   useEffect(() => {
     fetchCashData();
     const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.hidden) return;
+      if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
       fetchCashData();
     }, 25000);
 

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
+import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 import { useProductStore } from "@/lib/stores/products";
 import { useCashShiftStore } from "@/lib/stores/cash-shift";
 import { Product, PaymentGlobalSettings, DEFAULT_PAYMENT_CONFIG, RestaurantTable } from "@/types";
@@ -568,15 +569,32 @@ export default function POSSection() {
   const [isPaymentDropdownOpen, setIsPaymentDropdownOpen] = useState(false);
   const paymentDropdownRef = useRef<HTMLDivElement>(null);
 
-  // Fetch pending table orders
-  const fetchPendingOrders = async () => {
+  // Fetch pending table orders (incremental: solo trae lo cambiado desde la última vez)
+  const pendingMirrorRef = useRef<any[]>([]);
+  const pendingSyncRef = useRef<string | null>(null);
+  const fetchPendingOrders = async (incremental = false) => {
     setLoadingPendingOrders(true);
     try {
-      const res = await fetch(`/api/admin/orders?paid=false&archived=false${tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : ''}`, { headers: tenantHeaders });
+      const useIncremental = incremental && pendingSyncRef.current;
+      const sinceParam = useIncremental
+        ? `&updated_since=${encodeURIComponent(pendingSyncRef.current as string)}`
+        : "";
+      const res = await fetch(`/api/admin/orders?paid=false&archived=false${tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : ''}${sinceParam}`, { headers: tenantHeaders });
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
-        const unpaid = json.data.filter((o: any) => o.payment_status !== "paid");
+        let pool: any[];
+        if (useIncremental) {
+          const map = new Map(pendingMirrorRef.current.map((o: any) => [o.id, o] as [string, any]));
+          json.data.forEach((o: any) => map.set(o.id, o));
+          pool = [...map.values()];
+        } else {
+          pool = json.data;
+        }
+        const unpaid = pool.filter((o: any) => o.payment_status !== "paid");
+        pendingMirrorRef.current = unpaid;
         setPendingOrders(unpaid);
+        // Margen de 30s para no perder actualizaciones durante el fetch
+        pendingSyncRef.current = new Date(Date.now() - 30000).toISOString();
       }
     } catch {
       // ignore
@@ -588,13 +606,13 @@ export default function POSSection() {
   useEffect(() => {
     fetchPendingOrders();
     const interval = setInterval(() => {
-      if (typeof document !== "undefined" && document.hidden) return;
-      fetchPendingOrders();
+      if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
+      fetchPendingOrders(true);
     }, 15000);
 
     const handleVisibilityChange = () => {
       if (typeof document !== "undefined" && !document.hidden) {
-        fetchPendingOrders();
+        fetchPendingOrders(true);
       }
     };
 
@@ -3436,7 +3454,7 @@ export default function POSSection() {
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={fetchPendingOrders}
+                  onClick={() => fetchPendingOrders()}
                   disabled={loadingPendingOrders}
                   className="p-2 text-stone-400 hover:text-white rounded-xl hover:bg-stone-800 transition"
                   title="Actualizar cuentas"

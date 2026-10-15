@@ -155,12 +155,10 @@ export function useBusinessBranding(): BusinessBranding {
     const refresh = () => apply(readLocal());
     window.addEventListener("storage", refresh);
     window.addEventListener("komi_store_settings_updated", refresh);
-    window.addEventListener("focus", refresh);
     return () => {
       cancelled = true;
       window.removeEventListener("storage", refresh);
       window.removeEventListener("komi_store_settings_updated", refresh);
-      window.removeEventListener("focus", refresh);
     };
   }, [variantsKey, readLocal, sanitize]);
 

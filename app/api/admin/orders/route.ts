@@ -17,6 +17,8 @@ export async function GET(req: Request) {
     const limitParam = searchParams.get('limit');
     const limit = limitParam ? Math.min(1000, Math.max(10, parseInt(limitParam))) : 300;
     const since = searchParams.get('since');
+    // Polling incremental: solo filas actualizadas desde este instante
+    const updatedSince = searchParams.get('updated_since');
 
     const supabase = createAdminClient();
 
@@ -45,6 +47,7 @@ export async function GET(req: Request) {
         .limit(limit);
 
       if (since) query = query.gte('created_at', since);
+      if (updatedSince) query = query.gte('updated_at', updatedSince);
       if (paid === 'true') query = query.eq('payment_status', 'paid');
       if (archived === 'true') query = query.eq('archived', true);
       else if (archived === 'false') query = query.eq('archived', false);
@@ -83,6 +86,7 @@ export async function GET(req: Request) {
         .limit(limit);
 
       if (since) fallbackQuery = fallbackQuery.gte('created_at', since);
+      if (updatedSince) fallbackQuery = fallbackQuery.gte('updated_at', updatedSince);
       if (paid === 'true') fallbackQuery = fallbackQuery.eq('payment_status', 'paid');
       if (archived === 'true') fallbackQuery = fallbackQuery.eq('archived', true);
       else if (archived === 'false') fallbackQuery = fallbackQuery.eq('archived', false);
