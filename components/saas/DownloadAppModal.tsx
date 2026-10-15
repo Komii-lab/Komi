@@ -12,7 +12,15 @@ import {
   MoreVertical,
   Check,
   LogIn,
+  Compass,
+  SquarePlus,
+  Copy,
+  TriangleAlert,
+  Chrome,
+  QrCode,
+  Globe,
 } from "lucide-react";
+import QRCode from "qrcode";
 
 export type DownloadPlatform = "android" | "iphone" | "tablet" | "pc";
 
@@ -34,49 +42,207 @@ const PLATFORMS: Array<{
   { id: "pc", label: "PC / Mac", sub: "Escritorio", icon: Monitor, accent: "text-amber-400" },
 ];
 
+/** Pasos visuales exclusivos para iPhone (Safari) */
+const IPHONE_STEPS: Array<{ icon: typeof Share; title: string; detail: string }> = [
+  {
+    icon: Compass,
+    title: "Abre esta página en Safari",
+    detail: "Debe ser Safari (icono azul). En Chrome o Instagram no aparece la opción.",
+  },
+  {
+    icon: Share,
+    title: "Toca Compartir",
+    detail: "El cuadrado con flecha hacia arriba: abajo al centro (iPhone) o arriba (iPad).",
+  },
+  {
+    icon: SquarePlus,
+    title: 'Elige "Añadir a pantalla de inicio"',
+    detail: "Desliza el menú hacia arriba hasta encontrar la opción y tócala.",
+  },
+  {
+    icon: Check,
+    title: 'Pulsa "Añadir"',
+    detail: "El icono de Komi queda en tu pantalla principal y abre como app.",
+  },
+];
+
+/** Detecta si en iPhone están en un navegador donde Apple NO permite instalar */
+function iosInstallBlocker(): string | null {
+  try {
+    if (typeof window === "undefined") return null;
+    const ua = window.navigator.userAgent || "";
+    if (!/iPhone|iPad|iPod/.test(ua)) return null;
+    if (/CriOS|FxiOS|EdgiOS|OPiOS|Brave|DuckDuckGo/.test(ua))
+      return "Estás en Chrome u otro navegador: Apple solo permite instalar desde Safari.";
+    if (/FBAN|FBAV|Instagram|Line\/|Twitter|TikTok|WhatsApp/.test(ua))
+      return "Estás dentro de otra app (Instagram, WhatsApp, TikTok…): abre el enlace en Safari.";
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function detectPlatform(): DownloadPlatform {
   try {
-    if (typeof window === "undefined") return "android";
-    const ua = window.navigator.userAgent || "";
-    if (/iPad/.test(ua) || (/Macintosh/.test(ua) && "ontouchend" in document)) return "tablet";
-    if (/iPhone|iPod/.test(ua)) return "iphone";
-    if (/Android/.test(ua)) return /Mobile/.test(ua) ? "android" : "tablet";
+    if (typeof window === "undefined" || typeof window.navigator === "undefined") return "android";
+    const nav = window.navigator as any;
+    const ua: string = nav.userAgent || "";
+    // Señal principal: Client Hints (más fiable que el userAgent)
+    const hint: string = String(nav.userAgentData?.platform || "").toLowerCase();
+    const smallScreen = window.innerWidth < 768;
+
+    // Android (incluye tablets Android)
+    if (hint === "android" || /Android/.test(ua)) {
+      if (/Mobile/.test(ua) || smallScreen) return "android";
+      return "tablet";
+    }
+    // iPhone / iPad (iPadOS se hace pasar por Macintosh con táctil)
+    if (
+      hint === "ios" ||
+      /iPhone|iPod/.test(ua) ||
+      /iPad/.test(ua) ||
+      (/Macintosh/.test(ua) && "ontouchend" in document)
+    ) {
+      if (/iPad/.test(ua) || (/Macintosh/.test(ua) && "ontouchend" in document)) return "tablet";
+      return "iphone";
+    }
+    // Escritorio
+    if (hint === "windows" || hint === "macos" || hint === "linux" || hint === "chromeos") return "pc";
     if (/Windows|Macintosh|Linux|X11|CrOS/.test(ua)) return "pc";
-    return window.innerWidth >= 768 ? "pc" : "android";
+    return smallScreen ? "android" : "pc";
   } catch {
     return "android";
   }
 }
 
-const STEPS: Record<DownloadPlatform, string[]> = {
-  android: [
-    "Abre esta página en Google Chrome.",
-    "Toca el menú ⋮ (arriba a la derecha).",
-    'Elige "Instalar aplicación" o "Añadir a pantalla principal".',
-    'Confirma con "Instalar". El icono de Komi quedará como app.',
-  ],
-  iphone: [
-    "Abre esta página en Safari (no en Chrome).",
-    "Toca el botón Compartir (cuadrado con flecha ↑).",
-    'Desliza y elige "Añadir a pantalla de inicio".',
-    'Pulsa "Añadir". El icono de Komi quedará como app.',
-  ],
-  tablet: [
-    "En iPad: abre en Safari → Compartir → “Añadir a pantalla de inicio”.",
-    "En tablet Android: abre en Chrome → menú ⋮ → “Instalar aplicación”.",
-    "Confirma la instalación y abre Komi desde el nuevo icono.",
-  ],
-  pc: [
-    "En Chrome o Edge: busca el icono Instalar en la barra de direcciones (o menú ⋮ → “Instalar”).",
-    "En Safari (Mac): Compartir → “Añadir al Dock”.",
-    'Confirma con "Instalar". Komi se abrirá en su propia ventana.',
-  ],
+const PLATFORM_LABEL: Record<DownloadPlatform, string> = {
+  android: "Android",
+  iphone: "iPhone",
+  tablet: "Tablet / iPad",
+  pc: "PC / Mac",
+};
+
+type VisualStep = { icon: typeof Share; title: string; detail: string };
+
+const ANDROID_STEPS: VisualStep[] = [
+  {
+    icon: Chrome,
+    title: "Abre esta página en Chrome",
+    detail: "Debe ser Google Chrome (o Edge). Abajo tienes opciones para otros navegadores.",
+  },
+  {
+    icon: MoreVertical,
+    title: "Toca el menú ⋮",
+    detail: "Los tres puntitos de arriba a la derecha en Chrome.",
+  },
+  {
+    icon: SquarePlus,
+    title: 'Elige "Instalar aplicación"',
+    detail: 'Si no sale, usa "Añadir a pantalla principal". Es lo mismo.',
+  },
+  {
+    icon: Check,
+    title: 'Confirma con "Instalar"',
+    detail: "El icono de Komi queda en tu pantalla principal y abre como app.",
+  },
+];
+
+const ANDROID_ALT_BROWSERS: Array<{ name: string; how: string }> = [
+  { name: "Samsung Internet", how: "Menú ☰ → “Añadir página a…” → “Pantalla principal”." },
+  { name: "Microsoft Edge", how: "Menú ••• (abajo) → “Añadir a pantalla principal”." },
+  { name: "Firefox", how: "Menú ⋮ → “Instalar” (si sale) o “Añadir a pantalla principal”." },
+  { name: "Opera", how: "Menú ☰ → “Pantalla principal”." },
+];
+
+const TABLET_STEPS: VisualStep[] = [
+  {
+    icon: Tablet,
+    title: "Elige tu tipo de tablet",
+    detail: "iPad usa Safari; tablet Android usa Chrome. Abajo el paso a paso de cada una.",
+  },
+  {
+    icon: Share,
+    title: "iPad: Compartir → Añadir",
+    detail: "En Safari toca Compartir (arriba) → “Añadir a pantalla de inicio” → Añadir.",
+  },
+  {
+    icon: MoreVertical,
+    title: "Android: menú ⋮ → Instalar",
+    detail: "En Chrome toca ⋮ → “Instalar aplicación” y confirma.",
+  },
+  {
+    icon: Check,
+    title: "Abre Komi desde el icono",
+    detail: "Queda en la pantalla principal y abre a pantalla completa.",
+  },
+];
+
+const PC_STEPS: VisualStep[] = [
+  {
+    icon: Monitor,
+    title: "Abre esta página en Chrome o Edge",
+    detail: "En la computadora usa Chrome, Edge o Safari (Mac).",
+  },
+  {
+    icon: Download,
+    title: "Pulsa el icono Instalar",
+    detail: "Aparece a la derecha de la barra de direcciones. Si no, menú ⋮ → “Instalar”.",
+  },
+  {
+    icon: Share,
+    title: "En Safari (Mac): Compartir → Dock",
+    detail: "Menú Compartir → “Añadir al Dock” y confirma.",
+  },
+  {
+    icon: Check,
+    title: "Komi abre en su propia ventana",
+    detail: "Queda como una app más de tu computadora.",
+  },
+];
+
+const VISUAL_STEPS: Record<DownloadPlatform, VisualStep[]> = {
+  android: ANDROID_STEPS,
+  iphone: IPHONE_STEPS,
+  tablet: TABLET_STEPS,
+  pc: PC_STEPS,
 };
 
 export default function DownloadAppModal({ open, onClose }: DownloadAppModalProps) {
-  const [platform, setPlatform] = useState<DownloadPlatform>("android");
+  // Detección inmediata (inicializador) para no pintar otra plataforma primero
+  const [platform, setPlatform] = useState<DownloadPlatform>(() => detectPlatform());
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [installed, setInstalled] = useState(false);
+  const [linkCopied, setLinkCopied] = useState(false);
+  const [blockerMsg] = useState<string | null>(() => iosInstallBlocker());
+  const [qrDataUrl, setQrDataUrl] = useState<string>("");
+
+  // QR con el enlace para escanear desde el celular (útil si abren esto en la PC)
+  useEffect(() => {
+    if (!open) return;
+    try {
+      QRCode.toDataURL(window.location.origin, {
+        width: 320,
+        margin: 2,
+        color: { dark: "#000000", light: "#ffffff" },
+        errorCorrectionLevel: "M",
+      })
+        .then((url) => setQrDataUrl(url))
+        .catch(() => setQrDataUrl(""));
+    } catch {
+      setQrDataUrl("");
+    }
+  }, [open ]);
+
+  const handleCopyLink = async () => {
+    try {
+      const url = typeof window !== "undefined" ? window.location.origin : "";
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+      }
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2500);
+    } catch {}
+  };
 
   useEffect(() => {
     if (open) {
@@ -87,12 +253,31 @@ export default function DownloadAppModal({ open, onClose }: DownloadAppModalProp
 
   useEffect(() => {
     if (!open) return;
+    // El evento beforeinstallprompt se dispara al cargar la página (antes de
+    // abrir el modal), así que se recupera el que guardó PwaRegistration.
+    try {
+      const saved = (window as any).__komiInstallPrompt;
+      if (saved) setDeferredPrompt(saved);
+    } catch {}
     const handler = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e);
+      try {
+        (window as any).__komiInstallPrompt = e;
+      } catch {}
+    };
+    const handleAvailable = () => {
+      try {
+        const saved = (window as any).__komiInstallPrompt;
+        if (saved) setDeferredPrompt(saved);
+      } catch {}
     };
     window.addEventListener("beforeinstallprompt", handler);
-    return () => window.removeEventListener("beforeinstallprompt", handler);
+    window.addEventListener("komi_install_available", handleAvailable);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", handler);
+      window.removeEventListener("komi_install_available", handleAvailable);
+    };
   }, [open ]);
 
   if (!open) return null;
@@ -126,7 +311,7 @@ export default function DownloadAppModal({ open, onClose }: DownloadAppModalProp
                 Descargar Komi como App
               </h3>
               <p className="text-xs text-stone-400">
-                Elige tu dispositivo y sigue los pasos
+                Sin archivos ni Play Store: se instala desde el navegador
               </p>
             </div>
           </div>
@@ -167,16 +352,31 @@ export default function DownloadAppModal({ open, onClose }: DownloadAppModalProp
             })}
           </div>
 
-          {/* Botón instalar directo (solo Android/PC con Chrome cuando el navegador lo permite) */}
-          {deferredPrompt && (platform === "android" || platform === "pc" || platform === "tablet") && (
+          {/* Dispositivo detectado + cambio manual */}
+          <p className="text-center text-[11px] text-stone-500 -mt-2">
+            Detectamos tu dispositivo:{" "}
+            <span className="font-black text-stone-200">{PLATFORM_LABEL[platform]}</span>
+            <span className="opacity-70"> · si no es correcto, elige arriba</span>
+          </p>
+
+          {/* Botón de instalación directa (Android / PC con Chrome o Edge).
+              En iPhone Apple no permite instalar automáticamente: ahí solo valen los pasos. */}
+          {deferredPrompt && platform !== "iphone" ? (
             <button
               type="button"
               onClick={handleInstallNow}
-              className="w-full min-h-[48px] py-3 px-4 rounded-2xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white text-sm font-black flex items-center justify-center gap-2 shadow-lg shadow-orange-600/25 transition-all cursor-pointer"
+              className="w-full min-h-[52px] py-3.5 px-4 rounded-2xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white text-base font-black flex items-center justify-center gap-2 shadow-lg shadow-orange-600/25 transition-all cursor-pointer"
             >
-              <Download size={18} />
-              Instalar ahora en este dispositivo
+              <Download size={20} />
+              Descargar e instalar ahora
             </button>
+          ) : (
+            platform === "iphone" && (
+              <p className="text-[11px] text-sky-300/90 bg-sky-500/10 border border-sky-500/25 rounded-xl px-3 py-2.5 leading-relaxed">
+                En iPhone no existe botón de descarga: Apple solo permite instalar
+                con los 4 pasos de abajo (toma 20 segundos).
+              </p>
+            )
           )}
 
           {installed && (
@@ -186,20 +386,111 @@ export default function DownloadAppModal({ open, onClose }: DownloadAppModalProp
             </p>
           )}
 
-          {/* Pasos */}
-          <ol className="space-y-2.5">
-            {STEPS[platform].map((step, i) => (
-              <li
-                key={i}
-                className="flex items-start gap-3 p-3 rounded-2xl bg-stone-950/60 border border-stone-800/80"
+          {/* Aviso cuando en iPhone están en un navegador/app donde NO se puede instalar */}
+          {blockerMsg && (platform === "iphone" || platform === "tablet") && (
+            <div className="space-y-2.5 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30">
+              <p className="flex items-start gap-2 text-xs font-bold text-amber-300 leading-relaxed">
+                <TriangleAlert size={16} className="shrink-0 mt-0.5" />
+                {blockerMsg}
+              </p>
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="w-full min-h-[48px] py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-sm font-black flex items-center justify-center gap-2 transition-colors cursor-pointer"
               >
-                <span className="w-6 h-6 rounded-full bg-orange-600/20 border border-orange-500/30 text-orange-400 text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
-                  {i + 1}
-                </span>
-                <span className="text-xs sm:text-sm text-stone-200 leading-relaxed">{step}</span>
-              </li>
-            ))}
+                {linkCopied ? <Check size={16} /> : <Copy size={16} />}
+                {linkCopied ? "¡Enlace copiado!" : "Copiar enlace para abrir en Safari"}
+              </button>
+              <p className="text-[11px] text-amber-200/70 leading-relaxed">
+                Pega el enlace en Safari y vuelve a este menú para continuar.
+              </p>
+            </div>
+          )}
+
+          {/* Pasos visuales */}
+          <ol className="space-y-2.5">
+            {VISUAL_STEPS[platform].map((step, i) => {
+              const Icon = step.icon;
+              const accent =
+                platform === "iphone"
+                  ? "bg-sky-500/15 border-sky-500/30 text-sky-400"
+                  : platform === "android"
+                  ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-400"
+                  : platform === "tablet"
+                  ? "bg-violet-500/15 border-violet-500/30 text-violet-400"
+                  : "bg-amber-500/15 border-amber-500/30 text-amber-400";
+              return (
+                <li
+                  key={i}
+                  className="flex items-center gap-3.5 p-3.5 rounded-2xl bg-stone-950/60 border border-stone-800/80"
+                >
+                  <span className={`w-12 h-12 rounded-2xl border flex items-center justify-center shrink-0 ${accent}`}>
+                    <Icon size={22} />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm font-black text-white leading-tight">
+                      <span className="opacity-60 mr-1.5">{i + 1}.</span>
+                      {step.title}
+                    </p>
+                    <p className="text-xs text-stone-400 leading-relaxed mt-0.5">
+                      {step.detail}
+                    </p>
+                  </div>
+                </li>
+              );
+            })}
           </ol>
+
+          {/* Otros navegadores Android */}
+          {platform === "android" && (
+            <div className="p-3.5 rounded-2xl bg-stone-950/40 border border-stone-800/60 space-y-2">
+              <p className="flex items-center gap-2 text-[11px] font-black uppercase tracking-wider text-stone-300">
+                <Globe size={14} className="text-emerald-400" />
+                ¿Usas otro navegador?
+              </p>
+              <ul className="space-y-1.5">
+                {ANDROID_ALT_BROWSERS.map((b) => (
+                  <li key={b.name} className="text-[11px] text-stone-400 leading-relaxed">
+                    <span className="font-bold text-stone-200">{b.name}:</span> {b.how}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* QR + copiar enlace (para pasar la app al celular) */}
+          {platform !== "pc" && (
+            <div className="p-3.5 rounded-2xl bg-stone-950/40 border border-stone-800/60 flex items-center gap-3.5">
+              {qrDataUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={qrDataUrl}
+                  alt="QR para descargar Komi"
+                  className="w-20 h-20 rounded-xl bg-white p-1 shrink-0"
+                />
+              ) : (
+                <span className="w-20 h-20 rounded-xl bg-stone-800 flex items-center justify-center shrink-0">
+                  <QrCode size={28} className="text-stone-500" />
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-black text-white leading-tight">
+                  ¿Ves esto en otro dispositivo?
+                </p>
+                <p className="text-[11px] text-stone-400 leading-relaxed mt-0.5 mb-2">
+                  Escanea el QR con tu celular o copia el enlace y ábrelo ahí.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleCopyLink}
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  {linkCopied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                  {linkCopied ? "¡Copiado!" : "Copiar enlace"}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Ayuda visual según plataforma */}
           <div className="flex items-center gap-2.5 p-3 rounded-2xl bg-stone-950/40 border border-stone-800/60 text-[11px] text-stone-400">

@@ -488,7 +488,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               {/* Fila 1: Logo + Nombre */}
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="relative w-9 h-9 rounded-full overflow-hidden bg-white shadow-md border border-amber-500/30 shrink-0">
+                  <div className="relative w-14 h-14 rounded-full overflow-hidden bg-white shadow-md border border-amber-500/30 shrink-0">
                     <BusinessLogoImage />
                   </div>
                   <div className="flex flex-col min-w-0">

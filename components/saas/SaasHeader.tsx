@@ -15,12 +15,15 @@ import {
   LogIn, 
   ChevronDown,
   Play,
+  Download,
 } from "lucide-react";
+import DownloadAppModal from "./DownloadAppModal";
 
 export default function SaasHeader() {
   const [isScrolled, setIsScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [demosDropdown, setDemosDropdown] = useState(false);
+  const [showDownloadModal, setShowDownloadModal] = useState(false);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -199,12 +202,19 @@ export default function SaasHeader() {
             </Link>
           </div>
 
-          {/* Botón Menú Hamburguesa Móvil */}
-          <div className="flex md:hidden items-center">
+          {/* Acceso directo + Menú Hamburguesa Móvil */}
+          <div className="flex md:hidden items-center gap-1.5">
+            <Link
+              href="/login"
+              className="flex items-center gap-1.5 px-3 min-h-[40px] py-2 text-xs font-semibold text-neutral-200 bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-800 rounded-lg transition-all"
+            >
+              <LogIn className="w-3.5 h-3.5 text-orange-400" />
+              <span>Acceso</span>
+            </Link>
             <button
               type="button"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 text-neutral-400 hover:text-white focus:outline-none cursor-pointer"
+              className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center text-neutral-400 hover:text-white focus:outline-none cursor-pointer"
               aria-label={mobileMenuOpen ? "Cerrar menú" : "Abrir menú"}
             >
               {mobileMenuOpen ? <X className="w-6 h-6" /> : <MenuIcon className="w-6 h-6" />}
@@ -308,18 +318,21 @@ export default function SaasHeader() {
             </div>
 
             <div className="grid grid-cols-2 gap-2 mt-4 pt-4 border-t border-neutral-800">
-              <Link
-                href="/login"
-                onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-neutral-900 border border-neutral-800 text-sm font-semibold text-neutral-200 hover:text-white"
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setShowDownloadModal(true);
+                }}
+                className="flex items-center justify-center gap-2 py-2.5 px-3 min-h-[48px] rounded-lg bg-neutral-900 border border-orange-500/40 text-sm font-semibold text-neutral-200 hover:text-white cursor-pointer"
               >
-                <LogIn className="w-4 h-4 text-orange-400" />
-                <span>Acceso</span>
-              </Link>
+                <Download className="w-4 h-4 text-orange-400" />
+                <span>Descargar App</span>
+              </button>
               <Link
                 href="/register"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center justify-center gap-2 py-2.5 px-3 rounded-lg bg-gradient-to-r from-orange-600 to-amber-600 text-sm font-semibold text-white shadow-lg"
+                className="flex items-center justify-center gap-2 py-2.5 px-3 min-h-[48px] rounded-lg bg-gradient-to-r from-orange-600 to-amber-600 text-sm font-semibold text-white shadow-lg"
               >
                 <UtensilsCrossed className="w-4 h-4" />
                 <span>Probar Gratis</span>
@@ -328,6 +341,7 @@ export default function SaasHeader() {
           </div>
         </div>
       )}
+      <DownloadAppModal open={showDownloadModal} onClose={() => setShowDownloadModal(false)} />
     </header>
   );
 }

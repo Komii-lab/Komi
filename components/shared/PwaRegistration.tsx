@@ -48,6 +48,12 @@ export function PwaRegistration() {
     const handleBeforeInstallPrompt = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e);
+      // Guardarlo globalmente para que el modal "Descargar App" del footer
+      // pueda disparar la instalación directa aunque el evento ya haya pasado.
+      try {
+        (window as any).__komiInstallPrompt = e;
+        window.dispatchEvent(new Event("komi_install_available"));
+      } catch {}
       if (typeof window !== "undefined" && localStorage.getItem("pwa_dismissed") === "true") {
         return;
       }
