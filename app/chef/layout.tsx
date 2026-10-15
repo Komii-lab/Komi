@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { useSubscriptionStatus } from "@/lib/hooks/useSubscriptionStatus";
 import SubscriptionBlockedModal from "@/components/subscription/SubscriptionBlockedModal";
+import { BusinessLogoImage, BusinessName, BusinessAvatar } from "@/components/shared/BusinessLogo";
 
 export default function ChefLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -238,13 +239,7 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="relative w-9 h-9 rounded-full overflow-hidden bg-white shadow-md border border-orange-500/30 shrink-0">
-                    <Image
-                      src="/logokomi.png"
-                      alt="Komi"
-                      fill
-                      className="object-cover scale-[1.2] object-center"
-                      unoptimized
-                    />
+                    <BusinessLogoImage />
                   </div>
                   <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-1.5">
@@ -252,6 +247,7 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
                         Cocina
                       </span>
                     </div>
+                    <BusinessName className="text-xs text-white font-bold truncate" />
                     <span className="text-[10px] text-stone-400 font-medium truncate">
                       Pantalla KDS
                     </span>
@@ -293,13 +289,7 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
             /* Modo Colapsado (Mini-Rail) */
             <div className="flex flex-col items-center gap-3 py-1">
               <div className="relative w-9 h-9 rounded-full overflow-hidden bg-white shadow-md border border-orange-500/30 shrink-0">
-                <Image
-                  src="/logokomi.png"
-                  alt="Komi"
-                  fill
-                  className="object-cover scale-[1.2] object-center"
-                  unoptimized
-                />
+                <BusinessLogoImage />
               </div>
 
               <button
@@ -552,9 +542,12 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
               effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "p-2.5 w-full"
             } ${accountMenuOpen ? "border-orange-500/50 bg-stone-800/80 ring-1 ring-orange-500/30" : ""}`}
           >
-            <div className="w-8 h-8 rounded-full bg-orange-500/20 border border-orange-500/30 flex items-center justify-center text-orange-400 shrink-0 font-bold text-xs">
-              {user?.name?.charAt(0) || user?.email?.charAt(0) || "C"}
-            </div>
+            <BusinessAvatar
+              name={user?.name}
+              email={user?.email}
+              fallbackLetter="C"
+              className="w-8 h-8 rounded-full bg-orange-500/20 border border-orange-500/30 flex items-center justify-center text-orange-400 shrink-0 font-bold text-xs"
+            />
 
             {!effectivelyCollapsed && (
               <>

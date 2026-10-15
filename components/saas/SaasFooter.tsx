@@ -1,9 +1,12 @@
 "use client";
+import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { UtensilsCrossed, ShieldCheck, Heart, Smartphone, ChefHat, Store, BarChart3, Scale, Lock, Cookie } from "lucide-react";
+import { UtensilsCrossed, ShieldCheck, Heart, Smartphone, ChefHat, Store, BarChart3, Scale, Lock, Cookie, Download } from "lucide-react";
+import DownloadAppModal from "./DownloadAppModal";
 
 export default function SaasFooter() {
+  const [showDownloadModal, setShowDownloadModal] = useState(false);
   return (
     <footer className="bg-neutral-950 border-t border-neutral-900 text-neutral-400 text-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
@@ -34,6 +37,15 @@ export default function SaasFooter() {
               <ShieldCheck className="w-4 h-4 text-emerald-400" />
               <span>Plataforma 100% en la nube con alta disponibilidad</span>
             </div>
+
+            <button
+              type="button"
+              onClick={() => setShowDownloadModal(true)}
+              className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white text-sm font-black shadow-lg shadow-orange-600/25 transition-all active:scale-[0.98] cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              Descargar App
+            </button>
           </div>
 
           {/* Demos del Sistema */}
@@ -193,6 +205,7 @@ export default function SaasFooter() {
           </div>
         </div>
       </div>
+      <DownloadAppModal open={showDownloadModal} onClose={() => setShowDownloadModal(false)} />
     </footer>
   );
 }

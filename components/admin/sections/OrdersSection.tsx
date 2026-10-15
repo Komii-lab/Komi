@@ -342,16 +342,28 @@ export default function AdminOrdersSection({
   }, [filterByCurrentUser, user]);
 
   const handlePrintTicket = () => {
+    // iOS Safari / modo app (standalone) bloquea window.open y no tiene window.print:
+    // se usa la ventana emergente cuando es posible y se avisa en caso contrario.
+    const isIOS = typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent);
+    const isStandalone =
+      typeof window !== "undefined" &&
+      (window.matchMedia?.("(display-mode: standalone)").matches ||
+        (window.navigator as any)?.standalone === true);
     const el = document.getElementById("ticket-pos-print");
     if (!el) {
       window.print();
       return;
     }
-    const win = window.open("", "_blank", "width=380,height=600");
-    if (!win) {
-      window.print();
-      return;
-    }
+    try {
+      const win = window.open("", "_blank", "width=380,height=600");
+      if (!win) {
+        if (isIOS || isStandalone) {
+          alert("En iPhone usa Safari y el botón Compartir > Imprimir para imprimir el ticket.");
+        } else {
+          window.print();
+        }
+        return;
+      }
     win.document.write(`
       <!DOCTYPE html>
       <html>
@@ -381,6 +393,9 @@ export default function AdminOrdersSection({
       </html>
     `);
     win.document.close();
+    } catch {
+      window.print();
+    }
   };
 
   useEffect(() => {
@@ -497,29 +512,44 @@ export default function AdminOrdersSection({
     if (!refundOrder) return;
     setProcessingRefund(true);
     try {
-      const res = await fetch(`/api/waiter/orders/${refundOrder.id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          status: "refunded",
-          payment_status: "refunded",
-          notes: `${refundOrder.notes || ""} [Devolución: ${refundReason}]`.trim(),
-        }),
-      });
+      const refundNote = `${refundOrder.notes || ""} [Devolución: ${refundReason}]`.trim();
 
-      if (!res.ok) throw new Error();
+      // Las órdenes demo (id ord_*) no existen en la BD: aplicar solo cambio local
+      const isDemoOrder = refundOrder.id.startsWith("ord_");
+      if (!isDemoOrder) {
+        const res = await fetch(`/api/waiter/orders/${refundOrder.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            status: "refunded",
+            payment_status: "refunded",
+            notes: refundNote,
+            refund_reason: refundReason,
+          }),
+        });
+
+        if (!res.ok) {
+          let serverMsg = "";
+          try {
+            const errJson = await res.json();
+            serverMsg = errJson?.error ? `: ${errJson.error}` : "";
+          } catch {}
+          throw new Error(`HTTP ${res.status}${serverMsg}`);
+        }
+      }
 
       // Actualizar estado local
       setOrders((prev) =>
         prev.map((o) =>
           o.id === refundOrder.id
-            ? { ...o, status: "refunded", payment_status: "refunded" }
+            ? { ...o, status: "refunded", payment_status: "refunded", notes: refundNote, refund_reason: refundReason }
             : o
         )
       );
       setRefundOrder(null);
-    } catch {
-      alert("Error al procesar la devolución");
+    } catch (err) {
+      console.error("Error al procesar la devolución:", err);
+      alert("Error al procesar la devolución. Si el problema persiste, ejecuta la migración sql/migration_order_refunds.sql en Supabase.");
     } finally {
       setProcessingRefund(false);
     }
@@ -627,7 +657,7 @@ export default function AdminOrdersSection({
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Buscar transacciones..."
-              className="w-full pl-9 pr-3 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-xs sm:text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500 transition-colors"
+              className="w-full pl-9 pr-3 py-2.5 min-h-[44px] bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500 transition-colors"
             />
           </div>
 
@@ -636,7 +666,7 @@ export default function AdminOrdersSection({
             <select
               value={selectedBranch}
               onChange={(e) => setSelectedBranch(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-xs sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors appearance-none cursor-pointer"
+              className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors appearance-none cursor-pointer min-h-[44px]"
             >
               <option value="all">Todas las sucursales</option>
               <option value="mesa">Salón / Mesas</option>
@@ -651,7 +681,7 @@ export default function AdminOrdersSection({
             <select
               value={selectedMethod}
               onChange={(e) => setSelectedMethod(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-xs sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors appearance-none cursor-pointer"
+              className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors appearance-none cursor-pointer min-h-[44px]"
             >
               <option value="all">Todos los métodos</option>
               <option value="efectivo">Efectivo</option>
@@ -668,7 +698,7 @@ export default function AdminOrdersSection({
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as any)}
-              className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-xs sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors appearance-none cursor-pointer"
+              className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors appearance-none cursor-pointer min-h-[44px]"
             >
               <option value="recent">⇅ Más recientes</option>
               <option value="oldest">⇅ Más antiguos</option>
@@ -685,7 +715,7 @@ export default function AdminOrdersSection({
               type="date"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors [color-scheme:dark]"
+              className="w-full pl-9 pr-3 py-2 min-h-[44px] bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors [color-scheme:dark]"
             />
           </div>
 
@@ -696,7 +726,7 @@ export default function AdminOrdersSection({
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors [color-scheme:dark]"
+              className="w-full pl-9 pr-3 py-2 min-h-[44px] bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors [color-scheme:dark]"
             />
           </div>
 
@@ -704,7 +734,7 @@ export default function AdminOrdersSection({
           <button
             type="button"
             onClick={handleClearFilters}
-            className="w-full lg:col-span-4 flex items-center justify-center gap-1.5 px-4 py-2 bg-stone-950 hover:bg-stone-800 border border-stone-800 rounded-xl text-xs sm:text-sm font-semibold text-stone-400 hover:text-white transition-colors cursor-pointer"
+            className="w-full col-span-2 lg:col-span-4 flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] bg-stone-950 hover:bg-stone-800 border border-stone-800 rounded-xl text-xs sm:text-sm font-semibold text-stone-400 hover:text-white transition-colors cursor-pointer"
           >
             <RotateCcw size={14} />
             <span>Limpiar</span>
@@ -1222,7 +1252,7 @@ export default function AdminOrdersSection({
                   <button
                     type="button"
                     onClick={() => setViewingOrder(order)}
-                    className="flex-1 py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer min-w-[60px]"
+                    className="flex-1 py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer min-w-[60px] min-h-[44px]"
                   >
                     <Eye size={12} />
                     <span>Ver</span>
@@ -1231,7 +1261,7 @@ export default function AdminOrdersSection({
                   <button
                     type="button"
                     onClick={() => setReceiptOrder(order)}
-                    className="flex-1 py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer min-w-[60px]"
+                    className="flex-1 py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer min-w-[60px] min-h-[44px]"
                   >
                     <Receipt size={12} />
                     <span>Recibo</span>
@@ -1244,7 +1274,7 @@ export default function AdminOrdersSection({
                       disabled={updatingArchiveId === order.id}
                       onClick={() => handleToggleArchiveOrder(order, false)}
                       title="Reactivar comanda en Cocina (KDS)"
-                      className="py-1.5 px-2.5 rounded-xl border border-purple-500/40 bg-purple-500/15 text-purple-300 hover:text-white text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                      className="py-1.5 px-2.5 min-h-[44px] rounded-xl border border-purple-500/40 bg-purple-500/15 text-purple-300 hover:text-white text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <RotateCcw size={12} className={updatingArchiveId === order.id ? "animate-spin" : ""} />
                       <span>KDS</span>
@@ -1255,7 +1285,7 @@ export default function AdminOrdersSection({
                       disabled={updatingArchiveId === order.id}
                       onClick={() => handleToggleArchiveOrder(order, true)}
                       title="Archivar comanda de la pantalla de cocina"
-                      className="py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-400 hover:text-stone-200 text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
+                      className="py-1.5 px-2 min-h-[44px] rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-400 hover:text-stone-200 text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <Archive size={12} />
                     </button>
@@ -1265,22 +1295,27 @@ export default function AdminOrdersSection({
                     <button
                       type="button"
                       onClick={() => setPayingOrder(order)}
-                      className="py-1.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                      className="py-1.5 px-3 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
                     >
                       <DollarSign size={12} />
                       <span>Cobrar</span>
                     </button>
                   )}
 
-                  {!isRefunded && isPaid && (
+                  {!isRefunded ? (
                     <button
                       type="button"
                       onClick={() => setRefundOrder(order)}
-                      className="py-1.5 px-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                      className="py-1.5 px-2.5 min-h-[44px] rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
                       title="Devolución"
                     >
                       <Undo2 size={12} />
+                      <span>Devolución</span>
                     </button>
+                  ) : (
+                    <span className="py-1.5 px-2.5 rounded-xl bg-stone-800/40 text-stone-500 text-xs font-medium">
+                      Devuelto
+                    </span>
                   )}
                 </div>
               </div>
@@ -1293,12 +1328,12 @@ export default function AdminOrdersSection({
       {/* MODAL 1: VER DETALLE DE LA TRANSACCIÓN */}
       {/* ========================================================================= */}
       {viewingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
           <div
             className="absolute inset-0 bg-black/70 backdrop-blur-sm"
             onClick={() => setViewingOrder(null)}
           />
-          <div className="relative bg-stone-900 border border-stone-800 rounded-2xl w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+          <div className="relative bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-2xl w-full max-w-xl max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-150 pb-[env(safe-area-inset-bottom)] sm:pb-0">
             {/* Cabecera Modal */}
             <div className="flex items-center justify-between p-5 border-b border-stone-800 bg-stone-950/70">
               <div className="flex items-center gap-3">
@@ -1487,12 +1522,12 @@ export default function AdminOrdersSection({
       {/* MODAL 2: RECIBO TÉRMICO POS (Imprimible) */}
       {/* ========================================================================= */}
       {receiptOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
           <div
             className="absolute inset-0 bg-black/75 backdrop-blur-sm"
             onClick={() => setReceiptOrder(null)}
           />
-          <div className="relative bg-stone-900 border border-stone-800 rounded-2xl w-full max-w-sm flex flex-col overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+          <div className="relative bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-2xl w-full max-w-sm max-h-[92dvh] flex flex-col overflow-hidden shadow-2xl animate-in fade-in zoom-in-95 duration-150 pb-[env(safe-area-inset-bottom)] sm:pb-0">
             {/* Header Modal */}
             <div className="flex items-center justify-between p-4 border-b border-stone-800 bg-stone-950/70">
               <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
@@ -1631,12 +1666,12 @@ export default function AdminOrdersSection({
       {/* MODAL 3: PROCESAR DEVOLUCIÓN */}
       {/* ========================================================================= */}
       {refundOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4">
           <div
             className="absolute inset-0 bg-black/75 backdrop-blur-sm"
             onClick={() => !processingRefund && setRefundOrder(null)}
           />
-          <div className="relative bg-stone-900 border border-stone-800 rounded-2xl w-full max-w-md p-6 shadow-2xl animate-in fade-in zoom-in-95 duration-150">
+          <div className="relative bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-2xl w-full max-w-md max-h-[92dvh] overflow-y-auto p-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] shadow-2xl animate-in fade-in zoom-in-95 duration-150">
             <div className="flex items-center gap-3 mb-4">
               <div className="w-12 h-12 rounded-2xl bg-rose-500/10 border border-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
                 <AlertTriangle size={24} />
@@ -1664,7 +1699,7 @@ export default function AdminOrdersSection({
               <select
                 value={refundReason}
                 onChange={(e) => setRefundReason(e.target.value)}
-                className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs text-stone-200 focus:outline-none focus:border-rose-500 cursor-pointer"
+                className="w-full px-3 py-2 min-h-[44px] bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-xs text-stone-200 focus:outline-none focus:border-rose-500 cursor-pointer"
               >
                 <option value="Cliente solicitó cancelación">Cliente solicitó cancelación</option>
                 <option value="Error en digitación o cobro">Error en digitación o cobro</option>

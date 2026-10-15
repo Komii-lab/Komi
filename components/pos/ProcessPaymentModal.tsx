@@ -533,8 +533,8 @@ export default function ProcessPaymentModal({
   };
 
   return (
-    <div className="absolute inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-4xl max-h-[92vh] flex flex-col bg-stone-900 border border-stone-800 rounded-3xl shadow-2xl overflow-hidden text-stone-100">
+    <div className="absolute inset-0 z-50 flex items-end sm:items-center justify-center sm:p-5 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+      <div className="relative w-full max-w-4xl max-h-[92dvh] flex flex-col bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden text-stone-100 pb-[env(safe-area-inset-bottom)] sm:pb-0">
         {/* ======================================================== */}
         {/* HEADER DEL MODAL */}
         {/* ======================================================== */}
@@ -785,7 +785,7 @@ export default function ProcessPaymentModal({
                               }
                             }}
                             placeholder={docType === "FACTURA" ? "Ingresa RUC (11 dígitos)..." : "Ingresa DNI (8 dígitos)..."}
-                            className="w-full bg-stone-900 border border-stone-700 focus:border-orange-500 text-white text-xs px-3 py-2.5 rounded-xl outline-none font-mono"
+                            className="w-full bg-stone-900 border border-stone-700 focus:border-orange-500 text-white text-base sm:text-xs px-3 py-2.5 rounded-xl outline-none font-mono"
                           />
                         </div>
                         <button
@@ -836,7 +836,7 @@ export default function ProcessPaymentModal({
                           value={clientDenominacion}
                           onChange={(e) => setClientDenominacion(e.target.value)}
                           placeholder={docType === "FACTURA" ? "Razón Social de la empresa *" : "Nombres y Apellidos del cliente"}
-                          className="w-full bg-stone-900 border border-stone-800 focus:border-stone-700 text-white text-xs px-3 py-2 rounded-xl outline-none"
+                          className="w-full bg-stone-900 border border-stone-800 focus:border-stone-700 text-white text-base sm:text-xs px-3 py-2 rounded-xl outline-none"
                         />
                         {docType === "FACTURA" && (
                           <input
@@ -844,7 +844,7 @@ export default function ProcessPaymentModal({
                             value={clientAddress}
                             onChange={(e) => setClientAddress(e.target.value)}
                             placeholder="Dirección Fiscal (opcional)"
-                            className="w-full bg-stone-900 border border-stone-800 focus:border-stone-700 text-white text-xs px-3 py-2 rounded-xl outline-none"
+                            className="w-full bg-stone-900 border border-stone-800 focus:border-stone-700 text-white text-base sm:text-xs px-3 py-2 rounded-xl outline-none"
                           />
                         )}
                       </div>
@@ -1123,7 +1123,7 @@ export default function ProcessPaymentModal({
                         }
                       }}
                       placeholder="0.00"
-                      className="w-32 pl-8 pr-3 py-2 bg-stone-900 border border-stone-700 rounded-xl text-white font-mono text-sm font-bold text-right focus:outline-none focus:border-amber-500"
+                      className="w-32 pl-8 pr-3 py-2 bg-stone-900 border border-stone-700 rounded-xl text-white font-mono text-base sm:text-sm font-bold text-right focus:outline-none focus:border-amber-500"
                     />
                   </div>
                 </div>
@@ -1225,7 +1225,7 @@ export default function ProcessPaymentModal({
                         min="0"
                         value={mixedAmount1}
                         onChange={(e) => handleMixedAmount1Change(e.target.value)}
-                        className="w-28 pl-7 pr-2.5 py-1.5 bg-stone-950 border border-stone-700 rounded-lg text-white font-mono text-xs font-bold text-right focus:outline-none focus:border-amber-500"
+                        className="w-28 pl-7 pr-2.5 py-1.5 bg-stone-950 border border-stone-700 rounded-lg text-white font-mono text-base sm:text-xs font-bold text-right focus:outline-none focus:border-amber-500"
                       />
                     </div>
                   </div>
@@ -1268,7 +1268,7 @@ export default function ProcessPaymentModal({
                         min="0"
                         value={mixedAmount2}
                         onChange={(e) => handleMixedAmount2Change(e.target.value)}
-                        className="w-28 pl-7 pr-2.5 py-1.5 bg-stone-950 border border-stone-700 rounded-lg text-white font-mono text-xs font-bold text-right focus:outline-none focus:border-amber-500"
+                        className="w-28 pl-7 pr-2.5 py-1.5 bg-stone-950 border border-stone-700 rounded-lg text-white font-mono text-base sm:text-xs font-bold text-right focus:outline-none focus:border-amber-500"
                       />
                     </div>
                   </div>
@@ -1303,7 +1303,7 @@ export default function ProcessPaymentModal({
                               setMixedCashReceived("");
                             }
                           }}
-                          className="w-24 pl-7 pr-2.5 py-1.5 bg-stone-900 border border-stone-700 rounded-lg text-white font-mono text-xs font-bold text-right focus:outline-none focus:border-emerald-500"
+                          className="w-24 pl-7 pr-2.5 py-1.5 bg-stone-900 border border-stone-700 rounded-lg text-white font-mono text-base sm:text-xs font-bold text-right focus:outline-none focus:border-emerald-500"
                         />
                       </div>
                     </div>
@@ -1365,7 +1365,7 @@ export default function ProcessPaymentModal({
                   value={referenceCode}
                   onChange={(e) => setReferenceCode(e.target.value)}
                   placeholder="Ej: 948271 o últimos 4 dígitos"
-                  className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 font-mono"
+                  className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-xs text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 font-mono"
                 />
               </div>
             )}

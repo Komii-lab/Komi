@@ -25,7 +25,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const body = await req.json();
     const supabase = createAdminClient();
 
-    const allowed = ['table_number', 'order_type', 'items', 'subtotal', 'takeaway_charge', 'total', 'status', 'archived', 'payment_method', 'payment_status', 'customer_name', 'customer_phone', 'customer_doc', 'customer_doc_type', 'customer_id', 'doc_type'];
+    const allowed = ['table_number', 'order_type', 'items', 'subtotal', 'takeaway_charge', 'total', 'status', 'archived', 'payment_method', 'payment_status', 'customer_name', 'customer_phone', 'customer_doc', 'customer_doc_type', 'customer_id', 'doc_type', 'notes', 'refund_reason'];
     const updates: Record<string, any> = {};
     for (const key of allowed) {
       if (body[key] !== undefined) updates[key] = body[key];
@@ -47,6 +47,21 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       delete safeUpdates.customer_doc_type;
       delete safeUpdates.customer_id;
       delete safeUpdates.doc_type;
+      updateRes = await supabase
+        .from('waiter_orders')
+        .update(safeUpdates)
+        .eq('id', id)
+        .select()
+        .single();
+    }
+
+    // Fallback si la migración de devoluciones aún no se ejecutó (columnas notes/refund_reason inexistentes).
+    // En ese caso guardamos el motivo dentro de customer_name o simplemente omitimos esas columnas
+    // para que el cambio de estado refunded igual se aplique y no falle con "no acepta".
+    if (updateRes.error && /notes|refund_reason/i.test(updateRes.error.message)) {
+      const safeUpdates = { ...updates };
+      delete safeUpdates.notes;
+      delete safeUpdates.refund_reason;
       updateRes = await supabase
         .from('waiter_orders')
         .update(safeUpdates)
