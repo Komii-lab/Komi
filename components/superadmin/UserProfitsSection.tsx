@@ -35,9 +35,14 @@ export default function UserProfitsSection() {
   const [search, setSearch] = useState("");
   const [selectedAccountId, setSelectedAccountId] = useState<string | null>(null);
 
-  const fetchProfits = () => {
+  // Solo el botón manual fuerza refresh (invalida caché y re-escanea).
+  // La carga inicial usa el caché del servidor para no quemar egress.
+  const fetchProfits = (manual = false) => {
     setLoading(true);
-    fetch(`/api/superadmin/profits?t=${Date.now()}&refresh=true`, { credentials: "same-origin" })
+    const url = manual
+      ? `/api/superadmin/profits?t=${Date.now()}&refresh=true`
+      : `/api/superadmin/profits`;
+    fetch(url, { credentials: "same-origin" })
       .then((r) => r.json())
       .then((res) => {
         if (res.ok) setProfits(res.data);
@@ -78,7 +83,7 @@ export default function UserProfitsSection() {
         </div>
 
         <button
-          onClick={fetchProfits}
+          onClick={() => fetchProfits(true)}
           className="self-start sm:self-auto p-2.5 rounded-xl bg-stone-900 border border-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
           title="Refrescar ranking"
         >
@@ -133,7 +138,7 @@ export default function UserProfitsSection() {
           />
         </div>
         <span className="text-xs text-stone-400 hidden sm:inline">
-          🔎 Presiona los <strong>Binoculares 🥽</strong> para abrir la radiografía completa en tiempo real
+          Presiona los <strong>Binoculares</strong> para abrir la radiografía completa en tiempo real
         </span>
       </div>
 
@@ -200,7 +205,7 @@ export default function UserProfitsSection() {
                     className="px-3 py-1.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-400 text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer"
                   >
                     <Glasses size={15} />
-                    <span>Ver Binoculares 🥽</span>
+                    <span>Ver Binoculares</span>
                   </button>
                 </div>
               </div>
@@ -287,12 +292,12 @@ export default function UserProfitsSection() {
                       </span>
                     </td>
 
-                    {/* BOTÓN DE BINOCULARES 🥽 */}
+                    {/* BOTON DE BINOCULARES */}
                     <td className="py-3 px-4 text-center">
                       <button
                         onClick={() => setSelectedAccountId(item.accountId)}
                         className="p-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-400 hover:text-cyan-300 shadow-sm shadow-cyan-500/10 transition-all cursor-pointer group"
-                        title="Abrir inspección con Binoculares 🥽"
+                        title="Abrir inspección con Binoculares"
                       >
                         <Glasses size={17} className="group-hover:scale-110 transition-transform" />
                       </button>

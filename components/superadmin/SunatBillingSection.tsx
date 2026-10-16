@@ -24,9 +24,13 @@ export default function SunatBillingSection() {
   const [selectedAccount, setSelectedAccount] = useState<SaaSAccount | null>(null);
   const [showModal, setShowModal] = useState(false);
 
-  const fetchAccounts = () => {
+  // La carga inicial usa caché del servidor; solo el botón manual fuerza refresh.
+  const fetchAccounts = (manual = false) => {
     setLoading(true);
-    fetch(`/api/superadmin/accounts?t=${Date.now()}&refresh=true`, { credentials: "same-origin" })
+    const url = manual
+      ? `/api/superadmin/accounts?t=${Date.now()}&refresh=true`
+      : `/api/superadmin/accounts`;
+    fetch(url, { credentials: "same-origin" })
       .then((r) => r.json())
       .then((res) => {
         if (res.ok) setAccounts(res.data);
@@ -73,7 +77,7 @@ export default function SunatBillingSection() {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={fetchAccounts}
+            onClick={() => fetchAccounts(true)}
             className="p-2.5 rounded-xl bg-stone-900 border border-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
             title="Refrescar cuentas"
           >

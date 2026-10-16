@@ -274,7 +274,7 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
               >
                 <div className="flex items-center gap-2.5">
                   <TrendingUp size={16} className="text-purple-400" />
-                  <span className="font-semibold">Ranking de Ganancias & Binoculares 🥽</span>
+                  <span className="font-semibold">Ranking de Ganancias y Binoculares</span>
                 </div>
                 <ArrowUpRight size={14} className="text-stone-500" />
               </button>

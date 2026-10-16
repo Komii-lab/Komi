@@ -3,9 +3,12 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 export async function GET(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'orders:poll', limit: 180 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');

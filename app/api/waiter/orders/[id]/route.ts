@@ -1,9 +1,97 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { memoryCache } from '@/lib/cache/memory-cache';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
+
+// Roles operativos que mueven pedidos: dueño/admin + personal de piso, caja y cocina.
+// (Sin esto el KDS, la caja y los meseros no podrían actualizar estados.)
+const ORDER_ROLES = ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'];
+
+interface OrderRow {
+  id: string;
+  restaurant_id: string | null;
+  waiter_id: string | null;
+}
+
+/**
+ * Fuga de datos entre tenants: estas rutas usan service_role (bypasea RLS),
+ * así que la pertenencia al restaurante se verifica en código.
+ * Devuelve null si el acceso es válido, o la respuesta 403/401 si no.
+ */
+async function assertOrderAccess(req: Request, order: OrderRow) {
+  const auth = await verifyAdminAuth(req, { allowedRoles: ORDER_ROLES });
+  if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+  if (auth.user?.isSuperAdmin) return null;
+
+  const supabase = createAdminClient();
+  const tenant = await resolveTenantFromRequest(req);
+  const tenantId: string | undefined = (tenant as any)?.id;
+  const isDefault = Boolean((tenant as any)?.is_default || (tenant as any)?.slug === 'quebravazo');
+  const userRestId: string | undefined = auth.user?.restaurantId || undefined;
+
+  // Pedido con tenant asignado: debe coincidir con el tenant o el restaurante del usuario
+  if (order.restaurant_id) {
+    if (order.restaurant_id === tenantId || (userRestId && order.restaurant_id === userRestId)) {
+      return null;
+    }
+    return NextResponse.json(
+      { error: 'Pedido de otro restaurante.', code: 'TENANT_FORBIDDEN_403' },
+      { status: 403 }
+    );
+  }
+
+  // Pedido legacy sin restaurant_id: pertenece al tenant principal (migración multi-tenant).
+  // Solo el tenant principal o el mismo personal que lo creó puede tocarlo.
+  if (isDefault) return null;
+  if (userRestId && order.waiter_id) {
+    const staffIds = await memoryCache.getOrSet(
+      `tenant:staff_user_ids:${userRestId}`,
+      async () => {
+        const { data } = await supabase
+          .from('admin_users')
+          .select('id')
+          .eq('restaurant_id', userRestId);
+        return (data || []).map((u: any) => u.id);
+      },
+      120
+    );
+    if (staffIds.includes(order.waiter_id)) return null;
+  }
+  return NextResponse.json(
+    { error: 'Pedido de otro restaurante.', code: 'TENANT_FORBIDDEN_403' },
+    { status: 403 }
+  );
+}
+
+async function getOrderById(id: string) {
+  const supabase = createAdminClient();
+  const { data, error } = await supabase
+    .from('waiter_orders')
+    .select('id, restaurant_id, waiter_id')
+    .eq('id', id)
+    .maybeSingle();
+  if (error) return { error: error.message };
+  if (!data) return { notFound: true };
+  return { order: data as OrderRow };
+}
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const rl = checkRateLimit(req, { group: 'orders:item', limit: 180 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
     const { id } = await params;
+    const found = await getOrderById(id);
+    if (found.error) return NextResponse.json({ error: found.error }, { status: 500 });
+    if (found.notFound || !found.order) {
+      return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
+    }
+
+    const denied = await assertOrderAccess(req, found.order);
+    if (denied) return denied;
+
     const supabase = createAdminClient();
     const { data, error } = await supabase
       .from('waiter_orders')
@@ -21,7 +109,19 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const rl = checkRateLimit(req, { group: 'orders:item', limit: 180 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
     const { id } = await params;
+    const found = await getOrderById(id);
+    if (found.error) return NextResponse.json({ error: found.error }, { status: 500 });
+    if (found.notFound || !found.order) {
+      return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
+    }
+
+    const denied = await assertOrderAccess(req, found.order);
+    if (denied) return denied;
+
     const body = await req.json();
     const supabase = createAdminClient();
 
@@ -82,7 +182,19 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const rl = checkRateLimit(req, { group: 'orders:item', limit: 60 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
     const { id } = await params;
+    const found = await getOrderById(id);
+    if (found.error) return NextResponse.json({ error: found.error }, { status: 500 });
+    if (found.notFound || !found.order) {
+      return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
+    }
+
+    const denied = await assertOrderAccess(req, found.order);
+    if (denied) return denied;
+
     const supabase = createAdminClient();
 
     // 1. Cancelar y archivar la orden objetivo
@@ -100,7 +212,8 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     if (!data) return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
 
-    // 2. Si es una comanda de mesa, archivar cualquier otra orden pendiente o huerfana de esa mesa
+    // 2. Si es una comanda de mesa, archivar otras órdenes pendientes de ESA mesa
+    // DENTRO del mismo tenant (antes filtraba solo por mesa y podía tocar otros locales).
     if (data.order_type === 'mesa' && data.table_number) {
       try {
         let cleanQuery = supabase
@@ -116,6 +229,28 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
         if (data.restaurant_id) {
           cleanQuery = cleanQuery.eq('restaurant_id', data.restaurant_id);
+        } else {
+          // Legacy sin tenant: restringir al personal del tenant que anula
+          const tenant = await resolveTenantFromRequest(req);
+          const tenantId: string | undefined = (tenant as any)?.id;
+          if (tenantId && !(tenant as any)?.is_default && (tenant as any)?.slug !== 'quebravazo') {
+            const staffIds = await memoryCache.getOrSet(
+              `tenant:staff_user_ids:${tenantId}`,
+              async () => {
+                const { data: restUsers } = await supabase
+                  .from('admin_users')
+                  .select('id')
+                  .eq('restaurant_id', tenantId);
+                return (restUsers || []).map((u: any) => u.id);
+              },
+              120
+            );
+            if (staffIds.length > 0) {
+              cleanQuery = cleanQuery.in('waiter_id', staffIds);
+            } else {
+              cleanQuery = cleanQuery.eq('waiter_id', data.waiter_id);
+            }
+          }
         }
         await cleanQuery;
       } catch (cleanErr) {

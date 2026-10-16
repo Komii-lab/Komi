@@ -26,6 +26,7 @@ import {
   Wallet,
   Store,
   Gauge,
+  Zap,
   Image as ImageIcon,
 } from "lucide-react";
 
@@ -37,6 +38,8 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
 
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // En móvil el drawer es overlay: nunca debe verse "comprimido", solo abierto o cerrado.
+  const [isMobile, setIsMobile] = useState(false);
 
   const currentTab = searchParams?.get("tab") || "overview";
 
@@ -49,7 +52,23 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const sync = () => setIsMobile(mq.matches);
+    sync();
+    mq.addEventListener("change", sync);
+    return () => mq.removeEventListener("change", sync);
+  }, []);
+
+  // El rail comprimido solo aplica en desktop; en móvil siempre se muestra expandido.
+  const showRail = isCollapsed && !isMobile;
+
   const toggleCollapsed = () => {
+    // En móvil este botón está oculto; si llegara a llamarse, cierra el drawer.
+    if (window.matchMedia("(max-width: 767px)").matches) {
+      setSidebarOpen(false);
+      return;
+    }
     setIsCollapsed((prev) => {
       const next = !prev;
       localStorage.setItem("superadmin_sidebar_collapsed", String(next));
@@ -65,7 +84,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
       icon: Gauge,
       items: [
         { id: "overview", label: "Panel General", icon: LayoutDashboard, tag: "360°" },
-        { id: "user-profits", label: "Ganancias & Ranking", icon: TrendingUp, tag: "🥽" },
+        { id: "user-profits", label: "Ganancias & Ranking", icon: TrendingUp, tag: "LIVE" },
         { id: "analytics", label: "Analítica Avanzada", icon: BarChart3 },
       ],
     },
@@ -103,33 +122,33 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
   // Lista plana derivada (carrusel móvil + rail colapsado)
   const flatNavItems = navGroups.flatMap((g) => g.items);
 
-  // Grupos expandidos/colapsados (persistidos + auto-expande el grupo activo)
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
+  // Acordeón: solo una sección madre abierta a la vez (persistida + auto-abre el grupo activo)
+  const [openGroupId, setOpenGroupId] = useState<string | null>(() => {
     try {
-      const raw = typeof window !== "undefined" ? localStorage.getItem("superadmin_nav_groups") : null;
-      if (raw) return JSON.parse(raw);
+      const raw = typeof window !== "undefined" ? localStorage.getItem("superadmin_nav_group_open") : null;
+      if (raw) return raw;
     } catch { /* ignorar */ }
-    return { mando: true, clientes: true, caja: true, plataforma: true };
+    return "mando";
   });
 
-  // Al cambiar de pestaña, asegurar que su grupo madre quede expandido
+  // Al cambiar de pestaña, abrir su grupo madre y cerrar los demás
   useEffect(() => {
     const owner = navGroups.find((g) => g.items.some((i) => i.id === currentTab));
-    if (owner) {
-      setExpandedGroups((prev) => {
-        if (prev[owner.id]) return prev;
-        const next = { ...prev, [owner.id]: true };
-        try { localStorage.setItem("superadmin_nav_groups", JSON.stringify(next)); } catch { /* ignorar */ }
-        return next;
-      });
+    if (owner && owner.id !== openGroupId) {
+      setOpenGroupId(owner.id);
+      try { localStorage.setItem("superadmin_nav_group_open", owner.id); } catch { /* ignorar */ }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentTab]);
 
   const toggleGroup = (groupId: string) => {
-    setExpandedGroups((prev) => {
-      const next = { ...prev, [groupId]: !prev[groupId] };
-      try { localStorage.setItem("superadmin_nav_groups", JSON.stringify(next)); } catch { /* ignorar */ }
+    setOpenGroupId((prev) => {
+      // Acordeón: si tocas la abierta se cierra, si tocas otra se abre solo esa
+      const next = prev === groupId ? null : groupId;
+      try {
+        if (next) localStorage.setItem("superadmin_nav_group_open", next);
+        else localStorage.removeItem("superadmin_nav_group_open");
+      } catch { /* ignorar */ }
       return next;
     });
   };
@@ -151,12 +170,12 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
           max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:w-72 max-md:shadow-2xl
           ${sidebarOpen ? "max-md:translate-x-0" : "max-md:-translate-x-full"}
           md:relative md:translate-x-0
-          ${isCollapsed ? "md:w-20" : "md:w-64"}
+          ${showRail ? "md:w-20" : "md:w-64"}
         `}
       >
-        {/* Cabecera Sidebar (Logo + Nombre + Botón Colapsar) */}
+        {/* Cabecera Sidebar (Logo + Nombre + Botón Colapsar solo en desktop) */}
         <div className="p-4 border-b border-stone-800/80 flex-shrink-0">
-          {!isCollapsed ? (
+          {!showRail ? (
             <div className="space-y-3">
               <div className="flex items-center justify-between gap-2 min-w-0">
                 <div className="flex items-center gap-3 min-w-0">
@@ -195,8 +214,8 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={toggleCollapsed}
-                  title="Colapsar menú lateral"
-                  className="p-1.5 rounded-xl border border-stone-700/80 hover:bg-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
+                  title="Comprimir menú lateral"
+                  className="hidden md:block p-1.5 rounded-xl border border-stone-700/80 hover:bg-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
                 >
                   <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <rect width="18" height="18" x="3" y="3" rx="3" />
@@ -215,7 +234,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
                 type="button"
                 onClick={toggleCollapsed}
                 title="Expandir menú lateral"
-                className="p-2 rounded-xl border-2 border-amber-500/70 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-all cursor-pointer shadow-sm shadow-amber-500/20"
+                className="hidden md:block p-2 rounded-xl border-2 border-amber-500/70 bg-amber-500/10 text-amber-400 hover:bg-amber-500/20 transition-all cursor-pointer shadow-sm shadow-amber-500/20"
               >
                 <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                   <rect width="18" height="18" x="3" y="3" rx="3" />
@@ -226,9 +245,9 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
           )}
         </div>
 
-        {/* Navegación agrupada en 4 secciones madre (colapsables) */}
-        <nav className={`flex-1 py-3 space-y-2 overflow-y-auto overflow-x-hidden no-scrollbar ${isCollapsed ? "px-2 flex flex-col items-center gap-1.5" : "px-3"}`}>
-          {isCollapsed ? (
+        {/* Navegación agrupada en 4 secciones madre (acordeón en desktop, expandida en móvil) */}
+        <nav className={`flex-1 py-3 space-y-2 overflow-y-auto overflow-x-hidden no-scrollbar ${showRail ? "px-2 flex flex-col items-center gap-1.5" : "px-3"}`}>
+          {showRail ? (
             // Rail colapsado: iconos planos de acceso directo
             flatNavItems.map((item) => {
               const Icon = item.icon;
@@ -252,7 +271,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
           ) : (
             navGroups.map((group) => {
               const GroupIcon = group.icon;
-              const isExpanded = expandedGroups[group.id] !== false;
+              const isExpanded = openGroupId === group.id;
               const hasActive = group.items.some((i) => i.id === currentTab);
               return (
                 <div key={group.id} className={`rounded-2xl border transition-colors ${hasActive ? "border-amber-500/25 bg-amber-500/[0.04]" : "border-transparent"}`}>
@@ -316,17 +335,17 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
         </nav>
 
         {/* Sección Inferior del Sidebar (Perfil y Logout) */}
-        <div className={`border-t border-stone-800/80 flex-shrink-0 bg-stone-950/90 ${isCollapsed ? "p-2 flex flex-col items-center gap-2" : "p-3 sm:p-3.5 space-y-2"} pb-[max(1rem,env(safe-area-inset-bottom))]`}>
+        <div className={`border-t border-stone-800/80 flex-shrink-0 bg-stone-950/90 ${showRail ? "p-2 flex flex-col items-center gap-2" : "p-3 sm:p-3.5 space-y-2"} pb-[max(1rem,env(safe-area-inset-bottom))]`}>
           <div
             className={`rounded-2xl bg-stone-900/90 border border-stone-800 flex items-center gap-2.5 ${
-              isCollapsed ? "w-11 h-11 justify-center p-0" : "p-2.5 w-full"
+              showRail ? "w-11 h-11 justify-center p-0" : "p-2.5 w-full"
             }`}
           >
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center text-stone-950 shrink-0 font-bold text-xs shadow-md shadow-amber-500/20">
-              ⚡
+            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500 to-orange-500 flex items-center justify-center text-stone-950 shrink-0 shadow-md shadow-amber-500/20">
+              <Zap size={16} strokeWidth={2.5} />
             </div>
 
-            {!isCollapsed && (
+            {!showRail && (
               <div className="flex-1 min-w-0">
                 <p className="text-xs text-white font-semibold truncate leading-tight">
                   {user?.name || "Super Admin"}
@@ -339,7 +358,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Botón Cerrar Sesión prominente, accesible y 100% visible */}
-          {!isCollapsed && (
+          {!showRail && (
             <button
               type="button"
               onClick={() => { logout(); router.push("/login"); }}
@@ -351,11 +370,11 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
             </button>
           )}
 
-          {isCollapsed && (
+          {showRail && (
             <button
               type="button"
               onClick={() => { logout(); router.push("/login"); }}
-              className="w-10 h-10 rounded-xl flex items-center justify-center text-rose-400 bg-rose-500/10 hover:bg-rose-600 hover:text-white border border-rose-500/20 transition-all cursor-pointer"
+              className="w-10 h-10 rounded-xl hidden md:flex items-center justify-center text-rose-400 bg-rose-500/10 hover:bg-rose-600 hover:text-white border border-rose-500/20 transition-all cursor-pointer"
               title="Cerrar sesión"
             >
               <LogOut size={16} />

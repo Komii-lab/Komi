@@ -426,7 +426,7 @@ export default function PaymentConfigModal({
 
                 {!yapeActive && !bankActive && (
                   <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-xs">
-                    ⚠️ Ambas cuentas están desactivadas. El cliente solo verá el botón directo para contactar a tu WhatsApp.
+                    Ambas cuentas están desactivadas. El cliente solo verá el botón directo para contactar a tu WhatsApp.
                   </div>
                 )}
               </div>

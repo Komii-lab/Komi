@@ -36,7 +36,8 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
     setLoading(true);
     setError(null);
 
-    fetch(`/api/superadmin/inspect/${accountId}?t=${Date.now()}&refresh=true`, { credentials: "same-origin" })
+    // Sin refresh: usa el caché de 60s del servidor (evita full-scans en cada apertura)
+    fetch(`/api/superadmin/inspect/${accountId}`, { credentials: "same-origin" })
       .then((res) => {
         if (!res.ok) throw new Error("No se pudo obtener la radiografía de la cuenta");
         return res.json();
@@ -70,7 +71,7 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">
-                  Modo Binoculares 🥽 360°
+                  Modo Binoculares 360
                 </span>
                 <span className="text-xs text-stone-400 font-mono">ID: {accountId}</span>
               </div>
@@ -180,7 +181,7 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
                       </div>
 
                       <div className="pt-1 text-[11px] text-stone-400 truncate border-t border-stone-800/80">
-                        📍 {data.lastSale.branch}
+                        {data.lastSale.branch}
                       </div>
                     </>
                   ) : (
@@ -239,12 +240,12 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
 
               {/* 3. SECCIÓN: SUCURSALES Y USUARIOS ACTIVOS */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {/* Sucursales */}
+                {/* Mesas reales del local */}
                 <div className="p-4 rounded-2xl bg-stone-950/70 border border-stone-800/90 space-y-3">
                   <div className="flex items-center gap-2">
                     <Building2 size={16} className="text-amber-400" />
                     <h4 className="text-xs font-bold text-white uppercase tracking-wider">
-                      Sucursales y Locales ({data.branches.length})
+                      Mesas del Local
                     </h4>
                   </div>
 
@@ -252,9 +253,12 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
                     {data.branches.length === 0 ? (
                       <p className="text-[11px] text-stone-500 text-center py-4">Sin sucursales registradas.</p>
                     ) : (
-                    data.branches.map((b) => (
-                      <div key={b.id} className="p-2.5 rounded-xl bg-stone-900/90 border border-stone-800 flex items-center justify-between text-xs">
-                        <div>
+                    data.branches.map((b) => {
+                      const total = b.totalTables ?? b.activeTables;
+                      const hasConfig = total > 0;
+                      return (
+                      <div key={b.id} className="p-2.5 rounded-xl bg-stone-900/90 border border-stone-800 flex items-center justify-between text-xs gap-2">
+                        <div className="min-w-0">
                           <p className="font-semibold text-white flex items-center gap-1.5">
                             {b.name}
                             {b.isMain && (
@@ -263,13 +267,31 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
                               </span>
                             )}
                           </p>
-                          <p className="text-[11px] text-stone-400 mt-0.5">{b.address}</p>
+                          <p className="text-[11px] text-stone-400 mt-0.5 truncate">{b.address || 'Sin dirección registrada'}</p>
+                          {b.zones && b.zones.length > 0 && (
+                            <p className="text-[10px] text-stone-500 mt-1 truncate">
+                              Zonas: {b.zones.join(' • ')}
+                            </p>
+                          )}
+                          {!hasConfig && (
+                            <p className="text-[10px] text-amber-400/80 mt-1">
+                              Sin configuración de mesas guardada por el dueño.
+                            </p>
+                          )}
                         </div>
                         <div className="text-right shrink-0">
-                          <span className="text-[11px] text-stone-400">{b.activeTables} mesas</span>
+                          {hasConfig ? (
+                            <>
+                              <span className="text-sm font-black text-white block">{b.activeTables}<span className="text-stone-500 font-semibold">/{total}</span></span>
+                              <span className="text-[10px] text-stone-400">mesas activas</span>
+                            </>
+                          ) : (
+                            <span className="text-[11px] text-stone-500">—</span>
+                          )}
                         </div>
                       </div>
-                    ))
+                      );
+                    })
                     )}
                   </div>
                 </div>

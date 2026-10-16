@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server';
 import { superAdminService } from '@/lib/services/superadmin.service';
 import { verifySuperAdminAuth, unauthorizedResponse } from '@/lib/services/superadmin-auth';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 export async function GET(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'superadmin:heavy', limit: 60 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
     const auth = await verifySuperAdminAuth(req);
     if (!auth.authorized) {
       return unauthorizedResponse(auth.error);

@@ -2,9 +2,15 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 export async function GET(req: Request) {
   try {
+    // Varios dispositivos del mismo local comparten IP pública: límite holgado
+    // pero corta loops infinitos (un polling sano hace ~4-8 req/min por pantalla).
+    const rl = checkRateLimit(req, { group: 'orders:poll', limit: 180 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
@@ -131,6 +137,15 @@ export async function GET(req: Request) {
 
 export async function PATCH(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'orders:item', limit: 180 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    // Sin auth cualquiera podía modificar pedidos de cualquier restaurante por ID
+    const auth = await verifyAdminAuth(req, {
+      allowedRoles: ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'],
+    });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const body = await req.json();
     const { id, payment_status, status, payment_method } = body;
     if (!id) {
@@ -138,6 +153,31 @@ export async function PATCH(req: Request) {
     }
 
     const supabase = createAdminClient();
+
+    // Verificar pertenencia al tenant antes de mutar (service_role bypasea RLS)
+    if (!auth.user?.isSuperAdmin) {
+      const { data: target } = await supabase
+        .from('waiter_orders')
+        .select('id, restaurant_id, waiter_id')
+        .eq('id', id)
+        .maybeSingle();
+      if (!target) {
+        return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
+      }
+      const tenant = await resolveTenantFromRequest(req);
+      const tenantId: string | undefined = (tenant as any)?.id;
+      const userRestId: string | undefined = auth.user?.restaurantId || undefined;
+      const belongs =
+        (target.restaurant_id && (target.restaurant_id === tenantId || target.restaurant_id === userRestId)) ||
+        (!target.restaurant_id &&
+          (Boolean((tenant as any)?.is_default) || (tenant as any)?.slug === 'quebravazo'));
+      if (!belongs) {
+        return NextResponse.json(
+          { error: 'Pedido de otro restaurante.', code: 'TENANT_FORBIDDEN_403' },
+          { status: 403 }
+        );
+      }
+    }
     const updates: Record<string, any> = { updated_at: new Date().toISOString() };
     if (payment_status !== undefined) updates.payment_status = payment_status;
     if (status !== undefined) updates.status = status === 'completed' ? 'served' : status;

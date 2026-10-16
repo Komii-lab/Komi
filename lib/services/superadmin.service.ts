@@ -200,6 +200,8 @@ export interface AccountInspection {
     address: string;
     isMain: boolean;
     activeTables: number;
+    totalTables?: number;
+    zones?: string[];
   }[];
   users: SaaSUser[];
 }
@@ -885,7 +887,7 @@ class SuperAdminService {
           recentActivity,
         };
       },
-      30 // 30 segundos
+      120 // 120 segundos: el overview hace full-scan de pedidos; el refresh manual lo invalida
     );
   }
 
@@ -999,7 +1001,7 @@ class SuperAdminService {
         // Las cuentas de ejemplo solo se usan como fallback cuando la DB está vacía (ver arriba).
         return accounts;
       },
-      60 // 60 segundos
+      180 // 180 segundos: getAccounts hace full-scan de pedidos; el refresh manual lo invalida
     );
   }
 
@@ -1450,12 +1452,12 @@ class SuperAdminService {
           };
         }).sort((a, b) => b.totalRevenue - a.totalRevenue);
       },
-      30 // 30 segundos
+      60 // 60 segundos: deriva de getAccounts; el refresh manual lo invalida
     );
   }
 
   // =========================================================================
-  // 5. Modal de Inspección con Binoculares 🥽 (100% REAL)
+  // 5. Modal de Inspección con Binoculares (100% REAL)
   // =========================================================================
   async getAccountInspection(accountId: string): Promise<AccountInspection | null> {
     return memoryCache.getOrSet(
@@ -1589,45 +1591,46 @@ class SuperAdminService {
             }
           : null;
 
-        // 5. Sucursales reales: derivadas del campo `branch` del personal + sede principal.
-        // No existe tabla branches; se agrupa por branch distinto sin hardcodear "20 mesas".
-        // Mesas activas = mesas distintas con venta pagada (si hay datos) o dato de settings.
-        const distinctBranches = Array.from(
-          new Set((rawUsers || []).map(u => (u.branch || '').trim()).filter(Boolean))
-        );
-        const paidTables = new Set(
-          (latestOrders || []).map(o => String(o.table_number || '').trim()).filter(Boolean)
-        );
-        let tablesCount = 0;
+        // 5. Mesas reales: la fuente de verdad es site_settings (`restaurant_tables_{slug}`
+        // o `restaurant_tables` para quebravazo), que es lo que guarda /api/admin/tables
+        // cuando el dueño habilita N mesas. NO usar restaurants.settings ni mesas con venta.
+        let tablesList: Array<{ is_active?: boolean; zone?: string }> = [];
         try {
-          const { data: restRow } = await supabase
-            .from('restaurants')
-            .select('settings')
-            .eq('id', acc.id)
-            .maybeSingle();
-          const t = Number((restRow?.settings as any)?.tables_count);
-          if (Number.isFinite(t) && t > 0) tablesCount = t;
+          const keysToTry = isQueBravazo
+            ? ['restaurant_tables', `restaurant_tables_${acc.slug}`]
+            : [`restaurant_tables_${acc.slug}`];
+          const { data: tablesRows } = await supabase
+            .from('site_settings')
+            .select('key, value')
+            .in('key', keysToTry);
+          for (const row of tablesRows || []) {
+            let val: any = (row as any).value;
+            if (typeof val === 'string') {
+              try { val = JSON.parse(val); } catch { val = null; }
+            }
+            if (val && Array.isArray(val.tables) && val.tables.length > 0) {
+              tablesList = val.tables;
+              break;
+            }
+          }
         } catch {
-          tablesCount = 0;
+          tablesList = [];
         }
+        const totalTables = tablesList.length;
+        const activeTables = tablesList.filter(t => t?.is_active !== false).length;
+        const zones = Array.from(
+          new Set(tablesList.map(t => (t?.zone || '').trim()).filter(Boolean))
+        );
         const branches = [
           {
             id: `br_${acc.slug}_1`,
             name: `${acc.name} - Sede Principal`,
             address: acc.address || '',
             isMain: true,
-            activeTables: paidTables.size > 0 ? paidTables.size : tablesCount,
+            activeTables,
+            totalTables,
+            zones,
           },
-          ...distinctBranches
-            .filter(b => !b.toLowerCase().includes('principal'))
-            .slice(0, 9)
-            .map((b, i) => ({
-              id: `br_${acc.slug}_${i + 2}`,
-              name: b,
-              address: acc.address || '',
-              isMain: false,
-              activeTables: 0,
-            })),
         ];
 
         return {
@@ -1648,7 +1651,7 @@ class SuperAdminService {
           users: accountUsers,
         };
       },
-      30 // 30 segundos
+      60 // 60 segundos
     );
   }
 

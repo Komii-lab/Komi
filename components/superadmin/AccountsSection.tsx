@@ -47,10 +47,14 @@ export default function AccountsSection() {
     address: "",
   });
 
-  const fetchAccounts = () => {
+  // La carga inicial usa caché del servidor; solo el botón manual fuerza refresh.
+  const fetchAccounts = (manual = false) => {
     setLoading(true);
+    const accountsUrl = manual
+      ? `/api/superadmin/accounts?t=${Date.now()}&refresh=true`
+      : `/api/superadmin/accounts`;
     Promise.all([
-      fetch(`/api/superadmin/accounts?t=${Date.now()}&refresh=true`, { credentials: "same-origin" }).then(r => r.json()),
+      fetch(accountsUrl, { credentials: "same-origin" }).then(r => r.json()),
       fetch("/api/superadmin/plans", { credentials: "same-origin" }).then(r => r.json()),
     ])
       .then(([accRes, planRes]) => {
@@ -164,7 +168,7 @@ export default function AccountsSection() {
   };
 
   const handleDelete = async (acc: SaaSAccount) => {
-    if (!confirm(`⚠️ ATENCIÓN: ¿Seguro que deseas eliminar definitivamente la empresa "${acc.name}"? Esta acción cancelará todos los accesos y registros asociados.`)) return;
+    if (!confirm(`ATENCION: ¿Seguro que deseas eliminar definitivamente la empresa "${acc.name}"? Esta acción cancelará todos los accesos y registros asociados.`)) return;
 
     try {
       const res = await fetch(`/api/superadmin/accounts?id=${acc.id}`, {
@@ -207,7 +211,7 @@ export default function AccountsSection() {
 
         <div className="flex items-center gap-2">
           <button
-            onClick={fetchAccounts}
+            onClick={() => fetchAccounts(true)}
             className="p-2.5 rounded-xl bg-stone-900 border border-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer"
             title="Refrescar listado"
           >
