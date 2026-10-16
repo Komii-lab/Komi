@@ -130,6 +130,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     for (const key of allowed) {
       if (body[key] !== undefined) updates[key] = body[key];
     }
+    // La BD solo acepta pending/confirmed/preparing/served/cancelled:
+    // 'completed' del front se guarda como 'served' (igual que PATCH /api/admin/orders).
+    // Sin esto, "Entregar pedido" fallaba con 500 y el pedido reaparecía en la lista.
+    if (updates.status === 'completed') updates.status = 'served';
     updates.updated_at = new Date().toISOString();
 
     let updateRes = await supabase

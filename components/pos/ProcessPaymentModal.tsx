@@ -156,18 +156,32 @@ export default function ProcessPaymentModal({
   // Referencias para auto-scroll suave hacia los contenedores de efectivo y pago mixto
   const cashSectionRef = useRef<HTMLDivElement>(null);
   const mixedSectionRef = useRef<HTMLDivElement>(null);
+  // Contenedor scrolleable propio del modal: el auto-scroll se confina aquí para
+  // no mover la página de atrás (eso "bajaba" el modal y sacaba los botones de vista)
+  const bodyRef = useRef<HTMLDivElement>(null);
+
+  const scrollToSection = (target: React.RefObject<HTMLDivElement | null>, align: "center" | "start" = "center") => {
+    const container = bodyRef.current;
+    const el = target.current;
+    if (!container || !el) return;
+    const containerRect = container.getBoundingClientRect();
+    const elRect = el.getBoundingClientRect();
+    const currentTop = container.scrollTop;
+    const delta = elRect.top - containerRect.top - (align === "center" ? container.clientHeight / 2 - elRect.height / 2 : 16);
+    container.scrollTo({ top: Math.max(0, currentTop + delta), behavior: "smooth" });
+  };
 
   // Auto-scroll suave hacia la sección complementaria cuando se selecciona 'Efectivo' o 'Mixto'
   useEffect(() => {
     if (selectedMethod === "Efectivo") {
       const timer = setTimeout(() => {
-        cashSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        scrollToSection(cashSectionRef, "center");
       }, 100);
       return () => clearTimeout(timer);
     }
     if (selectedMethod === "Mixto") {
       const timer = setTimeout(() => {
-        mixedSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+        scrollToSection(mixedSectionRef, "start");
       }, 100);
       return () => clearTimeout(timer);
     }
@@ -533,7 +547,7 @@ export default function ProcessPaymentModal({
   };
 
   return (
-    <div className="absolute inset-0 z-50 flex items-end sm:items-center justify-center sm:p-5 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center sm:p-5 bg-black/80 backdrop-blur-md animate-in fade-in duration-200">
       <div className="relative w-full max-w-4xl max-h-[92dvh] flex flex-col bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden text-stone-100 pb-[env(safe-area-inset-bottom)] sm:pb-0">
         {/* ======================================================== */}
         {/* HEADER DEL MODAL */}
@@ -577,7 +591,7 @@ export default function ProcessPaymentModal({
         {/* ======================================================== */}
         {/* CUERPO DEL MODAL (2 COLUMNAS EN DESKTOP) */}
         {/* ======================================================== */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div ref={bodyRef} className="flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
           {/* ---------------------------------------------------- */}
           {/* COLUMNA IZQUIERDA (7 cols): Resumen + Comprobante + Métodos */}
           {/* ---------------------------------------------------- */}
@@ -980,7 +994,7 @@ export default function ProcessPaymentModal({
                     onClick={() => {
                       setSelectedMethod("Efectivo");
                       setTimeout(() => {
-                        cashSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                        scrollToSection(cashSectionRef, "center");
                       }, 60);
                     }}
                     className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${
@@ -1065,7 +1079,7 @@ export default function ProcessPaymentModal({
                     onClick={() => {
                       setSelectedMethod("Mixto");
                       setTimeout(() => {
-                        mixedSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        scrollToSection(mixedSectionRef, "start");
                       }, 60);
                     }}
                     className={`relative p-3 rounded-2xl border transition-all flex items-center gap-3 text-left cursor-pointer group ${

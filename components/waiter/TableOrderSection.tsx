@@ -1523,6 +1523,12 @@ export default function TableOrderSection() {
       setIsPaymentModalOpen(false);
       setIsReceiptModalOpen(true);
 
+      // Quitar la mesa al instante (optimista): no esperar al refetch para liberar.
+      // Los "para llevar" se mantienen a propósito hasta entregarlos en cocina.
+      if (orderType === "mesa" && orderIdToPay) {
+        const paidId = orderIdToPay;
+        setActiveOrders((prev) => prev.filter((o) => o.id !== paidId));
+      }
       await fetchActiveOrders();
       setCart([]);
       setOrderNotes("");
