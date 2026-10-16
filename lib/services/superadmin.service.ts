@@ -174,7 +174,7 @@ export interface AccountInspection {
     action: string;
     details: string;
     type: string;
-  };
+  } | null;
   inventory: {
     totalProducts: number;
     activeProducts: number;
@@ -192,7 +192,7 @@ export interface AccountInspection {
     branch: string;
     itemsCount: number;
     ticketNumber: string;
-  };
+  } | null;
   activityFeed: SaaSActivityLog[];
   branches: {
     id: string;
@@ -840,9 +840,9 @@ class SuperAdminService {
         });
 
         const growthChart = [
-          { month: 'Jul', accounts: totalAccounts, mrr: Math.round(mrr), gmv: Math.round(monthlyMap['Jul.']?.gmv || 766) },
-          { month: 'Ago', accounts: totalAccounts, mrr: Math.round(mrr), gmv: Math.round(monthlyMap['Ago.']?.gmv || 1998) },
-          { month: 'Set', accounts: totalAccounts, mrr: Math.round(mrr), gmv: Math.round(monthlyMap['Set.']?.gmv || 2966) },
+          { month: 'Jul', accounts: totalAccounts, mrr: Math.round(mrr), gmv: Math.round(monthlyMap['Jul.']?.gmv || 0) },
+          { month: 'Ago', accounts: totalAccounts, mrr: Math.round(mrr), gmv: Math.round(monthlyMap['Ago.']?.gmv || 0) },
+          { month: 'Set', accounts: totalAccounts, mrr: Math.round(mrr), gmv: Math.round(monthlyMap['Set.']?.gmv || 0) },
         ];
 
         // 8. Actividad Reciente Real (pedidos reales recientes + usuarios)
@@ -948,21 +948,8 @@ class SuperAdminService {
             return o.restaurant_id === r.id;
           });
 
-          let salesCount = restOrders.length;
-          let totalRevenue = restOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
-
-          // Si el restaurante es demo y aún no se han registrado pagos en DB, usar valores de muestra proporcionales
-          if (salesCount === 0 && !isQueBravazo) {
-            const demoRevenueMap: Record<string, { count: number; rev: number }> = {
-              'el-bajonero': { count: 3, rev: 123.00 },
-              'el-arrecife': { count: 2, rev: 140.00 },
-              'el-rincon-criollo': { count: 1, rev: 47.50 },
-            };
-            if (demoRevenueMap[r.slug]) {
-              salesCount = demoRevenueMap[r.slug].count;
-              totalRevenue = demoRevenueMap[r.slug].rev;
-            }
-          }
+          const salesCount = restOrders.length;
+          const totalRevenue = restOrders.reduce((sum, o) => sum + (Number(o.total) || 0), 0);
 
           // Buscar dueño asignado de la tienda
           const owner = (users || []).find(u => u.role === 'owner' && (isQueBravazo ? (!u.restaurant_id || u.restaurant_id === r.id) : u.restaurant_id === r.id)) ||
@@ -977,7 +964,7 @@ class SuperAdminService {
             }
             return p.restaurant_id === r.id;
           });
-          const productsCount = restProducts.length > 0 ? restProducts.length : (isQueBravazo ? 72 : 12);
+          const productsCount = restProducts.length;
 
           const planName = r.plan === 'enterprise' ? 'Enterprise Cadena' : r.plan === 'starter' ? 'Emprendedor' : r.plan === 'free' ? 'Gratuito' : 'Pro Restobar';
           const planId = `plan_${r.plan || 'pro'}`;
@@ -1008,22 +995,9 @@ class SuperAdminService {
           };
         });
 
-        const existingSlugs = new Set(accounts.map(a => a.slug));
-        const combined = [...accounts];
-        for (const ex of EXAMPLE_ACCOUNTS) {
-          if (!existingSlugs.has(ex.slug)) {
-            const mod = modulesMap[ex.id] || modulesMap[ex.slug] || {};
-            const isPlanStarter = ex.planId === 'plan_starter';
-            const hasOnlineStore = mod.has_online_store !== undefined ? Boolean(mod.has_online_store) : !isPlanStarter;
-            const hasBillingPermission = mod.has_billing_permission !== undefined ? Boolean(mod.has_billing_permission) : false;
-            combined.push({
-              ...ex,
-              has_online_store: hasOnlineStore,
-              has_billing_permission: hasBillingPermission,
-            });
-          }
-        }
-        return combined;
+        // Solo datos reales: no mezclar cuentas de ejemplo en producción.
+        // Las cuentas de ejemplo solo se usan como fallback cuando la DB está vacía (ver arriba).
+        return accounts;
       },
       60 // 60 segundos
     );
@@ -1364,14 +1338,9 @@ class SuperAdminService {
       };
     });
 
-    const existingEmails = new Set(mappedUsers.map(u => u.email.toLowerCase()));
-    const combined: SaaSUser[] = [...mappedUsers];
-    for (const ex of EXAMPLE_USERS) {
-      if (!existingEmails.has(ex.email.toLowerCase())) {
-        combined.push(ex);
-      }
-    }
-    return combined;
+    // Solo usuarios reales: no mezclar EXAMPLE_USERS en producción.
+    // Si la DB está vacía se usa el fallback de arriba (error || !users).
+    return mappedUsers;
   }
 
   async createUser(data: {
@@ -1495,16 +1464,43 @@ class SuperAdminService {
         const supabase = createAdminClient();
 
         const accounts = await this.getAccounts();
-        const acc = accounts.find(a => a.id === accountId) || accounts[0];
+        const needle = (accountId || '').trim().toLowerCase();
+        // Buscar por id exacto o por slug (el ranking puede pasar cualquiera de los dos).
+        // NO usar fallback a accounts[0]: si no existe, devolver null para que la API responda 404
+        // y el modal no muestre la radiografía de OTRA cuenta (ese era el bug principal).
+        const acc = accounts.find(
+          a => a.id === accountId || a.id.toLowerCase() === needle || a.slug.toLowerCase() === needle
+        );
         if (!acc) return null;
-
-        // 1. Personal de esta cuenta
-        const allUsers = await this.getUsers();
-        const accountUsers = allUsers.filter(u => u.accountId === acc.id || u.accountName === acc.name);
 
         const isQueBravazo = acc.slug === 'quebravazo';
 
-        // 2. Inventario y catálogo real de product_mappings
+        // 1. Personal real de esta cuenta (consulta directa, sin mezclar ejemplos).
+        // Para quebravazo se incluyen los usuarios legacy con restaurant_id nulo (migración multi-tenant).
+        let usersQuery = supabase
+          .from('admin_users')
+          .select('id, name, email, role, is_active, created_at, restaurant_id, branch, dni')
+          .order('created_at', { ascending: false });
+        if (isQueBravazo) {
+          usersQuery = usersQuery.or(`restaurant_id.eq.${acc.id},restaurant_id.is.null`);
+        } else {
+          usersQuery = usersQuery.eq('restaurant_id', acc.id);
+        }
+        const { data: rawUsers } = await usersQuery;
+        const accountUsers: SaaSUser[] = (rawUsers || []).map(u => ({
+          id: u.id,
+          name: u.name || 'Usuario',
+          email: u.email || '',
+          role: (u.role as any) || 'staff',
+          accountId: acc.id,
+          accountName: acc.name,
+          lastLogin: u.created_at,
+          isActive: u.is_active !== false,
+          createdAt: u.created_at,
+          dni: u.dni || '',
+        }));
+
+        // 2. Inventario y catálogo real de product_mappings (sin stocks inventados).
         let prodQuery = supabase
           .from('product_mappings')
           .select('id, title, price, cost_price, stock, is_active, restaurant_id');
@@ -1516,19 +1512,36 @@ class SuperAdminService {
         }
 
         const { data: prods } = await prodQuery;
+        const prodList = prods || [];
 
-        const totalProducts = prods?.length || (isQueBravazo ? 72 : 12);
-        const activeProducts = (prods || []).filter(p => p.is_active).length;
-        const inactiveProducts = totalProducts - activeProducts;
-        const totalStockUnits = (prods || []).reduce((s, p) => s + (Number(p.stock) || 50), 0);
-        const retailValuation = (prods || []).reduce((s, p) => s + (Number(p.price) || 0) * (Number(p.stock) > 0 ? Number(p.stock) : 50), 0);
-        const costValuation = Math.round(retailValuation * 0.38 * 100) / 100;
+        const totalProducts = prodList.length;
+        const activeProducts = prodList.filter(p => p.is_active !== false).length;
+        const inactiveProducts = Math.max(0, totalProducts - activeProducts);
+        // Stock real: si es null se cuenta como 0 (no se inventan 50 unidades).
+        const totalStockUnits = prodList.reduce((s, p) => s + (Number(p.stock) || 0), 0);
+        const retailValuation = Math.round(
+          prodList.reduce((s, p) => s + (Number(p.price) || 0) * (Number(p.stock) || 0), 0) * 100
+        ) / 100;
+        // Valorización a costo: usar cost_price real cuando exista; solo para ítems sin costo
+        // se aplica la tasa estimada de 38% sobre su precio de venta.
+        let costValuation = 0;
+        for (const p of prodList) {
+          const stock = Number(p.stock) || 0;
+          const price = Number(p.price) || 0;
+          const cost = Number((p as any).cost_price);
+          if (cost > 0) {
+            costValuation += cost * stock;
+          } else {
+            costValuation += price * 0.38 * stock;
+          }
+        }
+        costValuation = Math.round(costValuation * 100) / 100;
         const projectedProfit = Math.round((retailValuation - costValuation) * 100) / 100;
 
-        // 3. Última venta real procesada en waiter_orders
+        // 3. Últimas ventas reales procesadas en waiter_orders (sin venta ficticia de S/99).
         let ordersQuery = supabase
           .from('waiter_orders')
-          .select('*')
+          .select('id, total, created_at, table_number, waiter_name, customer_name, payment_method, order_type, items')
           .eq('payment_status', 'paid')
           .order('created_at', { ascending: false });
 
@@ -1542,17 +1555,21 @@ class SuperAdminService {
 
         const lastOrder = latestOrders?.[0];
 
-        const lastSale = {
-          id: lastOrder ? `sale_${lastOrder.id.slice(0, 8)}` : `sale_none`,
-          amount: lastOrder ? Number(lastOrder.total || 0) : 99.00,
-          timestamp: lastOrder ? lastOrder.created_at : new Date().toISOString(),
-          paymentMethod: lastOrder?.payment_method ? lastOrder.payment_method.toUpperCase() : 'EFECTIVO',
-          branch: `${acc.name} - Principal`,
-          itemsCount: Array.isArray(lastOrder?.items) ? lastOrder.items.reduce((s: number, i: any) => s + (i.quantity || 1), 0) : 5,
-          ticketNumber: lastOrder ? `Ticket #${lastOrder.display_number || lastOrder.id.slice(0, 4).toUpperCase()} (Mesa ${lastOrder.table_number || 'S/N'})` : 'B001-053',
-        };
+        const lastSale = lastOrder
+          ? {
+              id: `sale_${String(lastOrder.id).slice(0, 8)}`,
+              amount: Number(lastOrder.total || 0),
+              timestamp: lastOrder.created_at,
+              paymentMethod: lastOrder?.payment_method ? String(lastOrder.payment_method).toUpperCase() : '—',
+              branch: `${acc.name} - Principal`,
+              itemsCount: Array.isArray(lastOrder?.items)
+                ? lastOrder.items.reduce((s: number, i: any) => s + (Number(i?.quantity) || 1), 0)
+                : 0,
+              ticketNumber: `Ticket #${(lastOrder as any).display_number || String(lastOrder.id).slice(0, 4).toUpperCase()} (Mesa ${lastOrder.table_number || 'S/N'})`,
+            }
+          : null;
 
-        // 4. Feed de actividad real
+        // 4. Feed de actividad real (vacío si no hay ventas; no se inventa).
         const activityFeed: SaaSActivityLog[] = (latestOrders || []).map((o, idx) => ({
           id: `act_${o.id || idx}`,
           accountId: acc.id,
@@ -1563,14 +1580,59 @@ class SuperAdminService {
           type: 'sale',
         }));
 
+        const lastActivity = lastSale
+          ? {
+              timestamp: lastSale.timestamp,
+              action: 'Última Orden Cobrada',
+              details: `${lastSale.ticketNumber} por S/ ${lastSale.amount.toFixed(2)}`,
+              type: 'sale',
+            }
+          : null;
+
+        // 5. Sucursales reales: derivadas del campo `branch` del personal + sede principal.
+        // No existe tabla branches; se agrupa por branch distinto sin hardcodear "20 mesas".
+        // Mesas activas = mesas distintas con venta pagada (si hay datos) o dato de settings.
+        const distinctBranches = Array.from(
+          new Set((rawUsers || []).map(u => (u.branch || '').trim()).filter(Boolean))
+        );
+        const paidTables = new Set(
+          (latestOrders || []).map(o => String(o.table_number || '').trim()).filter(Boolean)
+        );
+        let tablesCount = 0;
+        try {
+          const { data: restRow } = await supabase
+            .from('restaurants')
+            .select('settings')
+            .eq('id', acc.id)
+            .maybeSingle();
+          const t = Number((restRow?.settings as any)?.tables_count);
+          if (Number.isFinite(t) && t > 0) tablesCount = t;
+        } catch {
+          tablesCount = 0;
+        }
+        const branches = [
+          {
+            id: `br_${acc.slug}_1`,
+            name: `${acc.name} - Sede Principal`,
+            address: acc.address || '',
+            isMain: true,
+            activeTables: paidTables.size > 0 ? paidTables.size : tablesCount,
+          },
+          ...distinctBranches
+            .filter(b => !b.toLowerCase().includes('principal'))
+            .slice(0, 9)
+            .map((b, i) => ({
+              id: `br_${acc.slug}_${i + 2}`,
+              name: b,
+              address: acc.address || '',
+              isMain: false,
+              activeTables: 0,
+            })),
+        ];
+
         return {
           account: acc,
-          lastActivity: {
-            timestamp: lastSale.timestamp,
-            action: 'Última Orden Cobrada',
-            details: `${lastSale.ticketNumber} por S/ ${lastSale.amount.toFixed(2)}`,
-            type: 'sale',
-          },
+          lastActivity,
           inventory: {
             totalProducts,
             activeProducts,
@@ -1582,15 +1644,7 @@ class SuperAdminService {
           },
           lastSale,
           activityFeed,
-          branches: [
-            {
-              id: `br_${acc.slug}_1`,
-              name: `${acc.name} - Sede Principal`,
-              address: acc.address || 'Urb. Los Jardines de San Andrés Mz C-A Lt 05, Pisco, Ica',
-              isMain: true,
-              activeTables: 20,
-            },
-          ],
+          branches,
           users: accountUsers,
         };
       },
@@ -1668,7 +1722,10 @@ class SuperAdminService {
         merged.push(d);
       }
     }
-    return merged;
+    // Solo suscripciones de cuentas que realmente existen (evita subs fantasma de demos eliminados).
+    const validIds = new Set(accounts.map(a => a.id));
+    // Mantener compatibilidad con slugs legacy acc_* si ya no existen como cuentas reales se filtran.
+    return merged.filter(s => validIds.has(s.accountId));
   }
 
   async assignSubscription(accountId: string, planId: string, billingCycle: 'monthly' | 'annual'): Promise<SaaSSubscription | null> {

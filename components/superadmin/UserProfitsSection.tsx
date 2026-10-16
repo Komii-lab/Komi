@@ -59,6 +59,7 @@ export default function UserProfitsSection() {
   const totalGMV = profits.reduce((sum, p) => sum + p.totalRevenue, 0);
   const totalMargin = profits.reduce((sum, p) => sum + p.commercialMargin, 0);
   const totalSales = profits.reduce((sum, p) => sum + p.totalSalesCount, 0);
+  const avgMarginPct = totalGMV > 0 ? Math.round((totalMargin / totalGMV) * 100) : 0;
 
   return (
     <div className="space-y-6">
@@ -103,7 +104,7 @@ export default function UserProfitsSection() {
             S/ {totalMargin.toLocaleString()}
           </p>
           <span className="text-[11px] text-emerald-500/80 mt-1 block">
-            Margen promedio ~ 62% sobre costo
+            Margen promedio ~ {avgMarginPct}% sobre venta
           </span>
         </div>
 

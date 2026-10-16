@@ -22,6 +22,10 @@ import {
   X,
   ExternalLink,
   Receipt,
+  Settings2,
+  Wallet,
+  Store,
+  Gauge,
   Image as ImageIcon,
 } from "lucide-react";
 
@@ -53,19 +57,82 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
     });
   };
 
-  const navItems = [
-    { id: "overview", label: "Panel General", icon: LayoutDashboard, tag: "360°" },
-    { id: "accounts", label: "Cuentas / Tiendas", icon: Building2 },
-    { id: "users", label: "Usuarios Globales", icon: Users },
-    { id: "user-profits", label: "Ganancias & Ranking", icon: TrendingUp, tag: "🥽" },
-    { id: "subscriptions", label: "Suscripciones SaaS", icon: CreditCard },
-    { id: "subscription-payments", label: "Pagos Pendientes", icon: FileCheck2 },
-    { id: "plans", label: "Gestión de Planes", icon: Layers },
-    { id: "payments", label: "Historial de Pagos", icon: FileText },
-    { id: "sunat", label: "Facturación SUNAT", icon: Receipt, tag: "PSE" },
-    { id: "banners", label: "Banners y Portadas", icon: ImageIcon, tag: "Tienda" },
-    { id: "analytics", label: "Analítica Avanzada", icon: BarChart3 },
+  // 4 secciones madre que agrupan las 11 subsecciones (menos scroll, mismo acceso vía ?tab=)
+  const navGroups = [
+    {
+      id: "mando",
+      label: "Mando",
+      icon: Gauge,
+      items: [
+        { id: "overview", label: "Panel General", icon: LayoutDashboard, tag: "360°" },
+        { id: "user-profits", label: "Ganancias & Ranking", icon: TrendingUp, tag: "🥽" },
+        { id: "analytics", label: "Analítica Avanzada", icon: BarChart3 },
+      ],
+    },
+    {
+      id: "clientes",
+      label: "Clientes",
+      icon: Store,
+      items: [
+        { id: "accounts", label: "Cuentas / Tiendas", icon: Building2 },
+        { id: "users", label: "Usuarios Globales", icon: Users },
+      ],
+    },
+    {
+      id: "caja",
+      label: "Caja SaaS",
+      icon: Wallet,
+      items: [
+        { id: "subscriptions", label: "Suscripciones", icon: CreditCard },
+        { id: "subscription-payments", label: "Pagos Pendientes", icon: FileCheck2 },
+        { id: "payments", label: "Historial de Pagos", icon: FileText },
+        { id: "plans", label: "Gestión de Planes", icon: Layers },
+      ],
+    },
+    {
+      id: "plataforma",
+      label: "Plataforma",
+      icon: Settings2,
+      items: [
+        { id: "sunat", label: "Facturación SUNAT", icon: Receipt, tag: "PSE" },
+        { id: "banners", label: "Banners y Portadas", icon: ImageIcon, tag: "Tienda" },
+      ],
+    },
   ];
+
+  // Lista plana derivada (carrusel móvil + rail colapsado)
+  const flatNavItems = navGroups.flatMap((g) => g.items);
+
+  // Grupos expandidos/colapsados (persistidos + auto-expande el grupo activo)
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
+    try {
+      const raw = typeof window !== "undefined" ? localStorage.getItem("superadmin_nav_groups") : null;
+      if (raw) return JSON.parse(raw);
+    } catch { /* ignorar */ }
+    return { mando: true, clientes: true, caja: true, plataforma: true };
+  });
+
+  // Al cambiar de pestaña, asegurar que su grupo madre quede expandido
+  useEffect(() => {
+    const owner = navGroups.find((g) => g.items.some((i) => i.id === currentTab));
+    if (owner) {
+      setExpandedGroups((prev) => {
+        if (prev[owner.id]) return prev;
+        const next = { ...prev, [owner.id]: true };
+        try { localStorage.setItem("superadmin_nav_groups", JSON.stringify(next)); } catch { /* ignorar */ }
+        return next;
+      });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentTab]);
+
+  const toggleGroup = (groupId: string) => {
+    setExpandedGroups((prev) => {
+      const next = { ...prev, [groupId]: !prev[groupId] };
+      try { localStorage.setItem("superadmin_nav_groups", JSON.stringify(next)); } catch { /* ignorar */ }
+      return next;
+    });
+  };
 
   return (
     <div className="fixed inset-0 h-screen h-[100dvh] w-screen bg-stone-950 flex overflow-hidden select-none z-30">
@@ -159,43 +226,93 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
           )}
         </div>
 
-        {/* 9 Secciones de Navegación del Super Admin */}
-        <nav className={`flex-1 py-3 space-y-1.5 overflow-y-auto overflow-x-hidden no-scrollbar ${isCollapsed ? "px-2 flex flex-col items-center" : "px-3"}`}>
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = currentTab === item.id;
-
-            return (
-              <Link
-                key={item.id}
-                href={`/super-admin?tab=${item.id}`}
-                onClick={() => setSidebarOpen(false)}
-                title={item.label}
-                className={`flex items-center gap-3 rounded-2xl text-xs font-semibold transition-all group ${
-                  isActive
-                    ? "bg-amber-500/15 text-amber-300 font-bold border border-amber-500/30 shadow-sm"
-                    : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                } ${isCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
-              >
-                <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
-                  isActive ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"
-                }`}>
+        {/* Navegación agrupada en 4 secciones madre (colapsables) */}
+        <nav className={`flex-1 py-3 space-y-2 overflow-y-auto overflow-x-hidden no-scrollbar ${isCollapsed ? "px-2 flex flex-col items-center gap-1.5" : "px-3"}`}>
+          {isCollapsed ? (
+            // Rail colapsado: iconos planos de acceso directo
+            flatNavItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = currentTab === item.id;
+              return (
+                <Link
+                  key={item.id}
+                  href={`/super-admin?tab=${item.id}`}
+                  onClick={() => setSidebarOpen(false)}
+                  title={item.label}
+                  className={`w-11 h-11 flex items-center justify-center rounded-2xl transition-all ${
+                    isActive
+                      ? "bg-amber-500/15 text-amber-300 border border-amber-500/30 shadow-sm"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
                   <Icon size={17} />
-                </div>
+                </Link>
+              );
+            })
+          ) : (
+            navGroups.map((group) => {
+              const GroupIcon = group.icon;
+              const isExpanded = expandedGroups[group.id] !== false;
+              const hasActive = group.items.some((i) => i.id === currentTab);
+              return (
+                <div key={group.id} className={`rounded-2xl border transition-colors ${hasActive ? "border-amber-500/25 bg-amber-500/[0.04]" : "border-transparent"}`}>
+                  {/* Cabecera madre colapsable */}
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.id)}
+                    aria-expanded={isExpanded}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-2xl text-[11px] font-black uppercase tracking-wider transition-colors cursor-pointer ${
+                      hasActive ? "text-amber-300" : "text-stone-500 hover:text-stone-200"
+                    }`}
+                  >
+                    <span className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${hasActive ? "bg-amber-500/15 text-amber-400" : "bg-stone-800/70 text-stone-400"}`}>
+                      <GroupIcon size={15} />
+                    </span>
+                    <span className="flex-1 text-left truncate">{group.label}</span>
+                    <span className="text-[10px] font-bold text-stone-600 bg-stone-800/60 px-1.5 py-0.5 rounded-md">
+                      {group.items.length}
+                    </span>
+                    <ChevronDown size={14} className={`shrink-0 transition-transform duration-200 ${isExpanded ? "" : "-rotate-90"}`} />
+                  </button>
 
-                {!isCollapsed && (
-                  <div className="flex-1 flex items-center justify-between min-w-0">
-                    <span className="truncate">{item.label}</span>
-                    {item.tag && (
-                      <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
-                        {item.tag}
-                      </span>
-                    )}
-                  </div>
-                )}
-              </Link>
-            );
-          })}
+                  {/* Subsecciones hijas */}
+                  {isExpanded && (
+                    <div className="pb-1.5 px-1.5 space-y-1">
+                      {group.items.map((item) => {
+                        const Icon = item.icon;
+                        const isActive = currentTab === item.id;
+                        return (
+                          <Link
+                            key={item.id}
+                            href={`/super-admin?tab=${item.id}`}
+                            onClick={() => setSidebarOpen(false)}
+                            title={item.label}
+                            className={`flex items-center gap-2.5 rounded-xl text-xs font-semibold transition-all group ml-2 pl-2 pr-2.5 py-2 border-l-2 ${
+                              isActive
+                                ? "bg-amber-500/15 text-amber-200 font-bold border-l-amber-500 border-y border-r border-y-amber-500/30 border-r-amber-500/30 shadow-sm"
+                                : "text-stone-400 hover:text-white hover:bg-stone-800/60 border-l-stone-800"
+                            }`}
+                          >
+                            <span className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${
+                              isActive ? "bg-amber-500/20 text-amber-400" : "text-stone-500 group-hover:text-amber-400"
+                            }`}>
+                              <Icon size={15} />
+                            </span>
+                            <span className="flex-1 truncate">{item.label}</span>
+                            {item.tag && (
+                              <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
+                                {item.tag}
+                              </span>
+                            )}
+                          </Link>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })
+          )}
         </nav>
 
         {/* Sección Inferior del Sidebar (Perfil y Logout) */}
@@ -292,7 +409,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
 
         {/* Carrusel Táctil de Pestañas Rápidas para Móvil y PWA (Permite cambiar de sección con 1 toque) */}
         <div className="md:hidden flex items-center gap-1.5 px-3 py-2 bg-stone-950/95 border-b border-stone-800/80 overflow-x-auto no-scrollbar scroll-smooth flex-shrink-0 z-20">
-          {navItems.map((item) => {
+          {flatNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = currentTab === item.id;
             return (

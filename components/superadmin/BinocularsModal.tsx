@@ -36,7 +36,7 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
     setLoading(true);
     setError(null);
 
-    fetch(`/api/superadmin/inspect/${accountId}`, { credentials: "same-origin" })
+    fetch(`/api/superadmin/inspect/${accountId}?t=${Date.now()}&refresh=true`, { credentials: "same-origin" })
       .then((res) => {
         if (!res.ok) throw new Error("No se pudo obtener la radiografía de la cuenta");
         return res.json();
@@ -108,68 +108,88 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
                 {/* Card Última Actividad */}
                 <div className="p-4 rounded-2xl bg-stone-950/70 border border-stone-800/90 space-y-3 relative overflow-hidden group">
                   <div className="absolute top-0 right-0 w-28 h-28 bg-emerald-500/5 rounded-full blur-xl pointer-events-none" />
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400">
-                      <Activity size={14} className="animate-pulse" />
-                      Última Actividad Registrada
-                    </span>
-                    <span className="text-[11px] text-stone-400 flex items-center gap-1">
-                      <Clock size={12} />
-                      {new Date(data.lastActivity.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </span>
-                  </div>
+                  {data.lastActivity ? (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-400">
+                          <Activity size={14} className="animate-pulse" />
+                          Última Actividad Registrada
+                        </span>
+                        <span className="text-[11px] text-stone-400 flex items-center gap-1">
+                          <Clock size={12} />
+                          {data.lastActivity.timestamp ? new Date(data.lastActivity.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}
+                        </span>
+                      </div>
 
-                  <div className="space-y-1">
-                    <h4 className="text-sm font-bold text-white flex items-center gap-2">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-                      {data.lastActivity.action}
-                    </h4>
-                    <p className="text-xs text-stone-400 leading-relaxed">
-                      {data.lastActivity.details}
-                    </p>
-                  </div>
+                      <div className="space-y-1">
+                        <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                          {data.lastActivity.action}
+                        </h4>
+                        <p className="text-xs text-stone-400 leading-relaxed">
+                          {data.lastActivity.details}
+                        </p>
+                      </div>
 
-                  <div className="pt-1 flex items-center justify-between text-[11px] text-stone-500 border-t border-stone-800/80">
-                    <span>Tipo: <span className="text-stone-300 font-mono uppercase">{data.lastActivity.type}</span></span>
-                    <span>{new Date(data.lastActivity.timestamp).toLocaleDateString()}</span>
-                  </div>
+                      <div className="pt-1 flex items-center justify-between text-[11px] text-stone-500 border-t border-stone-800/80">
+                        <span>Tipo: <span className="text-stone-300 font-mono uppercase">{data.lastActivity.type}</span></span>
+                        <span>{data.lastActivity.timestamp ? new Date(data.lastActivity.timestamp).toLocaleDateString() : '—'}</span>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="py-6 text-center space-y-1">
+                      <Activity size={20} className="mx-auto text-stone-600" />
+                      <p className="text-xs font-bold text-stone-300">Sin actividad registrada</p>
+                      <p className="text-[11px] text-stone-500">Esta cuenta aún no procesa ventas en la plataforma.</p>
+                    </div>
+                  )}
                 </div>
 
                 {/* Card Última Venta */}
                 <div className="p-4 rounded-2xl bg-stone-950/70 border border-stone-800/90 space-y-3 relative overflow-hidden">
                   <div className="absolute top-0 right-0 w-28 h-28 bg-amber-500/5 rounded-full blur-xl pointer-events-none" />
-                  <div className="flex items-center justify-between">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400">
-                      <ShoppingBag size={14} />
-                      Última Venta Realizada
-                    </span>
-                    <span className="text-xs font-bold text-white bg-amber-500/20 px-2 py-0.5 rounded-lg border border-amber-500/30">
-                      S/ {data.lastSale.amount.toFixed(2)}
-                    </span>
-                  </div>
+                  {data.lastSale ? (
+                    <>
+                      <div className="flex items-center justify-between">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-400">
+                          <ShoppingBag size={14} />
+                          Última Venta Realizada
+                        </span>
+                        <span className="text-xs font-bold text-white bg-amber-500/20 px-2 py-0.5 rounded-lg border border-amber-500/30">
+                          S/ {data.lastSale.amount.toFixed(2)}
+                        </span>
+                      </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-xs">
-                    <div>
-                      <span className="text-stone-500 block text-[10px] uppercase">Comprobante</span>
-                      <span className="font-mono text-stone-300">{data.lastSale.ticketNumber}</span>
-                    </div>
-                    <div>
-                      <span className="text-stone-500 block text-[10px] uppercase">Método de Pago</span>
-                      <span className="font-semibold text-emerald-400">{data.lastSale.paymentMethod}</span>
-                    </div>
-                    <div>
-                      <span className="text-stone-500 block text-[10px] uppercase">Ítems</span>
-                      <span className="text-stone-300">{data.lastSale.itemsCount} productos</span>
-                    </div>
-                    <div>
-                      <span className="text-stone-500 block text-[10px] uppercase">Hora</span>
-                      <span className="text-stone-300">{new Date(data.lastSale.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                    </div>
-                  </div>
+                      <div className="grid grid-cols-2 gap-2 text-xs">
+                        <div>
+                          <span className="text-stone-500 block text-[10px] uppercase">Comprobante</span>
+                          <span className="font-mono text-stone-300">{data.lastSale.ticketNumber}</span>
+                        </div>
+                        <div>
+                          <span className="text-stone-500 block text-[10px] uppercase">Método de Pago</span>
+                          <span className="font-semibold text-emerald-400">{data.lastSale.paymentMethod}</span>
+                        </div>
+                        <div>
+                          <span className="text-stone-500 block text-[10px] uppercase">Ítems</span>
+                          <span className="text-stone-300">{data.lastSale.itemsCount} productos</span>
+                        </div>
+                        <div>
+                          <span className="text-stone-500 block text-[10px] uppercase">Hora</span>
+                          <span className="text-stone-300">{data.lastSale.timestamp ? new Date(data.lastSale.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '—'}</span>
+                        </div>
+                      </div>
 
-                  <div className="pt-1 text-[11px] text-stone-400 truncate border-t border-stone-800/80">
-                    📍 {data.lastSale.branch}
-                  </div>
+                      <div className="pt-1 text-[11px] text-stone-400 truncate border-t border-stone-800/80">
+                        📍 {data.lastSale.branch}
+                      </div>
+                    </>
+                  ) : (
+                    <div className="py-6 text-center space-y-1">
+                      <ShoppingBag size={20} className="mx-auto text-stone-600" />
+                      <p className="text-xs font-bold text-stone-300">Sin ventas registradas</p>
+                      <p className="text-[11px] text-stone-500">No hay pedidos cobrados para esta cuenta.</p>
+                    </div>
+                  )}
                 </div>
               </div>
 
@@ -229,7 +249,10 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
                   </div>
 
                   <div className="space-y-2">
-                    {data.branches.map((b) => (
+                    {data.branches.length === 0 ? (
+                      <p className="text-[11px] text-stone-500 text-center py-4">Sin sucursales registradas.</p>
+                    ) : (
+                    data.branches.map((b) => (
                       <div key={b.id} className="p-2.5 rounded-xl bg-stone-900/90 border border-stone-800 flex items-center justify-between text-xs">
                         <div>
                           <p className="font-semibold text-white flex items-center gap-1.5">
@@ -246,7 +269,8 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
                           <span className="text-[11px] text-stone-400">{b.activeTables} mesas</span>
                         </div>
                       </div>
-                    ))}
+                    ))
+                    )}
                   </div>
                 </div>
 
@@ -260,7 +284,10 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
                   </div>
 
                   <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                    {data.users.map((u) => (
+                    {data.users.length === 0 ? (
+                      <p className="text-[11px] text-stone-500 text-center py-4">Sin personal registrado en esta cuenta.</p>
+                    ) : (
+                    data.users.map((u) => (
                       <div key={u.id} className="p-2.5 rounded-xl bg-stone-900/90 border border-stone-800 flex items-center justify-between text-xs">
                         <div className="min-w-0 pr-2">
                           <p className="font-semibold text-white truncate">{u.name}</p>
@@ -276,7 +303,8 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
                           {u.role}
                         </span>
                       </div>
-                    ))}
+                    ))
+                    )}
                   </div>
                 </div>
               </div>
@@ -292,7 +320,10 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
                 </div>
 
                 <div className="space-y-2">
-                  {data.activityFeed.map((act) => (
+                  {data.activityFeed.length === 0 ? (
+                    <p className="text-[11px] text-stone-500 text-center py-4">Sin movimientos recientes para esta cuenta.</p>
+                  ) : (
+                  data.activityFeed.map((act) => (
                     <div key={act.id} className="p-2.5 rounded-xl bg-stone-900/60 border border-stone-800/80 flex items-start justify-between gap-3 text-xs">
                       <div className="space-y-0.5">
                         <span className="font-bold text-stone-200">{act.action}</span>
@@ -302,7 +333,8 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
                         {new Date(act.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                       </span>
                     </div>
-                  ))}
+                  ))
+                  )}
                 </div>
               </div>
             </>
