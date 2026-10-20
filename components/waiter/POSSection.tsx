@@ -608,7 +608,7 @@ export default function POSSection() {
     const interval = setInterval(() => {
       if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
       fetchPendingOrders(true);
-    }, 15000);
+    }, 25000);
 
     const handleVisibilityChange = () => {
       if (typeof document !== "undefined" && !document.hidden) {

@@ -234,7 +234,7 @@ export async function checkTenantSubscriptionAccess(
           paymentDetails,
         };
       },
-      30 // 30 segundos de caché para reflejar cambios de SuperAdmin con rapidez
+      300 // 300 segundos (5 min) de cache; las mutaciones en SuperAdmin invalidan subscription_guard:*
     );
   } catch (err: any) {
     console.error('[SubscriptionGuard] Error al verificar estado:', err);

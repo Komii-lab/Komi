@@ -144,12 +144,12 @@ export default function AdminDashboard() {
     fetchInitialConfig();
     fetchDynamicData();
 
-    // Polling inteligente cada 15 segundos: pausado si la pestaña está oculta
-    // o si nadie usa la cuenta hace más de 10 min (ahorro de datos/egress)
+    // Polling inteligente cada 35 segundos: pausado si la pestaña está oculta
+    // o si nadie usa la cuenta hace más de 10 min (ahorro de lecturas y egress)
     const interval = setInterval(() => {
       if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
       fetchDynamicData(true);
-    }, 15000);
+    }, 35000);
 
     // Refresco inmediato al volver a la pestaña activa
     const handleVisibilityChange = () => {

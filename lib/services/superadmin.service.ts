@@ -757,24 +757,30 @@ export const EXAMPLE_USERS: SaaSUser[] = [
 
 class SuperAdminService {
   /**
-   * Helper para obtener o guardar configuraciones globales SaaS en site_settings
+   * Helper para obtener o guardar configuraciones globales SaaS en site_settings con cache en memoria
    */
   private async getSetting<T>(key: string, defaultValue: T): Promise<T> {
-    try {
-      const supabase = createAdminClient();
-      const { data } = await supabase
-        .from('site_settings')
-        .select('value')
-        .eq('key', key)
-        .maybeSingle();
+    return memoryCache.getOrSet(
+      `setting:${key}`,
+      async () => {
+        try {
+          const supabase = createAdminClient();
+          const { data } = await supabase
+            .from('site_settings')
+            .select('value')
+            .eq('key', key)
+            .maybeSingle();
 
-      if (data?.value !== undefined && data?.value !== null) {
-        return data.value as T;
-      }
-    } catch (err) {
-      console.warn(`[SuperAdmin] Error reading setting ${key}:`, err);
-    }
-    return defaultValue;
+          if (data?.value !== undefined && data?.value !== null) {
+            return data.value as T;
+          }
+        } catch (err) {
+          console.warn(`[SuperAdmin] Error reading setting ${key}:`, err);
+        }
+        return defaultValue;
+      },
+      120 // 120 segundos de cache en memoria
+    );
   }
 
   private async saveSetting<T>(key: string, value: T): Promise<void> {
@@ -783,6 +789,8 @@ class SuperAdminService {
       await supabase
         .from('site_settings')
         .upsert({ key, value }, { onConflict: 'key' });
+      memoryCache.invalidate(`setting:${key}`);
+      memoryCache.invalidate('superadmin:*');
     } catch (err) {
       console.warn(`[SuperAdmin] Error saving setting ${key}:`, err);
     }
@@ -797,7 +805,7 @@ class SuperAdminService {
       async () => {
         const supabase = createAdminClient();
 
-        // 1. Cuentas reales
+        // 1. Cuentas reales (usa cache de getAccounts)
         const accounts = await this.getAccounts();
         const totalAccounts = accounts.length;
 
@@ -813,13 +821,8 @@ class SuperAdminService {
             return sum + s.price;
           }, 0);
 
-        // 4. GMV Real de ventas procesadas en toda la plataforma
-        const { data: paidOrders } = await supabase
-          .from('waiter_orders')
-          .select('id, total, created_at, table_number, waiter_name, customer_name, payment_method, order_type')
-          .eq('payment_status', 'paid');
-
-        const totalProcessedSales = (paidOrders || []).reduce((sum, o) => sum + (Number(o.total) || 0), 0);
+        // 4. GMV Real calculado agregando los totales ya consolidados por cuenta
+        const totalProcessedSales = accounts.reduce((sum, a) => sum + (Number(a.totalRevenue) || 0), 0);
 
         // 5. Total de usuarios reales
         const { count: totalUsers } = await supabase
@@ -830,10 +833,17 @@ class SuperAdminService {
         const pendingPayments = await this.getPendingPayments();
         const pendingApprovalsCount = pendingPayments.filter(p => p.status === 'pending').length;
 
-        // 7. Gráfico de Crecimiento Real mensual (agrupado de waiter_orders)
+        // 7. Grafico de Crecimiento Real mensual (ultimos 90 dias para evitar escanear toda la historia)
+        const ninetyDaysAgo = new Date(Date.now() - 90 * 86400000).toISOString();
+        const { data: recentGrowthOrders } = await supabase
+          .from('waiter_orders')
+          .select('total, created_at')
+          .eq('payment_status', 'paid')
+          .gte('created_at', ninetyDaysAgo);
+
         const monthlyMap: Record<string, { gmv: number; orders: number }> = {};
 
-        (paidOrders || []).forEach(o => {
+        (recentGrowthOrders || []).forEach(o => {
           const d = new Date(o.created_at);
           const m = d.toLocaleString('es-PE', { month: 'short', timeZone: 'America/Lima' });
           if (!monthlyMap[m]) monthlyMap[m] = { gmv: 0, orders: 0 };
@@ -847,7 +857,7 @@ class SuperAdminService {
           { month: 'Set', accounts: totalAccounts, mrr: Math.round(mrr), gmv: Math.round(monthlyMap['Set.']?.gmv || 0) },
         ];
 
-        // 8. Actividad Reciente Real (pedidos reales recientes + usuarios)
+        // 8. Actividad Reciente Real (ultimos 10 pedidos)
         const { data: recentOrders } = await supabase
           .from('waiter_orders')
           .select('id, total, created_at, table_number, waiter_name, customer_name, payment_method, order_type')
@@ -887,7 +897,7 @@ class SuperAdminService {
           recentActivity,
         };
       },
-      120 // 120 segundos: el overview hace full-scan de pedidos; el refresh manual lo invalida
+      180 // 180 segundos de cache
     );
   }
 
@@ -910,11 +920,13 @@ class SuperAdminService {
           return EXAMPLE_ACCOUNTS;
         }
 
-        // 2. Consultar pedidos pagados
+        // 2. Consultar pedidos pagados recientes (ultimos 90 dias para consolidar estadisticas activas)
+        const ninetyDaysAgo = new Date(Date.now() - 90 * 86400000).toISOString();
         const { data: paidOrders } = await supabase
           .from('waiter_orders')
           .select('restaurant_id, total')
-          .eq('payment_status', 'paid');
+          .eq('payment_status', 'paid')
+          .gte('created_at', ninetyDaysAgo);
 
         // 3. Consultar productos por restaurante
         const { data: allProducts } = await supabase
@@ -1001,7 +1013,7 @@ class SuperAdminService {
         // Las cuentas de ejemplo solo se usan como fallback cuando la DB está vacía (ver arriba).
         return accounts;
       },
-      180 // 180 segundos: getAccounts hace full-scan de pedidos; el refresh manual lo invalida
+      300 // 300 segundos de cache (5 minutos)
     );
   }
 
@@ -1304,45 +1316,51 @@ class SuperAdminService {
   // 3. Usuarios de Toda la Plataforma (100% REAL Supabase admin_users)
   // =========================================================================
   async getUsers(): Promise<SaaSUser[]> {
-    const supabase = createAdminClient();
+    return memoryCache.getOrSet(
+      'superadmin:users',
+      async () => {
+        const supabase = createAdminClient();
 
-    const { data: users, error } = await supabase
-      .from('admin_users')
-      .select('id, name, email, role, is_active, created_at, restaurant_id, branch, dni')
-      .order('created_at', { ascending: false });
+        const { data: users, error } = await supabase
+          .from('admin_users')
+          .select('id, name, email, role, is_active, created_at, restaurant_id, branch, dni')
+          .order('created_at', { ascending: false });
 
-    if (error || !users) {
-      return EXAMPLE_USERS;
-    }
+        if (error || !users) {
+          return EXAMPLE_USERS;
+        }
 
-    // Obtener nombres de restaurantes para mapear cuenta
-    const accounts = await this.getAccounts();
-    const accountMap = new Map(accounts.map(a => [a.id, a.name]));
+        // Obtener nombres de restaurantes para mapear cuenta (usa cache de getAccounts)
+        const accounts = await this.getAccounts();
+        const accountMap = new Map(accounts.map(a => [a.id, a.name]));
 
-    const mappedUsers = users.map(u => {
-      const isSuper = u.role === 'superadmin' || 
-                      u.email?.toLowerCase() === 'superadmin@komi.app' ||
-                      u.email?.toLowerCase() === 'marlonpecho264@gmail.com';
-      const targetAccountId = isSuper ? 'platform' : (u.restaurant_id || accounts[0]?.id || 'platform');
-      const targetAccountName = isSuper ? 'Plataforma SaaS Global' : (accountMap.get(u.restaurant_id) || u.branch || accounts[0]?.name || 'Tienda');
+        const mappedUsers = users.map(u => {
+          const isSuper = u.role === 'superadmin' || 
+                          u.email?.toLowerCase() === 'superadmin@komi.app' ||
+                          u.email?.toLowerCase() === 'marlonpecho264@gmail.com';
+          const targetAccountId = isSuper ? 'platform' : (u.restaurant_id || accounts[0]?.id || 'platform');
+          const targetAccountName = isSuper ? 'Plataforma SaaS Global' : (accountMap.get(u.restaurant_id) || u.branch || accounts[0]?.name || 'Tienda');
 
-      return {
-        id: u.id,
-        name: u.name || 'Usuario',
-        email: u.email || '',
-        role: (u.role as any) || 'staff',
-        accountId: targetAccountId,
-        accountName: targetAccountName,
-        lastLogin: u.created_at,
-        isActive: u.is_active !== false,
-        createdAt: u.created_at,
-        dni: u.dni || '',
-      };
-    });
+          return {
+            id: u.id,
+            name: u.name || 'Usuario',
+            email: u.email || '',
+            role: (u.role as any) || 'staff',
+            accountId: targetAccountId,
+            accountName: targetAccountName,
+            lastLogin: u.created_at,
+            isActive: u.is_active !== false,
+            createdAt: u.created_at,
+            dni: u.dni || '',
+          };
+        });
 
-    // Solo usuarios reales: no mezclar EXAMPLE_USERS en producción.
-    // Si la DB está vacía se usa el fallback de arriba (error || !users).
-    return mappedUsers;
+        // Solo usuarios reales: no mezclar EXAMPLE_USERS en producción.
+        // Si la DB está vacía se usa el fallback de arriba (error || !users).
+        return mappedUsers;
+      },
+      120 // 120 segundos de cache
+    );
   }
 
   async createUser(data: {
@@ -1374,6 +1392,8 @@ class SuperAdminService {
     if (error) {
       throw new Error(`Error creando usuario: ${error.message}`);
     }
+
+    memoryCache.invalidate('superadmin:*');
 
     const accounts = await this.getAccounts();
     const acc = accounts.find(a => a.id === data.accountId);
@@ -1412,6 +1432,8 @@ class SuperAdminService {
       console.error('[SuperAdmin] Error deleting user:', error);
       return false;
     }
+
+    memoryCache.invalidate('superadmin:*');
 
     if (cascadeAccount && user.role === 'owner' && user.restaurant_id) {
       await this.deleteAccount(user.restaurant_id);
@@ -1659,76 +1681,82 @@ class SuperAdminService {
   // 6. Suscripciones SaaS (Persistencia en site_settings)
   // =========================================================================
   async getSubscriptions(): Promise<SaaSSubscription[]> {
-    const accounts = await this.getAccounts();
-    const primaryAccount = accounts[0];
+    return memoryCache.getOrSet(
+      'superadmin:subscriptions',
+      async () => {
+        const accounts = await this.getAccounts();
+        const primaryAccount = accounts[0];
 
-    const defaultSubs: SaaSSubscription[] = [
-      {
-        id: 'sub_quebravazo',
-        accountId: primaryAccount?.id || 'quebravazo',
-        accountName: primaryAccount?.name || '¡Qué Bravazo! Restobar',
-        planId: primaryAccount?.planId || 'plan_pro',
-        planName: primaryAccount?.planName || 'Pro Restobar',
-        billingCycle: 'monthly',
-        price: 149.00,
-        status: 'active',
-        startDate: primaryAccount?.createdAt || new Date().toISOString(),
-        nextBillingDate: new Date(Date.now() + 30 * 86400000).toISOString(),
-        autoRenew: true,
-      },
-      {
-        id: 'sub_el_bajonero',
-        accountId: 'acc_el_bajonero',
-        accountName: 'El Bajonero Sánguches & Burgers',
-        planId: 'plan_starter',
-        planName: 'Starter / Emprendedor',
-        billingCycle: 'monthly',
-        price: 79.00,
-        status: 'active',
-        startDate: new Date(Date.now() - 45 * 86400000).toISOString(),
-        nextBillingDate: new Date(Date.now() + 15 * 86400000).toISOString(),
-        autoRenew: true,
-      },
-      {
-        id: 'sub_el_arrecife',
-        accountId: 'acc_el_arrecife',
-        accountName: 'El Arrecife Marino Cevichería & Restobar',
-        planId: 'plan_pro',
-        planName: 'Pro / Restaurante',
-        billingCycle: 'monthly',
-        price: 149.00,
-        status: 'active',
-        startDate: new Date(Date.now() - 90 * 86400000).toISOString(),
-        nextBillingDate: new Date(Date.now() + 20 * 86400000).toISOString(),
-        autoRenew: true,
-      },
-      {
-        id: 'sub_el_rincon_criollo',
-        accountId: 'acc_el_rincon_criollo',
-        accountName: 'El Rincón de la Gallina & Sabor Criollo',
-        planId: 'plan_pro',
-        planName: 'Pro / Restaurante',
-        billingCycle: 'monthly',
-        price: 149.00,
-        status: 'active',
-        startDate: new Date(Date.now() - 60 * 86400000).toISOString(),
-        nextBillingDate: new Date(Date.now() + 25 * 86400000).toISOString(),
-        autoRenew: true,
-      },
-    ];
+        const defaultSubs: SaaSSubscription[] = [
+          {
+            id: 'sub_quebravazo',
+            accountId: primaryAccount?.id || 'quebravazo',
+            accountName: primaryAccount?.name || '¡Qué Bravazo! Restobar',
+            planId: primaryAccount?.planId || 'plan_pro',
+            planName: primaryAccount?.planName || 'Pro Restobar',
+            billingCycle: 'monthly',
+            price: 149.00,
+            status: 'active',
+            startDate: primaryAccount?.createdAt || new Date().toISOString(),
+            nextBillingDate: new Date(Date.now() + 30 * 86400000).toISOString(),
+            autoRenew: true,
+          },
+          {
+            id: 'sub_el_bajonero',
+            accountId: 'acc_el_bajonero',
+            accountName: 'El Bajonero Sánguches & Burgers',
+            planId: 'plan_starter',
+            planName: 'Starter / Emprendedor',
+            billingCycle: 'monthly',
+            price: 79.00,
+            status: 'active',
+            startDate: new Date(Date.now() - 45 * 86400000).toISOString(),
+            nextBillingDate: new Date(Date.now() + 15 * 86400000).toISOString(),
+            autoRenew: true,
+          },
+          {
+            id: 'sub_el_arrecife',
+            accountId: 'acc_el_arrecife',
+            accountName: 'El Arrecife Marino Cevichería & Restobar',
+            planId: 'plan_pro',
+            planName: 'Pro / Restaurante',
+            billingCycle: 'monthly',
+            price: 149.00,
+            status: 'active',
+            startDate: new Date(Date.now() - 90 * 86400000).toISOString(),
+            nextBillingDate: new Date(Date.now() + 20 * 86400000).toISOString(),
+            autoRenew: true,
+          },
+          {
+            id: 'sub_el_rincon_criollo',
+            accountId: 'acc_el_rincon_criollo',
+            accountName: 'El Rincón de la Gallina & Sabor Criollo',
+            planId: 'plan_pro',
+            planName: 'Pro / Restaurante',
+            billingCycle: 'monthly',
+            price: 149.00,
+            status: 'active',
+            startDate: new Date(Date.now() - 60 * 86400000).toISOString(),
+            nextBillingDate: new Date(Date.now() + 25 * 86400000).toISOString(),
+            autoRenew: true,
+          },
+        ];
 
-    const saved = await this.getSetting<SaaSSubscription[]>('komi_saas_subscriptions', defaultSubs);
-    const existingAccIds = new Set(saved.map(s => s.accountId));
-    const merged = [...saved];
-    for (const d of defaultSubs) {
-      if (!existingAccIds.has(d.accountId)) {
-        merged.push(d);
-      }
-    }
-    // Solo suscripciones de cuentas que realmente existen (evita subs fantasma de demos eliminados).
-    const validIds = new Set(accounts.map(a => a.id));
-    // Mantener compatibilidad con slugs legacy acc_* si ya no existen como cuentas reales se filtran.
-    return merged.filter(s => validIds.has(s.accountId));
+        const saved = await this.getSetting<SaaSSubscription[]>('komi_saas_subscriptions', defaultSubs);
+        const existingAccIds = new Set(saved.map(s => s.accountId));
+        const merged = [...saved];
+        for (const d of defaultSubs) {
+          if (!existingAccIds.has(d.accountId)) {
+            merged.push(d);
+          }
+        }
+        // Solo suscripciones de cuentas que realmente existen (evita subs fantasma de demos eliminados).
+        const validIds = new Set(accounts.map(a => a.id));
+        // Mantener compatibilidad con slugs legacy acc_* si ya no existen como cuentas reales se filtran.
+        return merged.filter(s => validIds.has(s.accountId));
+      },
+      180 // 180 segundos de cache
+    );
   }
 
   async assignSubscription(accountId: string, planId: string, billingCycle: 'monthly' | 'annual'): Promise<SaaSSubscription | null> {
@@ -1768,6 +1796,7 @@ class SuperAdminService {
 
     await this.saveSetting('komi_saas_subscriptions', subs);
     await this.updateAccount(accountId, { planId: plan.id, status: 'active' });
+    memoryCache.invalidate('subscription_guard:*');
     return sub;
   }
 
@@ -1827,6 +1856,7 @@ class SuperAdminService {
     }
 
     await this.saveSetting('komi_saas_subscriptions', subs);
+    memoryCache.invalidate('subscription_guard:*');
     return sub;
   }
 
@@ -1893,14 +1923,20 @@ class SuperAdminService {
   // 8. Catálogo de Planes SaaS (Persistencia en site_settings)
   // =========================================================================
   async getPlans(): Promise<SaaSPlan[]> {
-    const plans = await this.getSetting<SaaSPlan[]>('komi_saas_plans', DEFAULT_PLANS);
-    // Si los planes existentes son de la versión antigua (precios 49/99/199 o contienen plan_free), actualizar a DEFAULT_PLANS
-    if (plans && Array.isArray(plans) && (plans.some(p => p.priceMonthly === 49 || p.priceMonthly === 99 || p.id === 'plan_free' || p.priceMonthly === 0))) {
-      await this.saveSetting('komi_saas_plans', DEFAULT_PLANS);
-      memoryCache.invalidate('superadmin:*');
-      return DEFAULT_PLANS;
-    }
-    return plans;
+    return memoryCache.getOrSet(
+      'superadmin:plans',
+      async () => {
+        const plans = await this.getSetting<SaaSPlan[]>('komi_saas_plans', DEFAULT_PLANS);
+        // Si los planes existentes son de la versión antigua (precios 49/99/199 o contienen plan_free), actualizar a DEFAULT_PLANS
+        if (plans && Array.isArray(plans) && (plans.some(p => p.priceMonthly === 49 || p.priceMonthly === 99 || p.id === 'plan_free' || p.priceMonthly === 0))) {
+          await this.saveSetting('komi_saas_plans', DEFAULT_PLANS);
+          memoryCache.invalidate('superadmin:*');
+          return DEFAULT_PLANS;
+        }
+        return plans;
+      },
+      600 // 600 segundos (10 min) de cache
+    );
   }
 
   async resetPlansToDefault(): Promise<SaaSPlan[]> {
@@ -1947,28 +1983,34 @@ class SuperAdminService {
   // 9. Historial de Pagos de Membresías (Ledger Inmutable)
   // =========================================================================
   async getPayments(): Promise<SaaSPayment[]> {
-    const accounts = await this.getAccounts();
-    const primaryAccount = accounts[0];
+    return memoryCache.getOrSet(
+      'superadmin:payments',
+      async () => {
+        const accounts = await this.getAccounts();
+        const primaryAccount = accounts[0];
 
-    const initialHistory: SaaSPayment[] = primaryAccount
-      ? [
-          {
-            id: 'tx_init_001',
-            accountId: primaryAccount.id,
-            accountName: primaryAccount.name,
-            amount: 99.00,
-            currency: 'PEN',
-            planName: 'Pro Restobar',
-            billingCycle: 'monthly',
-            method: 'YAPE',
-            reference: 'YAP-946826535',
-            status: 'success',
-            paidAt: '2026-09-01T15:30:00.000Z',
-          },
-        ]
-      : [];
+        const initialHistory: SaaSPayment[] = primaryAccount
+          ? [
+              {
+                id: 'tx_init_001',
+                accountId: primaryAccount.id,
+                accountName: primaryAccount.name,
+                amount: 99.00,
+                currency: 'PEN',
+                planName: 'Pro Restobar',
+                billingCycle: 'monthly',
+                method: 'YAPE',
+                reference: 'YAP-946826535',
+                status: 'success',
+                paidAt: '2026-09-01T15:30:00.000Z',
+              },
+            ]
+          : [];
 
-    return this.getSetting<SaaSPayment[]>('komi_saas_payments', initialHistory);
+        return this.getSetting<SaaSPayment[]>('komi_saas_payments', initialHistory);
+      },
+      180 // 180 segundos de cache
+    );
   }
 
   async createManualPayment(data: {

@@ -206,7 +206,7 @@ export default function CashRegisterSection() {
     const interval = setInterval(() => {
       if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
       fetchCashData();
-    }, 25000);
+    }, 45000);
 
     const handleVisibilityChange = () => {
       if (typeof document !== "undefined" && !document.hidden) {

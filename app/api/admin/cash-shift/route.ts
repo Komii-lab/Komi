@@ -40,36 +40,53 @@ export async function GET(req: Request) {
 
     const supabase = createAdminClient();
 
-    // 1. Obtener historial de turnos cerrados
-    const { data: closedShiftsSetting } = await supabase
-      .from('site_settings')
-      .select('value')
-      .eq('key', closedShiftsKey)
-      .maybeSingle();
-
-    const closedShifts = Array.isArray(closedShiftsSetting?.value) ? closedShiftsSetting.value : [];
+    // 1. Obtener historial de turnos cerrados (con cache de 30s)
+    const closedShifts = await memoryCache.getOrSet(
+      `cash_shift:closed:${closedShiftsKey}`,
+      async () => {
+        const { data } = await supabase
+          .from('site_settings')
+          .select('value')
+          .eq('key', closedShiftsKey)
+          .maybeSingle();
+        return Array.isArray(data?.value) ? data.value : [];
+      },
+      30
+    );
     const lastClosedShift = closedShifts[0];
 
-    // 2. Obtener turno activo
-    const { data: shiftSetting } = await supabase
-      .from('site_settings')
-      .select('value')
-      .eq('key', activeShiftKey)
-      .maybeSingle();
+    // 2. Obtener turno activo (con cache de 20s)
+    const shiftSetting = await memoryCache.getOrSet(
+      `cash_shift:active:${activeShiftKey}`,
+      async () => {
+        const { data } = await supabase
+          .from('site_settings')
+          .select('value')
+          .eq('key', activeShiftKey)
+          .maybeSingle();
+        return data?.value ?? null;
+      },
+      20
+    );
 
-    let activeShift: CashShift | null = shiftSetting?.value ?? null;
+    let activeShift: CashShift | null = shiftSetting ?? null;
     if (activeShift && activeShift.status !== 'open') {
       activeShift = null;
     }
 
-    // 3. Obtener movimientos manuales (egresos, ingresos, adelantos)
-    const { data: movementsSetting } = await supabase
-      .from('site_settings')
-      .select('value')
-      .eq('key', movementsKey)
-      .maybeSingle();
-
-    const allMovements: CashMovement[] = Array.isArray(movementsSetting?.value) ? movementsSetting.value : [];
+    // 3. Obtener movimientos manuales (egresos, ingresos, adelantos) (con cache de 20s)
+    const allMovements: CashMovement[] = await memoryCache.getOrSet(
+      `cash_shift:movements:${movementsKey}`,
+      async () => {
+        const { data } = await supabase
+          .from('site_settings')
+          .select('value')
+          .eq('key', movementsKey)
+          .maybeSingle();
+        return Array.isArray(data?.value) ? data.value : [];
+      },
+      20
+    );
 
     // Filtrar movimientos del turno actual (o de las últimas 24h si no hay shift_id)
     const currentMovements = activeShift
@@ -217,26 +234,33 @@ export async function GET(req: Request) {
     const salesCount = validOrders.length;
     const avgTicket = salesCount > 0 ? totalSales / salesCount : 0;
 
-    // 5. Desglose porcentual de métodos de pago
+    // 5. Desglose porcentual de métodos de pago (con cache de 60s)
     let paymentConfig: any = null;
     try {
       const payKey = !tenant.is_default ? `komi_payment_methods_settings_${tenant.slug}` : 'komi_payment_methods_settings';
-      const { data: payRow } = await supabase
-        .from('site_settings')
-        .select('value')
-        .eq('key', payKey)
-        .maybeSingle();
+      paymentConfig = await memoryCache.getOrSet(
+        `cash_shift:payment_cfg:${payKey}`,
+        async () => {
+          const { data: payRow } = await supabase
+            .from('site_settings')
+            .select('value')
+            .eq('key', payKey)
+            .maybeSingle();
 
-      if (payRow?.value) {
-        paymentConfig = payRow.value;
-      } else if (!tenant.is_default) {
-        const { data: globalRow } = await supabase
-          .from('site_settings')
-          .select('value')
-          .eq('key', 'komi_payment_methods_settings')
-          .maybeSingle();
-        if (globalRow?.value) paymentConfig = globalRow.value;
-      }
+          if (payRow?.value) {
+            return payRow.value;
+          } else if (!tenant.is_default) {
+            const { data: globalRow } = await supabase
+              .from('site_settings')
+              .select('value')
+              .eq('key', 'komi_payment_methods_settings')
+              .maybeSingle();
+            if (globalRow?.value) return globalRow.value;
+          }
+          return null;
+        },
+        60
+      );
     } catch (e) {
       console.warn('Could not load payment settings for cash-shift:', e);
     }
@@ -399,6 +423,8 @@ export async function POST(req: Request) {
         .from('site_settings')
         .upsert({ key: activeShiftKey, value: newShift }, { onConflict: 'key' });
 
+      memoryCache.invalidate('cash_shift:*');
+
       return NextResponse.json({ success: true, shift: newShift });
     }
 
@@ -453,6 +479,8 @@ export async function POST(req: Request) {
       await supabase
         .from('site_settings')
         .upsert({ key: movementsKey, value: updatedMovements }, { onConflict: 'key' });
+
+      memoryCache.invalidate('cash_shift:*');
 
       return NextResponse.json({ success: true, movement: newMovement });
     }
@@ -623,6 +651,8 @@ export async function POST(req: Request) {
         .from('site_settings')
         .delete()
         .eq('key', activeShiftKey);
+
+      memoryCache.invalidate('cash_shift:*');
 
       return NextResponse.json({ success: true, closedShift: closedRecord });
     }

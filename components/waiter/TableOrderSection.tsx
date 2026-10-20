@@ -840,7 +840,7 @@ export default function TableOrderSection() {
     const interval = setInterval(() => {
       if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
       fetchActiveOrders(true);
-    }, 8000);
+    }, 14000);
 
     const handleSync = () => fetchActiveOrders(true);
     window.addEventListener("komi_new_order_created", handleSync);
