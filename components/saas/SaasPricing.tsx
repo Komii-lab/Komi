@@ -18,11 +18,27 @@ export default function SaasPricing() {
   const [plans, setPlans] = useState<SaaSPlan[]>(DEFAULT_PLANS);
   const [annualBilling, setAnnualBilling] = useState(false);
 
-  // Estados interactivos para addons del plan Básico / Emprendedor (si aplica)
-  const [starterSunat, setStarterSunat] = useState(false);
-  const [starterStore, setStarterStore] = useState(false);
+  // Addons interactivos gestionados dinámicamente por cada plan (id -> { sunat, store })
+  const [selectedAddons, setSelectedAddons] = useState<Record<string, { sunat?: boolean; store?: boolean }>>({});
 
-  // Sincronizar catálogo con planes dinámicos del Super Admin en tiempo real
+  const toggleAddon = (planId: string, addon: "sunat" | "store") => {
+    setSelectedAddons((prev) => {
+      const current = prev[planId] || {};
+      return {
+        ...prev,
+        [planId]: {
+          ...current,
+          [addon]: !current[addon],
+        },
+      };
+    });
+  };
+
+  const isAddonSelected = (planId: string, addon: "sunat" | "store") => {
+    return !!selectedAddons[planId]?.[addon];
+  };
+
+  // Sincronizar catálogo con planes reales del Super Admin
   useEffect(() => {
     fetch("/api/plans", { cache: "no-store" })
       .then((r) => r.json())
@@ -104,33 +120,34 @@ export default function SaasPricing() {
               : Math.round(monthlyPrice * (1 - disc / 100));
 
             const isHighlighted = !!plan.isPopular;
-            const isStarter = plan.slug === "starter";
             const isEnterprise =
               plan.slug === "enterprise" ||
               monthlyPrice === 0 ||
               plan.name.toLowerCase().includes("enterprise") ||
               plan.name.toLowerCase().includes("franquicia");
 
-            // Addons interactivos para plan Starter si no están incluidos en el plan base
-            const starterAddonsMonthly = (starterSunat ? 20 : 0) + (starterStore ? 20 : 0);
-            const starterAddonsAnnual = (starterSunat ? 16 : 0) + (starterStore ? 16 : 0);
+            // Módulos 100% dinámicos obtenidos desde el Super Admin
+            const hasSunat = !!plan.modules?.electronicBilling;
+            const hasStore = !!plan.modules?.delivery;
 
-            const displayPrice = isStarter
-              ? annualBilling
-                ? annualMonthlyEquivalent + starterAddonsAnnual
-                : monthlyPrice + starterAddonsMonthly
-              : annualBilling
-              ? annualMonthlyEquivalent
-              : monthlyPrice;
+            // Addons opcionales activos para este plan
+            const addSunat = !hasSunat && isAddonSelected(plan.id, "sunat");
+            const addStore = !hasStore && isAddonSelected(plan.id, "store");
 
-            const strikeThroughPrice = isStarter
-              ? monthlyPrice + starterAddonsMonthly
-              : monthlyPrice;
+            const extraMonthly = (addSunat ? 20 : 0) + (addStore ? 20 : 0);
+            const extraAnnual = (addSunat ? 16 : 0) + (addStore ? 16 : 0);
 
+            const displayPrice = annualBilling
+              ? annualMonthlyEquivalent + extraAnnual
+              : monthlyPrice + extraMonthly;
+
+            const strikeThroughPrice = monthlyPrice + extraMonthly;
+
+            // Link de registro o contacto con addons dinámicos
+            const activeAddons = [addSunat ? "sunat" : "", addStore ? "store" : ""].filter(Boolean);
             let href = `/register?plan=${encodeURIComponent(plan.slug)}`;
-            if (isStarter && (starterSunat || starterStore)) {
-              const addons = [starterSunat ? "sunat" : "", starterStore ? "store" : ""].filter(Boolean).join(",");
-              href = `/register?plan=starter&addons=${addons}`;
+            if (activeAddons.length > 0) {
+              href += `&addons=${activeAddons.join(",")}`;
             } else if (isEnterprise) {
               href = `https://wa.me/51983495868?text=${encodeURIComponent(
                 `Hola, deseo información sobre el Plan ${plan.name} de Komi SaaS`
@@ -201,20 +218,6 @@ export default function SaasPricing() {
                     )}
                   </div>
 
-                  <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed mb-6">
-                    {isHighlighted ? (
-                      <>
-                        El paquete integral con absolutamente <strong className="text-white">TODO INCLUIDO</strong> sin cargos ocultos.
-                      </>
-                    ) : isEnterprise ? (
-                      <>
-                        Potencia multi-sucursal y arquitectura dedicada con <strong className="text-white">TODO INCLUIDO</strong> para franquicias.
-                      </>
-                    ) : (
-                      "Todo lo fundamental para digitalizar tu salón, comanderos y control de cobros."
-                    )}
-                  </p>
-
                   {/* Lista de características incluidas */}
                   <div className="space-y-3 mb-6 border-t border-neutral-800/80 pt-5">
                     <p
@@ -244,68 +247,72 @@ export default function SaasPricing() {
                     )}
                   </div>
 
-                  {/* Addons opcionales solo para plan Starter si SUNAT no viene incluido */}
-                  {isStarter && !plan.modules?.electronicBilling && (
+                  {/* Módulos Adicionales Opcionales: solo si no vienen incluidos en el plan */}
+                  {(!hasSunat || !hasStore) && (
                     <div className="mb-6 pt-4 border-t border-neutral-800/80 space-y-2.5">
                       <div className="flex items-center justify-between">
                         <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400">
-                          Módulos Adicionales Opcionales:
+                          {!hasSunat && !hasStore ? "Módulos Adicionales Opcionales:" : "Módulo Adicional Opcional:"}
                         </p>
                         <span className="text-[10px] text-neutral-500 font-medium">Personaliza tu plan</span>
                       </div>
 
-                      {/* Addon 1: SUNAT */}
-                      <label
-                        onClick={() => setStarterSunat(!starterSunat)}
-                        className={`flex items-center justify-between p-2.5 rounded-xl border text-xs cursor-pointer transition-all ${
-                          starterSunat
-                            ? "bg-amber-500/10 border-amber-500/40 text-white"
-                            : "bg-neutral-900/80 border-neutral-800 text-neutral-400 hover:border-neutral-700"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <div
-                            className={`w-4 h-4 rounded flex items-center justify-center border transition-colors ${
-                              starterSunat ? "bg-amber-500 border-amber-500 text-black" : "border-neutral-700 bg-neutral-800"
-                            }`}
-                          >
-                            {starterSunat && <Check className="w-3 h-3 stroke-[3]" />}
+                      {/* Addon 1: Facturación SUNAT si NO viene incluida */}
+                      {!hasSunat && (
+                        <label
+                          onClick={() => toggleAddon(plan.id, "sunat")}
+                          className={`flex items-center justify-between p-2.5 rounded-xl border text-xs cursor-pointer transition-all select-none ${
+                            addSunat
+                              ? "bg-amber-500/10 border-amber-500/40 text-white"
+                              : "bg-neutral-900/80 border-neutral-800 text-neutral-400 hover:border-neutral-700"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <div
+                              className={`w-4 h-4 rounded flex items-center justify-center border transition-colors ${
+                                addSunat ? "bg-amber-500 border-amber-500 text-black" : "border-neutral-700 bg-neutral-800"
+                              }`}
+                            >
+                              {addSunat && <Check className="w-3 h-3 stroke-[3]" />}
+                            </div>
+                            <span className="font-semibold text-neutral-200">Facturación SUNAT (Boletas / Facturas)</span>
                           </div>
-                          <span className="font-semibold text-neutral-200">Facturación SUNAT (Boletas / Facturas)</span>
-                        </div>
-                        <span className="text-[11px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 whitespace-nowrap ml-2">
-                          +S/ 20 / mes
-                        </span>
-                      </label>
+                          <span className="text-[11px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 whitespace-nowrap ml-2">
+                            +S/ 20 / mes
+                          </span>
+                        </label>
+                      )}
 
-                      {/* Addon 2: Tienda Online */}
-                      <label
-                        onClick={() => setStarterStore(!starterStore)}
-                        className={`flex items-center justify-between p-2.5 rounded-xl border text-xs cursor-pointer transition-all ${
-                          starterStore
-                            ? "bg-amber-500/10 border-amber-500/40 text-white"
-                            : "bg-neutral-900/80 border-neutral-800 text-neutral-400 hover:border-neutral-700"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <div
-                            className={`w-4 h-4 rounded flex items-center justify-center border transition-colors ${
-                              starterStore ? "bg-amber-500 border-amber-500 text-black" : "border-neutral-700 bg-neutral-800"
-                            }`}
-                          >
-                            {starterStore && <Check className="w-3 h-3 stroke-[3]" />}
+                      {/* Addon 2: Tienda Online si NO viene incluida */}
+                      {!hasStore && (
+                        <label
+                          onClick={() => toggleAddon(plan.id, "store")}
+                          className={`flex items-center justify-between p-2.5 rounded-xl border text-xs cursor-pointer transition-all select-none ${
+                            addStore
+                              ? "bg-amber-500/10 border-amber-500/40 text-white"
+                              : "bg-neutral-900/80 border-neutral-800 text-neutral-400 hover:border-neutral-700"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2">
+                            <div
+                              className={`w-4 h-4 rounded flex items-center justify-center border transition-colors ${
+                                addStore ? "bg-amber-500 border-amber-500 text-black" : "border-neutral-700 bg-neutral-800"
+                              }`}
+                            >
+                              {addStore && <Check className="w-3 h-3 stroke-[3]" />}
+                            </div>
+                            <span className="font-semibold text-neutral-200">Tienda Online y Delivery WhatsApp</span>
                           </div>
-                          <span className="font-semibold text-neutral-200">Tienda Online y Delivery WhatsApp</span>
-                        </div>
-                        <span className="text-[11px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 whitespace-nowrap ml-2">
-                          +S/ 20 / mes
-                        </span>
-                      </label>
+                          <span className="text-[11px] font-bold text-amber-400 bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/20 whitespace-nowrap ml-2">
+                            +S/ 20 / mes
+                          </span>
+                        </label>
+                      )}
                     </div>
                   )}
 
-                  {/* Distintivo de Todo Incluido si tiene SUNAT o Delivery incluidos */}
-                  {(plan.modules?.electronicBilling || plan.slug === "pro" || isEnterprise) && (
+                  {/* Distintivo de Módulos Incluidos (Solo si realmente están incluidos en plan.modules) */}
+                  {(hasSunat || hasStore) && (
                     <div className="mb-6 pt-3 border-t border-neutral-800/80">
                       <div
                         className={`flex items-center gap-2.5 p-3 rounded-xl border text-xs font-bold ${
@@ -321,7 +328,13 @@ export default function SaasPricing() {
                             isEnterprise ? "text-purple-400" : "text-emerald-400"
                           }`}
                         />
-                        <span>Módulos SUNAT y Tienda Online 100% incluidos</span>
+                        <span>
+                          {hasSunat && hasStore
+                            ? "Módulos SUNAT y Tienda Online 100% incluidos"
+                            : hasStore
+                            ? "Tienda Online y Delivery QR 100% incluidos"
+                            : "Facturación Electrónica SUNAT 100% incluida"}
+                        </span>
                       </div>
                     </div>
                   )}
