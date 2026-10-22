@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useCallback } from "react";
+import React, { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import {
@@ -28,6 +28,7 @@ import {
   Banknote,
   Smartphone,
   Star,
+  ChevronLeft,
   ChevronRight,
   Info,
   CheckCircle2,
@@ -568,6 +569,90 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
     return ["TODOS", ...orderedList];
   }, [products, storeCategories]);
+
+  // Referencia y estados para el desplazamiento horizontal de categorías (Desktop, Tablet y Móvil)
+  const categoryNavRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+  const [isDraggingCategory, setIsDraggingCategory] = useState(false);
+  const [dragStartX, setDragStartX] = useState(0);
+  const [dragStartScrollLeft, setDragStartScrollLeft] = useState(0);
+
+  const checkCategoryScroll = useCallback(() => {
+    const el = categoryNavRef.current;
+    if (!el) return;
+    const hasOverflow = el.scrollWidth > el.clientWidth + 2;
+    setCanScrollLeft(el.scrollLeft > 6);
+    setCanScrollRight(hasOverflow && el.scrollLeft < el.scrollWidth - el.clientWidth - 6);
+  }, []);
+
+  useEffect(() => {
+    checkCategoryScroll();
+    const el = categoryNavRef.current;
+    if (!el) return;
+
+    el.addEventListener("scroll", checkCategoryScroll, { passive: true });
+    window.addEventListener("resize", checkCategoryScroll);
+
+    const timer = setTimeout(checkCategoryScroll, 120);
+
+    return () => {
+      el.removeEventListener("scroll", checkCategoryScroll);
+      window.removeEventListener("resize", checkCategoryScroll);
+      clearTimeout(timer);
+    };
+  }, [checkCategoryScroll, categories]);
+
+  const scrollCategories = (direction: "left" | "right") => {
+    const el = categoryNavRef.current;
+    if (!el) return;
+    const offset = direction === "left" ? -280 : 280;
+    el.scrollBy({ left: offset, behavior: "smooth" });
+  };
+
+  // Permite scroll horizontal con rueda vertical del mouse en computadoras
+  const handleCategoryWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    const el = categoryNavRef.current;
+    if (!el) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+    }
+  };
+
+  // Arrastre con clic sostenido (Click & Drag) en Desktop y Tablet
+  const handleCategoryMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
+    const el = categoryNavRef.current;
+    if (!el) return;
+    setIsDraggingCategory(true);
+    setDragStartX(e.pageX - el.offsetLeft);
+    setDragStartScrollLeft(el.scrollLeft);
+  };
+
+  const handleCategoryMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!isDraggingCategory) return;
+    const el = categoryNavRef.current;
+    if (!el) return;
+    e.preventDefault();
+    const x = e.pageX - el.offsetLeft;
+    const walk = (x - dragStartX) * 1.5;
+    el.scrollLeft = dragStartScrollLeft - walk;
+  };
+
+  const handleCategoryMouseUpOrLeave = () => {
+    setIsDraggingCategory(false);
+  };
+
+  // Auto-centrar categoría seleccionada
+  const handleCategorySelect = (cat: string, e?: React.MouseEvent<HTMLButtonElement>) => {
+    setSelectedCategory(cat);
+    if (e?.currentTarget) {
+      e.currentTarget.scrollIntoView({
+        behavior: "smooth",
+        inline: "center",
+        block: "nearest",
+      });
+    }
+  };
 
   // Filtrado de productos
   const filteredProducts = useMemo(() => {
@@ -1126,37 +1211,82 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             )}
           </div>
 
-          {/* Chips Horizontales de Categorías */}
-          <div className="overflow-x-auto no-scrollbar flex items-center gap-2 pt-0.5">
-            {categories.map((cat) => {
-              const count =
-                cat === "TODOS"
-                  ? products.length
-                  : products.filter((p) => p.category === cat).length;
-              const isActive = selectedCategory === cat;
-
-              return (
+          {/* Chips Horizontales de Categorías con Flechas y Scroll Universal */}
+          <div className="relative group/cats">
+            {/* Flecha Izquierda */}
+            {canScrollLeft && (
+              <div className="absolute left-0 top-0 bottom-0 z-20 flex items-center pr-4 bg-gradient-to-r from-stone-950 via-stone-950/90 to-transparent pointer-events-none">
                 <button
-                  key={cat}
                   type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`flex-shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 ${
-                    isActive
-                      ? "bg-amber-500 text-black shadow-md shadow-amber-500/25 font-bold"
-                      : "bg-stone-900/80 text-stone-400 border border-stone-800 hover:border-stone-700 hover:text-white"
-                  }`}
+                  onClick={() => scrollCategories("left")}
+                  className="w-7 h-7 rounded-full bg-stone-900 border border-stone-700/80 text-white hover:text-amber-400 hover:border-amber-500/50 shadow-lg flex items-center justify-center transition-all cursor-pointer pointer-events-auto active:scale-90"
+                  aria-label="Desplazar categorías a la izquierda"
                 >
-                  <span>{cat}</span>
-                  <span
-                    className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
-                      isActive ? "bg-black/20 text-black" : "bg-stone-800 text-stone-400"
+                  <ChevronLeft size={16} />
+                </button>
+              </div>
+            )}
+
+            {/* Contenedor con Scroll Táctil, Rueda de Mouse y Arrastre */}
+            <div
+              ref={categoryNavRef}
+              onWheel={handleCategoryWheel}
+              onMouseDown={handleCategoryMouseDown}
+              onMouseMove={handleCategoryMouseMove}
+              onMouseUp={handleCategoryMouseUpOrLeave}
+              onMouseLeave={handleCategoryMouseUpOrLeave}
+              className={`overflow-x-auto no-scrollbar flex items-center gap-2 pt-0.5 scroll-smooth touch-pan-x overscroll-x-contain select-none w-full px-1 ${
+                isDraggingCategory ? "cursor-grabbing" : "cursor-grab"
+              }`}
+              style={{
+                WebkitOverflowScrolling: "touch",
+                scrollbarWidth: "none",
+              }}
+            >
+              {categories.map((cat) => {
+                const count =
+                  cat === "TODOS"
+                    ? products.length
+                    : products.filter((p) => p.category === cat).length;
+                const isActive = selectedCategory === cat;
+
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={(e) => handleCategorySelect(cat, e)}
+                    className={`flex-shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1.5 touch-pan-x select-none ${
+                      isActive
+                        ? "bg-amber-500 text-black shadow-md shadow-amber-500/25 font-bold"
+                        : "bg-stone-900/80 text-stone-400 border border-stone-800 hover:border-stone-700 hover:text-white"
                     }`}
                   >
-                    {count}
-                  </span>
+                    <span>{cat}</span>
+                    <span
+                      className={`text-[10px] px-1.5 py-0.5 rounded-full font-bold ${
+                        isActive ? "bg-black/20 text-black" : "bg-stone-800 text-stone-400"
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Flecha Derecha */}
+            {canScrollRight && (
+              <div className="absolute right-0 top-0 bottom-0 z-20 flex items-center pl-4 bg-gradient-to-l from-stone-950 via-stone-950/90 to-transparent pointer-events-none">
+                <button
+                  type="button"
+                  onClick={() => scrollCategories("right")}
+                  className="w-7 h-7 rounded-full bg-stone-900 border border-stone-700/80 text-white hover:text-amber-400 hover:border-amber-500/50 shadow-lg flex items-center justify-center transition-all cursor-pointer pointer-events-auto active:scale-90"
+                  aria-label="Desplazar categorías a la derecha"
+                >
+                  <ChevronRight size={16} />
                 </button>
-              );
-            })}
+              </div>
+            )}
           </div>
         </div>
       </section>

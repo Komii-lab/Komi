@@ -31,7 +31,8 @@ import {
   Tag,
   CheckCircle2,
   Sliders,
-  Info
+  Info,
+  Star
 } from "lucide-react";
 import { SaaSPlan } from "@/lib/services/superadmin.service";
 
@@ -325,6 +326,29 @@ export default function PlansSection() {
     }
   };
 
+  const handleTogglePopular = async (plan: SaaSPlan) => {
+    const willBePopular = !plan.isPopular;
+    setPlans(prev =>
+      prev.map(p => (p.id === plan.id ? { ...p, isPopular: willBePopular } : p))
+    );
+
+    try {
+      const res = await fetch("/api/superadmin/plans", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: plan.id, isPopular: willBePopular }),
+      });
+      const json = await res.json();
+      if (!json.ok) {
+        fetchPlans();
+        alert(json.error || "Error al actualizar estado destacado");
+      }
+    } catch (err: any) {
+      fetchPlans();
+      alert(err.message || "Error al actualizar estado destacado");
+    }
+  };
+
   const handleToggleDeprecate = async (plan: SaaSPlan) => {
     const isDeprecated = !plan.isDeprecated;
     const confirmMsg = isDeprecated 
@@ -430,13 +454,14 @@ export default function PlansSection() {
                   p.isDeprecated
                     ? "bg-stone-950/40 border-stone-800/80 opacity-60"
                     : p.isPopular
-                    ? "bg-gradient-to-b from-stone-900/90 to-stone-950 border-blue-500/60 shadow-xl shadow-blue-500/10"
+                    ? "bg-gradient-to-b from-stone-900/90 to-stone-950 border-orange-500/70 shadow-xl shadow-orange-500/15 ring-1 ring-orange-500/40"
                     : "bg-stone-900/80 border-stone-800 hover:border-stone-700"
                 }`}
               >
                 {p.isPopular && !p.isDeprecated && (
-                  <div className="absolute top-0 right-0 bg-gradient-to-r from-blue-600 to-indigo-600 text-white text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-bl-xl shadow-md">
-                    Más Popular
+                  <div className="absolute top-0 right-0 bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 text-white text-[9px] font-black uppercase tracking-widest px-3 py-1 rounded-bl-xl shadow-md flex items-center gap-1">
+                    <Star size={10} className="fill-white" />
+                    <span>Destacado Landing</span>
                   </div>
                 )}
 
@@ -598,10 +623,23 @@ export default function PlansSection() {
                 <div className="pt-4 border-t border-stone-800/80 mt-4 flex items-center justify-between gap-2">
                   <button
                     onClick={() => openEditModal(p)}
-                    className="flex-1 py-2 px-3 rounded-xl bg-stone-800 hover:bg-stone-750 text-stone-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    className="flex-1 py-2 px-2.5 rounded-xl bg-stone-800 hover:bg-stone-750 text-stone-200 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                   >
                     <Edit3 size={13} />
-                    <span>Editar Plan</span>
+                    <span>Editar</span>
+                  </button>
+
+                  <button
+                    onClick={() => handleTogglePopular(p)}
+                    className={`py-2 px-2.5 rounded-xl border text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+                      p.isPopular
+                        ? "bg-amber-500/20 border-amber-500/50 text-amber-300 hover:bg-amber-500/30 shadow-sm"
+                        : "bg-stone-800 border-stone-700 text-stone-400 hover:text-amber-400 hover:border-amber-500/40 hover:bg-stone-750"
+                    }`}
+                    title={p.isPopular ? "Quitar destacado del Landing" : "Destacar este plan en el Landing (Más Popular)"}
+                  >
+                    <Star size={13} className={p.isPopular ? "fill-amber-400 text-amber-400" : "text-stone-400"} />
+                    <span>{p.isPopular ? "Destacado" : "Destacar"}</span>
                   </button>
 
                   <button
@@ -1177,18 +1215,19 @@ export default function PlansSection() {
               {/* SECCIÓN 4: OPCIONES ADICIONALES */}
               <div className="flex items-center justify-between p-4 bg-[#13192b]/50 border border-[#202945] rounded-2xl">
                 <div>
-                  <span className="text-xs font-bold text-white block">
-                    Marcar como &quot;Más Popular&quot;
+                  <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                    <Star size={14} className={formData.isPopular ? "fill-amber-400 text-amber-400" : "text-stone-400"} />
+                    Destacar en el Landing (Recomendado / &quot;MÁS POPULAR&quot;)
                   </span>
-                  <span className="text-[11px] text-stone-400 block">
-                    Resalta visualmente este plan con un borde brillante y distintivo en la matriz comercial.
+                  <span className="text-[11px] text-stone-400 block mt-0.5">
+                    Resalta visualmente este plan en la página principal con badge superior, borde luminoso naranja y escala destacada.
                   </span>
                 </div>
                 <input
                   type="checkbox"
                   checked={formData.isPopular}
                   onChange={(e) => setFormData({ ...formData, isPopular: e.target.checked })}
-                  className="w-5 h-5 rounded text-blue-600 focus:ring-blue-500 cursor-pointer"
+                  className="w-5 h-5 rounded accent-orange-500 cursor-pointer"
                 />
               </div>
 

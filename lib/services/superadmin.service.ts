@@ -207,7 +207,7 @@ export interface AccountInspection {
 }
 
 // Catálogo base de Planes SaaS Oficiales Komi
-const DEFAULT_PLANS: SaaSPlan[] = [
+export const DEFAULT_PLANS: SaaSPlan[] = [
   {
     id: 'plan_starter',
     name: 'Starter / Emprendedor',
@@ -1927,21 +1927,25 @@ class SuperAdminService {
       'superadmin:plans',
       async () => {
         const plans = await this.getSetting<SaaSPlan[]>('komi_saas_plans', DEFAULT_PLANS);
-        // Si los planes existentes son de la versión antigua (precios 49/99/199 o contienen plan_free), actualizar a DEFAULT_PLANS
-        if (plans && Array.isArray(plans) && (plans.some(p => p.priceMonthly === 49 || p.priceMonthly === 99 || p.id === 'plan_free' || p.priceMonthly === 0))) {
-          await this.saveSetting('komi_saas_plans', DEFAULT_PLANS);
+        // Deprecar/limpiar solo si contiene el antiguo plan_free
+        if (plans && Array.isArray(plans) && plans.some(p => p.id === 'plan_free')) {
+          const cleaned = plans.filter(p => p.id !== 'plan_free');
+          const finalPlans = cleaned.length > 0 ? cleaned : DEFAULT_PLANS;
+          await this.saveSetting('komi_saas_plans', finalPlans);
           memoryCache.invalidate('superadmin:*');
-          return DEFAULT_PLANS;
+          memoryCache.invalidate('public:plans');
+          return finalPlans;
         }
-        return plans;
+        return plans && Array.isArray(plans) && plans.length > 0 ? plans : DEFAULT_PLANS;
       },
-      600 // 600 segundos (10 min) de cache
+      30 // 30 segundos de cache para sincronización rápida
     );
   }
 
   async resetPlansToDefault(): Promise<SaaSPlan[]> {
     await this.saveSetting('komi_saas_plans', DEFAULT_PLANS);
     memoryCache.invalidate('superadmin:*');
+    memoryCache.invalidate('public:plans');
     return DEFAULT_PLANS;
   }
 
@@ -1954,6 +1958,7 @@ class SuperAdminService {
     plans.push(newPlan);
     await this.saveSetting('komi_saas_plans', plans);
     memoryCache.invalidate('superadmin:*');
+    memoryCache.invalidate('public:plans');
     return newPlan;
   }
 
@@ -1965,6 +1970,7 @@ class SuperAdminService {
     plans[idx] = { ...plans[idx], ...data };
     await this.saveSetting('komi_saas_plans', plans);
     memoryCache.invalidate('superadmin:*');
+    memoryCache.invalidate('public:plans');
     return plans[idx];
   }
 
@@ -1976,6 +1982,7 @@ class SuperAdminService {
     plan.isDeprecated = isDeprecated;
     await this.saveSetting('komi_saas_plans', plans);
     memoryCache.invalidate('superadmin:*');
+    memoryCache.invalidate('public:plans');
     return plan;
   }
 
