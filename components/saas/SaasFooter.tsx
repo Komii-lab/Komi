@@ -114,7 +114,7 @@ export default function SaasFooter() {
               </li>
               <li>
                 <Link href="/register" className="hover:text-white transition-colors">
-                  Prueba Gratis (14 días)
+                  Crear Cuenta
                 </Link>
               </li>
             </ul>

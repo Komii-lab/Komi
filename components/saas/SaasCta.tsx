@@ -23,7 +23,7 @@ export default function SaasCta() {
             </h2>
 
             <p className="text-base sm:text-lg text-white/90 max-w-2xl mx-auto leading-relaxed">
-              Configura tu menú digital, mesas y equipo en menos de 5 minutos. Prueba la plataforma gratis durante 14 días sin compromiso ni tarjeta.
+              Configura tu menú digital, mesas y equipo en menos de 5 minutos. Empieza a operar hoy mismo sin contratos forzosos ni comisiones por ventas.
             </p>
 
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
@@ -31,7 +31,7 @@ export default function SaasCta() {
                 href="/register"
                 className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-neutral-950 hover:bg-neutral-900 text-white font-bold text-base shadow-xl transition-all hover:scale-[1.02] active:scale-[0.98]"
               >
-                <span>Crear mi Negocio Gratis con Komi</span>
+                <span>Comenzar Ahora con Komi</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
 

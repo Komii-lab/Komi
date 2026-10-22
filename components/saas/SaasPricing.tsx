@@ -62,7 +62,7 @@ export default function SaasPricing() {
           </h2>
 
           <p className="text-sm sm:text-base text-neutral-400 max-w-2xl mx-auto leading-relaxed">
-            Comienza hoy con 14 días de prueba gratis. Sin contratos forzosos, con migración asistida y sin cobro de comisiones por tus pedidos.
+            Planes accesibles diseñados para restaurantes peruanos. Sin contratos forzosos, con migración asistida y sin cobro de comisiones por tus pedidos.
           </p>
 
           {/* Selector de Facturación Mensual / Anual */}
@@ -226,7 +226,7 @@ export default function SaasPricing() {
                 href={starterHref}
                 className="w-full flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl font-bold text-sm bg-neutral-800 hover:bg-neutral-700 text-neutral-200 hover:text-white transition-all shadow-md active:scale-[0.98]"
               >
-                <span>Empezar Prueba de 14 Días</span>
+                <span>Elegir Plan Starter</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
@@ -344,7 +344,7 @@ export default function SaasPricing() {
                 href="/register?plan=pro"
                 className="w-full flex items-center justify-center gap-2 px-6 py-4 rounded-xl font-bold text-sm bg-gradient-to-r from-orange-600 via-orange-500 to-amber-500 hover:from-orange-500 hover:to-amber-400 text-white shadow-xl shadow-orange-600/30 transition-all hover:scale-[1.02] active:scale-[0.98]"
               >
-                <span>Comenzar Prueba Gratis</span>
+                <span>Elegir Plan Pro</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
             </div>
@@ -454,8 +454,8 @@ export default function SaasPricing() {
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 sm:gap-6 text-center">
             <div className="flex flex-col items-center p-3 rounded-2xl bg-neutral-900/40 border border-neutral-800/60">
               <ShieldCheck className="w-6 h-6 text-emerald-400 mb-1.5" />
-              <span className="text-xs font-bold text-white">14 Días Gratis</span>
-              <span className="text-[11px] text-neutral-400 mt-0.5">Sin ingresar tarjeta de crédito</span>
+              <span className="text-xs font-bold text-white">Activación Inmediata</span>
+              <span className="text-[11px] text-neutral-400 mt-0.5">Tu restaurante listo en minutos</span>
             </div>
 
             <div className="flex flex-col items-center p-3 rounded-2xl bg-neutral-900/40 border border-neutral-800/60">

@@ -100,10 +100,10 @@ export default function SaasComparison() {
               </div>
               <div className="text-left">
                 <p className="text-xs sm:text-sm font-bold text-white">
-                  14 días de prueba gratis completa
+                  Activación Inmediata y Soporte Asistido
                 </p>
                 <p className="text-xs text-neutral-400">
-                  Configúralo en 15 minutos en tu propio celular sin ingresar tarjeta.
+                  Configúralo en 15 minutos en tu propio celular y empieza a vender hoy mismo.
                 </p>
               </div>
             </div>
@@ -112,7 +112,7 @@ export default function SaasComparison() {
               href="/register"
               className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-semibold text-xs transition-all whitespace-nowrap flex items-center gap-1.5 shrink-0"
             >
-              <span>Empezar Gratis</span>
+              <span>Comenzar Ahora</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
