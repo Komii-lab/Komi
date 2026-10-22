@@ -373,20 +373,58 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
   const [orderNotes, setOrderNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [completedOrder, setCompletedOrder] = useState<{ id: string; total: number } | null>(null);
+  const [showDistrictsModal, setShowDistrictsModal] = useState(false);
 
-  // Ubicación de delivery y cobertura
-  const effectiveDeliveryLocation = useMemo(() => {
+  // Lista normalizada de todos los distritos permitidos
+  const allAllowedDistricts = useMemo(() => {
     if (storeConfig.allowedDistricts && Array.isArray(storeConfig.allowedDistricts) && storeConfig.allowedDistricts.length > 0) {
-      return storeConfig.allowedDistricts.join(", ");
+      return storeConfig.allowedDistricts;
     }
+    const customZone = storeConfig.deliveryZones?.trim();
+    if (customZone && customZone.split(',').length > 3) {
+      return customZone.split(',').map((s) => s.trim()).filter(Boolean);
+    }
+    return [];
+  }, [storeConfig]);
+
+  // Ubicación de delivery y titular compacto de cobertura
+  const effectiveDeliveryLocation = useMemo(() => {
+    const customZone = storeConfig.deliveryZones?.trim();
+    const isCustomZoneDump = customZone && customZone.split(',').length > 3;
+
+    // 1. Si el dueño configuró un titular breve y limpio (ej: "Todo Lima Metropolitana (39 distritos)" o "Lima y alrededores")
+    if (customZone && !isCustomZoneDump && customZone.length <= 55) {
+      return customZone;
+    }
+
+    // 2. Si hay lista de distritos en allowedDistricts
+    const districts = allAllowedDistricts;
+    if (districts.length > 0) {
+      if (districts.length === 1) return districts[0];
+      if (districts.length <= 3) return districts.join(', ');
+      if (districts.length >= 15) {
+        return `Todo ${storeConfig.province || 'Lima Metropolitana'} (${districts.length} distritos)`;
+      }
+      return `${districts.slice(0, 3).join(', ')} y ${districts.length - 3} distritos más`;
+    }
+
+    // 3. Si deliveryZones era un dump de distritos concatenados por coma
+    if (customZone && isCustomZoneDump) {
+      const parts = customZone.split(',').map((s) => s.trim()).filter(Boolean);
+      if (parts.length >= 15) {
+        return `Todo ${storeConfig.province || 'Lima Metropolitana'} (${parts.length} distritos)`;
+      }
+      return `${parts.slice(0, 3).join(', ')} y ${parts.length - 3} distritos más`;
+    }
+
     return (
-      storeConfig.deliveryZones?.trim() ||
+      customZone ||
       storeConfig.allowedDeliveryLocation?.trim() ||
       (storeConfig.district && storeConfig.province
         ? `${storeConfig.district}, ${storeConfig.province}`
-        : "San Andrés, Pisco y alrededores")
+        : 'San Andrés, Pisco y alrededores')
     );
-  }, [storeConfig]);
+  }, [storeConfig, allAllowedDistricts]);
 
   const [selectedProvince, setSelectedProvince] = useState(storeConfig.province || "Pisco");
   const [selectedDistrict, setSelectedDistrict] = useState(storeConfig.district || "San Andrés");
@@ -941,11 +979,20 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       </header>
 
       {/* Banner de Aviso de Cobertura de Delivery */}
-      <div className="bg-gradient-to-r from-amber-950/40 via-amber-900/20 to-amber-950/40 border-b border-amber-500/30 px-4 py-2.5 text-center text-xs text-amber-300 flex items-center justify-center gap-2 shadow-xs">
+      <div className="bg-gradient-to-r from-amber-950/40 via-amber-900/20 to-amber-950/40 border-b border-amber-500/30 px-4 py-2 text-center text-xs text-amber-300 flex items-center justify-center gap-2 flex-wrap shadow-xs">
         <MapPin size={15} className="text-amber-400 shrink-0" />
         <span className="font-medium">
           Ubicación de delivery únicamente a todo <strong className="text-white underline decoration-amber-500/60 underline-offset-2">{effectiveDeliveryLocation}</strong>
         </span>
+        {allAllowedDistricts.length > 3 && (
+          <button
+            type="button"
+            onClick={() => setShowDistrictsModal(true)}
+            className="text-[11px] font-bold text-amber-400 hover:text-white bg-amber-500/15 hover:bg-amber-500/30 px-2 py-0.5 rounded-lg border border-amber-500/30 cursor-pointer transition-colors"
+          >
+            Ver distritos ({allAllowedDistricts.length})
+          </button>
+        )}
         <span className="text-[11px] text-stone-400 hidden md:inline">• El monto de envío puede variar según la distancia</span>
       </div>
 
@@ -1023,10 +1070,22 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                   Delivery S/ {(Number(storeConfig.deliveryCost) || 0).toFixed(2)}
                 </span>
 
-                <span className="inline-flex items-center gap-1.5 bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 rounded-xl text-xs text-amber-300 font-bold">
-                  <MapPin size={13} className="text-amber-400" />
-                  <span>Envíos a: {effectiveDeliveryLocation}</span>
-                </span>
+                <button
+                  type="button"
+                  onClick={() => allAllowedDistricts.length > 3 && setShowDistrictsModal(true)}
+                  className={`inline-flex items-center gap-1.5 bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 rounded-xl text-xs text-amber-300 font-bold ${
+                    allAllowedDistricts.length > 3 ? "cursor-pointer hover:bg-amber-500/25 transition-colors" : ""
+                  }`}
+                  title={allAllowedDistricts.length > 3 ? "Clic para ver todos los distritos cubiertos" : undefined}
+                >
+                  <MapPin size={13} className="text-amber-400 shrink-0" />
+                  <span className="truncate max-w-[280px] sm:max-w-[420px]">Envíos a: {effectiveDeliveryLocation}</span>
+                  {allAllowedDistricts.length > 3 && (
+                    <span className="text-[10px] text-amber-400/90 font-semibold underline underline-offset-2 ml-0.5 shrink-0">
+                      (Ver todos)
+                    </span>
+                  )}
+                </button>
 
                 <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs">
                   <Clock size={13} className="text-stone-400" />
@@ -1360,6 +1419,78 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE COBERTURA COMPLETA DE DISTRITOS */}
+      {showDistrictsModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-150"
+          onClick={() => setShowDistrictsModal(false)}
+        >
+          <div
+            className="w-full max-w-lg bg-stone-900 border border-stone-800 rounded-3xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh] animate-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="p-4 sm:p-5 border-b border-stone-800 flex items-center justify-between bg-stone-950/80">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                  <MapPin size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm sm:text-base font-bold text-white">
+                    Cobertura de Delivery
+                  </h3>
+                  <p className="text-[11px] text-stone-400">
+                    {allAllowedDistricts.length} distritos habilitados para envíos a domicilio
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDistrictsModal(false)}
+                className="w-8 h-8 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-300 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Content: List of districts */}
+            <div className="p-4 sm:p-5 overflow-y-auto space-y-3">
+              <p className="text-xs text-stone-300">
+                Hacemos envíos directos a las siguientes zonas y distritos de <strong className="text-amber-400">{storeConfig.province || "la ciudad"}</strong>:
+              </p>
+              <div className="flex flex-wrap gap-1.5 max-h-[50vh] overflow-y-auto pr-1">
+                {allAllowedDistricts.map((d) => (
+                  <span
+                    key={d}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-stone-950 text-stone-200 border border-stone-800 text-xs font-medium"
+                  >
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                    {d}
+                  </span>
+                ))}
+              </div>
+              <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-[11px] text-amber-300 flex items-start gap-2">
+                <Info size={14} className="shrink-0 mt-0.5 text-amber-400" />
+                <span>
+                  El costo final de delivery se calcula según la distancia exacta y se coordinará al confirmar tu pedido por WhatsApp.
+                </span>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="p-3.5 border-t border-stone-800 bg-stone-950/80 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setShowDistrictsModal(false)}
+                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs transition-colors cursor-pointer"
+              >
+                Cerrar
+              </button>
             </div>
           </div>
         </div>
@@ -1762,10 +1893,19 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                   <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-2.5">
                     <MapPin className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                     <div className="text-xs">
-                      <span className="font-bold text-amber-300">Ubicación de delivery únicamente a todo:</span>{" "}
+                      <span className="font-bold text-amber-300">Ubicación de delivery únicamente a:</span>{" "}
                       <span className="text-white font-bold">{effectiveDeliveryLocation}</span>
+                      {allAllowedDistricts.length > 3 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowDistrictsModal(true)}
+                          className="ml-1.5 text-[11px] text-amber-400 font-bold underline hover:text-white cursor-pointer"
+                        >
+                          (Ver los {allAllowedDistricts.length} distritos)
+                        </button>
+                      )}
                       <p className="text-[10px] text-amber-400/80 mt-0.5">
-                        * Cobertura exclusiva en las zonas permitidas por el restaurante. El costo de delivery puede variar según la distancia.
+                        * Cobertura exclusiva en las zonas permitidas por el restaurante. El costo de delivery se confirma por WhatsApp.
                       </p>
                     </div>
                   </div>

@@ -1265,7 +1265,11 @@ export default function BusinessSettingsPage() {
                       type="button"
                       onClick={() => {
                         setAllowedDistricts([...availableDistricts]);
-                        setDeliveryZones(availableDistricts.join(", "));
+                        setDeliveryZones(
+                          availableDistricts.length >= 10
+                            ? `Todo ${province || "la ciudad"} (${availableDistricts.length} distritos)`
+                            : availableDistricts.join(", ")
+                        );
                       }}
                       className="px-2.5 py-1 text-[11px] font-semibold text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 rounded-lg transition-colors cursor-pointer"
                     >
@@ -1311,7 +1315,13 @@ export default function BusinessSettingsPage() {
                             next = [...allowedDistricts, dName];
                           }
                           setAllowedDistricts(next);
-                          setDeliveryZones(next.join(", "));
+                          if (next.length === availableDistricts.length && next.length >= 10) {
+                            setDeliveryZones(`Todo ${province || "la ciudad"} (${next.length} distritos)`);
+                          } else if (next.length > 3) {
+                            setDeliveryZones(`${next.slice(0, 3).join(", ")} y ${next.length - 3} distritos más`);
+                          } else {
+                            setDeliveryZones(next.join(", "));
+                          }
                         }}
                         className={`px-3 py-2.5 rounded-xl border text-left text-xs transition-all flex items-center justify-between gap-2 cursor-pointer ${
                           isChecked
@@ -1335,26 +1345,41 @@ export default function BusinessSettingsPage() {
                 </div>
 
                 {/* Resumen y Personalización */}
-                <div className="pt-2 space-y-1.5">
+                <div className="pt-2 space-y-2">
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-stone-400">
+                    <span className="text-stone-400 font-medium">
                       Distritos seleccionados ({allowedDistricts.length} de {availableDistricts.length}):
                     </span>
-                    {allowedDistricts.length === 0 && (
+                    {allowedDistricts.length === 0 ? (
                       <span className="text-amber-400 font-medium">⚠️ No has marcado distritos (debes elegir al menos uno)</span>
+                    ) : (
+                      <span className="text-emerald-400 font-medium">{allowedDistricts.length} activos</span>
                     )}
                   </div>
-                  <input
-                    type="text"
-                    value={deliveryZones}
-                    onChange={(e) => setDeliveryZones(e.target.value)}
-                    placeholder="Ej. San Andrés, Pisco Centro, Paracas..."
-                    className="w-full px-3.5 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs placeholder-stone-600 focus:outline-none focus:border-amber-500"
-                  />
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-stone-300 mb-1">
+                      Titular comercial de cobertura (lo que verá el cliente en tienda online):
+                    </label>
+                    <input
+                      type="text"
+                      value={deliveryZones}
+                      onChange={(e) => setDeliveryZones(e.target.value)}
+                      placeholder="Ej. Todo Lima Metropolitana (39 distritos)"
+                      className="w-full px-3.5 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs placeholder-stone-600 focus:outline-none focus:border-amber-500"
+                    />
+                    <p className="text-[10px] text-stone-500 mt-1">
+                      💡 Puedes personalizar este titular o dejarlo automático. Los clientes siempre podrán ver y elegir entre los {allowedDistricts.length} distritos marcados al hacer su pedido.
+                    </p>
+                  </div>
+
                   <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-[11px] flex items-center gap-2">
                     <Info size={14} className="shrink-0 text-amber-400" />
-                    <span>
-                      En la tienda online se anunciará: <strong className="text-white">"Ubicación de delivery únicamente a todo {deliveryZones || allowedDistricts.join(", ") || `${district}, ${province}`}"</strong>
+                    <span className="truncate">
+                      En la tienda online se anunciará:{" "}
+                      <strong className="text-white">
+                        "Ubicación de delivery únicamente a todo {deliveryZones.trim() || (allowedDistricts.length > 3 ? `Todo ${province || 'la ciudad'} (${allowedDistricts.length} distritos)` : allowedDistricts.join(', ')) || `${district}, ${province}`}"
+                      </strong>
                     </span>
                   </div>
                 </div>
