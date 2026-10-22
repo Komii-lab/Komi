@@ -20,6 +20,7 @@ import {
   Layers,
 } from "lucide-react";
 import { PresetBanner, DEFAULT_SYSTEM_BANNERS } from "@/app/api/superadmin/preset-banners/route";
+import { uploadMediaFile } from "@/lib/image-compression";
 
 export default function PresetBannersSection() {
   const [banners, setBanners] = useState<PresetBanner[]>([]);
@@ -95,22 +96,13 @@ export default function PresetBannersSection() {
     setIsUploading(true);
     setFormError(null);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/admin/media/upload", {
-        method: "POST",
-        body: fd,
-      });
-      const json = await res.json();
-      if (json.url) {
-        setFormUrl(json.url);
-      } else {
-        throw new Error(json.error || "No se pudo subir la imagen.");
-      }
+      const url = await uploadMediaFile(file, { maxWidth: 1920, maxHeight: 1080, quality: 0.85 });
+      setFormUrl(url);
     } catch (err: any) {
       setFormError(err.message || "Error al subir la imagen.");
     } finally {
       setIsUploading(false);
+      e.target.value = "";
     }
   };
 

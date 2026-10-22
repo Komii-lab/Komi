@@ -2,6 +2,7 @@
 import { useState, useRef } from "react";
 import { Upload, Link, Clipboard, X, Loader2, FileVideo, ImageIcon } from "lucide-react";
 import Image from "next/image";
+import { uploadMediaFile } from "@/lib/image-compression";
 
 interface ImagePickerProps {
   value: string;
@@ -30,12 +31,11 @@ export default function ImagePicker({ value, onChange, label, compact }: ImagePi
     setUploading(true);
     setImgError(false);
     try {
-      const fd = new FormData();
-      fd.append('file', file);
-      const res = await fetch('/api/admin/media/upload', { method: 'POST', body: fd });
-      const json = await res.json();
-      if (json.url) onChange(json.url);
-    } catch {} finally {
+      const url = await uploadMediaFile(file);
+      if (url) onChange(url);
+    } catch (err: any) {
+      alert(err.message || 'Error al subir la imagen');
+    } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
@@ -49,15 +49,15 @@ export default function ImagePicker({ value, onChange, label, compact }: ImagePi
         const imageType = item.types.find(t => t.startsWith('image/'));
         if (imageType) {
           const blob = await item.getType(imageType);
-          const fd = new FormData();
-          fd.append('file', blob, `pasted.${imageType.split('/')[1] || 'png'}`);
-          const res = await fetch('/api/admin/media/upload', { method: 'POST', body: fd });
-          const json = await res.json();
-          if (json.url) onChange(json.url);
+          const file = new File([blob], `pasted.${imageType.split('/')[1] || 'png'}`, { type: imageType });
+          const url = await uploadMediaFile(file);
+          if (url) onChange(url);
           break;
         }
       }
-    } catch {} finally {
+    } catch (err: any) {
+      alert(err.message || 'Error al pegar la imagen');
+    } finally {
       setPasting(false);
     }
   }
@@ -71,11 +71,9 @@ export default function ImagePicker({ value, onChange, label, compact }: ImagePi
         const file = item.getAsFile();
         if (file) {
           setUploading(true);
-          const fd = new FormData();
-          fd.append('file', file);
-          fetch('/api/admin/media/upload', { method: 'POST', body: fd })
-            .then(r => r.json())
-            .then(json => { if (json.url) onChange(json.url); })
+          uploadMediaFile(file)
+            .then(url => { if (url) onChange(url); })
+            .catch(err => { alert(err.message || 'Error al subir la imagen'); })
             .finally(() => setUploading(false));
         }
         break;

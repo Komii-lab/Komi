@@ -45,6 +45,7 @@ import {
   ExportProgress,
 } from "@/lib/export/catalog-exporter";
 import { komiAlert, komiConfirm } from "@/lib/stores/dialog";
+import { uploadMediaFile } from "@/lib/image-compression";
 
 interface Category {
   id: string;
@@ -460,42 +461,19 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (file.size > 10 * 1024 * 1024) {
-      await komiAlert({
-        title: "Archivo muy pesado",
-        message: "La imagen no debe superar los 10MB para garantizar tiempos de carga rápidos en la carta digital.",
-        type: "warning",
-        badge: "TAMAÑO DE IMAGEN",
-      });
-      return;
-    }
-
     setUploadingImage(true);
     setImageError(false);
 
     try {
-      const uploadFormData = new FormData();
-      uploadFormData.append("file", file);
-
-      const res = await fetch("/api/admin/media/upload", {
-        method: "POST",
-        body: uploadFormData,
-      });
-
-      const json = await res.json();
-      if (res.ok && json.url) {
-        setFormData((prev) => ({ ...prev, image: json.url }));
-      } else {
-        throw new Error(json.error || "Error al subir la imagen al servidor");
-      }
+      const url = await uploadMediaFile(file, { maxWidth: 1600, maxHeight: 1600, quality: 0.85 });
+      setFormData((prev) => ({ ...prev, image: url }));
     } catch (err: any) {
-      console.warn("Upload al servidor falló, usando fallback local:", err);
-      const reader = new FileReader();
-      reader.onload = (uploadEvent) => {
-        const base64 = uploadEvent.target?.result as string;
-        setFormData((prev) => ({ ...prev, image: base64 }));
-      };
-      reader.readAsDataURL(file);
+      console.warn("Upload al servidor falló:", err);
+      await komiAlert({
+        title: "Error al subir imagen",
+        message: err.message || "No se pudo subir la imagen. Intenta con otra imagen o de menor resolución.",
+        type: "danger",
+      });
     } finally {
       setUploadingImage(false);
       e.target.value = "";

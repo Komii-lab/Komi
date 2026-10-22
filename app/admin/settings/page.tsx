@@ -40,6 +40,7 @@ import {
 } from "lucide-react";
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
 import { useAuthStore } from "@/lib/stores/auth";
+import { uploadMediaFile } from "@/lib/image-compression";
 import {
   PaymentMethodConfig,
   PaymentGlobalSettings,
@@ -620,16 +621,11 @@ export default function BusinessSettingsPage() {
     if (!file) return;
     setIsUploadingTicketLogo(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/admin/media/upload", { method: "POST", body: fd });
-      const json = await res.json();
-      if (json.url) {
-        setTicketLogoUrl(json.url);
-      }
-    } catch (err) {
+      const url = await uploadMediaFile(file, { maxWidth: 600, maxHeight: 600 });
+      setTicketLogoUrl(url);
+    } catch (err: any) {
       console.error("Error subiendo logo de ticket:", err);
-      alert("Error al subir el logo para el ticket");
+      alert(err.message || "Error al subir el logo para el ticket");
     } finally {
       setIsUploadingTicketLogo(false);
       if (ticketLogoInputRef.current) ticketLogoInputRef.current.value = "";
@@ -642,16 +638,11 @@ export default function BusinessSettingsPage() {
     if (!file) return;
     setIsUploadingLogo(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/admin/media/upload", { method: "POST", body: fd });
-      const json = await res.json();
-      if (json.url) {
-        setLogoUrl(json.url);
-      }
-    } catch (err) {
+      const url = await uploadMediaFile(file, { maxWidth: 800, maxHeight: 800 });
+      setLogoUrl(url);
+    } catch (err: any) {
       console.error("Error subiendo logo:", err);
-      alert("Error al subir el logo");
+      alert(err.message || "Error al subir el logo");
     } finally {
       setIsUploadingLogo(false);
       if (logoInputRef.current) logoInputRef.current.value = "";
@@ -664,16 +655,11 @@ export default function BusinessSettingsPage() {
     if (!file) return;
     setIsUploadingBanner(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/admin/media/upload", { method: "POST", body: fd });
-      const json = await res.json();
-      if (json.url) {
-        setBannerUrl(json.url);
-      }
-    } catch (err) {
+      const url = await uploadMediaFile(file, { maxWidth: 1920, maxHeight: 1080 });
+      setBannerUrl(url);
+    } catch (err: any) {
       console.error("Error subiendo banner:", err);
-      alert("Error al subir la portada");
+      alert(err.message || "Error al subir la portada");
     } finally {
       setIsUploadingBanner(false);
       if (bannerInputRef.current) bannerInputRef.current.value = "";
@@ -958,16 +944,11 @@ export default function BusinessSettingsPage() {
     const file = e.target.files?.[0];
     if (!file || !activeUploadingMethodId) return;
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/admin/media/upload", { method: "POST", body: fd });
-      const json = await res.json();
-      if (json.url) {
-        updatePaymentMethod(activeUploadingMethodId, { qrUrl: json.url });
-      }
-    } catch (err) {
+      const url = await uploadMediaFile(file, { maxWidth: 1000, maxHeight: 1000 });
+      updatePaymentMethod(activeUploadingMethodId, { qrUrl: url });
+    } catch (err: any) {
       console.error("Error subiendo imagen QR:", err);
-      alert("Error al subir el código QR");
+      alert(err.message || "Error al subir el código QR");
     } finally {
       if (qrInputRef.current) qrInputRef.current.value = "";
       setActiveUploadingMethodId(null);

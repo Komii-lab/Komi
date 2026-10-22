@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth";
 import { PresetBanner, DEFAULT_SYSTEM_BANNERS } from "@/app/api/superadmin/preset-banners/route";
+import { uploadMediaFile } from "@/lib/image-compression";
 
 function StoreSettingsContent() {
   const { user } = useAuthStore();
@@ -253,16 +254,11 @@ function StoreSettingsContent() {
     if (!file) return;
     setIsUploadingLogo(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/admin/media/upload", { method: "POST", body: fd });
-      const json = await res.json();
-      if (json.url) {
-        setLogoUrl(json.url);
-      }
-    } catch (err) {
+      const url = await uploadMediaFile(file, { maxWidth: 800, maxHeight: 800 });
+      setLogoUrl(url);
+    } catch (err: any) {
       console.error("Error subiendo logo:", err);
-      alert("Error al subir el logo");
+      alert(err.message || "Error al subir el logo");
     } finally {
       setIsUploadingLogo(false);
       if (logoInputRef.current) logoInputRef.current.value = "";
@@ -274,16 +270,11 @@ function StoreSettingsContent() {
     if (!file) return;
     setIsUploadingBanner(true);
     try {
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/admin/media/upload", { method: "POST", body: fd });
-      const json = await res.json();
-      if (json.url) {
-        setBannerUrl(json.url);
-      }
-    } catch (err) {
+      const url = await uploadMediaFile(file, { maxWidth: 1920, maxHeight: 1080 });
+      setBannerUrl(url);
+    } catch (err: any) {
       console.error("Error subiendo banner:", err);
-      alert("Error al subir la portada");
+      alert(err.message || "Error al subir la portada");
     } finally {
       setIsUploadingBanner(false);
       if (bannerInputRef.current) bannerInputRef.current.value = "";
