@@ -197,7 +197,7 @@ export default function SaasHeader() {
               className="flex items-center gap-1.5 px-3.5 lg:px-5 py-2 text-xs lg:text-sm font-semibold text-white bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 rounded-lg shadow-lg shadow-orange-600/30 hover:shadow-orange-600/50 transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
               <UtensilsCrossed className="w-4 h-4 shrink-0" />
-              <span className="whitespace-nowrap">Probar Gratis 14 Días</span>
+              <span className="whitespace-nowrap">Registrarse</span>
               <ArrowRight className="w-3.5 h-3.5 hidden lg:inline-block" />
             </Link>
           </div>
@@ -335,7 +335,7 @@ export default function SaasHeader() {
                 className="flex items-center justify-center gap-2 py-2.5 px-3 min-h-[48px] rounded-lg bg-gradient-to-r from-orange-600 to-amber-600 text-sm font-semibold text-white shadow-lg"
               >
                 <UtensilsCrossed className="w-4 h-4" />
-                <span>Probar Gratis</span>
+                <span>Registrarse</span>
               </Link>
             </div>
           </div>

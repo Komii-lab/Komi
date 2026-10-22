@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { 
   Smartphone, 
   ChefHat, 
@@ -144,14 +145,16 @@ export default function SaasHero() {
 
             {/* Botones de acción CTA */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3.5 pt-2">
-              <Link
-                href="/register"
+              <a
+                href="https://wa.me/51983495868?text=Hola,%20deseo%20pedir%20una%20demo%20por%20WhatsApp%20de%20Komi%20para%20mi%20restaurante"
+                target="_blank"
+                rel="noopener noreferrer"
                 className="flex items-center justify-center gap-3 bg-gradient-to-r from-orange-500 to-amber-600 hover:brightness-110 shadow-lg shadow-orange-500/25 rounded-xl px-6 py-3.5 font-medium text-white transition-all hover:scale-[1.01] active:scale-[0.99]"
               >
-                <UtensilsCrossed className="w-5 h-5 text-amber-200" />
-                <span>Probar Gratis 14 Días</span>
+                <Image src="/Wspicono.png" alt="WhatsApp" width={20} height={20} className="w-5 h-5 object-contain shrink-0" />
+                <span>Pedir demo por WhatsApp</span>
                 <ArrowRight className="w-4 h-4" />
-              </Link>
+              </a>
 
               <a
                 href="#precios"
@@ -166,7 +169,7 @@ export default function SaasHero() {
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-neutral-400 pt-1 pb-4 lg:pb-0">
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
-                14 días de prueba gratis
+                Asesoría y demo guiada
               </span>
               <span className="flex items-center gap-1.5">
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
@@ -335,8 +338,8 @@ export default function SaasHero() {
             <p className="text-xs text-neutral-400 mt-1">En cualquier celular o tablet</p>
           </div>
           <div>
-            <p className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">14 Días</p>
-            <p className="text-xs text-neutral-400 mt-1">Prueba gratis sin tarjeta</p>
+            <p className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Asesoría</p>
+            <p className="text-xs text-neutral-400 mt-1">Inducción y guía del sistema</p>
           </div>
         </div>
 

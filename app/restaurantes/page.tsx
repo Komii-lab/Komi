@@ -228,13 +228,15 @@ export default async function RestaurantesPage() {
             </p>
           </div>
 
-          <Link
-            href="/register"
+          <a
+            href="https://wa.me/51983495868?text=Hola,%20deseo%20pedir%20una%20demo%20por%20WhatsApp%20de%20Komi%20para%20mi%20restaurante"
+            target="_blank"
+            rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-orange-600 to-amber-600 hover:brightness-110 text-white font-semibold text-sm px-6 py-3.5 rounded-xl transition-all shadow-lg shadow-orange-600/20 whitespace-nowrap shrink-0"
           >
-            <UtensilsCrossed className="w-4 h-4" />
-            <span>Probar Gratis 14 Días</span>
-          </Link>
+            <Image src="/Wspicono.png" alt="WhatsApp" width={18} height={18} className="w-4 h-4 object-contain shrink-0" />
+            <span>Pedir demo por WhatsApp</span>
+          </a>
         </div>
       </section>
     </div>
