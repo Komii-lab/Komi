@@ -7,12 +7,18 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const menuType = searchParams.get('menu_type') || 'all';
+    const forceRefresh = searchParams.get('refresh') === 'true' || searchParams.has('_t');
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
 
+    const cacheKey = `categories:${tenant.slug || tenantId}:${menuType}`;
+    if (forceRefresh) {
+      memoryCache.invalidate('categories:*');
+    }
+
     const enriched = await memoryCache.getOrSet(
-      `categories:${tenant.slug || tenantId}:${menuType}`,
+      cacheKey,
       async () => {
         const supabase = createAdminClient();
         let query = supabase
@@ -72,7 +78,7 @@ export async function GET(req: Request) {
       { data: enriched },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=600',
+          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
         },
       }
     );

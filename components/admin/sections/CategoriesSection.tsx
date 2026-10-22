@@ -200,16 +200,15 @@ export default function AdminCategories() {
     if (swapIdx < 0 || swapIdx >= newOrder.length) return;
     [newOrder[idx], newOrder[swapIdx]] = [newOrder[swapIdx], newOrder[idx]];
     setCategories(newOrder);
-    await Promise.all([
-      fetch(`/api/admin/categories/${id}${tenantQs}`, {
-        method: "PUT", headers: { "Content-Type": "application/json", ...tenantHeaders },
-        body: JSON.stringify({ display_order: swapIdx }),
-      }),
-      fetch(`/api/admin/categories/${newOrder[idx].id}${tenantQs}`, {
-        method: "PUT", headers: { "Content-Type": "application/json", ...tenantHeaders },
-        body: JSON.stringify({ display_order: idx }),
-      }),
-    ]);
+    await Promise.all(
+      newOrder.map((cat, orderIndex) =>
+        fetch(`/api/admin/categories/${cat.id}${tenantQs}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", ...tenantHeaders },
+          body: JSON.stringify({ display_order: orderIndex }),
+        })
+      )
+    );
     await fetchCategories();
   }
 

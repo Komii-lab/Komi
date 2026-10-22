@@ -278,7 +278,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       setCategoriesMap(map);
     };
 
-    fetch(`/api/categories?slug=${encodeURIComponent(slug)}`)
+    fetch(`/api/categories?slug=${encodeURIComponent(slug)}&_t=${Date.now()}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((res) => {
         if (res?.data && Array.isArray(res.data)) {
