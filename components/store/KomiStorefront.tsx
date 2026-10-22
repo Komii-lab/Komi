@@ -2269,11 +2269,6 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             <h4 className="text-xs sm:text-sm font-bold text-white line-clamp-2 mt-0.5 leading-snug">
               {product.title}
             </h4>
-            {product.description && (
-              <p className="text-[11px] text-stone-400 line-clamp-2 mt-1 leading-tight hidden sm:block">
-                {product.description}
-              </p>
-            )}
           </div>
 
           <div className="mt-3 pt-2 border-t border-stone-800/80 flex items-center justify-between gap-1.5">
