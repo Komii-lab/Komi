@@ -250,7 +250,10 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     };
   }, [loadStoreSettings, slug]);
 
-  // Carga de categorías para configuración de cobro de táperes (+S/ 1.00) y KDS
+  // Carga de categorías para configuración de orden, táperes (+S/ 1.00) y KDS
+  const [storeCategories, setStoreCategories] = useState<
+    Array<{ id: string; name: string; slug: string; display_order?: number }>
+  >([]);
   const [categoriesMap, setCategoriesMap] = useState<
     Record<string, { charges_taper: boolean; send_to_kitchen: boolean; name?: string; slug?: string }>
   >({});
@@ -279,6 +282,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       .then((r) => r.json())
       .then((res) => {
         if (res?.data && Array.isArray(res.data)) {
+          setStoreCategories(res.data);
           parseCatData(res.data);
         }
       })
@@ -493,18 +497,39 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       .reduce((acc, curr) => acc + curr.quantity, 0);
   }, [cartItems, availableAddons]);
 
-  // Extracción de categorías ordenadas (de último al primero / orden invertido)
+  // Extracción de categorías ordenadas según la configuración del menú / administración
   const categories = useMemo(() => {
-    const list: string[] = [];
+    // 1. Identificar las categorías reales presentes en los productos
+    const productCategoryNames = new Set<string>();
     products.forEach((p) => {
-      if (p.category && !list.includes(p.category)) {
-        list.push(p.category);
+      if (p.category) {
+        productCategoryNames.add(p.category.trim());
       }
     });
-    // Invertir el orden: de último a primero
-    list.reverse();
-    return ["TODOS", ...list];
-  }, [products]);
+
+    const orderedList: string[] = [];
+
+    // 2. Si hay categorías configuradas en el sistema, respetar su display_order
+    if (storeCategories.length > 0) {
+      storeCategories.forEach((sc) => {
+        const match = Array.from(productCategoryNames).find(
+          (catName) => catName.toLowerCase() === (sc.name || "").toLowerCase().trim()
+        );
+        if (match && !orderedList.includes(match)) {
+          orderedList.push(match);
+        }
+      });
+    }
+
+    // 3. Añadir categorías de productos que no estén explícitamente en storeCategories
+    productCategoryNames.forEach((catName) => {
+      if (!orderedList.includes(catName)) {
+        orderedList.push(catName);
+      }
+    });
+
+    return ["TODOS", ...orderedList];
+  }, [products, storeCategories]);
 
   // Filtrado de productos
   const filteredProducts = useMemo(() => {
@@ -523,7 +548,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     });
   }, [products, selectedCategory, searchQuery]);
 
-  // Agrupación por categorías cuando se selecciona TODOS (respetando el orden invertido)
+  // Agrupación por categorías cuando se selecciona TODOS (respetando el orden configurado)
   const groupedProducts = useMemo(() => {
     if (selectedCategory !== "TODOS" || searchQuery.trim()) {
       return null;
@@ -541,7 +566,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       groups[cat].push(p);
     });
 
-    // Devolver en el orden exacto de las categorías invertidas
+    // Devolver en el orden exacto de las categorías configuradas
     const orderedGroups: Record<string, Product[]> = {};
     catList.forEach((c) => {
       if (groups[c] && groups[c].length > 0) {
@@ -549,7 +574,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       }
     });
 
-    // Añadir cualquier categoría que no estuviera en la lista
+    // Añadir cualquier categoría residual que no estuviera en la lista
     Object.keys(groups).forEach((c) => {
       if (!orderedGroups[c] && groups[c].length > 0) {
         orderedGroups[c] = groups[c];
