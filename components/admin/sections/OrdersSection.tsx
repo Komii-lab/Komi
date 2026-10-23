@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import { useAuthStore } from "@/lib/stores/auth";
+import { broadcastRestaurantEvent } from "@/lib/realtime/restaurant-realtime";
 
 interface OrderItem {
   product_id?: string;
@@ -588,6 +589,13 @@ export default function AdminOrdersSection({
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("komi_new_order_created"));
       }
+
+      const tenantTarget = user?.storeSlug || user?.restaurantId || user?.accountId || "";
+      broadcastRestaurantEvent(tenantTarget, "order_status_updated", {
+        orderId: order.id,
+        status: newStatus,
+        archived: targetArchived,
+      });
     } catch {
       alert("Error al actualizar estado de la comanda");
     } finally {

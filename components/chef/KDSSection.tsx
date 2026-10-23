@@ -219,12 +219,29 @@ export default function KDSSection() {
   // Actualizar estado de comanda con 1 solo toque
   async function handleQuickStatus(orderId: string, newStatus: "preparing" | "served" | "completed") {
     setUpdatingId(orderId);
+    const targetOrder = orders.find((o) => o.id === orderId);
+
+    // 1. Actualización optimista inmediata en memoria (0 ms)
+    if (newStatus === "completed") {
+      ordersRef.current = ordersRef.current.filter((o) => o.id !== orderId);
+      setOrders((prev) => prev.filter((o) => o.id !== orderId));
+    } else {
+      ordersRef.current = ordersRef.current.map((o) =>
+        o.id === orderId ? { ...o, status: newStatus } : o
+      );
+      setOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? { ...o, status: newStatus } : o))
+      );
+    }
+
     try {
-      const targetOrder = orders.find((o) => o.id === orderId);
       const res = await fetch(`/api/waiter/orders/${orderId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status: newStatus }),
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
+        body: JSON.stringify({
+          status: newStatus,
+          archived: newStatus === "completed" ? true : undefined,
+        }),
       });
       if (!res.ok) throw new Error();
 
@@ -244,14 +261,18 @@ export default function KDSSection() {
       broadcastRestaurantEvent(tenantTarget, "order_status_updated", {
         orderId,
         status: newStatus,
+        archived: newStatus === "completed" ? true : undefined,
         tableNumber: targetOrder?.table_number,
         orderType: targetOrder?.order_type,
         waiterName: targetOrder?.waiter_name,
       });
 
-      await fetchOrders();
+      if (newStatus !== "completed") {
+        await fetchOrders(true);
+      }
     } catch {
       alert("Error al actualizar la comanda");
+      await fetchOrders(false);
     } finally {
       setUpdatingId(null);
     }

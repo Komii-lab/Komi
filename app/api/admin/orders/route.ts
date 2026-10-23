@@ -188,7 +188,10 @@ export async function PATCH(req: Request) {
     }
     const updates: Record<string, any> = { updated_at: new Date().toISOString() };
     if (payment_status !== undefined) updates.payment_status = payment_status;
-    if (status !== undefined) updates.status = status === 'completed' ? 'served' : status;
+    if (status !== undefined) {
+      updates.status = status === 'completed' ? 'served' : status;
+      if (status === 'completed' && updates.archived === undefined) updates.archived = true;
+    }
     if (payment_method !== undefined) {
       const pm = String(payment_method).toLowerCase().trim();
       updates.payment_method = (pm.includes('efectivo') || pm === 'cash') ? 'efectivo' : 'yape';
