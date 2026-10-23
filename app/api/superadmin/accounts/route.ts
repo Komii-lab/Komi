@@ -17,7 +17,11 @@ export async function GET(req: Request) {
       memoryCache.invalidate('superadmin:*');
     }
 
-    const accounts = await superAdminService.getAccounts();
+    const isLight = searchParams.get('light') === 'true';
+    const accounts = isLight 
+      ? await superAdminService.getAccountsLight()
+      : await superAdminService.getAccounts();
+
     return NextResponse.json({ ok: true, data: accounts });
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });

@@ -838,7 +838,8 @@ class SuperAdminService {
           .from('waiter_orders')
           .select('total, created_at')
           .eq('payment_status', 'paid')
-          .gte('created_at', thirtyDaysAgo);
+          .gte('created_at', thirtyDaysAgo)
+          .limit(1000);
 
         const monthlyMap: Record<string, { gmv: number; orders: number }> = {};
 
@@ -903,6 +904,86 @@ class SuperAdminService {
   // =========================================================================
   // 2. Cuentas / Tiendas SaaS (100% REAL Supabase)
   // =========================================================================
+
+  /**
+   * Consulta ligera de restaurantes para suscripciones, guardias y selectores.
+   * CERO lecturas a waiter_orders ni product_mappings para evitar brechas de lecturas masivas.
+   */
+  async getRestaurantsLight(): Promise<Array<{ id: string; name: string; slug: string; domain?: string; plan?: string; phone?: string; email?: string; created_at?: string; status?: string }>> {
+    return memoryCache.getOrSet(
+      'superadmin:restaurants_light',
+      async () => {
+        try {
+          const supabase = createAdminClient();
+          const { data: restaurants, error } = await supabase
+            .from('restaurants')
+            .select('id, name, slug, domain, plan, phone, email, created_at, status')
+            .order('created_at', { ascending: true })
+            .limit(200);
+
+          if (error || !restaurants || restaurants.length === 0) {
+            return EXAMPLE_ACCOUNTS.map(a => ({
+              id: a.id,
+              name: a.name,
+              slug: a.slug,
+              domain: a.domain,
+              plan: a.planId.replace('plan_', ''),
+              phone: a.phone,
+              email: a.ownerEmail,
+              created_at: a.createdAt,
+              status: a.status,
+            }));
+          }
+          return restaurants;
+        } catch (err) {
+          console.warn('[SuperAdmin] Error en getRestaurantsLight:', err);
+          return [];
+        }
+      },
+      300 // 5 minutos de cache en memoria
+    );
+  }
+
+  /**
+   * Representación ligera de SaaSAccount sin cálculo pesado de pedidos ni productos.
+   * Ideal para modales de asignación de planes y configuración fiscal SUNAT.
+   */
+  async getAccountsLight(): Promise<SaaSAccount[]> {
+    return memoryCache.getOrSet(
+      'superadmin:accounts_light',
+      async () => {
+        const restaurants = await this.getRestaurantsLight();
+        return restaurants.map(r => {
+          const planName = r.plan === 'enterprise' ? 'Enterprise Cadena' : r.plan === 'starter' ? 'Emprendedor' : r.plan === 'free' ? 'Gratuito' : 'Pro Restobar';
+          const planId = `plan_${r.plan || 'pro'}`;
+          return {
+            id: r.id,
+            name: r.name || 'Restaurante',
+            slug: r.slug || 'tienda',
+            domain: r.domain || `${r.slug || 'app'}.komi.app`,
+            ruc: '',
+            planId,
+            planName,
+            status: (r.status as any) || 'active',
+            ownerId: r.id,
+            ownerName: r.name || 'Propietario',
+            ownerEmail: r.email || '',
+            phone: r.phone || '',
+            address: '',
+            createdAt: r.created_at || new Date().toISOString(),
+            salesCount: 0,
+            totalRevenue: 0,
+            productsCount: 0,
+            branchesCount: 1,
+            has_online_store: true,
+            has_billing_permission: true,
+          };
+        });
+      },
+      300 // 5 minutos de cache
+    );
+  }
+
   async getAccounts(): Promise<SaaSAccount[]> {
     return memoryCache.getOrSet(
       'superadmin:accounts',
@@ -913,29 +994,34 @@ class SuperAdminService {
         const { data: restaurants, error } = await supabase
           .from('restaurants')
           .select('id, name, slug, domain, plan, phone, email, address, logo_url, banner_url, created_at, status')
-          .order('created_at', { ascending: true });
+          .order('created_at', { ascending: true })
+          .limit(200);
 
         if (error || !restaurants || restaurants.length === 0) {
           return EXAMPLE_ACCOUNTS;
         }
 
         // 2. Consultar pedidos pagados recientes (ultimos 30 dias para consolidar estadisticas activas)
+        // Con límite de protección para evitar desbordamiento de lecturas
         const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString();
         const { data: paidOrders } = await supabase
           .from('waiter_orders')
           .select('restaurant_id, total')
           .eq('payment_status', 'paid')
-          .gte('created_at', thirtyDaysAgo);
+          .gte('created_at', thirtyDaysAgo)
+          .limit(2500);
 
-        // 3. Consultar productos por restaurante
+        // 3. Consultar productos por restaurante con límite de protección
         const { data: allProducts } = await supabase
           .from('product_mappings')
-          .select('id, restaurant_id');
+          .select('id, restaurant_id')
+          .limit(3000);
 
         // 4. Consultar dueños en admin_users
         const { data: users } = await supabase
           .from('admin_users')
-          .select('id, name, email, role, restaurant_id, phone:dni');
+          .select('id, name, email, role, restaurant_id, phone:dni')
+          .limit(500);
 
         // 5. Configuración de contacto y módulos en site_settings para complementar
         const modulesMap = await this.getSetting<Record<string, { has_online_store?: boolean; has_billing_permission?: boolean }>>(
@@ -1683,20 +1769,21 @@ class SuperAdminService {
     return memoryCache.getOrSet(
       'superadmin:subscriptions',
       async () => {
-        const accounts = await this.getAccounts();
-        const primaryAccount = accounts[0];
+        // Optimización DB: Usar getRestaurantsLight para evitar escaneos de pedidos y productos
+        const restaurants = await this.getRestaurantsLight();
+        const primaryAccount = restaurants[0];
 
         const defaultSubs: SaaSSubscription[] = [
           {
             id: 'sub_quebravazo',
             accountId: primaryAccount?.id || 'quebravazo',
             accountName: primaryAccount?.name || '¡Qué Bravazo! Restobar',
-            planId: primaryAccount?.planId || 'plan_pro',
-            planName: primaryAccount?.planName || 'Pro Restobar',
+            planId: `plan_${primaryAccount?.plan || 'pro'}`,
+            planName: 'Pro Restobar',
             billingCycle: 'monthly',
             price: 149.00,
             status: 'active',
-            startDate: primaryAccount?.createdAt || new Date().toISOString(),
+            startDate: primaryAccount?.created_at || new Date().toISOString(),
             nextBillingDate: new Date(Date.now() + 30 * 86400000).toISOString(),
             autoRenew: true,
           },
@@ -1750,8 +1837,7 @@ class SuperAdminService {
           }
         }
         // Solo suscripciones de cuentas que realmente existen (evita subs fantasma de demos eliminados).
-        const validIds = new Set(accounts.map(a => a.id));
-        // Mantener compatibilidad con slugs legacy acc_* si ya no existen como cuentas reales se filtran.
+        const validIds = new Set(restaurants.map(r => r.id));
         return merged.filter(s => validIds.has(s.accountId));
       },
       180 // 180 segundos de cache
@@ -1759,8 +1845,8 @@ class SuperAdminService {
   }
 
   async assignSubscription(accountId: string, planId: string, billingCycle: 'monthly' | 'annual'): Promise<SaaSSubscription | null> {
-    const accounts = await this.getAccounts();
-    const acc = accounts.find(a => a.id === accountId);
+    const restaurants = await this.getRestaurantsLight();
+    const acc = restaurants.find(a => a.id === accountId);
     const plans = await this.getPlans();
     const plan = plans.find(p => p.id === planId);
     if (!acc || !plan) return null;
@@ -1795,6 +1881,7 @@ class SuperAdminService {
 
     await this.saveSetting('komi_saas_subscriptions', subs);
     await this.updateAccount(accountId, { planId: plan.id, status: 'active' });
+    memoryCache.invalidate('superadmin:*');
     memoryCache.invalidate('subscription_guard:*');
     return sub;
   }
@@ -1806,6 +1893,7 @@ class SuperAdminService {
       planId?: string;
       billingCycle?: 'monthly' | 'annual';
       price?: number;
+      startDate?: string;
       nextBillingDate?: string;
       extendDays?: number;
     }
@@ -1845,16 +1933,27 @@ class SuperAdminService {
       sub.price = Number(data.price);
     }
 
+    if (data.startDate) {
+      const d = new Date(data.startDate);
+      if (!isNaN(d.getTime())) {
+        sub.startDate = d.toISOString();
+      }
+    }
+
     if (data.extendDays && typeof data.extendDays === 'number') {
       const currentExpiry = new Date(sub.nextBillingDate).getTime();
       const now = Date.now();
       const baseTime = currentExpiry > now ? currentExpiry : now;
       sub.nextBillingDate = new Date(baseTime + data.extendDays * 86400000).toISOString();
     } else if (data.nextBillingDate) {
-      sub.nextBillingDate = new Date(data.nextBillingDate).toISOString();
+      const d = new Date(data.nextBillingDate);
+      if (!isNaN(d.getTime())) {
+        sub.nextBillingDate = d.toISOString();
+      }
     }
 
     await this.saveSetting('komi_saas_subscriptions', subs);
+    memoryCache.invalidate('superadmin:*');
     memoryCache.invalidate('subscription_guard:*');
     return sub;
   }
@@ -2108,7 +2207,7 @@ class SuperAdminService {
           planDistribution: Object.values(planCounts),
         };
       },
-      30 // 30 segundos
+      300 // 300 segundos (5 min) de cache para ahorro de lecturas y egress
     );
   }
 

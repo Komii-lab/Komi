@@ -20,7 +20,10 @@ import {
   Receipt,
   AlertTriangle,
   X,
-  Layers
+  Layers,
+  ShieldCheck,
+  Timer,
+  ArrowRight
 } from "lucide-react";
 import { SaaSSubscription, SaaSAccount, SaaSPlan } from "@/lib/services/superadmin.service";
 import SunatBillingModal from "./SunatBillingModal";
@@ -48,6 +51,7 @@ export default function SubscriptionsSection() {
     planId: '',
     billingCycle: 'monthly' as 'monthly' | 'annual',
     price: 0,
+    startDate: '',
     nextBillingDate: '',
   });
   const [savingEdit, setSavingEdit] = useState(false);
@@ -58,13 +62,109 @@ export default function SubscriptionsSection() {
 
   const isFetchingRef = useRef(false);
 
+  // Funciones de formateo y cálculo de fechas (Hora local / Perú UTC-5)
+  const toDateInputValue = (dateStr?: string): string => {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return '';
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  };
+
+  const toDatetimeLocalValue = (dateStr?: string): string => {
+    if (!dateStr) return '';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return '';
+    const pad = (n: number) => n.toString().padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  };
+
+  const formatFriendlyDate = (dateStr?: string, withTime = true): string => {
+    if (!dateStr) return 'No definida';
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return 'Fecha inválida';
+    return d.toLocaleString('es-PE', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      ...(withTime ? { hour: '2-digit', minute: '2-digit', hour12: false } : {}),
+    });
+  };
+
+  const calculateVigencia = (expiryStr?: string) => {
+    if (!expiryStr) {
+      return {
+        label: 'Sin fecha de vencimiento',
+        isExpired: false,
+        days: 0,
+        hours: 0,
+        statusClass: 'text-stone-400 bg-stone-800/50 border-stone-700/60'
+      };
+    }
+    const expiry = new Date(expiryStr).getTime();
+    if (isNaN(expiry)) {
+      return {
+        label: 'Fecha no válida',
+        isExpired: false,
+        days: 0,
+        hours: 0,
+        statusClass: 'text-stone-400 bg-stone-800/50 border-stone-700/60'
+      };
+    }
+    const now = Date.now();
+    const diffMs = expiry - now;
+    const isExpired = diffMs < 0;
+    const absDiffMs = Math.abs(diffMs);
+    const days = Math.floor(absDiffMs / (1000 * 60 * 60 * 24));
+    const hours = Math.floor((absDiffMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+
+    if (isExpired) {
+      return {
+        label: days === 0 ? `Vencida hace ${hours}h` : `Vencida hace ${days}d ${hours}h`,
+        isExpired: true,
+        days,
+        hours,
+        statusClass: 'text-rose-400 bg-rose-500/15 border-rose-500/30'
+      };
+    }
+
+    if (days === 0) {
+      return {
+        label: `Vence hoy (${hours}h restantes)`,
+        isExpired: false,
+        days,
+        hours,
+        statusClass: 'text-amber-400 bg-amber-500/15 border-amber-500/30'
+      };
+    }
+
+    if (days <= 5) {
+      return {
+        label: `Por vencer (${days}d ${hours}h)`,
+        isExpired: false,
+        days,
+        hours,
+        statusClass: 'text-amber-400 bg-amber-500/15 border-amber-500/30'
+      };
+    }
+
+    return {
+      label: `Vigente por ${days} días`,
+      isExpired: false,
+      days,
+      hours,
+      statusClass: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30'
+    };
+  };
+
   const fetchSubscriptions = () => {
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
     setLoading(true);
+    // Optimización DB: accounts?light=true evita lecturas masivas a waiter_orders y product_mappings
     Promise.all([
       fetch("/api/superadmin/subscriptions", { credentials: "same-origin" }).then(r => r.json()),
-      fetch("/api/superadmin/accounts", { credentials: "same-origin" }).then(r => r.json()),
+      fetch("/api/superadmin/accounts?light=true", { credentials: "same-origin" }).then(r => r.json()),
       fetch("/api/superadmin/plans", { credentials: "same-origin" }).then(r => r.json()),
     ])
       .then(([subRes, accRes, planRes]) => {
@@ -120,16 +220,26 @@ export default function SubscriptionsSection() {
 
   const handleOpenEditModal = (sub: SaaSSubscription) => {
     setEditingSub(sub);
-    const dateFormatted = sub.nextBillingDate 
-      ? new Date(sub.nextBillingDate).toISOString().split('T')[0]
-      : new Date().toISOString().split('T')[0];
+    const startDateFormatted = sub.startDate 
+      ? toDateInputValue(sub.startDate)
+      : toDateInputValue(new Date().toISOString());
+
+    let nextBillingFormatted = '';
+    if (sub.nextBillingDate) {
+      nextBillingFormatted = toDatetimeLocalValue(sub.nextBillingDate);
+    } else {
+      const defaultExp = new Date(Date.now() + 30 * 86400000);
+      defaultExp.setHours(23, 59, 0, 0);
+      nextBillingFormatted = toDatetimeLocalValue(defaultExp.toISOString());
+    }
 
     setEditForm({
       status: sub.status,
       planId: sub.planId,
       billingCycle: sub.billingCycle,
       price: sub.price,
-      nextBillingDate: dateFormatted,
+      startDate: startDateFormatted,
+      nextBillingDate: nextBillingFormatted,
     });
   };
 
@@ -151,13 +261,38 @@ export default function SubscriptionsSection() {
     }));
   };
 
+  const handleQuickTimePreset = (timeStr: string) => {
+    setEditForm(prev => {
+      const datePart = prev.nextBillingDate ? prev.nextBillingDate.split('T')[0] : toDateInputValue(new Date().toISOString());
+      return { ...prev, nextBillingDate: `${datePart}T${timeStr}` };
+    });
+  };
+
   const handleAddDaysToEditDate = (days: number) => {
-    const current = editForm.nextBillingDate ? new Date(editForm.nextBillingDate) : new Date();
-    const newDate = new Date(current.getTime() + days * 86400000);
-    setEditForm(prev => ({
-      ...prev,
-      nextBillingDate: newDate.toISOString().split('T')[0]
-    }));
+    setEditForm(prev => {
+      const current = prev.nextBillingDate ? new Date(prev.nextBillingDate) : new Date();
+      const baseTime = current.getTime() > Date.now() ? current.getTime() : Date.now();
+      const newDate = new Date(baseTime + days * 86400000);
+      const timePart = prev.nextBillingDate?.includes('T') ? prev.nextBillingDate.split('T')[1] : '23:59';
+      const datePart = toDateInputValue(newDate.toISOString());
+      return {
+        ...prev,
+        nextBillingDate: `${datePart}T${timePart}`,
+        status: prev.status === 'expired' ? 'active' : prev.status
+      };
+    });
+  };
+
+  const handleSetEndOfMonth = () => {
+    setEditForm(prev => {
+      const d = prev.nextBillingDate ? new Date(prev.nextBillingDate) : new Date();
+      const endOfMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 0);
+      return {
+        ...prev,
+        nextBillingDate: toDatetimeLocalValue(endOfMonth.toISOString()),
+        status: prev.status === 'expired' ? 'active' : prev.status
+      };
+    });
   };
 
   const handleSaveEditSub = async (e: React.FormEvent) => {
@@ -175,7 +310,8 @@ export default function SubscriptionsSection() {
           planId: editForm.planId,
           billingCycle: editForm.billingCycle,
           price: editForm.price,
-          nextBillingDate: editForm.nextBillingDate,
+          startDate: editForm.startDate ? new Date(editForm.startDate).toISOString() : undefined,
+          nextBillingDate: editForm.nextBillingDate ? new Date(editForm.nextBillingDate).toISOString() : undefined,
         }),
       });
 
@@ -364,11 +500,19 @@ export default function SubscriptionsSection() {
                     </span>
                   </div>
                   <div>
-                    <span className="text-[10px] uppercase font-bold text-stone-500 block">Precio & Renovación</span>
+                    <span className="text-[10px] uppercase font-bold text-stone-500 block">Precio & Vigencia</span>
                     <span className="font-bold text-white text-sm">S/ {sub.price.toFixed(2)}</span>
-                    <span className="text-[10px] text-stone-400 block truncate">
-                      {new Date(sub.nextBillingDate).toLocaleDateString()}
+                    <span className="text-[10.5px] text-stone-300 block truncate">
+                      Vence: {formatFriendlyDate(sub.nextBillingDate, true)}
                     </span>
+                    {(() => {
+                      const vig = calculateVigencia(sub.nextBillingDate);
+                      return (
+                        <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${vig.statusClass}`}>
+                          {vig.label}
+                        </span>
+                      );
+                    })()}
                   </div>
                 </div>
 
@@ -445,7 +589,7 @@ export default function SubscriptionsSection() {
                 <th className="py-3 px-4">Ciclo</th>
                 <th className="py-3 px-4">Precio Actual</th>
                 <th className="py-3 px-4">Estado</th>
-                <th className="py-3 px-4">Próxima Renovación</th>
+                <th className="py-3 px-4">Vigencia y Vencimiento</th>
                 <th className="py-3 px-4 text-right">Acciones de Cobro y Control</th>
               </tr>
             </thead>
@@ -504,11 +648,28 @@ export default function SubscriptionsSection() {
                       </span>
                     </td>
 
-                    <td className="py-3 px-4 text-stone-400 text-[11px]">
-                      <div className="flex items-center gap-1.5">
-                        <Calendar size={12} className="text-stone-500" />
-                        <span>{new Date(sub.nextBillingDate).toLocaleDateString()}</span>
-                      </div>
+                    <td className="py-3 px-4 text-stone-300 text-[11px]">
+                      {(() => {
+                        const vig = calculateVigencia(sub.nextBillingDate);
+                        return (
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-1.5 font-mono text-[11.5px] text-white">
+                              <Calendar size={12} className="text-purple-400 shrink-0" />
+                              <span>{formatFriendlyDate(sub.nextBillingDate, true)}</span>
+                            </div>
+                            <div className="flex items-center gap-2">
+                              {sub.startDate && (
+                                <span className="text-[10px] text-stone-500 font-mono">
+                                  Inicio: {formatFriendlyDate(sub.startDate, false)}
+                                </span>
+                              )}
+                              <span className={`px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${vig.statusClass}`}>
+                                {vig.label}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </td>
 
                     <td className="py-3 px-4 text-right">
@@ -592,207 +753,353 @@ export default function SubscriptionsSection() {
         </div>
       </div>
 
-      {/* MODAL GESTIONAR SUSCRIPCIÓN COMPLETA (Plan, Fecha/Prórroga, Estado) */}
-      {editingSub && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
-          <div className="max-w-xl w-full bg-stone-900 border border-stone-800 rounded-3xl p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150 my-6">
-            <div className="flex items-center justify-between border-b border-stone-800 pb-3">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400">
-                  <SlidersHorizontal size={18} />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white">
-                    Gestionar Suscripción — {editingSub.accountName}
-                  </h3>
-                  <p className="text-[11px] text-stone-400 font-mono">ID: {editingSub.id}</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setEditingSub(null)}
-                className="text-stone-400 hover:text-white p-1 rounded-lg"
-              >
-                <X size={18} />
-              </button>
-            </div>
+      {/* MODAL GESTIONAR SUSCRIPCIÓN COMPLETA (Layout Ancho, Sin Scroll Vertical en Desktop) */}
+      {editingSub && (() => {
+        const vigencia = calculateVigencia(editForm.nextBillingDate);
+        const selectedPlan = plans.find(p => p.id === editForm.planId);
+        const standardPrice = selectedPlan 
+          ? (editForm.billingCycle === 'annual' ? selectedPlan.priceAnnual : selectedPlan.priceMonthly)
+          : 0;
+        const isPriceCustomized = editForm.price !== standardPrice && standardPrice > 0;
 
-            <form onSubmit={handleSaveEditSub} className="space-y-4 text-xs">
-              {/* 1. ESTADO DE LA SUSCRIPCIÓN */}
-              <div>
-                <label className="text-stone-300 font-semibold block mb-1.5">
-                  Estado de la Suscripción
-                </label>
-                <div className="grid grid-cols-3 sm:grid-cols-5 gap-1.5">
-                  {(['active', 'paused', 'canceled', 'trial', 'expired'] as const).map(st => (
-                    <button
-                      key={st}
-                      type="button"
-                      onClick={() => setEditForm(prev => ({ ...prev, status: st }))}
-                      className={`py-2 px-2 rounded-xl border font-bold text-center cursor-pointer transition text-[11px] ${
-                        editForm.status === st
-                          ? st === 'active' ? 'bg-emerald-500 text-stone-950 border-emerald-400' :
-                            st === 'paused' ? 'bg-amber-500 text-stone-950 border-amber-400' :
-                            st === 'canceled' ? 'bg-rose-500 text-white border-rose-400' :
-                            st === 'trial' ? 'bg-blue-500 text-white border-blue-400' :
-                            'bg-orange-500 text-stone-950 border-orange-400'
-                          : 'bg-stone-950 border-stone-800 text-stone-400 hover:text-white'
-                      }`}
-                    >
-                      {st === 'active' ? 'Activa' :
-                       st === 'paused' ? 'Pausada' :
-                       st === 'canceled' ? 'Cancelada' :
-                       st === 'trial' ? 'Prueba' : 'Vencida'}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* 2. CAMBIO DE PLAN EN CALIENTE */}
-              <div className="p-3.5 rounded-2xl bg-stone-950/70 border border-stone-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-xs flex items-center gap-1.5">
-                    <Layers size={14} className="text-amber-400" />
-                    Cambio de Plan en Caliente
-                  </span>
-                  <span className="text-[10px] text-stone-500">Afecta límites al instante</span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        return (
+          <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 overflow-y-auto">
+            <div className="max-w-4xl lg:max-w-5xl w-full bg-stone-900 border border-stone-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 animate-in fade-in zoom-in-95 duration-150 my-auto max-h-[95vh] overflow-y-auto md:overflow-visible">
+              {/* Header */}
+              <div className="flex items-center justify-between border-b border-stone-800/80 pb-3">
+                <div className="flex items-center gap-3">
+                  <div className="p-2.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/25 text-emerald-400">
+                    <SlidersHorizontal size={20} />
+                  </div>
                   <div>
-                    <label className="text-stone-400 text-[11px] block mb-1">Plan</label>
-                    <select
-                      value={editForm.planId}
-                      onChange={(e) => handlePlanChangeInEdit(e.target.value)}
-                      className="w-full px-3 py-2 bg-stone-900 border border-stone-700 rounded-xl text-white outline-none focus:border-emerald-500"
-                    >
-                      {plans.map(p => (
-                        <option key={p.id} value={p.id}>
-                          {p.name} (S/ {p.priceMonthly}/mes)
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base sm:text-lg font-bold text-white tracking-tight">
+                        Gestionar Suscripción — {editingSub.accountName}
+                      </h3>
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[10.5px] font-bold border ${vigencia.statusClass}`}>
+                        {vigencia.label}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] text-stone-400 font-mono mt-0.5">
+                      <span>ID: {editingSub.id}</span>
+                      <span className="text-stone-600">•</span>
+                      <span className="text-stone-300">Cuenta: {editingSub.accountId}</span>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setEditingSub(null)}
+                  className="text-stone-400 hover:text-white p-1.5 rounded-xl hover:bg-stone-800 transition-colors"
+                  title="Cerrar modal"
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              <form onSubmit={handleSaveEditSub} className="space-y-4 text-xs">
+                {/* GRID DE 2 COLUMNAS EN DESKTOP */}
+                <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+                  
+                  {/* COLUMNA IZQUIERDA: ESTADO + PLAN + PRECIO */}
+                  <div className="md:col-span-6 space-y-3.5">
+                    {/* 1. Estado de la suscripción */}
+                    <div className="p-3.5 rounded-2xl bg-stone-950/70 border border-stone-800/80 space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-stone-200 font-bold flex items-center gap-1.5">
+                          <ShieldCheck size={14} className="text-emerald-400" />
+                          Estado de Suscripción & Acceso
+                        </label>
+                        <span className="text-[10px] text-stone-400">Control de activación</span>
+                      </div>
+                      <div className="grid grid-cols-5 gap-1.5">
+                        {(['active', 'paused', 'canceled', 'trial', 'expired'] as const).map(st => (
+                          <button
+                            key={st}
+                            type="button"
+                            onClick={() => setEditForm(prev => ({ ...prev, status: st }))}
+                            className={`py-2 px-1 rounded-xl border font-bold text-center cursor-pointer transition text-[11px] ${
+                              editForm.status === st
+                                ? st === 'active' ? 'bg-emerald-500 text-stone-950 border-emerald-400 shadow-md shadow-emerald-500/20' :
+                                  st === 'paused' ? 'bg-amber-500 text-stone-950 border-amber-400 shadow-md shadow-amber-500/20' :
+                                  st === 'canceled' ? 'bg-rose-500 text-white border-rose-400 shadow-md shadow-rose-500/20' :
+                                  st === 'trial' ? 'bg-blue-500 text-white border-blue-400 shadow-md shadow-blue-500/20' :
+                                  'bg-orange-500 text-stone-950 border-orange-400 shadow-md shadow-orange-500/20'
+                                : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-white hover:border-stone-700'
+                            }`}
+                          >
+                            {st === 'active' ? 'Activa' :
+                             st === 'paused' ? 'Pausada' :
+                             st === 'canceled' ? 'Cancelada' :
+                             st === 'trial' ? 'Prueba' : 'Vencida'}
+                          </button>
+                        ))}
+                      </div>
+                      <p className="text-[10.5px] text-stone-400">
+                        {editForm.status === 'active' && '✓ El cliente tiene acceso completo a comandera, caja, tienda web y reportes.'}
+                        {editForm.status === 'trial' && '✓ Suscripción en modo demo/prueba de cortesía con límites activos.'}
+                        {editForm.status === 'paused' && '⚠ Tienda en pausa temporal; los accesos de venta quedan suspendidos.'}
+                        {editForm.status === 'expired' && '⛔ Suscripción vencida; se requiere renovación o prórroga para habilitar.'}
+                        {editForm.status === 'canceled' && '✕ Suscripción dada de baja definitivamente por administración.'}
+                      </p>
+                    </div>
+
+                    {/* 2. Plan comercial en caliente */}
+                    <div className="p-3.5 rounded-2xl bg-stone-950/70 border border-stone-800/80 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-white text-xs flex items-center gap-1.5">
+                          <Layers size={14} className="text-amber-400" />
+                          Plan y Condiciones Comerciales
+                        </span>
+                        <span className="text-[10px] text-stone-400">Afecta límites al instante</span>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="text-stone-300 text-[11px] block mb-1 font-semibold">Plan Asignado</label>
+                          <select
+                            value={editForm.planId}
+                            onChange={(e) => handlePlanChangeInEdit(e.target.value)}
+                            className="w-full px-3 py-2 bg-stone-900 border border-stone-700/80 rounded-xl text-white outline-none focus:border-emerald-500 font-semibold cursor-pointer"
+                          >
+                            {plans.map(p => (
+                              <option key={p.id} value={p.id}>
+                                {p.name} (S/ {p.priceMonthly}/mes)
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="text-stone-300 text-[11px] block mb-1 font-semibold">Ciclo de Facturación</label>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleCycleChangeInEdit('monthly')}
+                              className={`py-2 px-2 rounded-xl border text-[11px] font-bold cursor-pointer transition ${
+                                editForm.billingCycle === 'monthly'
+                                  ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                                  : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-white'
+                              }`}
+                            >
+                              Mensual
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleCycleChangeInEdit('annual')}
+                              className={`py-2 px-2 rounded-xl border text-[11px] font-bold cursor-pointer transition relative ${
+                                editForm.billingCycle === 'annual'
+                                  ? 'bg-emerald-500/20 border-emerald-500 text-emerald-300'
+                                  : 'bg-stone-900 border-stone-800 text-stone-400 hover:text-white'
+                              }`}
+                            >
+                              Anual
+                              <span className="absolute -top-2 -right-1 px-1.5 py-0.2 bg-amber-500 text-stone-950 text-[8px] font-black rounded-full">
+                                -20%
+                              </span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1">
+                          <label className="text-stone-300 text-[11px] font-semibold">
+                            Precio Cobrado (Soles)
+                          </label>
+                          {isPriceCustomized && (
+                            <button
+                              type="button"
+                              onClick={() => setEditForm(prev => ({ ...prev, price: standardPrice }))}
+                              className="text-[10px] text-amber-400 hover:underline cursor-pointer"
+                            >
+                              Restablecer sugerido (S/ {standardPrice})
+                            </button>
+                          )}
+                        </div>
+                        <div className="relative">
+                          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400 font-bold">S/</span>
+                          <input
+                            type="number"
+                            step="0.01"
+                            value={editForm.price}
+                            onChange={(e) => setEditForm(prev => ({ ...prev, price: parseFloat(e.target.value) || 0 }))}
+                            className="w-full pl-8 pr-3 py-2 bg-stone-900 border border-stone-700/80 rounded-xl text-white font-bold outline-none focus:border-emerald-500 font-mono"
+                          />
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
-                  <div>
-                    <label className="text-stone-400 text-[11px] block mb-1">Ciclo de Facturación</label>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => handleCycleChangeInEdit('monthly')}
-                        className={`py-2 px-2 rounded-xl border text-[11px] font-bold cursor-pointer ${
-                          editForm.billingCycle === 'monthly'
-                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
-                            : 'bg-stone-900 border-stone-800 text-stone-400'
-                        }`}
-                      >
-                        Mensual
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleCycleChangeInEdit('annual')}
-                        className={`py-2 px-2 rounded-xl border text-[11px] font-bold cursor-pointer ${
-                          editForm.billingCycle === 'annual'
-                            ? 'bg-emerald-500/20 border-emerald-500 text-emerald-400'
-                            : 'bg-stone-900 border-stone-800 text-stone-400'
-                        }`}
-                      >
-                        Anual
-                      </button>
+                  {/* COLUMNA DERECHA: FECHAS, HORAS Y PRÓRROGAS */}
+                  <div className="md:col-span-6 space-y-3.5">
+                    <div className="p-3.5 rounded-2xl bg-stone-950/70 border border-stone-800/80 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-white text-xs flex items-center gap-1.5">
+                          <Clock size={14} className="text-purple-400" />
+                          Vigencia, Horario y Prórroga de Servicio
+                        </span>
+                        <span className="text-[10px] text-stone-400 font-mono">Lima (UTC-5)</span>
+                      </div>
+
+                      {/* FECHA DE INICIO Y VENCIMIENTO */}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-stone-300 text-[11px] font-semibold flex items-center gap-1">
+                              <Calendar size={12} className="text-stone-400" />
+                              Fecha de Inicio
+                            </label>
+                            <button
+                              type="button"
+                              onClick={() => setEditForm(prev => ({ ...prev, startDate: toDateInputValue(new Date().toISOString()) }))}
+                              className="text-[10px] text-stone-400 hover:text-emerald-400 cursor-pointer"
+                            >
+                              Hoy
+                            </button>
+                          </div>
+                          <input
+                            type="date"
+                            required
+                            value={editForm.startDate}
+                            onChange={(e) => setEditForm(prev => ({ ...prev, startDate: e.target.value }))}
+                            className="w-full px-3 py-2 bg-stone-900 border border-stone-700/80 rounded-xl text-white outline-none focus:border-purple-500 font-mono text-[11.5px]"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="flex items-center justify-between mb-1">
+                            <label className="text-stone-300 text-[11px] font-semibold flex items-center gap-1">
+                              <Timer size={12} className="text-purple-400" />
+                              Vencimiento (Fecha y Hora)
+                            </label>
+                            <span className="text-[10px] text-purple-300 font-medium">Editable</span>
+                          </div>
+                          <input
+                            type="datetime-local"
+                            required
+                            value={editForm.nextBillingDate}
+                            onChange={(e) => setEditForm(prev => ({ ...prev, nextBillingDate: e.target.value }))}
+                            className="w-full px-3 py-2 bg-stone-900 border border-purple-500/40 rounded-xl text-white outline-none focus:border-purple-400 font-mono text-[11.5px] focus:ring-1 focus:ring-purple-500/30"
+                          />
+                        </div>
+                      </div>
+
+                      {/* AJUSTES RÁPIDOS DE HORA */}
+                      <div>
+                        <span className="text-[10.5px] text-stone-400 block mb-1 font-medium">Ajuste rápido de hora de corte:</span>
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {[
+                            { label: '23:59 (Fin día)', value: '23:59' },
+                            { label: '12:00 (Mediodía)', value: '12:00' },
+                            { label: '08:00 (Apertura)', value: '08:00' },
+                            { label: '00:00 (Medianoche)', value: '00:00' },
+                          ].map(hp => (
+                            <button
+                              key={hp.value}
+                              type="button"
+                              onClick={() => handleQuickTimePreset(hp.value)}
+                              className="py-1 px-1 rounded-lg bg-stone-900 hover:bg-stone-850 text-stone-300 border border-stone-800 text-[10px] font-medium transition cursor-pointer text-center"
+                            >
+                              {hp.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+
+                      {/* AÑADIR PRÓRROGA RÁPIDA */}
+                      <div>
+                        <span className="text-[10.5px] text-stone-400 block mb-1 font-medium">Añadir prórroga rápida:</span>
+                        <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                          {[7, 15, 30, 60, 365].map(d => (
+                            <button
+                              key={d}
+                              type="button"
+                              onClick={() => handleAddDaysToEditDate(d)}
+                              className="py-1.5 px-1.5 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] font-bold cursor-pointer transition text-center"
+                            >
+                              +{d} {d === 365 ? 'año' : 'd'}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            onClick={handleSetEndOfMonth}
+                            className="py-1.5 px-1 rounded-xl bg-purple-500/15 hover:bg-purple-500/25 text-purple-200 border border-purple-500/40 text-[10px] font-bold cursor-pointer transition text-center"
+                            title="Fijar vencimiento al último día del mes a las 23:59"
+                          >
+                            Fin de Mes
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* RESUMEN VISUAL DE VIGENCIA */}
+                      <div className="p-3 rounded-xl bg-stone-900/90 border border-stone-800 flex items-center justify-between gap-3">
+                        <div className="space-y-0.5 min-w-0">
+                          <span className="text-[10px] text-stone-400 block uppercase font-bold tracking-wide">
+                            Periodo Calculado
+                          </span>
+                          <div className="text-white font-mono text-xs flex items-center gap-1.5 flex-wrap">
+                            <span>{formatFriendlyDate(editForm.startDate, false)}</span>
+                            <ArrowRight size={12} className="text-stone-500 shrink-0" />
+                            <span className="font-bold text-emerald-400">{formatFriendlyDate(editForm.nextBillingDate, true)}</span>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-[10.5px] font-bold border ${vigencia.statusClass}`}>
+                            {vigencia.label}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-stone-400 text-[11px] block mb-1">
-                    Precio Cobrado (Soles)
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-500 font-bold">S/</span>
-                    <input
-                      type="number"
-                      step="0.01"
-                      value={editForm.price}
-                      onChange={(e) => setEditForm(prev => ({ ...prev, price: parseFloat(e.target.value) || 0 }))}
-                      className="w-full pl-8 pr-3 py-2 bg-stone-900 border border-stone-700 rounded-xl text-white font-bold outline-none focus:border-emerald-500"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* 3. CONTROL DE TIEMPO Y PRÓRROGA */}
-              <div className="p-3.5 rounded-2xl bg-stone-950/70 border border-stone-800 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-white text-xs flex items-center gap-1.5">
-                    <Clock size={14} className="text-purple-400" />
-                    Control de Tiempo y Próxima Renovación
-                  </span>
-                  <span className="text-[10px] text-stone-500">Prórrogas y vencimiento</span>
-                </div>
-
-                <div>
-                  <label className="text-stone-400 text-[11px] block mb-1">Fecha de Renovación / Fin de Periodo</label>
-                  <input
-                    type="date"
-                    required
-                    value={editForm.nextBillingDate}
-                    onChange={(e) => setEditForm(prev => ({ ...prev, nextBillingDate: e.target.value }))}
-                    className="w-full px-3 py-2 bg-stone-900 border border-stone-700 rounded-xl text-white outline-none focus:border-purple-500 font-mono"
-                  />
-                </div>
-
-                <div>
-                  <span className="text-[11px] text-stone-400 block mb-1.5">Añadir Prórroga Rápida:</span>
-                  <div className="grid grid-cols-5 gap-1.5">
-                    {[7, 15, 30, 60, 365].map(d => (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => handleAddDaysToEditDate(d)}
-                        className="py-1.5 px-2 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 border border-purple-500/30 text-[10px] font-bold cursor-pointer transition text-center"
-                      >
-                        +{d} {d === 365 ? 'año' : 'días'}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              {/* BOTONES MODAL */}
-              <div className="flex items-center justify-between pt-2 border-t border-stone-800">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const accId = editingSub.accountId;
-                    setEditingSub(null);
-                    handleOpenSunat(accId);
-                  }}
-                  className="px-3 py-2 rounded-xl text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/20 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Receipt size={14} />
-                  <span>Configurar SUNAT</span>
-                </button>
-
-                <div className="flex items-center gap-2">
+                {/* BOTONES MODAL FOOTER */}
+                <div className="flex flex-wrap items-center justify-between pt-3 border-t border-stone-800/80 gap-3">
                   <button
                     type="button"
-                    onClick={() => setEditingSub(null)}
-                    className="px-3.5 py-2 rounded-xl text-stone-400 hover:text-white"
+                    onClick={() => {
+                      const accId = editingSub.accountId;
+                      setEditingSub(null);
+                      handleOpenSunat(accId);
+                    }}
+                    className="px-3.5 py-2 rounded-xl text-orange-400 bg-orange-500/10 hover:bg-orange-500/20 border border-orange-500/25 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition"
                   >
-                    Cancelar
+                    <Receipt size={14} />
+                    <span>Configurar SUNAT de esta cuenta</span>
                   </button>
-                  <button
-                    type="submit"
-                    disabled={savingEdit}
-                    className="px-5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold shadow-md cursor-pointer disabled:opacity-50"
-                  >
-                    {savingEdit ? "Guardando..." : "Guardar Cambios"}
-                  </button>
+
+                  <div className="flex items-center gap-2.5 ml-auto">
+                    <button
+                      type="button"
+                      onClick={() => setEditingSub(null)}
+                      className="px-4 py-2 rounded-xl text-stone-400 hover:text-white hover:bg-stone-800/60 font-medium transition cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="submit"
+                      disabled={savingEdit}
+                      className="px-6 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold shadow-lg shadow-emerald-500/20 cursor-pointer disabled:opacity-50 flex items-center gap-1.5 transition active:scale-95"
+                    >
+                      {savingEdit ? (
+                        <>
+                          <div className="w-3.5 h-3.5 border-2 border-stone-950 border-t-transparent rounded-full animate-spin" />
+                          <span>Guardando...</span>
+                        </>
+                      ) : (
+                        <>
+                          <CheckCircle2 size={15} />
+                          <span>Guardar Cambios</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
-              </div>
-            </form>
+              </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* MODAL ASIGNAR PLAN */}
       {showAssignModal && (

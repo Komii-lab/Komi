@@ -37,7 +37,7 @@ export async function PATCH(req: Request) {
     if (!auth.authorized) return unauthorizedResponse(auth.error);
 
     const body = await req.json();
-    const { id, status, planId, billingCycle, price, nextBillingDate, extendDays } = body;
+    const { id, status, planId, billingCycle, price, startDate, nextBillingDate, extendDays } = body;
     if (!id) {
       return NextResponse.json({ ok: false, error: 'id de suscripción es requerido' }, { status: 400 });
     }
@@ -47,6 +47,7 @@ export async function PATCH(req: Request) {
       planId,
       billingCycle,
       price: price !== undefined ? Number(price) : undefined,
+      startDate,
       nextBillingDate,
       extendDays: extendDays !== undefined ? Number(extendDays) : undefined,
     });
