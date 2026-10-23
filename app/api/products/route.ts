@@ -24,12 +24,12 @@ export async function GET(req: Request) {
 
         let productsQuery = supabase
           .from('product_mappings')
-          .select('*')
+          .select('id, ventify_id, sku, title, price, image, category_id, restaurant_id, display_order, is_active, is_featured, stock, menu_types, description, send_to_kitchen, is_addon, available_for_delivery, extra_data')
           .eq('is_active', true);
 
         let categoriesQuery = supabase
           .from('categories')
-          .select('*')
+          .select('id, name, slug, display_order, is_active, restaurant_id, charges_taper, send_to_kitchen')
           .eq('is_active', true);
 
         if (isDefault) {
@@ -63,17 +63,7 @@ export async function GET(req: Request) {
           return [];
         }
 
-        let rawProducts = productsRes.data || [];
-        if (!isDefault) {
-          const dummyTitles = ['Plato Especial de la Casa', 'Bebida Refrescante Natural 1 Lt'];
-          const dummyProducts = rawProducts.filter((p: any) => dummyTitles.includes(p.title));
-          if (dummyProducts.length > 0) {
-            const dummyIds = dummyProducts.map((p: any) => p.id);
-            await supabase.from('product_mappings').delete().in('id', dummyIds);
-            await supabase.from('categories').delete().eq('restaurant_id', tenantId).in('name', ['Platos Principales', 'Bebidas & Refrescos']);
-            rawProducts = rawProducts.filter((p: any) => !dummyIds.includes(p.id));
-          }
-        }
+        const rawProducts = productsRes.data || [];
 
         const savedOverrides = (settingsRes.data?.value as Record<string, { charges_taper?: boolean; send_to_kitchen?: boolean }>) || {};
         const savedProductOverrides = (productSettingsRes.data?.value as Record<string, boolean>) || {};
@@ -185,7 +175,7 @@ export async function GET(req: Request) {
           };
         });
       },
-      60 // 1 minuto de TTL en caché de memoria
+      120 // 2 minutos de TTL en caché de memoria
     );
 
     return NextResponse.json(
@@ -193,9 +183,9 @@ export async function GET(req: Request) {
       {
         status: 200,
         headers: {
-          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-          'Pragma': 'no-cache',
-          'Expires': '0',
+          'Cache-Control': forceRefresh
+            ? 'no-store, no-cache, must-revalidate, proxy-revalidate'
+            : 'public, s-maxage=60, stale-while-revalidate=300',
         },
       }
     );

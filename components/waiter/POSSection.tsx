@@ -8,6 +8,7 @@ import { useAuthStore } from "@/lib/stores/auth";
 import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 import { useProductStore } from "@/lib/stores/products";
 import { useCashShiftStore } from "@/lib/stores/cash-shift";
+import { subscribeToRestaurantOps, broadcastRestaurantEvent } from "@/lib/realtime/restaurant-realtime";
 import { Product, PaymentGlobalSettings, DEFAULT_PAYMENT_CONFIG, RestaurantTable } from "@/types";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import {
@@ -605,6 +606,12 @@ export default function POSSection() {
 
   useEffect(() => {
     fetchPendingOrders();
+
+    // Sincronización instantánea WebSocket (<150ms)
+    const unsubscribeOps = subscribeToRestaurantOps(tenantTarget, "*", () => {
+      fetchPendingOrders(true);
+    });
+
     const interval = setInterval(() => {
       if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
       fetchPendingOrders(true);
@@ -619,6 +626,7 @@ export default function POSSection() {
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      unsubscribeOps();
       clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
@@ -1847,6 +1855,15 @@ export default function POSSection() {
         setAssignedPendingOrderId(null);
         fetchPendingOrders();
       }
+
+      // Notificar a cocina, mozos y caja en tiempo real (<150ms)
+      broadcastRestaurantEvent(tenantTarget, isPaid ? "order_paid" : "order_created", {
+        orderId: completedOrder.id,
+        tableNumber: tableNumber || null,
+        orderType: orderType,
+        total: total,
+      });
+
       if (typeof window !== "undefined") {
         localStorage.removeItem("pos_current_cart_draft");
       }

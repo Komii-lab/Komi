@@ -74,8 +74,6 @@ export async function getTenantBySlugFromDb(slug: string): Promise<ResolvedTenan
   const rawClean = (slug || '').toLowerCase().trim();
   if (!rawClean) return null;
 
-  await ensureDemoRestaurantsSeeded();
-
   const slugAliases: Record<string, string> = {
     'acc_el_bajonero': 'el-bajonero',
     'acc_arrecife_marino': 'el-arrecife',
@@ -144,7 +142,7 @@ export async function getTenantBySlugFromDb(slug: string): Promise<ResolvedTenan
         return cleanSlug === 'quebravazo' ? DEFAULT_FALLBACK : null;
       }
     },
-    300
+    600
   );
 }
 
@@ -220,7 +218,7 @@ export async function getTenantByIdOrSlug(idOrSlug: string): Promise<ResolvedTen
         return null;
       }
     },
-    300
+    600
   );
 }
 
@@ -242,8 +240,6 @@ export async function getDefaultTenant(): Promise<ResolvedTenant> {
  */
 export async function resolveTenantFromRequest(req: Request): Promise<ResolvedTenant> {
   try {
-    await ensureDemoRestaurantsSeeded();
-
     const url = new URL(req.url);
     const slugParam = url.searchParams.get('slug') || url.searchParams.get('storeSlug');
     if (slugParam) {

@@ -22,9 +22,66 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://komi-com.vercel.app';
+
 export const metadata: Metadata = {
-  title: "Komi — Catálogo Digital, Tienda Online & POS en Tiempo Real",
-  description: "Plataforma SaaS para comercios y restaurantes. Catálogo web interactivo con pedidos directos a WhatsApp, punto de venta (POS) sincronizado, comandero móvil y control total de inventario sin comisiones.",
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: "Komi — Software para Restaurantes y Bares en Perú | POS, Comandero & KDS",
+    template: "%s | Komi",
+  },
+  description: "Plataforma operativa integral para restaurantes, restobares, pollerías y cafeterías en Perú. Comandero móvil para mozos, pantalla KDS de cocina en vivo, menú digital QR y pedidos delivery 0% comisiones.",
+  keywords: [
+    "software para restaurantes peru",
+    "sistema pos restaurante",
+    "comandero movil mozos",
+    "pantalla kds cocina",
+    "carta digital qr",
+    "delivery propio sin comisiones",
+    "punto de venta restobar",
+    "control de caja y mesas",
+    "software polleria lima",
+    "komi saas"
+  ],
+  authors: [{ name: "Komi", url: siteUrl }],
+  creator: "Komi",
+  publisher: "Komi",
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: "es_PE",
+    url: siteUrl,
+    siteName: "Komi — Software para Restaurantes",
+    title: "Komi — Software para Restaurantes y Bares en Perú",
+    description: "Digitaliza tu salón y cocina. Comandero móvil para mozos, pantalla KDS en vivo, carta QR y delivery propio sin comisiones.",
+    images: [
+      {
+        url: "/principal.png",
+        width: 1200,
+        height: 630,
+        alt: "Komi — Software Operativo para Restaurantes y Bares",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Komi — Software para Restaurantes y Bares en Perú",
+    description: "Comandero móvil, cocina KDS en vivo, menú QR y pedidos web 0% comisiones para restaurantes peruanos.",
+    images: ["/principal.png"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   manifest: "/manifest.json",
   appleWebApp: {
     capable: true,

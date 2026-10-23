@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuthStore } from "@/lib/stores/auth";
 import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 import { useOpsNotificationStore } from "@/lib/stores/ops-notifications";
+import { subscribeToRestaurantOps, broadcastRestaurantEvent } from "@/lib/realtime/restaurant-realtime";
 import Image from "next/image";
 import {
   Clock,
@@ -168,6 +169,13 @@ export default function KDSSection() {
   // Polling ágil que se pausa automáticamente si la pantalla o pestaña está inactiva
   useEffect(() => {
     fetchOrders();
+
+    // 1. Suscripción instantánea WebSocket por Supabase Realtime (<150ms entre dispositivos)
+    const unsubscribeOps = subscribeToRestaurantOps(tenantTarget, "*", () => {
+      fetchOrders(true);
+    });
+
+    // 2. Polling de respaldo secundario (cada 10s)
     const interval = setInterval(() => {
       // KDS: pantalla que se mira sin tocar → tolerancia de 30 min inactivo
       if (shouldPausePolling(IDLE_TIMEOUTS.kitchen)) return;
@@ -195,12 +203,13 @@ export default function KDSSection() {
     window.addEventListener("storage", handleStorageChange);
 
     return () => {
+      unsubscribeOps();
       clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("komi_new_order_created", handleImmediateOrderArrival);
       window.removeEventListener("storage", handleStorageChange);
     };
-  }, [fetchOrders]);
+  }, [fetchOrders, tenantTarget]);
 
   // Actualizar estado de comanda con 1 solo toque
   async function handleQuickStatus(orderId: string, newStatus: "preparing" | "served" | "completed") {
@@ -225,6 +234,15 @@ export default function KDSSection() {
           orderType: targetOrder.order_type,
         });
       }
+
+      // Notificar a los teléfonos de los mozos y cajeros al instante vía WebSocket
+      broadcastRestaurantEvent(tenantTarget, "order_status_updated", {
+        orderId,
+        status: newStatus,
+        tableNumber: targetOrder?.table_number,
+        orderType: targetOrder?.order_type,
+        waiterName: targetOrder?.waiter_name,
+      });
 
       await fetchOrders();
     } catch {
@@ -266,6 +284,15 @@ export default function KDSSection() {
           subtitle: `Mesero: ${order.waiter_name || "Salón"}`,
           tableNumber: order.table_number,
           orderType: order.order_type,
+        });
+
+        // Difundir al mozo que su plato específico ya salió
+        broadcastRestaurantEvent(tenantTarget, "order_item_ready", {
+          orderId,
+          tableNumber: order.table_number,
+          orderType: order.order_type,
+          itemTitle: targetItem.title,
+          waiterName: order.waiter_name,
         });
       }
     } catch {

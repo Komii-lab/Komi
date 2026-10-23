@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import bcrypt from 'bcryptjs';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 const VALID_ROLES = ['admin', 'staff', 'chef', 'owner', 'cashier', 'superadmin'] as const;
 
@@ -139,6 +140,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       };
     }
 
+    memoryCache.invalidate('admin:staff:*');
+
     return NextResponse.json({ ok: true, data });
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
@@ -160,6 +163,9 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       .eq('id', id);
 
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+
+    memoryCache.invalidate('admin:staff:*');
+
     return NextResponse.json({ ok: true });
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: err.message }, { status: 500 });

@@ -832,13 +832,13 @@ class SuperAdminService {
         const pendingPayments = await this.getPendingPayments();
         const pendingApprovalsCount = pendingPayments.filter(p => p.status === 'pending').length;
 
-        // 7. Grafico de Crecimiento Real mensual (ultimos 90 dias para evitar escanear toda la historia)
-        const ninetyDaysAgo = new Date(Date.now() - 90 * 86400000).toISOString();
+        // 7. Grafico de Crecimiento Real mensual (ultimos 30 dias para evitar escanear toda la historia)
+        const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString();
         const { data: recentGrowthOrders } = await supabase
           .from('waiter_orders')
           .select('total, created_at')
           .eq('payment_status', 'paid')
-          .gte('created_at', ninetyDaysAgo);
+          .gte('created_at', thirtyDaysAgo);
 
         const monthlyMap: Record<string, { gmv: number; orders: number }> = {};
 
@@ -896,7 +896,7 @@ class SuperAdminService {
           recentActivity,
         };
       },
-      180 // 180 segundos de cache
+      300 // 300 segundos de cache
     );
   }
 
@@ -912,20 +912,20 @@ class SuperAdminService {
         // 1. Consultar tabla restaurants
         const { data: restaurants, error } = await supabase
           .from('restaurants')
-          .select('*')
+          .select('id, name, slug, domain, plan, phone, email, address, logo_url, banner_url, created_at, status')
           .order('created_at', { ascending: true });
 
         if (error || !restaurants || restaurants.length === 0) {
           return EXAMPLE_ACCOUNTS;
         }
 
-        // 2. Consultar pedidos pagados recientes (ultimos 90 dias para consolidar estadisticas activas)
-        const ninetyDaysAgo = new Date(Date.now() - 90 * 86400000).toISOString();
+        // 2. Consultar pedidos pagados recientes (ultimos 30 dias para consolidar estadisticas activas)
+        const thirtyDaysAgo = new Date(Date.now() - 30 * 86400000).toISOString();
         const { data: paidOrders } = await supabase
           .from('waiter_orders')
           .select('restaurant_id, total')
           .eq('payment_status', 'paid')
-          .gte('created_at', ninetyDaysAgo);
+          .gte('created_at', thirtyDaysAgo);
 
         // 3. Consultar productos por restaurante
         const { data: allProducts } = await supabase

@@ -18,7 +18,7 @@ export async function GET() {
       { ok: true, data: publicPlans.length > 0 ? publicPlans : DEFAULT_PLANS },
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=10, stale-while-revalidate=30',
+          'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=600',
         },
       }
     );

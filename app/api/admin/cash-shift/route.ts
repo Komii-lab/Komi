@@ -100,7 +100,7 @@ export async function GET(req: Request) {
     // 3. Obtener órdenes de venta filtradas por restaurante
     let ordersQuery = supabase
       .from('waiter_orders')
-      .select('*')
+      .select('id, restaurant_id, waiter_id, waiter_name, total, payment_status, payment_method, status, created_at, customer_name, table_number, items')
       .order('created_at', { ascending: false });
 
     let cachedOtherIds: string[] = [];

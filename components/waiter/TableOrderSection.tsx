@@ -9,6 +9,7 @@ import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 import { useProductStore } from "@/lib/stores/products";
 import { useOpsNotificationStore } from "@/lib/stores/ops-notifications";
 import { useCashShiftStore } from "@/lib/stores/cash-shift";
+import { subscribeToRestaurantOps, broadcastRestaurantEvent } from "@/lib/realtime/restaurant-realtime";
 import { Product, RestaurantTable } from "@/types";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import {
@@ -835,8 +836,14 @@ export default function TableOrderSection() {
 
   useEffect(() => {
     fetchActiveOrders();
-    // Polling para detectar nuevos pedidos: pausado si la pestaña está oculta
-    // o si nadie usa la cuenta hace más de 10 min (ahorro de datos/egress)
+
+    // 1. Suscripción instantánea WebSocket por Supabase Realtime (<150ms)
+    // Permite que el mesero reciba el aviso de "¡Plato listo!" de cocina al instante
+    const unsubscribeOps = subscribeToRestaurantOps(tenantTarget, "*", () => {
+      fetchActiveOrders(true);
+    });
+
+    // 2. Polling secundario de respaldo
     const interval = setInterval(() => {
       if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
       fetchActiveOrders(true);
@@ -860,12 +867,13 @@ export default function TableOrderSection() {
     document.addEventListener("visibilitychange", handleVisibilityChange);
 
     return () => {
+      unsubscribeOps();
       clearInterval(interval);
       window.removeEventListener("komi_new_order_created", handleSync);
       window.removeEventListener("komi_order_delivered", handleSync);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [fetchActiveOrders]);
+  }, [fetchActiveOrders, tenantTarget]);
 
   // Map tables to active orders
   const tableOrderMap = useMemo(() => {
@@ -1356,6 +1364,14 @@ export default function TableOrderSection() {
         );
       }
 
+      // Notificar a cocina (KDS) y caja al instante vía WebSocket (<150ms)
+      broadcastRestaurantEvent(tenantTarget, "order_created", {
+        tableNumber: selectedTable,
+        orderType,
+        waiterName: user?.name || "Mesero",
+        total: totalCalculated,
+      });
+
       await fetchActiveOrders();
       setCart([]);
       setOrderNotes("");
@@ -1529,6 +1545,14 @@ export default function TableOrderSection() {
         const paidId = orderIdToPay;
         setActiveOrders((prev) => prev.filter((o) => o.id !== paidId));
       }
+
+      // Notificar a todos los dispositivos que la comanda fue pagada y la mesa liberada
+      broadcastRestaurantEvent(tenantTarget, "order_paid", {
+        orderId: orderIdToPay,
+        tableNumber: selectedTable,
+        orderType,
+      });
+
       await fetchActiveOrders();
       setCart([]);
       setOrderNotes("");

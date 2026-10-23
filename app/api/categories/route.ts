@@ -23,7 +23,7 @@ export async function GET(req: Request) {
         const supabase = createAdminClient();
         let query = supabase
           .from('categories')
-          .select('*')
+          .select('id, name, slug, display_order, is_active, restaurant_id, charges_taper, send_to_kitchen, menu_type')
           .eq('is_active', true);
 
         if (isDefault) {
@@ -78,7 +78,9 @@ export async function GET(req: Request) {
       { data: enriched },
       {
         headers: {
-          'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+          'Cache-Control': forceRefresh
+            ? 'no-store, no-cache, must-revalidate, proxy-revalidate'
+            : 'public, s-maxage=300, stale-while-revalidate=1800',
         },
       }
     );

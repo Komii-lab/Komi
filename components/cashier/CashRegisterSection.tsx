@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useMemo } from "react";
 import { useSearchParams } from "next/navigation";
+import { subscribeToRestaurantOps } from "@/lib/realtime/restaurant-realtime";
 import {
   Wallet,
   ShoppingBag,
@@ -203,6 +204,12 @@ export default function CashRegisterSection() {
 
   useEffect(() => {
     fetchCashData();
+
+    // Sincronización instantánea en tiempo real por WebSocket
+    const unsubscribeOps = subscribeToRestaurantOps(tenantTarget, "*", () => {
+      fetchCashData();
+    });
+
     const interval = setInterval(() => {
       if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
       fetchCashData();
@@ -222,6 +229,7 @@ export default function CashRegisterSection() {
     window.addEventListener("komi_payment_methods_updated", handleSettingsUpdate);
 
     return () => {
+      unsubscribeOps();
       clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("komi_payment_methods_updated", handleSettingsUpdate);

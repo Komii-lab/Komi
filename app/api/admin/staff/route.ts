@@ -4,6 +4,7 @@ import bcrypt from 'bcryptjs';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { getTenantPlanLimits } from '@/lib/services/plan-limits';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 const VALID_ROLES = ['admin', 'staff', 'chef', 'owner', 'cashier', 'superadmin'];
 
@@ -144,60 +145,68 @@ export async function GET(req: Request) {
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
     const fallbackStaff = getFallbackStaff(tenant.slug, isDefault);
 
-    const supabase = createAdminClient();
-    
-    // First attempt to query with new columns
-    let staffQuery = supabase
-      .from('admin_users')
-      .select('id, email, name, dni, role, is_active, created_at, branch, base_salary, permissions, restaurant_id');
-
-    if (isDefault) {
-      staffQuery = staffQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
-    } else {
-      staffQuery = staffQuery.eq('restaurant_id', tenantId);
-    }
-
-    let { data, error } = await staffQuery.order('name');
-
-    // If new columns are missing, fallback to standard columns
-    if (error) {
-      console.warn('Querying standard admin_users columns:', error.message);
-      let fallbackQuery = supabase
-        .from('admin_users')
-        .select('id, email, name, dni, role, is_active, created_at');
+    const staffData = await memoryCache.getOrSet(
+      `admin:staff:${tenant.slug || tenantId}`,
+      async () => {
+        const supabase = createAdminClient();
         
-      if (!isDefault) {
-        return NextResponse.json({ data: fallbackStaff, plan: planInfo });
-      }
+        // First attempt to query with new columns
+        let staffQuery = supabase
+          .from('admin_users')
+          .select('id, email, name, dni, role, is_active, created_at, branch, base_salary, permissions, restaurant_id');
 
-      const fallback = await fallbackQuery.order('name');
-      if (fallback.error) {
-        console.error('Supabase admin_users error, returning demo fallback:', fallback.error);
-        return NextResponse.json({ data: fallbackStaff, plan: planInfo });
-      }
+        if (isDefault) {
+          staffQuery = staffQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+        } else {
+          staffQuery = staffQuery.eq('restaurant_id', tenantId);
+        }
 
-      const defaultBranch = tenant.name || 'Sucursal Principal';
-      data = (fallback.data || []).map((u: any) => ({
-        ...u,
-        branch: defaultBranch,
-        base_salary: 0,
-        permissions: [],
-      }));
-    } else {
-      const defaultBranch = tenant.name || 'Sucursal Principal';
-      data = (data || []).map((u: any) => ({
-        ...u,
-        branch: u.branch || defaultBranch,
-        base_salary: u.base_salary ? Number(u.base_salary) : 0,
-        permissions: Array.isArray(u.permissions) ? u.permissions : [],
-      }));
-    }
+        let { data, error } = await staffQuery.order('name');
 
-    if (!data || data.length === 0) {
-      return NextResponse.json({ data: fallbackStaff, plan: planInfo });
-    }
+        // If new columns are missing, fallback to standard columns
+        if (error) {
+          console.warn('Querying standard admin_users columns:', error.message);
+          let fallbackQuery = supabase
+            .from('admin_users')
+            .select('id, email, name, dni, role, is_active, created_at');
+            
+          if (!isDefault) {
+            return fallbackStaff;
+          }
 
-    return NextResponse.json({ data, plan: planInfo });
+          const fallback = await fallbackQuery.order('name');
+          if (fallback.error) {
+            console.error('Supabase admin_users error, returning demo fallback:', fallback.error);
+            return fallbackStaff;
+          }
+
+          const defaultBranch = tenant.name || 'Sucursal Principal';
+          data = (fallback.data || []).map((u: any) => ({
+            ...u,
+            branch: defaultBranch,
+            base_salary: 0,
+            permissions: [],
+          }));
+        } else {
+          const defaultBranch = tenant.name || 'Sucursal Principal';
+          data = (data || []).map((u: any) => ({
+            ...u,
+            branch: u.branch || defaultBranch,
+            base_salary: u.base_salary ? Number(u.base_salary) : 0,
+            permissions: Array.isArray(u.permissions) ? u.permissions : [],
+          }));
+        }
+
+        if (!data || data.length === 0) {
+          return fallbackStaff;
+        }
+
+        return data;
+      },
+      60
+    );
+
+    return NextResponse.json({ data: staffData, plan: planInfo });
   } catch (err: any) {
     console.error('Error in GET /api/admin/staff:', err);
     return NextResponse.json({ data: [] });
@@ -343,6 +352,8 @@ export async function POST(req: Request) {
         permissions: permList,
       };
     }
+
+    memoryCache.invalidate('admin:staff:*');
 
     return NextResponse.json({ ok: true, data });
   } catch (err: any) {

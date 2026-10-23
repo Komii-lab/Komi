@@ -117,8 +117,9 @@ export default function AdminDashboard() {
       if (tenantTarget) headers['x-restaurant-id'] = tenantTarget;
       const qs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
 
+      const ordersQs = qs ? `${qs}&limit=80` : '?limit=80';
       const [ordersRes, cashRes] = await Promise.all([
-        fetch(`/api/admin/orders${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
+        fetch(`/api/admin/orders${ordersQs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
         fetch(`/api/admin/cash-shift${qs}`, { headers }).then((r) => r.json()).catch(() => ({})),
       ]);
 

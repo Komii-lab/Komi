@@ -39,8 +39,109 @@ export default function SaasLandingPage() {
     }
   }, [isLoggedIn, user, router]);
 
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "Komi",
+        "operatingSystem": "Web, iOS, Android",
+        "applicationCategory": "BusinessApplication",
+        "description": "Sistema operativo y software para restaurantes, pollerías, restobares y cafeterías en Perú. Comandero móvil, cocina KDS en vivo, menú QR y punto de venta.",
+        "url": "https://komi-com.vercel.app",
+        "image": "https://komi-com.vercel.app/principal.png",
+        "offers": {
+          "@type": "AggregateOffer",
+          "priceCurrency": "PEN",
+          "lowPrice": "79",
+          "highPrice": "299",
+          "offerCount": "3"
+        },
+        "aggregateRating": {
+          "@type": "AggregateRating",
+          "ratingValue": "4.9",
+          "reviewCount": "128",
+          "bestRating": "5",
+          "worstRating": "1"
+        }
+      },
+      {
+        "@type": "Organization",
+        "name": "Komi",
+        "url": "https://komi-com.vercel.app",
+        "logo": "https://komi-com.vercel.app/logokomi.png",
+        "contactPoint": {
+          "@type": "ContactPoint",
+          "telephone": "+51-983-495-868",
+          "contactType": "sales",
+          "areaServed": "PE",
+          "availableLanguage": "Spanish"
+        }
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "¿Qué pasa si se corta el internet en pleno servicio?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Tu operación no se detiene. Komi cuenta con arquitectura offline-first con sincronización automática en segundo plano: los mozos pueden seguir enviando comandas y registrando pedidos en red local interna o mediante datos móviles (4G/5G)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Necesito comprar impresoras o pantallas especiales?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No, cero inversión forzosa. Komi corre en cualquier navegador de smartphones, tablets o laptops que tu equipo ya tenga. Es compatible con impresoras térmicas USB/Bluetooth o pantalla KDS para cocina 100% sin papel."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Cómo funciona la carta QR y el cobro con Yape o Plin?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Tus clientes escanean el código QR en la mesa o entran a tu enlace de delivery, seleccionan sus platos y pagan directamente a tu número o QR de Yape/Plin configurado en el panel sin comisiones de intermediarios."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Puedo manejar más de un restaurante o varias sucursales?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Sí. La plataforma está construida con arquitectura multi-tenant para gestionar múltiples locales bajo una misma cuenta, ver reportes consolidados y comparar el rendimiento de cada sede."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Cómo acceden los meseros y el personal de cocina?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "El personal ingresa con su número de DNI o credenciales individuales asignadas por el administrador. Cada perfil tiene permisos estrictos según su rol."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "¿Cómo inicio a operar mi restaurante con Komi?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Te registras en minutos, configuras tu carta digital y asignas tus mesas o zonas de delivery. Nuestro equipo te asiste en la migración de tus platos para que comiences a atender pedidos el mismo día."
+            }
+          }
+        ]
+      }
+    ]
+  };
+
   return (
     <div className="min-h-screen bg-neutral-950 text-white selection:bg-orange-500 selection:text-white overflow-x-hidden w-full max-w-[100vw] relative">
+      {/* Schema.org Datos Estructurados JSON-LD para Google Rich Snippets */}
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      />
+
       {/* Header SaaS con accesos directos y navegación */}
       <SaasHeader />
 

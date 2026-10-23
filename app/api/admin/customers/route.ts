@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 interface CustomerRow {
   id: string;
@@ -33,84 +34,93 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const q = (searchParams.get('q') || '').trim().toLowerCase();
 
-    const supabase = createAdminClient();
+    const result = await memoryCache.getOrSet(
+      `tenant:customers:${tenantId}:${q}`,
+      async () => {
+        const supabase = createAdminClient();
 
-    let customersQuery = supabase
-      .from('customers')
-      .select('*')
-      .order('created_at', { ascending: false });
+        let customersQuery = supabase
+          .from('customers')
+          .select('*')
+          .order('created_at', { ascending: false });
 
-    let ordersQuery = supabase
-      .from('waiter_orders')
-      .select('customer_id, customer_phone, customer_doc, total, created_at, status, payment_status');
+        const ninetyDaysAgo = new Date(Date.now() - 90 * 86400000).toISOString();
+        let ordersQuery = supabase
+          .from('waiter_orders')
+          .select('customer_id, customer_phone, customer_doc, total, created_at, status, payment_status')
+          .gte('created_at', ninetyDaysAgo);
 
-    if (isDefault) {
-      customersQuery = customersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
-      ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
-    } else {
-      customersQuery = customersQuery.eq('restaurant_id', tenantId);
-      ordersQuery = ordersQuery.eq('restaurant_id', tenantId);
-    }
+        if (isDefault) {
+          customersQuery = customersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+          ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+        } else {
+          customersQuery = customersQuery.eq('restaurant_id', tenantId);
+          ordersQuery = ordersQuery.eq('restaurant_id', tenantId);
+        }
 
-    const [customersRes, ordersRes] = await Promise.all([
-      customersQuery.limit(2000),
-      ordersQuery.limit(5000),
-    ]);
+        const [customersRes, ordersRes] = await Promise.all([
+          customersQuery.limit(500),
+          ordersQuery.limit(1000),
+        ]);
 
-    // Si la migración aún no se ejecutó, devolver lista vacía sin romper la UI
-    if (customersRes.error) {
-      const missingTable = /relation .*customers.* does not exist|does not exist/i.test(customersRes.error.message);
-      if (missingTable) {
-        return NextResponse.json({ data: [], migration_pending: true });
-      }
-      return NextResponse.json({ error: customersRes.error.message }, { status: 500 });
-    }
+        if (customersRes.error) {
+          const missingTable = /relation .*customers.* does not exist|does not exist/i.test(customersRes.error.message);
+          if (missingTable) {
+            return { data: [], migration_pending: true };
+          }
+          throw new Error(customersRes.error.message);
+        }
 
-    const customers = (customersRes.data || []) as CustomerRow[];
-    const orders = ordersRes.data || [];
+        const customers = (customersRes.data || []) as CustomerRow[];
+        const orders = ordersRes.data || [];
 
-    const statsByKey = new Map<string, { count: number; total: number; last: string | null }>();
-    const bump = (key: string, total: number, createdAt: string, counted: boolean) => {
-      if (!key) return;
-      const current = statsByKey.get(key) || { count: 0, total: 0, last: null };
-      if (counted) current.count += 1;
-      current.total += Number(total) || 0;
-      if (!current.last || new Date(createdAt) > new Date(current.last)) current.last = createdAt;
-      statsByKey.set(key, current);
-    };
+        const statsByKey = new Map<string, { count: number; total: number; last: string | null }>();
+        const bump = (key: string, total: number, createdAt: string, counted: boolean) => {
+          if (!key) return;
+          const current = statsByKey.get(key) || { count: 0, total: 0, last: null };
+          if (counted) current.count += 1;
+          current.total += Number(total) || 0;
+          if (!current.last || new Date(createdAt) > new Date(current.last)) current.last = createdAt;
+          statsByKey.set(key, current);
+        };
 
-    for (const order of orders) {
-      const status = String(order.status || '').toLowerCase();
-      const counted = status !== 'cancelled';
-      const amount = Number(order.total) || 0;
-      const phoneKey = normalizePhone(order.customer_phone);
-      const docKey = normalizeDoc(order.customer_doc);
-      if (phoneKey) bump(`p:${phoneKey}`, amount, order.created_at, counted);
-      if (docKey) bump(`d:${docKey}`, amount, order.created_at, counted);
-      if (order.customer_id) bump(`i:${order.customer_id}`, amount, order.created_at, counted);
-    }
+        for (const order of orders) {
+          const status = String(order.status || '').toLowerCase();
+          const counted = status !== 'cancelled';
+          const amount = Number(order.total) || 0;
+          const phoneKey = normalizePhone(order.customer_phone);
+          const docKey = normalizeDoc(order.customer_doc);
+          if (phoneKey) bump(`p:${phoneKey}`, amount, order.created_at, counted);
+          if (docKey) bump(`d:${docKey}`, amount, order.created_at, counted);
+          if (order.customer_id) bump(`i:${order.customer_id}`, amount, order.created_at, counted);
+        }
 
-    const enriched = customers.map((c) => {
-      const byId = statsByKey.get(`i:${c.id}`);
-      const byPhone = c.phone ? statsByKey.get(`p:${normalizePhone(c.phone)}`) : undefined;
-      const byDoc = c.doc_number ? statsByKey.get(`d:${normalizeDoc(c.doc_number)}`) : undefined;
-      const chosen = byId || byPhone || byDoc || { count: 0, total: 0, last: null };
-      return {
-        ...c,
-        orders_count: chosen.count,
-        total_spent: chosen.total,
-        last_order_at: chosen.last,
-      };
-    });
+        const enriched = customers.map((c) => {
+          const byId = statsByKey.get(`i:${c.id}`);
+          const byPhone = c.phone ? statsByKey.get(`p:${normalizePhone(c.phone)}`) : undefined;
+          const byDoc = c.doc_number ? statsByKey.get(`d:${normalizeDoc(c.doc_number)}`) : undefined;
+          const chosen = byId || byPhone || byDoc || { count: 0, total: 0, last: null };
+          return {
+            ...c,
+            orders_count: chosen.count,
+            total_spent: chosen.total,
+            last_order_at: chosen.last,
+          };
+        });
 
-    const filtered = q
-      ? enriched.filter((c) => {
-          const haystack = `${c.name} ${c.phone} ${c.doc_number}`.toLowerCase();
-          return haystack.includes(q);
-        })
-      : enriched;
+        const filtered = q
+          ? enriched.filter((c) => {
+              const haystack = `${c.name} ${c.phone} ${c.doc_number}`.toLowerCase();
+              return haystack.includes(q);
+            })
+          : enriched;
 
-    return NextResponse.json({ data: filtered, total: filtered.length });
+        return { data: filtered, total: filtered.length };
+      },
+      60
+    );
+
+    return NextResponse.json(result);
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });
   }
@@ -205,6 +215,8 @@ export async function POST(req: Request) {
       }
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
+
+    memoryCache.invalidate('tenant:customers:*');
 
     return NextResponse.json({ success: true, data }, { status: 201 });
   } catch (err: any) {

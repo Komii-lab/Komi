@@ -4,6 +4,7 @@ import { TablesConfig, RestaurantTable } from '@/types';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { getTenantPlanLimits } from '@/lib/services/plan-limits';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -35,39 +36,40 @@ export async function GET(req: Request) {
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
     const settingsKey = isDefault ? 'restaurant_tables' : `restaurant_tables_${tenant.slug}`;
 
-    const supabase = createAdminClient();
-    const { data, error } = await supabase
-      .from('site_settings')
-      .select('value')
-      .eq('key', settingsKey)
-      .maybeSingle();
+    const config = await memoryCache.getOrSet(
+      `tenant:tables:${settingsKey}`,
+      async () => {
+        const supabase = createAdminClient();
+        const { data, error } = await supabase
+          .from('site_settings')
+          .select('value')
+          .eq('key', settingsKey)
+          .maybeSingle();
 
-    if (error && error.code !== 'PGRST116') {
-      console.warn('Error reading restaurant_tables from site_settings:', error.message);
-      return NextResponse.json(
-        { success: true, data: DEFAULT_TABLES_CONFIG, plan: planInfo },
-        { headers: NO_CACHE_HEADERS }
-      );
-    }
+        if (error && error.code !== 'PGRST116') {
+          console.warn('Error reading restaurant_tables from site_settings:', error.message);
+          return DEFAULT_TABLES_CONFIG;
+        }
 
-    let config = data?.value;
-    if (typeof config === 'string') {
-      try {
-        config = JSON.parse(config);
-      } catch {
-        config = null;
-      }
-    }
+        let parsed = data?.value;
+        if (typeof parsed === 'string') {
+          try {
+            parsed = JSON.parse(parsed);
+          } catch {
+            parsed = null;
+          }
+        }
 
-    if (config && Array.isArray((config as TablesConfig).tables)) {
-      return NextResponse.json(
-        { success: true, data: config as TablesConfig, plan: planInfo },
-        { headers: NO_CACHE_HEADERS }
-      );
-    }
+        if (parsed && Array.isArray((parsed as TablesConfig).tables)) {
+          return parsed as TablesConfig;
+        }
+        return DEFAULT_TABLES_CONFIG;
+      },
+      120
+    );
 
     return NextResponse.json(
-      { success: true, data: DEFAULT_TABLES_CONFIG, plan: planInfo },
+      { success: true, data: config, plan: planInfo },
       { headers: NO_CACHE_HEADERS }
     );
   } catch (err: any) {
@@ -177,6 +179,8 @@ export async function POST(req: Request) {
         { status: 500, headers: NO_CACHE_HEADERS }
       );
     }
+
+    memoryCache.invalidate(`tenant:tables:${settingsKey}`);
 
     return NextResponse.json(
       { success: true, data: payload, plan: planInfo },
