@@ -9,6 +9,7 @@ export type RestaurantEventType =
   | 'order_status_updated'
   | 'order_paid'
   | 'order_cancelled'
+  | 'order_delivered'
   | 'order_item_ready';
 
 export interface RestaurantEventPayload {

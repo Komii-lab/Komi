@@ -764,18 +764,24 @@ export default function TableOrderSection() {
       let pool: ActiveOrder[];
       if (useIncremental) {
         const map = new Map(activeOrdersRef.current.map((o) => [o.id, o] as [string, ActiveOrder]));
-        all.forEach((o) => map.set(o.id, o));
+        all.forEach((o) => {
+          if (o.archived || o.status === "cancelled" || o.status === "completed") {
+            map.delete(o.id);
+          } else {
+            map.set(o.id, o);
+          }
+        });
         pool = [...map.values()];
       } else {
         pool = all;
       }
       // Mantener pedidos activos:
-      // - Mesa: activa mientras no esté cancelada ni archivada y aún no haya sido pagada
-      // - Para llevar o delivery: activo mientras no esté cancelado ni archivado (incluso si ya fue pagado en caja/POS, para que el mesero sepa que cocina lo está preparando o ya lo terminó y pueda entregarlo)
+      // - Mesa: activa mientras no esté cancelada ni archivada ni completada y aún no haya sido pagada
+      // - Para llevar o delivery: activo mientras no esté cancelado ni archivado ni completado (incluso si ya fue pagado en caja/POS, para que el mesero sepa que cocina lo está preparando o ya lo terminó y pueda entregarlo)
       const current = pool.filter((o) => {
-        if (o.status === "cancelled" || o.archived) return false;
-        if (o.order_type === "mesa") {
-          return o.payment_status !== "paid";
+        if (o.status === "cancelled" || o.archived || o.status === "completed") return false;
+        if (o.order_type === "mesa" || (!o.order_type && o.table_number)) {
+          if (o.payment_status === "paid") return false;
         }
         return true;
       });
@@ -880,9 +886,10 @@ export default function TableOrderSection() {
     const map = new Map<string, ActiveOrder>();
     for (const ord of activeOrders) {
       if (
-        ord.order_type === "mesa" &&
+        (ord.order_type === "mesa" || (!ord.order_type && ord.table_number)) &&
         ord.table_number &&
         ord.status !== "cancelled" &&
+        ord.status !== "completed" &&
         ord.payment_status !== "paid" &&
         !ord.archived
       ) {
@@ -902,6 +909,7 @@ export default function TableOrderSection() {
       (o) =>
         (o.order_type === "llevar" || o.order_type === "delivery") &&
         o.status !== "cancelled" &&
+        o.status !== "completed" &&
         !o.archived
     );
   }, [activeOrders]);
@@ -1499,6 +1507,7 @@ export default function TableOrderSection() {
             customer_doc_type: customerDocType || undefined,
             customer_id: customerId || undefined,
             status: "served", // completed
+            archived: orderType === "mesa",
           }),
         });
         if (!res.ok) throw new Error();
@@ -1543,6 +1552,8 @@ export default function TableOrderSection() {
       // Los "para llevar" se mantienen a propósito hasta entregarlos en cocina.
       if (orderType === "mesa" && orderIdToPay) {
         const paidId = orderIdToPay;
+        activeOrdersRef.current = activeOrdersRef.current.filter((o) => o.id !== paidId);
+        prevOrdersStatusMapRef.current.delete(paidId);
         setActiveOrders((prev) => prev.filter((o) => o.id !== paidId));
       }
 
@@ -1553,7 +1564,7 @@ export default function TableOrderSection() {
         orderType,
       });
 
-      await fetchActiveOrders();
+      await fetchActiveOrders(false);
       setCart([]);
       setOrderNotes("");
       setMobileCartOpen(false);
@@ -1600,10 +1611,18 @@ export default function TableOrderSection() {
     setOccupiedModalTable(null);
 
     // 2. ACTUALIZACION OPTIMISTA EN MEMORIA PARA LIBERAR MESA AL INSTANTE
+    activeOrdersRef.current = activeOrdersRef.current.filter((o) => {
+      if (o.id === orderToCancel.id) return false;
+      if (tableToFree && (o.order_type === "mesa" || o.table_number) && String(o.table_number) === String(tableToFree)) {
+        return false;
+      }
+      return true;
+    });
+    prevOrdersStatusMapRef.current.delete(orderToCancel.id);
     setActiveOrders((prev) =>
       prev.filter((o) => {
         if (o.id === orderToCancel.id) return false;
-        if (tableToFree && o.order_type === "mesa" && String(o.table_number) === String(tableToFree)) {
+        if (tableToFree && (o.order_type === "mesa" || o.table_number) && String(o.table_number) === String(tableToFree)) {
           return false;
         }
         return true;
@@ -1621,40 +1640,68 @@ export default function TableOrderSection() {
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(json.error || "Error al cancelar comanda");
 
-      await fetchActiveOrders();
+      broadcastRestaurantEvent(tenantTarget, "order_cancelled", {
+        orderId: orderToCancel.id,
+        tableNumber: tableToFree || null,
+      });
+
+      await fetchActiveOrders(false);
     } catch (err: any) {
       showToast("error", err.message || "Error al sincronizar la cancelacion con el servidor.");
-      await fetchActiveOrders();
+      await fetchActiveOrders(false);
     }
   };
 
-  // --- ENTREGAR PEDIDO PARA LLEVAR / DELIVERY (Despachar al cliente) ---
+  // --- ENTREGAR PEDIDO PARA LLEVAR / DELIVERY / MESA (Despachar al cliente) ---
   const [isDeliveringOrder, setIsDeliveringOrder] = useState(false);
 
   const handleDeliverOrder = async (orderId: string) => {
     setIsDeliveringOrder(true);
-    // 1. Actualización optimista instantánea (0 ms)
-    setActiveOrders((prev) => prev.filter((o) => o.id !== orderId));
+    const targetTable = occupiedModalTable;
+
+    // 1. Actualización optimista instantánea (0 ms) en React state y en el Ref de sincronización
+    activeOrdersRef.current = activeOrdersRef.current.filter(
+      (o) => o.id !== orderId && (!targetTable || String(o.table_number) !== String(targetTable))
+    );
+    prevOrdersStatusMapRef.current.delete(orderId);
+    setActiveOrders((prev) =>
+      prev.filter(
+        (o) => o.id !== orderId && (!targetTable || String(o.table_number) !== String(targetTable))
+      )
+    );
+
     setIsOccupiedModalOpen(false);
     setOccupiedModalOrder(null);
     setOccupiedModalTable(null);
-    showToast("success", "¡Pedido entregado con éxito al cliente!");
+    showToast(
+      "success",
+      targetTable
+        ? `¡Mesa ${targetTable} liberada y pedido entregado con éxito!`
+        : "¡Pedido entregado con éxito al cliente!"
+    );
 
     // 2. Persistir en backend
     try {
       const res = await fetch(`/api/waiter/orders/${orderId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", ...tenantHeaders },
-        body: JSON.stringify({ status: "completed", archived: true }),
+        body: JSON.stringify({ status: "completed", archived: true, payment_status: "paid" }),
       });
       if (!res.ok) throw new Error();
+
+      // Notificar a todos los dispositivos en tiempo real vía WebSockets (<150ms)
+      broadcastRestaurantEvent(tenantTarget, "order_delivered", {
+        orderId,
+        tableNumber: targetTable || null,
+      });
+
       if (typeof window !== "undefined") {
         window.dispatchEvent(new Event("komi_order_delivered"));
         localStorage.setItem("komi_order_delivered_sync", Date.now().toString());
       }
     } catch {
       showToast("error", "Error al registrar la entrega en el servidor.");
-      await fetchActiveOrders();
+      await fetchActiveOrders(false);
     } finally {
       setIsDeliveringOrder(false);
     }
@@ -3078,7 +3125,7 @@ export default function TableOrderSection() {
                     className="w-full py-3.5 px-4 font-black text-sm rounded-2xl flex items-center justify-center gap-2.5 shadow-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/25 active:scale-[0.98] transition-all cursor-pointer disabled:opacity-50"
                   >
                     {isDeliveringOrder ? <Loader2 size={18} className="animate-spin" /> : <CheckCircle2 size={18} />}
-                    <span>Entregar Pedido al Cliente</span>
+                    <span>{occupiedModalTable ? "Liberar Mesa y Finalizar" : "Entregar Pedido al Cliente"}</span>
                   </button>
 
                   <button

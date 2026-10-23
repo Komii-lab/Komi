@@ -579,19 +579,27 @@ export default function POSSection() {
       const useIncremental = incremental && pendingSyncRef.current;
       const sinceParam = useIncremental
         ? `&updated_since=${encodeURIComponent(pendingSyncRef.current as string)}`
-        : "";
-      const res = await fetch(`/api/admin/orders?paid=false&archived=false${tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : ''}${sinceParam}`, { headers: tenantHeaders });
+        : "&paid=false&archived=false";
+      const sep = tenantTarget ? `slug=${encodeURIComponent(tenantTarget)}` : "";
+      const queryStr = sep ? (sinceParam.startsWith("&") ? `?${sep}${sinceParam}` : `?${sep}&${sinceParam}`) : (sinceParam.startsWith("&") ? `?${sinceParam.slice(1)}` : sinceParam);
+      const res = await fetch(`/api/admin/orders${queryStr}`, { headers: tenantHeaders });
       const json = await res.json();
       if (json.data && Array.isArray(json.data)) {
         let pool: any[];
         if (useIncremental) {
           const map = new Map(pendingMirrorRef.current.map((o: any) => [o.id, o] as [string, any]));
-          json.data.forEach((o: any) => map.set(o.id, o));
+          json.data.forEach((o: any) => {
+            if (o.payment_status === "paid" || o.archived || o.status === "cancelled" || o.status === "completed") {
+              map.delete(o.id);
+            } else {
+              map.set(o.id, o);
+            }
+          });
           pool = [...map.values()];
         } else {
           pool = json.data;
         }
-        const unpaid = pool.filter((o: any) => o.payment_status !== "paid");
+        const unpaid = pool.filter((o: any) => o.payment_status !== "paid" && !o.archived && o.status !== "cancelled" && o.status !== "completed");
         pendingMirrorRef.current = unpaid;
         setPendingOrders(unpaid);
         // Margen de 30s para no perder actualizaciones durante el fetch
@@ -1842,6 +1850,8 @@ export default function POSSection() {
       };
 
       if (assignedPendingOrderId && isPaid) {
+        pendingMirrorRef.current = pendingMirrorRef.current.filter((o: any) => o.id !== assignedPendingOrderId);
+        setPendingOrders((prev) => prev.filter((o) => o.id !== assignedPendingOrderId));
         fetch(`/api/admin/orders${tenantQs}`, {
           method: "PATCH",
           headers: { "Content-Type": "application/json", ...tenantHeaders },
@@ -1849,6 +1859,7 @@ export default function POSSection() {
             id: assignedPendingOrderId,
             payment_status: "paid",
             status: "served",
+            archived: orderType === "mesa",
             payment_method: finalMethod.toLowerCase(),
           }),
         }).catch(() => {});

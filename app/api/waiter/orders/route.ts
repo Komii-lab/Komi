@@ -53,20 +53,25 @@ export async function GET(req: Request) {
         .order('created_at', { ascending: false })
         .limit(limit);
 
-      if (!includeArchived) query = query.eq('archived', false);
-      if (waiterId) query = query.eq('waiter_id', waiterId);
-
-      if (activeOnly) {
-        // Incluir pedidos activos en preparación/entrega O pedidos que aún no han sido cobrados
-        query = query
-          .or('status.in.(pending,confirmed,preparing,served,completed),payment_status.eq.pending')
-          .neq('status', 'cancelled')
-          .gte('created_at', activeTimeThreshold);
-      } else if (status) {
-        query = query.eq('status', status);
+      if (updatedSince) {
+        // Polling incremental: traer TODOS los pedidos modificados recientemente
+        // (incluyendo archivados, cancelados y pagados) para que las pantallas activas
+        // sincronicen el cambio y eliminen comandas entregadas o mesas liberadas.
+        query = query.gte('updated_at', updatedSince);
+      } else {
+        if (!includeArchived) query = query.eq('archived', false);
+        if (activeOnly) {
+          // Incluir pedidos activos en preparación/entrega O pedidos que aún no han sido cobrados
+          query = query
+            .or('status.in.(pending,confirmed,preparing,served,completed),payment_status.eq.pending')
+            .neq('status', 'cancelled')
+            .gte('created_at', activeTimeThreshold);
+        } else if (status) {
+          query = query.eq('status', status);
+        }
       }
 
-      if (updatedSince) query = query.gte('updated_at', updatedSince);
+      if (waiterId) query = query.eq('waiter_id', waiterId);
 
       if (!isDefault) {
         if (userIds.length > 0) {
@@ -93,19 +98,21 @@ export async function GET(req: Request) {
         .order('created_at', { ascending: false })
         .limit(limit);
 
-      if (!includeArchived) fallbackQuery = fallbackQuery.eq('archived', false);
-      if (waiterId) fallbackQuery = fallbackQuery.eq('waiter_id', waiterId);
-
-      if (activeOnly) {
-        fallbackQuery = fallbackQuery
-          .or('status.in.(pending,confirmed,preparing,served),payment_status.eq.pending')
-          .neq('status', 'cancelled')
-          .gte('created_at', activeTimeThreshold);
-      } else if (status) {
-        fallbackQuery = fallbackQuery.eq('status', status);
+      if (updatedSince) {
+        fallbackQuery = fallbackQuery.gte('updated_at', updatedSince);
+      } else {
+        if (!includeArchived) fallbackQuery = fallbackQuery.eq('archived', false);
+        if (activeOnly) {
+          fallbackQuery = fallbackQuery
+            .or('status.in.(pending,confirmed,preparing,served),payment_status.eq.pending')
+            .neq('status', 'cancelled')
+            .gte('created_at', activeTimeThreshold);
+        } else if (status) {
+          fallbackQuery = fallbackQuery.eq('status', status);
+        }
       }
 
-      if (updatedSince) fallbackQuery = fallbackQuery.gte('updated_at', updatedSince);
+      if (waiterId) fallbackQuery = fallbackQuery.eq('waiter_id', waiterId);
 
       if (!isDefault) {
         if (userIds.length > 0) {
@@ -319,6 +326,7 @@ export async function POST(req: Request) {
       customer_doc_type: customer_doc_type || '',
       status,
       payment_status: finalPaymentStatus,
+      archived: body.archived !== undefined ? Boolean(body.archived) : (finalPaymentStatus === 'paid' && finalOrderType === 'mesa'),
       restaurant_id: tenantId,
     };
 

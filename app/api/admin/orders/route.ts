@@ -53,10 +53,14 @@ export async function GET(req: Request) {
         .limit(limit);
 
       if (since) query = query.gte('created_at', since);
-      if (updatedSince) query = query.gte('updated_at', updatedSince);
-      if (paid === 'true') query = query.eq('payment_status', 'paid');
-      if (archived === 'true') query = query.eq('archived', true);
-      else if (archived === 'false') query = query.eq('archived', false);
+      if (updatedSince) {
+        query = query.gte('updated_at', updatedSince);
+      } else {
+        if (paid === 'true') query = query.eq('payment_status', 'paid');
+        else if (paid === 'false') query = query.neq('payment_status', 'paid');
+        if (archived === 'true') query = query.eq('archived', true);
+        else if (archived === 'false') query = query.eq('archived', false);
+      }
 
       if (waiterId && waiterName) {
         query = query.or(`waiter_id.eq.${waiterId},waiter_name.ilike.%${waiterName}%`);
@@ -92,10 +96,14 @@ export async function GET(req: Request) {
         .limit(limit);
 
       if (since) fallbackQuery = fallbackQuery.gte('created_at', since);
-      if (updatedSince) fallbackQuery = fallbackQuery.gte('updated_at', updatedSince);
-      if (paid === 'true') fallbackQuery = fallbackQuery.eq('payment_status', 'paid');
-      if (archived === 'true') fallbackQuery = fallbackQuery.eq('archived', true);
-      else if (archived === 'false') fallbackQuery = fallbackQuery.eq('archived', false);
+      if (updatedSince) {
+        fallbackQuery = fallbackQuery.gte('updated_at', updatedSince);
+      } else {
+        if (paid === 'true') fallbackQuery = fallbackQuery.eq('payment_status', 'paid');
+        else if (paid === 'false') fallbackQuery = fallbackQuery.neq('payment_status', 'paid');
+        if (archived === 'true') fallbackQuery = fallbackQuery.eq('archived', true);
+        else if (archived === 'false') fallbackQuery = fallbackQuery.eq('archived', false);
+      }
 
       if (waiterId && waiterName) {
         fallbackQuery = fallbackQuery.or(`waiter_id.eq.${waiterId},waiter_name.ilike.%${waiterName}%`);

@@ -34,11 +34,21 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         { status: 400 }
       );
     }
+    // Si la comanda es para una mesa, archivarla al cobrar para liberar la mesa de inmediato
+    const { data: existingOrd } = await supabase
+      .from('waiter_orders')
+      .select('order_type, table_number')
+      .eq('id', id)
+      .maybeSingle();
+
+    const isTableOrder = existingOrd?.order_type === 'mesa' || (!existingOrd?.order_type && Boolean(existingOrd?.table_number));
+
     const { data, error } = await supabase
       .from('waiter_orders')
       .update({
         payment_method: normalizedMethod,
         payment_status: 'paid',
+        archived: isTableOrder ? true : false,
         updated_at: new Date().toISOString(),
       })
       .eq('id', id)

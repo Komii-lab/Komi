@@ -50,6 +50,8 @@ export interface WaiterOrder {
   total: number;
   status: string;
   payment_method: string | null;
+  payment_status?: string;
+  archived?: boolean;
   created_at: string;
   updated_at: string;
   customer_name?: string;
@@ -118,9 +120,6 @@ export default function KDSSection() {
       const json = await res.json();
       const all = (json.data || []) as WaiterOrder[];
       const validStatuses = ["pending", "confirmed", "preparing", "served"];
-      const fresh = all
-        .filter((o) => validStatuses.includes(o.status))
-        .filter((o) => !isNoKitchenOrder(o));
 
       // En incremental se fusiona con lo ya conocido (upsert por id y se
       // re-aplica el filtro, así las comandas canceladas/finalizadas salen
@@ -128,12 +127,18 @@ export default function KDSSection() {
       let merged: WaiterOrder[];
       if (useIncremental) {
         const map = new Map(ordersRef.current.map((o) => [o.id, o] as [string, WaiterOrder]));
-        fresh.forEach((o) => map.set(o.id, o));
+        all.forEach((o) => {
+          if (o.archived || o.status === "cancelled" || o.status === "completed" || !validStatuses.includes(o.status) || isNoKitchenOrder(o)) {
+            map.delete(o.id);
+          } else {
+            map.set(o.id, o);
+          }
+        });
         merged = [...map.values()]
-          .filter((o) => validStatuses.includes(o.status))
-          .filter((o) => !isNoKitchenOrder(o));
+          .filter((o) => !o.archived && validStatuses.includes(o.status) && !isNoKitchenOrder(o));
       } else {
-        merged = fresh;
+        merged = all
+          .filter((o) => !o.archived && validStatuses.includes(o.status) && !isNoKitchenOrder(o));
       }
 
       // Detección de nuevos pedidos en tiempo real para notificar al cocinero
