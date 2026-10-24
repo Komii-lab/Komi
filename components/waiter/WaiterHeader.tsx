@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft, LogOut, CheckCircle, XCircle } from 'lucide-react';
 import { useCartStore } from '@/lib/stores/cart';
 import { useState } from 'react';
+import { komiConfirm } from '@/lib/stores/dialog';
 
 interface WaiterHeaderProps {
   tableId: string;
@@ -13,9 +14,17 @@ export const WaiterHeader = ({ tableId }: WaiterHeaderProps) => {
   const { items, clearCart } = useCartStore();
   const [tableStatus, setTableStatus] = useState<'disponible' | 'ocupada'>('ocupada');
 
-  const handleBack = () => {
+  const handleBack = async () => {
     if (items.length > 0) {
-      if (confirm('¿Regresar a la selección de mesas? Se perderá la comanda actual.')) {
+      const ok = await komiConfirm({
+        title: "¿Regresar a mesas?",
+        message: "¿Regresar a la selección de mesas? Se descartará la comanda en curso.",
+        badge: "COMANDA EN CURSO",
+        type: "warning",
+        confirmText: "Descartar y Volver",
+        cancelText: "Continuar",
+      });
+      if (ok) {
         clearCart();
         router.push('/waiter');
       }
@@ -24,9 +33,20 @@ export const WaiterHeader = ({ tableId }: WaiterHeaderProps) => {
     }
   };
 
-  const handleLogout = () => {
-    if (confirm('¿Cerrar sesión? Se perderá la comanda actual.')) {
-      clearCart();
+  const handleLogout = async () => {
+    if (items.length > 0) {
+      const ok = await komiConfirm({
+        title: "¿Cerrar sesión?",
+        message: "Hay platos agregados a la comanda. Si cierras sesión, se descartarán.",
+        type: "danger",
+        confirmText: "Cerrar sesión",
+        cancelText: "Permanecer",
+      });
+      if (ok) {
+        clearCart();
+        router.push('/');
+      }
+    } else {
       router.push('/');
     }
   };

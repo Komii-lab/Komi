@@ -137,6 +137,27 @@ export default function CentroDeReportesPage() {
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState("all");
   const [movementTypeFilter, setMovementTypeFilter] = useState("all");
 
+  const restaurantDisplayName = useMemo(() => {
+    const raw = user?.restaurantName || (user as any)?.name || getTenantTarget() || "";
+    if (!raw || raw.toLowerCase() === "quebravazo") return "¡Qué Bravazo!";
+    return raw;
+  }, [user, getTenantTarget]);
+
+  const branchOptions = useMemo(() => {
+    const target = getTenantTarget();
+    if (target === "quebravazo") {
+      return [
+        { id: "all", label: "Todas las Sucursales" },
+        { id: "principal", label: "QUEBRAVAZO! PRINCIPAL" },
+        { id: "terraza", label: "QUEBRAVAZO! TERRAZA" },
+      ];
+    }
+    return [
+      { id: "all", label: "Todas las Sucursales" },
+      { id: "main", label: user?.branch || `${restaurantDisplayName} - Local Principal` },
+    ];
+  }, [getTenantTarget, user?.branch, restaurantDisplayName]);
+
   // Estado de generación en tabs bajo demanda
   const [generatedVentas, setGeneratedVentas] = useState(true);
   const [generatedPnL, setGeneratedPnL] = useState(true);
@@ -748,10 +769,9 @@ export default function CentroDeReportesPage() {
         </div>
       </div>
 
-      {/* Barra de Pestañas Superior (Optimizada para Móvil, Tablet horizontal y vertical) */}
-      {/* Barra de Pestañas Centrada (Píldora centrada exactamente como en la referencia visual) */}
+      {/* Barra de Pestañas Centrada (Solo activa expandida en móvil, iconos para las demás) */}
       <div className="w-full flex justify-center items-center print:hidden pt-1 pb-2">
-        <div className="inline-flex items-center gap-1 sm:gap-1.5 p-1.5 rounded-full bg-stone-900/90/90 border border-stone-800 shadow-md max-w-full overflow-x-auto no-scrollbar">
+        <div className="inline-flex items-center gap-1 sm:gap-1.5 p-1.5 rounded-full bg-stone-900/90 border border-stone-800 shadow-md max-w-full overflow-x-auto no-scrollbar">
           {[
             { id: "cierres", label: "Cierres Z", icon: FileText },
             { id: "ventas", label: "Ventas", icon: TrendingUp },
@@ -767,14 +787,16 @@ export default function CentroDeReportesPage() {
               <button
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id as ReportTab)}
-                className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer select-none ${
+                title={tab.label}
+                aria-label={tab.label}
+                className={`flex items-center rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer select-none shrink-0 ${
                   isActive
-                    ? "bg-orange-500 text-white shadow-md shadow-orange-500/30 font-bold scale-[1.02]"
-                    : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                    ? "gap-2 px-3.5 sm:px-4 py-2 bg-orange-500 text-white shadow-md shadow-orange-500/30 font-bold scale-[1.02]"
+                    : "w-8.5 h-8.5 sm:w-auto sm:px-3.5 sm:py-2 justify-center text-stone-400 hover:text-white hover:bg-stone-800/60"
                 }`}
               >
                 <Icon className="w-3.5 h-3.5 shrink-0" />
-                <span>{tab.label}</span>
+                <span className={isActive ? "inline" : "hidden sm:inline"}>{tab.label}</span>
               </button>
             );
           })}
@@ -913,8 +935,11 @@ export default function CentroDeReportesPage() {
                   onChange={(e) => setSelectedBranch(e.target.value)}
                   className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 >
-                  <option value="all">Todas las Sucursales</option>
-                  <option value="main">Local Principal (Pisco)</option>
+                  {branchOptions.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.label}
+                    </option>
+                  ))}
                 </select>
               </div>
             </div>

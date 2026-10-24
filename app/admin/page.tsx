@@ -192,6 +192,54 @@ export default function AdminDashboard() {
     };
   }, [activeTenantSlug, fetchInitialConfig, fetchDynamicData]);
 
+  // Obtener nombre del negocio para sucursales
+  const restaurantDisplayName = useMemo(() => {
+    const raw = user?.restaurantName || (user as any)?.name || activeTenantSlug || "";
+    if (!raw || raw.toLowerCase() === "quebravazo") return "QUEBRAVAZO!";
+    return raw.toUpperCase();
+  }, [user, activeTenantSlug]);
+
+  // Lista dinámica de sucursales según el restaurante activo
+  const availableBranches = useMemo(() => {
+    if (activeTenantSlug === "quebravazo") {
+      return [
+        { id: "all", label: "Todas las Sucursales" },
+        { id: "principal", label: "QUEBRAVAZO! PRINCIPAL" },
+        { id: "terraza", label: "QUEBRAVAZO! TERRAZA" },
+      ];
+    }
+
+    const list: { id: string; label: string }[] = [
+      { id: "all", label: "Todas las Sucursales" },
+    ];
+
+    const zones = new Set<string>();
+    if (tablesData?.tables && Array.isArray(tablesData.tables)) {
+      tablesData.tables.forEach((t: any) => {
+        if (t.zone && typeof t.zone === "string" && t.zone.trim()) {
+          zones.add(t.zone.trim());
+        }
+      });
+    }
+
+    if (zones.size > 1) {
+      zones.forEach((z) => {
+        list.push({
+          id: z.toLowerCase(),
+          label: `${restaurantDisplayName} - ${z.toUpperCase()}`,
+        });
+      });
+    } else {
+      const mainBranchName = user?.branch || `${restaurantDisplayName} - PRINCIPAL`;
+      list.push({
+        id: "principal",
+        label: mainBranchName,
+      });
+    }
+
+    return list;
+  }, [activeTenantSlug, tablesData, user?.branch, restaurantDisplayName]);
+
   // Filtrado reactivo de comandas según el período y sucursal seleccionada
   const { filteredOrders, previousPeriodOrders, comparisonLabel } = useMemo(() => {
     const now = new Date();
@@ -261,13 +309,27 @@ export default function AdminDashboard() {
       const inDate = d >= currentStart && d <= currentEnd;
       if (!inDate) return false;
 
-      // Filtro de sucursal
+      // Filtro de sucursal dinámico por tenant
       if (selectedBranch && selectedBranch !== "all") {
-        const text = `${o.table_number || ""} ${o.order_type || ""} ${o.notes || ""}`.toLowerCase();
-        if (selectedBranch === "terraza") {
-          return text.includes("terraza");
-        } else if (selectedBranch === "principal") {
-          return !text.includes("terraza");
+        if (activeTenantSlug === "quebravazo") {
+          const text = `${o.table_number || ""} ${o.order_type || ""} ${o.notes || ""}`.toLowerCase();
+          if (selectedBranch === "terraza") {
+            return text.includes("terraza");
+          } else if (selectedBranch === "principal") {
+            return !text.includes("terraza");
+          }
+        } else {
+          // Si el usuario seleccionó una zona específica de mesas
+          if (tablesData?.tables && Array.isArray(tablesData.tables)) {
+            const tableObj = tablesData.tables.find(
+              (t: any) => String(t.number) === String(o.table_number) || String(t.label) === String(o.table_number)
+            );
+            if (tableObj && tableObj.zone) {
+              if (tableObj.zone.toLowerCase() !== selectedBranch.toLowerCase()) {
+                return false;
+              }
+            }
+          }
         }
       }
       return true;
@@ -595,7 +657,7 @@ export default function AdminDashboard() {
       if (t.includes("llevar") || t.includes("takeaway") || t.includes("para_llevar")) {
         takeawayTotal += tot;
         takeawayCount += 1;
-      } else if (t.includes("delivery") || t.includes("terraza")) {
+      } else if (t.includes("delivery")) {
         deliveryTotal += tot;
         deliveryCount += 1;
       } else {
@@ -855,9 +917,11 @@ export default function AdminDashboard() {
               onChange={(e) => setSelectedBranch(e.target.value)}
               className="w-full appearance-none bg-stone-900 border border-stone-800 text-stone-200 text-xs font-semibold rounded-2xl pl-7.5 sm:pl-8 pr-7 sm:pr-8 py-2 focus:outline-none focus:border-amber-500/50 shadow-sm cursor-pointer truncate"
             >
-              <option value="all">Todas las Sucursales</option>
-              <option value="principal">QUEBRAVAZO! PRINCIPAL</option>
-              <option value="terraza">QUEBRAVAZO! TERRAZA</option>
+              {availableBranches.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.label}
+                </option>
+              ))}
             </select>
             <Building2 size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
             <ChevronDown size={14} className="absolute right-2 sm:right-2.5 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />

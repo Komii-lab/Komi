@@ -52,6 +52,7 @@ import {
   XCircle,
   Loader2,
   UserRound,
+  UserMinus,
 } from "lucide-react";
 import { komiConfirm } from "@/lib/stores/dialog";
 import {
@@ -1008,10 +1009,18 @@ export default function TableOrderSection() {
     return received - totalCalculated;
   }, [cashReceived, totalCalculated]);
 
-  // Close order modal safely
-  const handleCloseOrderModal = useCallback(() => {
+  // Close order modal safely with professional custom dialog
+  const handleCloseOrderModal = useCallback(async () => {
     if (cart.length > 0) {
-      if (confirm("Tienes platos agregados sin guardar en la comanda. ¿Deseas descartarlos y volver a las mesas?")) {
+      const ok = await komiConfirm({
+        title: "¿Descartar comanda en curso?",
+        message: "Tienes platos agregados sin guardar en la comanda. ¿Deseas descartarlos y volver a las mesas?",
+        badge: "CAMBIOS SIN GUARDAR",
+        type: "warning",
+        confirmText: "Descartar y Salir",
+        cancelText: "Seguir en Comanda",
+      });
+      if (ok) {
         setCart([]);
         setOrderNotes("");
         setViewMode("tables");
@@ -2449,7 +2458,7 @@ export default function TableOrderSection() {
                     )}
                   </div>
                   {customerName && (
-                    <span className="text-xs text-stone-400 font-medium truncate max-w-[120px] sm:max-w-[200px]">
+                    <span className="text-xs text-stone-400 font-medium truncate max-w-[120px] sm:max-w-[200px] hidden sm:inline">
                       ({customerName})
                     </span>
                   )}
@@ -2457,33 +2466,34 @@ export default function TableOrderSection() {
               </div>
 
               {/* Lado Derecho: Mesero + EQUIS (X) DESTACADA EN LA ESQUINA DERECHA SUPERIOR */}
-              <div className="flex items-center gap-3 sm:gap-4">
-                {/* Botón Agregar Cliente (Cabecera del modal de pedido) */}
+              <div className="flex items-center gap-2 sm:gap-4">
+                {/* Botón Agregar Cliente (Píldora unificada para evitar confusión con el botón de cerrar comanda) */}
                 {customerName || customerPhone ? (
-                  <div className="flex items-center gap-1.5">
+                  <div className="inline-flex items-center rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs font-bold overflow-hidden shadow-sm">
                     <button
                       type="button"
                       onClick={() => openClientModal("search")}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-300 text-xs font-bold hover:bg-emerald-500/20 transition-colors max-w-[160px] sm:max-w-[220px]"
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 hover:bg-emerald-500/20 transition-colors max-w-[110px] sm:max-w-[200px]"
                       title={customerPhone ? `Cliente: ${customerName} · ${customerPhone}` : `Cliente: ${customerName}`}
                     >
-                      <UserRound size={14} className="shrink-0" />
+                      <UserRound size={13} className="shrink-0 text-emerald-400" />
                       <span className="truncate">{customerName || "Cliente"}</span>
                     </button>
                     <button
                       type="button"
                       onClick={handleClearClient}
-                      className="w-7 h-7 rounded-lg border border-stone-700 text-stone-400 hover:text-rose-400 hover:border-rose-500/40 flex items-center justify-center transition-colors"
-                      title="Quitar cliente del pedido"
+                      className="px-2 py-1.5 hover:bg-rose-500/20 text-emerald-400/80 hover:text-rose-400 border-l border-emerald-500/20 transition-colors flex items-center justify-center cursor-pointer"
+                      title="Quitar cliente asignado a la comanda"
+                      aria-label="Quitar cliente asignado"
                     >
-                      <X size={13} />
+                      <UserMinus size={13} />
                     </button>
                   </div>
                 ) : (
                   <button
                     type="button"
                     onClick={() => openClientModal("search")}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-bold hover:bg-amber-500/20 transition-colors"
+                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-bold hover:bg-amber-500/20 transition-colors cursor-pointer"
                     title="Agregar o buscar cliente (WhatsApp/DNI)"
                   >
                     <UserRound size={14} />
@@ -2496,15 +2506,15 @@ export default function TableOrderSection() {
                   <span className="text-white font-bold">{user?.name || "Mesero"}</span>
                 </div>
 
-                {/* BOTÓN X DESTACADO EN LA ESQUINA DERECHA SUPERIOR */}
+                {/* BOTÓN X DESTACADO EN LA ESQUINA DERECHA SUPERIOR PARA CERRAR COMANDA */}
                 <button
                   type="button"
                   onClick={handleCloseOrderModal}
-                  className="w-10 h-10 rounded-2xl bg-stone-950 hover:bg-rose-500/20 hover:border-rose-500/40 hover:text-rose-400 border border-stone-700/80 text-stone-300 flex items-center justify-center transition-all cursor-pointer shadow-md hover:scale-105 active:scale-95 group"
-                  title="Cerrar modal y volver a las mesas (Escape)"
-                  aria-label="Cerrar ventana emergente"
+                  className="w-9 h-9 sm:w-10 sm:h-10 rounded-2xl bg-stone-950 hover:bg-rose-500/20 hover:border-rose-500/40 hover:text-rose-400 border border-stone-700/80 text-stone-300 flex items-center justify-center transition-all cursor-pointer shadow-md hover:scale-105 active:scale-95 group shrink-0"
+                  title="Cerrar comanda y volver a las mesas (Escape)"
+                  aria-label="Cerrar ventana de comanda"
                 >
-                  <X size={20} strokeWidth={2.5} className="group-hover:rotate-90 transition-transform duration-200" />
+                  <X size={18} strokeWidth={2.5} className="group-hover:rotate-90 transition-transform duration-200" />
                 </button>
               </div>
             </div>
@@ -2522,6 +2532,12 @@ export default function TableOrderSection() {
                       type="text"
                       value={searchTerm}
                       onChange={(e) => setSearchTerm(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          (e.target as HTMLElement).blur();
+                        }
+                      }}
+                      enterKeyHint="search"
                       placeholder="Buscar platillo o bebida..."
                       className="w-full pl-10 pr-4 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500/50 transition-colors shadow-inner"
                     />
@@ -2673,8 +2689,15 @@ export default function TableOrderSection() {
                 {cart.length > 0 && (
                   <button
                     type="button"
-                    onClick={() => {
-                      if (confirm("¿Vaciar los platos nuevos agregados?")) setCart([]);
+                    onClick={async () => {
+                      const ok = await komiConfirm({
+                        title: "¿Vaciar platos agregados?",
+                        message: "¿Seguro que deseas vaciar todos los platos nuevos agregados a la comanda?",
+                        type: "danger",
+                        confirmText: "Sí, vaciar",
+                        cancelText: "Cancelar",
+                      });
+                      if (ok) setCart([]);
                     }}
                     className="p-1.5 text-stone-500 hover:text-rose-400 rounded-lg hover:bg-stone-800 transition-colors cursor-pointer"
                     title="Vaciar nuevos"

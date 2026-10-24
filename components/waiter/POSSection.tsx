@@ -55,6 +55,7 @@ import {
   Camera,
   Info,
 } from "lucide-react";
+import { komiConfirm } from "@/lib/stores/dialog";
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
 import {
   printThermalTicket,
@@ -1457,9 +1458,16 @@ export default function POSSection() {
   };
 
   // Clear current order
-  const handleClearCart = () => {
+  const handleClearCart = async () => {
     if (cart.length === 0) return;
-    if (confirm("¿Limpiar la comanda actual?")) {
+    const ok = await komiConfirm({
+      title: "¿Limpiar comanda actual?",
+      message: "¿Seguro que deseas vaciar todos los productos cargados en esta venta?",
+      type: "danger",
+      confirmText: "Sí, vaciar",
+      cancelText: "Cancelar",
+    });
+    if (ok) {
       setCart([]);
       setCashReceived("");
       setOrderNotes("");
@@ -2017,6 +2025,12 @@ export default function POSSection() {
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  (e.target as HTMLElement).blur();
+                }
+              }}
+              enterKeyHint="search"
               placeholder="Buscar por nombre o SKU..."
               className="w-full pl-10 pr-4 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500/50 transition-colors shadow-inner"
             />
