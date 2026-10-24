@@ -1,13 +1,25 @@
 import { NextResponse } from 'next/server';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { isSafeRemoteUrl, safeRemoteFetch, guardPublicRateLimit } from '@/lib/security/api-guard';
 
 export async function POST(req: Request) {
   try {
+    const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin'] });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
+    const limited = guardPublicRateLimit(req, 'media:extract', 30);
+    if (limited) return limited;
+
     const { url } = await req.json();
     if (!url || typeof url !== 'string') {
       return NextResponse.json({ error: 'URL inválida' }, { status: 400 });
     }
 
-    const cleanUrl = url.trim();
+    const cleanUrl = url.trim().slice(0, 2048);
+    const safety = isSafeRemoteUrl(cleanUrl);
+    if (!safety.safe) {
+      return NextResponse.json({ error: safety.reason || 'URL no permitida' }, { status: 400 });
+    }
 
     // Si ya es un enlace directo a archivo de imagen común
     const isDirectExtension = /\.(jpe?g|png|webp|gif|svg|avif)(\?.*)?$/i.test(cleanUrl);
@@ -16,18 +28,22 @@ export async function POST(req: Request) {
     }
 
     // Intentar resolver la página web para extraer la imagen principal (OpenGraph / Twitter / Img)
-    const res = await fetch(cleanUrl, {
+    const result = await safeRemoteFetch(cleanUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
         Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,image/*;q=0.8,*/*;q=0.7',
       },
-      redirect: 'follow',
       signal: AbortSignal.timeout(8000),
     });
+    if (!result.ok || !result.response) {
+      return NextResponse.json({ error: result.reason || 'URL no permitida' }, { status: 400 });
+    }
+    const res = result.response;
+    const finalUrl = result.finalUrl || cleanUrl;
 
     const contentType = res.headers.get('content-type') || '';
     if (contentType.startsWith('image/')) {
-      return NextResponse.json({ imageUrl: cleanUrl, direct: true });
+      return NextResponse.json({ imageUrl: finalUrl, direct: true });
     }
 
     const html = await res.text();
@@ -42,7 +58,7 @@ export async function POST(req: Request) {
       if (imgUrl.startsWith('//')) {
         imgUrl = 'https:' + imgUrl;
       } else if (imgUrl.startsWith('/')) {
-        const parsed = new URL(cleanUrl);
+        const parsed = new URL(finalUrl);
         imgUrl = parsed.origin + imgUrl;
       }
       return NextResponse.json({ imageUrl: imgUrl, extracted: true });
@@ -55,7 +71,7 @@ export async function POST(req: Request) {
       if (imgUrl.startsWith('//')) {
         imgUrl = 'https:' + imgUrl;
       } else if (imgUrl.startsWith('/')) {
-        const parsed = new URL(cleanUrl);
+        const parsed = new URL(finalUrl);
         imgUrl = parsed.origin + imgUrl;
       }
       return NextResponse.json({ imageUrl: imgUrl, extracted: true });

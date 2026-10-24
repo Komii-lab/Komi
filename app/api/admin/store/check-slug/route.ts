@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { EXAMPLE_ACCOUNTS } from '@/lib/services/superadmin.service';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 const RESERVED_SLUGS = [
   'admin',
@@ -27,6 +29,12 @@ const RESERVED_SLUGS = [
 
 export async function GET(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'store:check-slug', limit: 60 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin'] });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const { searchParams } = new URL(req.url);
     const rawSlug = searchParams.get('slug') || '';
     const currentTarget = (searchParams.get('restaurantId') || searchParams.get('currentSlug') || '').trim().toLowerCase();

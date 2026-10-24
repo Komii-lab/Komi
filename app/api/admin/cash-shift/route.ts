@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 interface CashShift {
   id: string;
@@ -30,6 +32,14 @@ interface CashMovement {
 
 export async function GET(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'cash:read', limit: 90 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, {
+      allowedRoles: ['owner', 'admin', 'superadmin', 'cashier', 'staff'],
+    });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
@@ -101,7 +111,8 @@ export async function GET(req: Request) {
     let ordersQuery = supabase
       .from('waiter_orders')
       .select('id, restaurant_id, waiter_id, waiter_name, total, payment_status, payment_method, status, created_at, customer_name, table_number, items')
-      .order('created_at', { ascending: false });
+      .order('created_at', { ascending: false })
+      .limit(2000);
 
     let cachedOtherIds: string[] = [];
 
@@ -111,7 +122,8 @@ export async function GET(req: Request) {
         const { data: otherRestaurants } = await supabase
           .from('restaurants')
           .select('id')
-          .neq('slug', 'quebravazo');
+          .neq('slug', 'quebravazo')
+          .limit(500);
         return (otherRestaurants || []).map((r: any) => r.id).filter(Boolean);
       }, 180);
 
@@ -393,6 +405,14 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'cash:write', limit: 60 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, {
+      allowedRoles: ['owner', 'admin', 'superadmin', 'cashier', 'staff'],
+    });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');

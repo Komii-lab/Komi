@@ -1,5 +1,6 @@
 // lib/services/superadmin.service.ts
 import { createAdminClient } from '@/lib/supabase/server';
+import bcrypt from 'bcryptjs';
 import { memoryCache } from '@/lib/cache/memory-cache';
 
 export interface SaaSAccount {
@@ -1115,6 +1116,8 @@ class SuperAdminService {
     const plans = await this.getPlans();
     const plan = plans.find(p => p.id === data.planId) || plans[2]; // Default Pro
     const newRestaurantId = crypto.randomUUID();
+    // Contraseña inicial hasheada: nunca guardar texto plano en admin_users.
+    const defaultPasswordHash = await bcrypt.hash('123456', 10);
 
     // 1. Insertar en tabla restaurants
     const { error: restError } = await supabase.from('restaurants').insert({
@@ -1143,7 +1146,7 @@ class SuperAdminService {
       restaurant_id: newRestaurantId,
       branch: data.name,
       is_active: true,
-      password_hash: '123456', // Contraseña inicial
+      password_hash: defaultPasswordHash, // Contraseña inicial (hasheada)
     });
 
     // 3. Crear suscripción activa o trial
@@ -1409,7 +1412,8 @@ class SuperAdminService {
         const { data: users, error } = await supabase
           .from('admin_users')
           .select('id, name, email, role, is_active, created_at, restaurant_id, branch, dni')
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: false })
+          .limit(5000);
 
         if (error || !users) {
           return EXAMPLE_USERS;
@@ -1459,6 +1463,7 @@ class SuperAdminService {
     const supabase = createAdminClient();
 
     const newUserId = crypto.randomUUID();
+    const defaultPasswordHash = await bcrypt.hash('123456', 10);
     const { data: newUser, error } = await supabase
       .from('admin_users')
       .insert({
@@ -1469,7 +1474,7 @@ class SuperAdminService {
         restaurant_id: data.accountId === 'platform' ? null : data.accountId,
         dni: data.dni || data.phone || '',
         is_active: true,
-        password_hash: '123456', // Contraseña por defecto
+        password_hash: defaultPasswordHash, // Contraseña por defecto (hasheada)
       })
       .select()
       .single();
@@ -1589,7 +1594,8 @@ class SuperAdminService {
         let usersQuery = supabase
           .from('admin_users')
           .select('id, name, email, role, is_active, created_at, restaurant_id, branch, dni')
-          .order('created_at', { ascending: false });
+          .order('created_at', { ascending: false })
+          .limit(2000);
         if (isQueBravazo) {
           usersQuery = usersQuery.or(`restaurant_id.eq.${acc.id},restaurant_id.is.null`);
         } else {
@@ -1620,7 +1626,7 @@ class SuperAdminService {
           prodQuery = prodQuery.eq('restaurant_id', acc.id);
         }
 
-        const { data: prods } = await prodQuery;
+        const { data: prods } = await prodQuery.limit(5000);
         const prodList = prods || [];
 
         const totalProducts = prodList.length;

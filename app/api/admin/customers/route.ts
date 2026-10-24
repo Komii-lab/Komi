@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 interface CustomerRow {
   id: string;
@@ -27,6 +28,12 @@ function normalizeDoc(value: unknown): string {
 
 export async function GET(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'admin:customers:read', limit: 60 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef'] });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
@@ -59,8 +66,8 @@ export async function GET(req: Request) {
         }
 
         const [customersRes, ordersRes] = await Promise.all([
-          customersQuery.limit(500),
-          ordersQuery.limit(1000),
+          customersQuery.limit(300),
+          ordersQuery.limit(500),
         ]);
 
         if (customersRes.error) {

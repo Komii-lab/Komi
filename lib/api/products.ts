@@ -1,7 +1,7 @@
 // lib/api/products.ts
 import { Product, OrderPayload } from '@/types';
 
-export const fetchProducts = async (slugOrId?: string): Promise<Product[]> => {
+export const fetchProducts = async (slugOrId?: string, forceRefresh = false): Promise<Product[]> => {
   try {
     let target = slugOrId;
     if (!target && typeof window !== 'undefined') {
@@ -19,12 +19,18 @@ export const fetchProducts = async (slugOrId?: string): Promise<Product[]> => {
       headers['x-restaurant-id'] = target;
     }
 
-    const sep = target ? `?slug=${encodeURIComponent(target)}&` : '?';
-    const url = `/api/products${sep}refresh=true&_t=${Date.now()}`;
+    // Por defecto NO se fuerza refresh: se aprovecha la caché del servidor (2 min)
+    // para evitar lecturas masivas a Supabase. Solo se invalida bajo demanda.
+    const params = new URLSearchParams();
+    if (target) params.set('slug', target);
+    if (forceRefresh) params.set('refresh', 'true');
+    const qs = params.toString();
+    const url = `/api/products${qs ? `?${qs}` : ''}`;
+
     const response = await fetch(url, {
       method: 'GET',
       headers,
-      cache: 'no-store'
+      cache: forceRefresh ? 'no-store' : 'default',
     });
 
     if (!response.ok) {

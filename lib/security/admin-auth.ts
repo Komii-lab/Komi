@@ -58,8 +58,29 @@ export async function verifyAdminAuth(
 
     // 2. Token Bearer en encabezado Authorization
     let token: string | null = null;
+    let usesBearer = false;
     if (authHeader.startsWith('Bearer ')) {
       token = authHeader.substring(7).trim();
+      usesBearer = true;
+    }
+
+    // 2.1 Protección CSRF: si la autenticación viene por cookie (no Bearer),
+    // las mutaciones deben provenir del mismo origen.
+    if (!usesBearer) {
+      const method = String((req as any).method || 'GET').toUpperCase();
+      if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+        const origin = headers.get('origin');
+        const host = headers.get('host');
+        if (origin && host) {
+          try {
+            if (new URL(origin).host !== host) {
+              return { authorized: false, error: 'Origen no permitido (CSRF bloqueado).' };
+            }
+          } catch {
+            return { authorized: false, error: 'Origen inválido (CSRF bloqueado).' };
+          }
+        }
+      }
     }
 
     // 3. Cookie de sesión ('session' o 'superadmin_token')

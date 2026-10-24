@@ -2,9 +2,13 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { guardPublicRateLimit } from '@/lib/security/api-guard';
 
 export async function GET(req: Request) {
   try {
+    const limited = guardPublicRateLimit(req, 'modules:status', 180);
+    if (limited) return limited;
+
     const { searchParams } = new URL(req.url);
     const paramSlug = (searchParams.get('slug') || searchParams.get('storeSlug') || '').trim().toLowerCase();
     const paramRestId = (searchParams.get('restaurantId') || searchParams.get('accountId') || '').trim();

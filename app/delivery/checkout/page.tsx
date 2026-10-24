@@ -46,7 +46,7 @@ export default function CheckoutPage() {
   const [categoriesMap, setCategoriesMap] = useState<Record<string, { charges_taper: boolean }>>({});
 
   useEffect(() => {
-    fetch('/api/admin/categories')
+    fetch('/api/categories')
       .then((r) => r.json())
       .then((res) => {
         if (res?.data && Array.isArray(res.data)) {

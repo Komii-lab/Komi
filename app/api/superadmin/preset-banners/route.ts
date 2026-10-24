@@ -121,7 +121,7 @@ export async function GET(req: Request) {
  */
 export async function POST(req: Request) {
   try {
-    const auth = await verifyAdminAuth(req, { allowedRoles: ['superadmin', 'owner'] });
+    const auth = await verifyAdminAuth(req, { allowedRoles: ['superadmin'] });
     if (!auth.authorized) {
       // También verificar si el usuario es superadmin por email de sesión
       return NextResponse.json({ error: 'No autorizado. Se requieren permisos de Super Administrador.' }, { status: 403 });

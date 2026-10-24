@@ -31,6 +31,24 @@ export async function verifySuperAdminAuth(req: Request | NextRequest): Promise<
     const authHeader = headers.get('authorization') || '';
     const superAdminHeader = headers.get('x-superadmin-key') || headers.get('x-superadmin-token') || '';
 
+    // Protección CSRF para mutaciones autenticadas por cookie
+    if (!authHeader.startsWith('Bearer ') && !superAdminHeader) {
+      const method = String((req as any).method || 'GET').toUpperCase();
+      if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS') {
+        const origin = headers.get('origin');
+        const host = headers.get('host');
+        if (origin && host) {
+          try {
+            if (new URL(origin).host !== host) {
+              return { authorized: false, error: 'Origen no permitido (CSRF bloqueado).' };
+            }
+          } catch {
+            return { authorized: false, error: 'Origen inválido (CSRF bloqueado).' };
+          }
+        }
+      }
+    }
+
     // 1. Direct validation via SuperAdmin Master Key (DevOps / Server to Server)
     if (SUPERADMIN_SECRET_KEY && superAdminHeader) {
       const provided = Buffer.from(superAdminHeader);

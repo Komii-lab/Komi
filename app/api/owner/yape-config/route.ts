@@ -1,12 +1,26 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 export async function GET(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'yape:read', limit: 60 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, {
+      allowedRoles: ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'],
+    });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const { searchParams } = new URL(req.url);
     const userId = searchParams.get('userId');
     if (!userId) return NextResponse.json({ error: 'userId requerido' }, { status: 400 });
+
+    // Solo el propio usuario (o superadmin) puede leer su configuración de Yape
+    if (!auth.user?.isSuperAdmin && auth.user?.uid !== userId) {
+      return NextResponse.json({ error: 'No autorizado para consultar otro usuario' }, { status: 403 });
+    }
 
     const supabase = createAdminClient();
     const { data, error } = await supabase

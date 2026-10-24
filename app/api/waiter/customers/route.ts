@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 function normalizePhone(value: unknown): string {
   return String(value ?? '').replace(/\D/g, '').slice(0, 20);
@@ -11,6 +13,14 @@ function normalizeDoc(value: unknown): string {
 
 export async function GET(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'customers:read', limit: 90 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, {
+      allowedRoles: ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'],
+    });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const tenant = await resolveTenantFromRequest(req);
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
     const { searchParams } = new URL(req.url);
@@ -55,6 +65,14 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'customers:write', limit: 60 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, {
+      allowedRoles: ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'],
+    });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const body = await req.json();
     const supabase = createAdminClient();
     const tenant = await resolveTenantFromRequest(req);

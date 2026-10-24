@@ -241,6 +241,38 @@ export async function getDefaultTenant(): Promise<ResolvedTenant> {
 export async function resolveTenantFromRequest(req: Request): Promise<ResolvedTenant> {
   try {
     const url = new URL(req.url);
+
+    // Aislamiento multi-tenant: en rutas privadas el tenant SIEMPRE se deriva del
+    // token firmado, nunca de parámetros/headers controlados por el cliente.
+    // (Un usuario autenticado no puede leer datos de otro restaurante cambiando ?slug=)
+    const isPrivateApi = /^\/api\/(admin|waiter|chef|invoices|owner|cashier)\b/i.test(url.pathname);
+    if (isPrivateApi) {
+      const cookieHeader0 = req.headers.get('cookie') || '';
+      const authHeader0 = req.headers.get('authorization') || '';
+      let token0: string | null = null;
+      if (authHeader0.startsWith('Bearer ')) token0 = authHeader0.substring(7).trim();
+      if (!token0) {
+        const m = cookieHeader0.match(/(?:^|;\s*)session=([^;]+)/);
+        if (m) token0 = decodeURIComponent(m[1]);
+      }
+      if (token0) {
+        const payload0 = verifySecureToken(token0);
+        // El superadmin puede inspeccionar cualquier tenant vía parámetros.
+        const isSuper0 = Boolean(payload0?.isSuperAdmin || payload0?.role === 'superadmin');
+        if (payload0 && !isSuper0) {
+          const sid = payload0.restaurantId || payload0.accountId || payload0.tenantId;
+          if (sid) {
+            const tenant = await getTenantByIdOrSlug(sid);
+            if (tenant) return tenant;
+          }
+          if (payload0.storeSlug) {
+            const tenant = await getTenantBySlugFromDb(payload0.storeSlug);
+            if (tenant) return tenant;
+          }
+        }
+      }
+    }
+
     const slugParam = url.searchParams.get('slug') || url.searchParams.get('storeSlug');
     if (slugParam) {
       const tenant = await getTenantBySlugFromDb(slugParam);

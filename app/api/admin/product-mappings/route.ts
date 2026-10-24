@@ -4,8 +4,15 @@ import { memoryCache } from '@/lib/cache/memory-cache';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { getTenantPlanLimits } from '@/lib/services/plan-limits';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 export async function GET(req: Request) {
+  const rl = checkRateLimit(req, { group: 'admin:products:read', limit: 120 });
+  if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+  const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef'] });
+  if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
   const tenant = await resolveTenantFromRequest(req);
   const tenantId = tenant.id;
   const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
@@ -32,9 +39,11 @@ export async function GET(req: Request) {
   const [mappingsRes, categoriesRes] = await Promise.all([
     productsQuery
       .order('display_order', { ascending: true })
-      .order('created_at', { ascending: false }),
+      .order('created_at', { ascending: false })
+      .limit(1000),
     categoriesQuery
-      .order('display_order', { ascending: true }),
+      .order('display_order', { ascending: true })
+      .limit(300),
   ]);
 
   if (mappingsRes.error) {

@@ -4,11 +4,18 @@ import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
 export async function GET(req: Request) {
   try {
-    const rl = checkRateLimit(req, { group: 'orders:poll', limit: 180 });
+    const rl = checkRateLimit(req, { group: 'orders:poll', limit: 600 });
     if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, {
+      allowedRoles: ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'],
+    });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
@@ -19,7 +26,7 @@ export async function GET(req: Request) {
     const includeArchived = searchParams.get('archived') === 'true';
     const activeOnly = searchParams.get('active_only') === 'true' || searchParams.get('active') === 'true';
     const limitParam = searchParams.get('limit');
-    const limit = limitParam ? Math.min(500, Math.max(1, parseInt(limitParam))) : (activeOnly ? 100 : 250);
+    const limit = limitParam ? Math.min(300, Math.max(1, parseInt(limitParam))) : (activeOnly ? 100 : 200);
     // Polling incremental: solo filas creadas o actualizadas desde este instante
     // (reduce ~95% el egress frente a descargar todo en cada intervalo)
     const updatedSince = searchParams.get('updated_since');
@@ -201,6 +208,14 @@ function needsKitchen(items: any[]): boolean {
 
 export async function POST(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'orders:create', limit: 120 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, {
+      allowedRoles: ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'],
+    });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
 

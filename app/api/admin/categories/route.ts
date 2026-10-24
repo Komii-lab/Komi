@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 const DEFAULT_NON_FOOD_PATTERNS = [
   'bebida', 'gaseosa', 'refresco', 'cerveza', 'trago', 'coctel', 'jugo', 'agua', 'vino', 'snack', 'postre', 'empaquetado'
@@ -10,6 +11,12 @@ const DEFAULT_NON_FOOD_PATTERNS = [
 
 export async function GET(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'admin:categories:read', limit: 120 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef'] });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
@@ -35,7 +42,8 @@ export async function GET(req: Request) {
         const [catRes, settingsRes] = await Promise.all([
           catQuery
             .order('display_order', { ascending: true })
-            .order('name', { ascending: true }),
+            .order('name', { ascending: true })
+            .limit(300),
           supabase
             .from('site_settings')
             .select('value')

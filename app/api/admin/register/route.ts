@@ -6,7 +6,8 @@ import { generateSecureToken } from '@/lib/security/token';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 
-const REGISTER_CODE = process.env.ADMIN_REGISTER_CODE || '693366';
+// Código interno SOLO desde entorno. Nunca un valor por defecto embebido.
+const REGISTER_CODE = process.env.ADMIN_REGISTER_CODE || '';
 
 const standardPermissions = [
   'pos.orders.create', 'pos.orders.checkout', 'pos.orders.cancel', 'pos.reports.view',
@@ -18,7 +19,7 @@ const standardPermissions = [
 export async function POST(req: Request) {
   try {
     const ip = req.headers.get('x-forwarded-for') || 'unknown';
-    const { allowed } = rateLimit(`register:${ip}`, 10, 60000);
+    const { allowed } = rateLimit(`register:${ip}`, 5, 10 * 60 * 1000);
     if (!allowed) {
       return NextResponse.json(
         { ok: false, error: 'Demasiados intentos. Intenta de nuevo en 1 minuto' },
@@ -286,8 +287,8 @@ export async function POST(req: Request) {
     // =========================================================================
     // CASO B: REGISTRO INTERNO DE COLABORADOR CON CÓDIGO
     // =========================================================================
-    if (!code || code !== REGISTER_CODE) {
-      return NextResponse.json({ ok: false, error: 'Código de registro incorrecto' }, { status: 400 });
+    if (!REGISTER_CODE || !code || code !== REGISTER_CODE) {
+      return NextResponse.json({ ok: false, error: 'Código de registro incorrecto o no configurado' }, { status: 403 });
     }
 
     const userRole = ['staff', 'chef', 'owner'].includes(role) ? role : 'admin';

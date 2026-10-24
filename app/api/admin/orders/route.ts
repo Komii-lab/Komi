@@ -9,8 +9,14 @@ export async function GET(req: Request) {
   try {
     // Varios dispositivos del mismo local comparten IP pública: límite holgado
     // pero corta loops infinitos (un polling sano hace ~4-8 req/min por pantalla).
-    const rl = checkRateLimit(req, { group: 'orders:poll', limit: 180 });
+    const rl = checkRateLimit(req, { group: 'orders:poll', limit: 600 });
     if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, {
+      allowedRoles: ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'],
+    });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
@@ -21,7 +27,7 @@ export async function GET(req: Request) {
     const waiterId = searchParams.get('waiter_id');
     const waiterName = searchParams.get('waiter_name');
     const limitParam = searchParams.get('limit');
-    const limit = limitParam ? Math.min(1000, Math.max(10, parseInt(limitParam))) : 300;
+    const limit = limitParam ? Math.min(500, Math.max(10, parseInt(limitParam))) : 200;
     const since = searchParams.get('since');
     // Polling incremental: solo filas actualizadas desde este instante
     const updatedSince = searchParams.get('updated_since');

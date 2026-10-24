@@ -2,9 +2,19 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const rl = checkRateLimit(req, { group: 'orders:payment', limit: 120 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, {
+      allowedRoles: ['owner', 'admin', 'superadmin', 'cashier', 'staff'],
+    });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const tenant = await resolveTenantFromRequest(req);
     const { id } = await params;
     const body = await req.json();
@@ -37,9 +47,17 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     // Si la comanda es para una mesa, archivarla al cobrar para liberar la mesa de inmediato
     const { data: existingOrd } = await supabase
       .from('waiter_orders')
-      .select('order_type, table_number')
+      .select('order_type, table_number, restaurant_id')
       .eq('id', id)
       .maybeSingle();
+
+    // Verificar pertenencia al tenant (service_role ignora RLS)
+    if (!existingOrd) {
+      return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
+    }
+    if (!auth.user?.isSuperAdmin && existingOrd.restaurant_id && existingOrd.restaurant_id !== tenant.id) {
+      return NextResponse.json({ error: 'Pedido de otro restaurante.', code: 'TENANT_FORBIDDEN_403' }, { status: 403 });
+    }
 
     const isTableOrder = existingOrd?.order_type === 'mesa' || (!existingOrd?.order_type && Boolean(existingOrd?.table_number));
 

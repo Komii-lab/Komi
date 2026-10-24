@@ -2,9 +2,13 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { guardPublicRateLimit } from '@/lib/security/api-guard';
 
 export async function GET(req: Request) {
   try {
+    const limited = guardPublicRateLimit(req, 'catalog:products', 300);
+    if (limited) return limited;
+
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
@@ -43,9 +47,11 @@ export async function GET(req: Request) {
         const [productsRes, categoriesRes, settingsRes, productSettingsRes] = await Promise.all([
           productsQuery
             .order('display_order', { ascending: true })
-            .order('created_at', { ascending: false }),
+            .order('created_at', { ascending: false })
+            .limit(1000),
           categoriesQuery
-            .order('display_order', { ascending: true }),
+            .order('display_order', { ascending: true })
+            .limit(300),
           supabase
             .from('site_settings')
             .select('value')

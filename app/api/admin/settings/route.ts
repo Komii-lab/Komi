@@ -2,13 +2,38 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
-import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { resolveTenantFromRequest, getTenantBySlugFromDb, getDefaultTenant } from '@/lib/tenant-resolver';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
+
+// Claves que la tienda pública / landing necesita leer sin sesión.
+// Cualquier otra clave (SUNAT, pagos, módulos, listados completos) exige sesión.
+const PUBLIC_SETTINGS_KEYS = new Set([
+  'komi_store_settings',
+  'restaurant_settings',
+  'homepage',
+  'daily_menu',
+  'komi_payment_methods_settings',
+]);
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const key = searchParams.get('key');
-    const tenant = await resolveTenantFromRequest(req);
+
+    const isPublicRead = Boolean(key && PUBLIC_SETTINGS_KEYS.has(key));
+    if (isPublicRead) {
+      const rl = checkRateLimit(req, { group: 'settings:public', limit: 120 });
+      if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+    } else {
+      const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'] });
+      if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+    }
+
+    const tenant = isPublicRead
+      ? (await getTenantBySlugFromDb(
+          (searchParams.get('slug') || searchParams.get('storeSlug') || req.headers.get('x-restaurant-id') || '').trim()
+        ) || await getDefaultTenant())
+      : await resolveTenantFromRequest(req);
 
     const explicitSlug = (searchParams.get('slug') || searchParams.get('storeSlug') || req.headers.get('x-restaurant-id') || req.headers.get('x-account-id') || '').trim().toLowerCase();
     const effectiveSlug = (explicitSlug && explicitSlug !== 'quebravazo') ? explicitSlug : (tenant.slug || tenant.id || 'default');
@@ -186,7 +211,8 @@ export async function GET(req: Request) {
         const { data, error } = await supabase
           .from('site_settings')
           .select('*')
-          .order('key');
+          .order('key')
+          .limit(500);
 
         if (error) throw new Error(error.message);
         return { data };

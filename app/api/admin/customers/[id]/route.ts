@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 function normalizePhone(value: unknown): string {
   return String(value ?? '').replace(/\D/g, '').slice(0, 20);
@@ -12,6 +13,12 @@ function normalizeDoc(value: unknown): string {
 
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
+    const rl = checkRateLimit(req, { group: 'admin:customers:read', limit: 60 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'] });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const { id } = await params;
     const tenant = await resolveTenantFromRequest(req);
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
@@ -26,11 +33,16 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     if (!customer) return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
 
+    // Aislamiento multi-tenant: el cliente debe pertenecer al restaurante de la sesión
+    if (!auth.user?.isSuperAdmin && customer.restaurant_id && customer.restaurant_id !== tenant.id) {
+      return NextResponse.json({ error: 'Cliente no encontrado' }, { status: 404 });
+    }
+
     let ordersQuery = supabase
       .from('waiter_orders')
       .select('*')
       .order('created_at', { ascending: false })
-      .limit(200);
+      .limit(100);
 
     if (!isDefault) {
       ordersQuery = ordersQuery.eq('restaurant_id', tenant.id);

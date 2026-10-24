@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { verifySuperAdminAuth, unauthorizedResponse } from '@/lib/services/superadmin-auth';
 
 const DEFAULT_CATEGORIES = [
   { name: 'Combos', slug: 'combos', description: 'Para compartir con la gente', display_order: 0, menu_type: 'ambos', is_active: true },
@@ -14,7 +15,10 @@ const DEFAULT_CATEGORIES = [
   { name: 'Extras', slug: 'extras', description: 'Complementos', display_order: 9, menu_type: 'ambos', is_active: true },
 ];
 
-export async function POST() {
+export async function POST(req: Request) {
+  const auth = await verifySuperAdminAuth(req);
+  if (!auth.authorized) return unauthorizedResponse(auth.error);
+
   const supabase = createAdminClient();
 
   const { data: existing } = await supabase.from('categories').select('id').limit(1);

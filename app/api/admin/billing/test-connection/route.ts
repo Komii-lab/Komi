@@ -1,7 +1,12 @@
 import { NextResponse } from 'next/server';
+import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
+import { isSafeRemoteUrl } from '@/lib/security/api-guard';
 
 export async function POST(req: Request) {
   try {
+    const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin'] });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const { provider, apiUrl, apiToken } = await req.json();
 
     if (!apiUrl || typeof apiUrl !== 'string' || !apiUrl.trim()) {
@@ -26,6 +31,14 @@ export async function POST(req: Request) {
 
     const cleanUrl = apiUrl.trim();
     const cleanToken = apiToken.trim();
+
+    const safety = isSafeRemoteUrl(cleanUrl);
+    if (!safety.safe) {
+      return NextResponse.json(
+        { success: false, error: safety.reason || 'La URL del API no está permitida.' },
+        { status: 400 }
+      );
+    }
 
     // Validar formato básico de URL
     let parsedUrl: URL;
@@ -65,6 +78,7 @@ export async function POST(req: Request) {
         res = await fetch(parsedUrl.toString(), {
           method: 'GET',
           headers,
+          redirect: 'manual',
           signal: controller.signal,
         });
       } catch {
@@ -73,6 +87,7 @@ export async function POST(req: Request) {
           method: 'POST',
           headers: { ...headers, 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'status_check' }),
+          redirect: 'manual',
           signal: controller.signal,
         });
       }

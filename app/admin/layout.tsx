@@ -19,7 +19,6 @@ import {
   ChevronUp,
   Menu,
   X,
-  AlertTriangle,
   ShoppingBag,
   CookingPot,
   Utensils,
@@ -48,7 +47,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   
   const [verifying, setVerifying] = useState(true);
   const [authorized, setAuthorized] = useState(false);
-  const [verifyError, setVerifyError] = useState(false);
+
   
   // Estado de colapso de la barra lateral (Mini-rail vs Expandido)
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -359,14 +358,13 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                 setUser({ ...user, permissions: freshPerms });
               }
             }
-          } else if (res.error) {
-            setVerifyError(true);
           } else {
+            // El servidor es la única fuente de verdad: sin verificación válida no hay acceso.
             setAuthorized(false);
           }
         })
         .catch(() => {
-          setVerifyError(true);
+          setAuthorized(false);
         })
         .finally(() => setVerifying(false));
     };
@@ -399,7 +397,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!authorized && !verifyError) {
+  if (!authorized) {
     return (
       <div className="min-h-screen bg-stone-950 flex items-center justify-center p-8">
         <div className="bg-stone-900 border border-stone-800 rounded-2xl p-8 max-w-md text-center">
@@ -1493,21 +1491,6 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
         {/* ÚNICA ÁREA SCROLLEABLE */}
         <main className={`flex-1 relative ${isPosActive || isMesasActive ? "overflow-hidden p-0" : "overflow-y-auto p-3 sm:p-5 lg:p-6 xl:p-8 pb-20 md:pb-8"}`}>
-          {verifyError && !authorized && (
-            <div className="mb-6 p-4 bg-amber-500/10 border border-amber-500/30 rounded-xl flex items-start gap-3">
-              <AlertTriangle className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-              <div className="text-sm text-amber-300">
-                <span className="font-semibold">Verificación de servidor no disponible.</span>{" "}
-                Accediendo con credenciales locales.{" "}
-                <button
-                  onClick={() => { logout(); router.push("/login"); }}
-                  className="underline hover:text-amber-200"
-                >
-                  Iniciar sesión con otro usuario
-                </button>
-              </div>
-            </div>
-          )}
           {children}
         </main>
       </div>

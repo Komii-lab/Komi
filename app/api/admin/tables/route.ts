@@ -5,6 +5,7 @@ import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { getTenantPlanLimits } from '@/lib/services/plan-limits';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -31,6 +32,14 @@ const NO_CACHE_HEADERS = {
 
 export async function GET(req: Request) {
   try {
+    const rl = checkRateLimit(req, { group: 'admin:tables:read', limit: 120 });
+    if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
+
+    const auth = await verifyAdminAuth(req, {
+      allowedRoles: ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'],
+    });
+    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
     const tenant = await resolveTenantFromRequest(req);
     const planInfo = await getTenantPlanLimits(tenant);
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');

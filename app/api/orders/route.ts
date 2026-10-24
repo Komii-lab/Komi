@@ -3,11 +3,24 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { guardPublicRateLimit } from '@/lib/security/api-guard';
 
 export async function POST(request: Request) {
   try {
+    // Endpoint público de pedidos web: límite por IP para evitar abuso/lecturas masivas
+    const limited = guardPublicRateLimit(request, 'public:orders:create', 20);
+    if (limited) return limited;
+
     const tenant = await resolveTenantFromRequest(request);
     const tenantId = tenant.id;
+
+    const payload = await request.json();
+    if (!payload || !Array.isArray(payload.items) || payload.items.length === 0) {
+      return NextResponse.json({ error: 'El pedido no contiene productos.' }, { status: 400 });
+    }
+    if (payload.items.length > 60) {
+      return NextResponse.json({ error: 'El pedido excede el máximo de 60 ítems.' }, { status: 400 });
+    }
 
     // Verificar si el restaurante tiene suscripción activa
     const subAccess = await checkTenantSubscriptionAccess(tenant);
@@ -21,7 +34,6 @@ export async function POST(request: Request) {
       );
     }
 
-    const payload = await request.json();
     const orderId = `ORD-${Date.now().toString().slice(-6)}`;
 
     try {

@@ -3,6 +3,8 @@
 // Protege el plan Free de Supabase (egress 5GB) si algún polling se vuelve loco
 // o si un cliente spamea el botón de refrescar. 100% en memoria, sin BD.
 
+import { NextResponse } from 'next/server';
+
 interface Bucket {
   count: number;
   resetAt: number;
@@ -68,8 +70,8 @@ export function checkRateLimit(
   return { limited: false, retryAfterSec: 0 };
 }
 
-export function rateLimitedResponse(retryAfterSec: number) {
-  return Response.json(
+export function rateLimitedResponse(retryAfterSec: number): NextResponse {
+  return NextResponse.json(
     {
       ok: false,
       error: `Demasiadas peticiones. Reintenta en ${retryAfterSec}s.`,

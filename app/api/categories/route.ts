@@ -2,9 +2,13 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { guardPublicRateLimit } from '@/lib/security/api-guard';
 
 export async function GET(req: Request) {
   try {
+    const limited = guardPublicRateLimit(req, 'catalog:categories', 300);
+    if (limited) return limited;
+
     const { searchParams } = new URL(req.url);
     const menuType = searchParams.get('menu_type') || 'all';
     const forceRefresh = searchParams.get('refresh') === 'true' || searchParams.has('_t');
@@ -37,7 +41,7 @@ export async function GET(req: Request) {
         }
 
         const [catRes, settingsRes] = await Promise.all([
-          query.order('display_order', { ascending: true }).order('name', { ascending: true }),
+          query.order('display_order', { ascending: true }).order('name', { ascending: true }).limit(300),
           supabase.from('site_settings').select('value').eq('key', 'category_kitchen_settings').maybeSingle(),
         ]);
 
