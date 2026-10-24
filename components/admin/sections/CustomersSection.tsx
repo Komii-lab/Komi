@@ -254,7 +254,7 @@ export default function CustomersSection() {
           <button
             onClick={loadCustomers}
             disabled={loading}
-            className="flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-stone-800 text-stone-300 text-xs font-semibold border border-[#1E293B] transition-colors disabled:opacity-50"
+            className="flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-stone-800 text-stone-300 text-xs font-semibold border border-stone-800 transition-colors disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-orange-400" : ""}`} />
             <span>Actualizar</span>
@@ -284,19 +284,19 @@ export default function CustomersSection() {
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-[#0D1527]/70 border border-[#1E293B] rounded-2xl p-4">
+        <div className="bg-[#0D1527]/70 border border-stone-800 rounded-2xl p-4">
           <div className="text-2xl font-black text-white">{kpis.totalCustomers}</div>
           <div className="text-[11px] text-stone-400 mt-1 font-medium">Clientes registrados</div>
         </div>
-        <div className="bg-[#0D1527]/70 border border-[#1E293B] rounded-2xl p-4">
+        <div className="bg-[#0D1527]/70 border border-stone-800 rounded-2xl p-4">
           <div className="text-2xl font-black text-emerald-400">{kpis.withOrders}</div>
           <div className="text-[11px] text-stone-400 mt-1 font-medium">Con pedidos</div>
         </div>
-        <div className="bg-[#0D1527]/70 border border-[#1E293B] rounded-2xl p-4">
+        <div className="bg-[#0D1527]/70 border border-stone-800 rounded-2xl p-4">
           <div className="text-2xl font-black text-amber-400">{formatMoney(kpis.totalSpent)}</div>
           <div className="text-[11px] text-stone-400 mt-1 font-medium">Consumo total</div>
         </div>
-        <div className="bg-[#0D1527]/70 border border-[#1E293B] rounded-2xl p-4">
+        <div className="bg-[#0D1527]/70 border border-stone-800 rounded-2xl p-4">
           <div className="text-2xl font-black text-orange-400">{kpis.recurrent}</div>
           <div className="text-[11px] text-stone-400 mt-1 font-medium">Clientes recurrentes</div>
         </div>
@@ -310,12 +310,12 @@ export default function CustomersSection() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar por nombre, WhatsApp o documento..."
-          className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-sm pl-9 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
+          className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm pl-9 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
         />
       </div>
 
       {/* Lista */}
-      <div className="bg-[#0D1527]/60 border border-[#1E293B] rounded-2xl overflow-hidden">
+      <div className="bg-[#0D1527]/60 border border-stone-800 rounded-2xl overflow-hidden">
         {loading ? (
           <div className="p-12 flex flex-col items-center gap-3 text-stone-400">
             <Loader2 className="w-6 h-6 animate-spin text-orange-400" />
@@ -336,7 +336,7 @@ export default function CustomersSection() {
             {/* Desktop */}
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-xs text-stone-300">
-                <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
+                <thead className="bg-stone-950 uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-stone-800">
                   <tr>
                     <th className="py-3 px-4">Cliente</th>
                     <th className="py-3 px-4">WhatsApp</th>
@@ -347,7 +347,7 @@ export default function CustomersSection() {
                     <th className="py-3 px-4 text-center">Acciones</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#1E293B]/70">
+                <tbody className="divide-y divide-stone-800/70">
                   {filtered.map((c) => (
                     <tr key={c.id} className="hover:bg-stone-800/30 transition-colors">
                       <td className="py-3 px-4">
@@ -391,7 +391,7 @@ export default function CustomersSection() {
             </div>
 
             {/* Mobile */}
-            <div className="md:hidden divide-y divide-[#1E293B]/70">
+            <div className="md:hidden divide-y divide-stone-800/70">
               {filtered.map((c) => (
                 <div key={c.id} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -464,7 +464,7 @@ export default function CustomersSection() {
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="Nombre del cliente"
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
                 />
               </div>
               <div>
@@ -476,7 +476,7 @@ export default function CustomersSection() {
                   value={form.phone}
                   onChange={(e) => setForm({ ...form, phone: e.target.value })}
                   placeholder="Ej: 999888777"
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
                 />
               </div>
               <div className="grid grid-cols-3 gap-2">
@@ -487,7 +487,7 @@ export default function CustomersSection() {
                   <select
                     value={form.doc_type}
                     onChange={(e) => setForm({ ...form, doc_type: e.target.value })}
-                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-sm px-2 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
+                    className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm px-2 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
                   >
                     <option value="dni">DNI</option>
                     <option value="ruc">RUC</option>
@@ -503,7 +503,7 @@ export default function CustomersSection() {
                     value={form.doc_number}
                     onChange={(e) => setForm({ ...form, doc_number: e.target.value })}
                     placeholder="Opcional"
-                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
+                    className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
                   />
                 </div>
               </div>
@@ -516,7 +516,7 @@ export default function CustomersSection() {
                   value={form.address}
                   onChange={(e) => setForm({ ...form, address: e.target.value })}
                   placeholder="Opcional"
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
                 />
               </div>
               {formError && (
@@ -564,17 +564,17 @@ export default function CustomersSection() {
             </div>
 
             <div className="grid grid-cols-3 gap-3 p-5">
-              <div className="bg-[#0D1527]/70 border border-[#1E293B] rounded-xl p-3 text-center">
+              <div className="bg-[#0D1527]/70 border border-stone-800 rounded-xl p-3 text-center">
                 <ShoppingBag className="w-4 h-4 text-orange-400 mx-auto mb-1" />
                 <div className="text-lg font-black text-white">{detail.orders_count || 0}</div>
                 <div className="text-[10px] text-stone-400">Pedidos</div>
               </div>
-              <div className="bg-[#0D1527]/70 border border-[#1E293B] rounded-xl p-3 text-center">
+              <div className="bg-[#0D1527]/70 border border-stone-800 rounded-xl p-3 text-center">
                 <DollarSign className="w-4 h-4 text-amber-400 mx-auto mb-1" />
                 <div className="text-lg font-black text-amber-400">{formatMoney(detail.total_spent || 0)}</div>
                 <div className="text-[10px] text-stone-400">Consumo total</div>
               </div>
-              <div className="bg-[#0D1527]/70 border border-[#1E293B] rounded-xl p-3 text-center">
+              <div className="bg-[#0D1527]/70 border border-stone-800 rounded-xl p-3 text-center">
                 <Clock className="w-4 h-4 text-emerald-400 mx-auto mb-1" />
                 <div className="text-sm font-bold text-white mt-1">{formatDate(detail.last_order_at)}</div>
                 <div className="text-[10px] text-stone-400">Último pedido</div>

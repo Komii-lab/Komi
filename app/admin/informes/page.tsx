@@ -97,18 +97,22 @@ const formatLocalDate = (d: Date): string => {
 };
 
 export default function CentroDeReportesPage() {
-  const { user } = useAuthStore();
+  const { user, isHydrated } = useAuthStore();
   const [activeTab, setActiveTab] = useState<ReportTab>("cierres");
   const [loading, setLoading] = useState(true);
+  const [activeShift, setActiveShift] = useState<any>(null);
 
   // Atajo rápido activo
   const [activeQuickRange, setActiveQuickRange] = useState<string>("semana");
 
-  // Tenant targeting
-  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
-  const tenantHeaders: Record<string, string> = {};
-  if (tenantTarget) tenantHeaders['x-restaurant-id'] = tenantTarget;
-  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+  // Obtener tenant activo con soporte para localStorage y Zustand
+  const getTenantTarget = useCallback(() => {
+    if (typeof window !== "undefined") {
+      const lsSlug = localStorage.getItem("active_store_slug");
+      if (lsSlug) return lsSlug;
+    }
+    return user?.storeSlug || (user as any)?.restaurantId || "";
+  }, [user]);
 
   // Datos base
   const [orders, setOrders] = useState<Order[]>([]);
@@ -145,14 +149,26 @@ export default function CentroDeReportesPage() {
   const loadData = useCallback(async () => {
     setLoading(true);
     try {
+      const target = getTenantTarget();
+      const headers: Record<string, string> = {};
+      if (target) headers["x-restaurant-id"] = target;
+      const qs = target ? `?slug=${encodeURIComponent(target)}` : "";
+
       const [ordersRes, cashShiftRes, productsRes] = await Promise.all([
-        fetch(`/api/admin/orders${tenantQs}`, { headers: tenantHeaders }).then((r) => r.json()).catch(() => ({ data: [] })),
-        fetch(`/api/admin/cash-shift${tenantQs}`, { headers: tenantHeaders }).then((r) => r.json()).catch(() => ({})),
-        fetch(`/api/products${tenantQs}`, { headers: tenantHeaders }).then((r) => r.json()).catch(() => []),
+        fetch(`/api/admin/orders${qs}`, { headers }).then((r) => r.json()).catch(() => ({ data: [] })),
+        fetch(`/api/admin/cash-shift${qs}`, { headers }).then((r) => r.json()).catch(() => ({})),
+        fetch(`/api/products${qs}`, { headers }).then((r) => r.json()).catch(() => []),
       ]);
 
       const rawOrders: Order[] = ordersRes?.data || [];
       setOrders(rawOrders);
+
+      // Turno activo
+      if (cashShiftRes?.activeShift) {
+        setActiveShift(cashShiftRes.activeShift);
+      } else {
+        setActiveShift(null);
+      }
 
       // Turnos cerrados
       if (Array.isArray(cashShiftRes?.closedShifts)) {
@@ -163,6 +179,8 @@ export default function CentroDeReportesPage() {
           return true;
         });
         setClosedShifts(unique);
+      } else {
+        setClosedShifts([]);
       }
 
       // Movimientos
@@ -186,11 +204,11 @@ export default function CentroDeReportesPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [getTenantTarget]);
 
   useEffect(() => {
     loadData();
-  }, [loadData]);
+  }, [loadData, isHydrated, user]);
 
   // Rango de fechas como objetos Date
   const dateRange = useMemo(() => {
@@ -254,8 +272,15 @@ export default function CentroDeReportesPage() {
   // --- FILTRADO DE CIERRES Z ---
   const filteredClosedShifts = useMemo(() => {
     return closedShifts.filter((s) => {
-      const cDate = new Date(s.closed_at || s.opened_at);
-      if (cDate < dateRange.start || cDate > dateRange.end) return false;
+      const rawDate = s.closed_at || s.opened_at;
+      if (!rawDate) return false;
+      const cDate = new Date(rawDate);
+      if (isNaN(cDate.getTime())) return false;
+
+      // Comparación local por fecha YYYY-MM-DD para evitar errores de zona horaria
+      const shiftDate = formatLocalDate(cDate);
+      if (startDate && shiftDate < startDate) return false;
+      if (endDate && shiftDate > endDate) return false;
 
       if (searchTerm) {
         const q = searchTerm.toLowerCase();
@@ -266,7 +291,7 @@ export default function CentroDeReportesPage() {
       }
       return true;
     });
-  }, [closedShifts, dateRange, searchTerm]);
+  }, [closedShifts, startDate, endDate, searchTerm]);
 
   // KPIs de Cierres Z (Exactamente los 4 bloques del screenshot 1)
   const cierresKpis = useMemo(() => {
@@ -708,7 +733,7 @@ export default function CentroDeReportesPage() {
           <button
             onClick={loadData}
             disabled={loading}
-            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-stone-800 text-stone-300 text-xs font-semibold border border-[#1E293B] transition-colors disabled:opacity-50 cursor-pointer"
+            className="flex-1 sm:flex-none flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs font-semibold border border-stone-800 transition-colors disabled:opacity-50 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-orange-400" : ""}`} />
             <span>Actualizar</span>
@@ -726,7 +751,7 @@ export default function CentroDeReportesPage() {
       {/* Barra de Pestañas Superior (Optimizada para Móvil, Tablet horizontal y vertical) */}
       {/* Barra de Pestañas Centrada (Píldora centrada exactamente como en la referencia visual) */}
       <div className="w-full flex justify-center items-center print:hidden pt-1 pb-2">
-        <div className="inline-flex items-center gap-1 sm:gap-1.5 p-1.5 rounded-full bg-[#0D1527]/90 border border-[#1E293B] shadow-md max-w-full overflow-x-auto no-scrollbar">
+        <div className="inline-flex items-center gap-1 sm:gap-1.5 p-1.5 rounded-full bg-stone-900/90/90 border border-stone-800 shadow-md max-w-full overflow-x-auto no-scrollbar">
           {[
             { id: "cierres", label: "Cierres Z", icon: FileText },
             { id: "ventas", label: "Ventas", icon: TrendingUp },
@@ -764,7 +789,7 @@ export default function CentroDeReportesPage() {
           {/* 4 KPI Cards (Screenshot de referencia) */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
             {/* Sesiones en Página */}
-            <div className="bg-[#0D1527]/70 border border-[#1E293B] rounded-2xl p-4 md:p-5">
+            <div className="bg-stone-900/90/70 border border-stone-800 rounded-2xl p-4 md:p-5">
               <div className="text-2xl md:text-3xl font-black text-white">
                 {cierresKpis.sessionsCount}
               </div>
@@ -774,7 +799,7 @@ export default function CentroDeReportesPage() {
             </div>
 
             {/* Efectivo Esperado (Pág.) */}
-            <div className="bg-[#0D1527]/70 border border-[#1E293B] rounded-2xl p-4 md:p-5">
+            <div className="bg-stone-900/90/70 border border-stone-800 rounded-2xl p-4 md:p-5">
               <div className="text-2xl md:text-3xl font-black text-emerald-400">
                 S/{cierresKpis.expectedCash.toFixed(2)}
               </div>
@@ -784,7 +809,7 @@ export default function CentroDeReportesPage() {
             </div>
 
             {/* Diferencia Neta (Pág.) */}
-            <div className="bg-[#0D1527]/70 border border-[#1E293B] rounded-2xl p-4 md:p-5">
+            <div className="bg-stone-900/90/70 border border-stone-800 rounded-2xl p-4 md:p-5">
               <div
                 className={`text-2xl md:text-3xl font-black ${
                   cierresKpis.netDifference >= 0 ? "text-emerald-400" : "text-rose-400"
@@ -798,7 +823,7 @@ export default function CentroDeReportesPage() {
             </div>
 
             {/* Cajas con Faltantes (Pág.) */}
-            <div className="bg-[#0D1527]/70 border border-[#1E293B] rounded-2xl p-4 md:p-5">
+            <div className="bg-stone-900/90/70 border border-stone-800 rounded-2xl p-4 md:p-5">
               <div
                 className={`text-2xl md:text-3xl font-black ${
                   cierresKpis.deficitCount > 0 ? "text-amber-400" : "text-white"
@@ -813,7 +838,7 @@ export default function CentroDeReportesPage() {
           </div>
 
           {/* Bloque Principal Cierres Z */}
-          <div className="bg-[#0D1527]/60 border border-[#1E293B] rounded-2xl p-5 md:p-6 space-y-5">
+          <div className="bg-stone-900/90/60 border border-stone-800 rounded-2xl p-5 md:p-6 space-y-5">
             {/* Header del Bloque */}
             <div>
               <div className="flex items-center gap-2">
@@ -840,7 +865,7 @@ export default function CentroDeReportesPage() {
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="ID sesión, cajero, sucursal o id reporte"
-                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs pl-8 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
+                    className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs pl-8 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
                   />
                 </div>
               </div>
@@ -857,7 +882,7 @@ export default function CentroDeReportesPage() {
                       setStartDate(e.target.value);
                       setActiveQuickRange("");
                     }}
-                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                    className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                   />
                 </div>
               </div>
@@ -874,7 +899,7 @@ export default function CentroDeReportesPage() {
                       setEndDate(e.target.value);
                       setActiveQuickRange("");
                     }}
-                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                    className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                   />
                 </div>
               </div>
@@ -886,7 +911,7 @@ export default function CentroDeReportesPage() {
                 <select
                   value={selectedBranch}
                   onChange={(e) => setSelectedBranch(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 >
                   <option value="all">Todas las Sucursales</option>
                   <option value="main">Local Principal (Pisco)</option>
@@ -901,7 +926,7 @@ export default function CentroDeReportesPage() {
                 <button
                   type="button"
                   onClick={handleExportEgresosCSV}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-emerald-400" />
                   <span>CSV</span>
@@ -909,7 +934,7 @@ export default function CentroDeReportesPage() {
                 <button
                   type="button"
                   onClick={handleExportEgresosExcel}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-amber-400" />
                   <span>Excel</span>
@@ -921,7 +946,7 @@ export default function CentroDeReportesPage() {
                 <button
                   type="button"
                   onClick={handleExportCierresCSV}
-                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-orange-400" />
                   <span>Z (CSV)</span>
@@ -929,7 +954,7 @@ export default function CentroDeReportesPage() {
                 <button
                   type="button"
                   onClick={handleExportCierresExcel}
-                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-orange-400" />
                   <span>Z (Excel)</span>
@@ -956,7 +981,7 @@ export default function CentroDeReportesPage() {
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
                         isSelected
                           ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
-                          : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                          : "bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white border border-stone-800"
                       }`}
                     >
                       {q.label}
@@ -968,29 +993,72 @@ export default function CentroDeReportesPage() {
 
             {/* Contenido / Estado Vacío o Tabla (Exacto a la referencia visual) */}
             {filteredClosedShifts.length === 0 ? (
-              <div className="border border-dashed border-[#1E293B] rounded-2xl p-8 sm:p-14 text-center flex flex-col items-center justify-center space-y-3">
-                <div className="w-14 h-14 rounded-2xl bg-stone-800/40 text-stone-400 flex items-center justify-center mb-1">
-                  <FileText className="w-7 h-7" />
+              <div className="space-y-4">
+                {/* Banner de Turno Activo si la caja está actualmente abierta */}
+                {activeShift && (
+                  <div className="p-4 sm:p-5 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                        <Clock className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                          <h4 className="text-xs sm:text-sm font-bold text-amber-300">
+                            Turno de Caja Actual en Curso (Caja Abierta)
+                          </h4>
+                        </div>
+                        <p className="text-[11px] text-stone-400 mt-0.5">
+                          Iniciado por <strong className="text-stone-300">{activeShift.cashier_name || "Cajero"}</strong> el {new Date(activeShift.opened_at).toLocaleDateString("es-PE", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}. Los reportes Z se generan automáticamente al realizar el Cierre de Caja.
+                        </p>
+                      </div>
+                    </div>
+                    <Link
+                      href="/admin/caja"
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-black shrink-0 transition-all shadow-md shadow-amber-500/20 cursor-pointer"
+                    >
+                      Ir a Cierre de Caja
+                    </Link>
+                  </div>
+                )}
+
+                <div className="border border-dashed border-stone-800 rounded-2xl p-8 sm:p-14 text-center flex flex-col items-center justify-center space-y-3">
+                  <div className="w-14 h-14 rounded-2xl bg-stone-800/40 text-stone-400 flex items-center justify-center mb-1">
+                    <FileText className="w-7 h-7" />
+                  </div>
+                  <h3 className="text-base font-bold text-white">
+                    No hay reportes Z disponibles
+                  </h3>
+                  <p className="text-xs sm:text-sm text-stone-400 max-w-md">
+                    {closedShifts.length > 0
+                      ? `Hay ${closedShifts.length} reporte(s) Z en el histórico pero ninguno coincide con el rango seleccionado (${startDate} al ${endDate}). Puedes ampliar el rango seleccionando "Este Mes" o "Año".`
+                      : "Los reportes Z se registrarán aquí automáticamente cada vez que realices un Cierre de Caja desde Finanzas > Caja o el Dashboard."}
+                  </p>
+                  <div className="flex items-center gap-2 pt-2">
+                    {closedShifts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setQuickRange("ano")}
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-750 text-stone-200 text-xs font-semibold border border-stone-700/60 transition-colors cursor-pointer"
+                      >
+                        Ver Todo el Año
+                      </button>
+                    )}
+                    <Link
+                      href="/admin/caja"
+                      className="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-black transition-all shadow-lg shadow-amber-500/20 cursor-pointer"
+                    >
+                      Ir a Finanzas / Caja
+                    </Link>
+                  </div>
                 </div>
-                <h3 className="text-base font-bold text-white">
-                  No hay reportes Z disponibles
-                </h3>
-                <p className="text-xs sm:text-sm text-stone-400 max-w-md">
-                  Los reportes Z aparecerán aquí cuando generes cierres de caja desde el dashboard.
-                </p>
-                <Link
-                  href="/admin"
-                  className="mt-3 inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold transition-all shadow-lg shadow-orange-500/25 cursor-pointer"
-                >
-                  Ir al Dashboard
-                </Link>
               </div>
             ) : (
               <>
                 {/* Vista Desktop (Tabla) */}
                 <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left text-xs text-stone-300">
-                    <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
+                    <thead className="bg-stone-950 uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-stone-800">
                       <tr>
                         <th className="py-3 px-4">Sesión / ID</th>
                         <th className="py-3 px-4">Fecha Cierre</th>
@@ -1002,7 +1070,7 @@ export default function CentroDeReportesPage() {
                         <th className="py-3 px-4 text-center">Acción</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1E293B]/70">
+                    <tbody className="divide-y divide-stone-800/70">
                       {filteredClosedShifts.map((s) => {
                         const diff = Number(s.difference) || 0;
                         const hasDeficit = diff < -0.1;
@@ -1146,7 +1214,7 @@ export default function CentroDeReportesPage() {
       {/* ========================================================= */}
       {activeTab === "ventas" && (
         <div className="space-y-6">
-          <div className="bg-[#0D1527]/60 border border-[#1E293B] rounded-2xl p-5 md:p-6 space-y-5">
+          <div className="bg-stone-900/90/60 border border-stone-800 rounded-2xl p-5 md:p-6 space-y-5">
             {/* Header del Bloque */}
             <div>
               <div className="flex items-center gap-2">
@@ -1167,7 +1235,7 @@ export default function CentroDeReportesPage() {
                 <select
                   value={selectedChannel}
                   onChange={(e) => setSelectedChannel(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 >
                   <option value="all">Todos los canales</option>
                   <option value="mesa">Salón (Mesas)</option>
@@ -1187,7 +1255,7 @@ export default function CentroDeReportesPage() {
                     setStartDate(e.target.value);
                     setActiveQuickRange("");
                   }}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
@@ -1202,7 +1270,7 @@ export default function CentroDeReportesPage() {
                     setEndDate(e.target.value);
                     setActiveQuickRange("");
                   }}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
@@ -1219,13 +1287,13 @@ export default function CentroDeReportesPage() {
             </div>
 
             {/* Fila de Exportación y Atajos de Rango */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-[#1E293B]/60">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-stone-800/60">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs text-stone-400 font-medium">Exportar ventas del rango:</span>
                 <button
                   type="button"
                   onClick={handleExportVentasCSV}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-emerald-400" />
                   <span>CSV</span>
@@ -1233,7 +1301,7 @@ export default function CentroDeReportesPage() {
                 <button
                   type="button"
                   onClick={handleExportVentasExcel}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-amber-400" />
                   <span>Excel</span>
@@ -1260,7 +1328,7 @@ export default function CentroDeReportesPage() {
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
                         isSelected
                           ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
-                          : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                          : "bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white border border-stone-800"
                       }`}
                     >
                       {q.label}
@@ -1272,10 +1340,10 @@ export default function CentroDeReportesPage() {
 
             {/* Dashboard / Resultados generados */}
             {generatedVentas && (
-              <div className="space-y-6 pt-4 border-t border-[#1E293B]">
+              <div className="space-y-6 pt-4 border-t border-stone-800">
                 {/* 4 Métricas de Ventas */}
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                  <div className="p-4 rounded-xl bg-[#080E1A] border border-[#1E293B]">
+                  <div className="p-4 rounded-xl bg-stone-950 border border-stone-800">
                     <div className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
                       Ventas Totales
                     </div>
@@ -1287,7 +1355,7 @@ export default function CentroDeReportesPage() {
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-[#080E1A] border border-[#1E293B]">
+                  <div className="p-4 rounded-xl bg-stone-950 border border-stone-800">
                     <div className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
                       Ticket Promedio
                     </div>
@@ -1299,7 +1367,7 @@ export default function CentroDeReportesPage() {
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-[#080E1A] border border-[#1E293B]">
+                  <div className="p-4 rounded-xl bg-stone-950 border border-stone-800">
                     <div className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
                       Efectivo
                     </div>
@@ -1311,7 +1379,7 @@ export default function CentroDeReportesPage() {
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-xl bg-[#080E1A] border border-[#1E293B]">
+                  <div className="p-4 rounded-xl bg-stone-950 border border-stone-800">
                     <div className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
                       Digital (Yape/Plin/POS)
                     </div>
@@ -1332,7 +1400,7 @@ export default function CentroDeReportesPage() {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={handleExportVentasCSV}
-                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B]"
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800"
                     >
                       <Download className="w-3 h-3 text-emerald-400" />
                       <span>Exportar CSV</span>
@@ -1350,7 +1418,7 @@ export default function CentroDeReportesPage() {
                     {/* Vista Desktop (Tabla) */}
                     <div className="hidden md:block overflow-x-auto">
                       <table className="w-full text-left text-xs text-stone-300">
-                        <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
+                        <thead className="bg-stone-950 uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-stone-800">
                           <tr>
                             <th className="py-2.5 px-4">Fecha</th>
                             <th className="py-2.5 px-4 text-center">Comandas</th>
@@ -1360,7 +1428,7 @@ export default function CentroDeReportesPage() {
                             <th className="py-2.5 px-4 text-right font-black text-white">Total Día</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#1E293B]/70">
+                        <tbody className="divide-y divide-stone-800/70">
                           {ventasByDay.map((d) => (
                             <tr key={d.dateKey} className="hover:bg-stone-800/30">
                               <td className="py-2.5 px-4 font-bold text-white capitalize">
@@ -1438,7 +1506,7 @@ export default function CentroDeReportesPage() {
       {/* ========================================================= */}
       {activeTab === "inventario" && (
         <div className="space-y-6">
-          <div className="bg-[#0D1527]/60 border border-[#1E293B] rounded-2xl p-5 md:p-6 space-y-5">
+          <div className="bg-stone-900/90/60 border border-stone-800 rounded-2xl p-5 md:p-6 space-y-5">
             <div>
               <div className="flex items-center gap-2">
                 <Package className="w-4 h-4 text-orange-400" />
@@ -1462,7 +1530,7 @@ export default function CentroDeReportesPage() {
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Filtrar por nombre o categoría..."
-                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs pl-8 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
+                    className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs pl-8 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
                   />
                 </div>
               </div>
@@ -1478,7 +1546,7 @@ export default function CentroDeReportesPage() {
                     setStartDate(e.target.value);
                     setActiveQuickRange("");
                   }}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
@@ -1493,19 +1561,19 @@ export default function CentroDeReportesPage() {
                     setEndDate(e.target.value);
                     setActiveQuickRange("");
                   }}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
             </div>
 
             {/* Fila de Exportación y Atajos de Rango */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-[#1E293B]/60">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-stone-800/60">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs text-stone-400 font-medium">Exportar platos del rango:</span>
                 <button
                   type="button"
                   onClick={handleExportInventarioCSV}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-emerald-400" />
                   <span>CSV</span>
@@ -1513,7 +1581,7 @@ export default function CentroDeReportesPage() {
                 <button
                   type="button"
                   onClick={handleExportInventarioExcel}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-amber-400" />
                   <span>Excel</span>
@@ -1540,7 +1608,7 @@ export default function CentroDeReportesPage() {
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
                         isSelected
                           ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
-                          : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                          : "bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white border border-stone-800"
                       }`}
                     >
                       {q.label}
@@ -1559,7 +1627,7 @@ export default function CentroDeReportesPage() {
                 {/* Vista Desktop (Tabla) */}
                 <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left text-xs text-stone-300">
-                    <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
+                    <thead className="bg-stone-950 uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-stone-800">
                       <tr>
                         <th className="py-3 px-4 w-12 text-center">#</th>
                         <th className="py-3 px-4">Plato / Bebida</th>
@@ -1570,7 +1638,7 @@ export default function CentroDeReportesPage() {
                         <th className="py-3 px-4 w-32">% Ventas</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1E293B]/70">
+                    <tbody className="divide-y divide-stone-800/70">
                       {dishesRanking.map((p, idx) => (
                         <tr key={p.title} className="hover:bg-stone-800/30">
                           <td className="py-3 px-4 text-center font-bold text-stone-500">
@@ -1672,7 +1740,7 @@ export default function CentroDeReportesPage() {
         <div className="space-y-6">
           {/* Top KPIs de Movimientos */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="p-4 rounded-xl bg-[#0D1527]/70 border border-[#1E293B]">
+            <div className="p-4 rounded-xl bg-stone-900/90/70 border border-stone-800">
               <div className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
                 Total Egresos
               </div>
@@ -1682,7 +1750,7 @@ export default function CentroDeReportesPage() {
               <div className="text-[10px] text-stone-500 mt-0.5">Compras & Gastos</div>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#0D1527]/70 border border-[#1E293B]">
+            <div className="p-4 rounded-xl bg-stone-900/90/70 border border-stone-800">
               <div className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
                 Total Adelantos
               </div>
@@ -1692,7 +1760,7 @@ export default function CentroDeReportesPage() {
               <div className="text-[10px] text-stone-500 mt-0.5">Personal de salón/cocina</div>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#0D1527]/70 border border-[#1E293B]">
+            <div className="p-4 rounded-xl bg-stone-900/90/70 border border-stone-800">
               <div className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
                 Ingresos Manuales
               </div>
@@ -1702,7 +1770,7 @@ export default function CentroDeReportesPage() {
               <div className="text-[10px] text-stone-500 mt-0.5">Inyecciones a caja</div>
             </div>
 
-            <div className="p-4 rounded-xl bg-[#0D1527]/70 border border-[#1E293B]">
+            <div className="p-4 rounded-xl bg-stone-900/90/70 border border-stone-800">
               <div className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
                 Salida Neta
               </div>
@@ -1713,7 +1781,7 @@ export default function CentroDeReportesPage() {
             </div>
           </div>
 
-          <div className="bg-[#0D1527]/60 border border-[#1E293B] rounded-2xl p-5 md:p-6 space-y-5">
+          <div className="bg-stone-900/90/60 border border-stone-800 rounded-2xl p-5 md:p-6 space-y-5">
             <div>
               <div className="flex items-center gap-2">
                 <ArrowDownRight className="w-4 h-4 text-orange-400" />
@@ -1737,7 +1805,7 @@ export default function CentroDeReportesPage() {
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Motivo, categoría o responsable..."
-                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs pl-8 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
+                    className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs pl-8 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
                   />
                 </div>
               </div>
@@ -1753,7 +1821,7 @@ export default function CentroDeReportesPage() {
                     setStartDate(e.target.value);
                     setActiveQuickRange("");
                   }}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
@@ -1768,7 +1836,7 @@ export default function CentroDeReportesPage() {
                     setEndDate(e.target.value);
                     setActiveQuickRange("");
                   }}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
@@ -1779,7 +1847,7 @@ export default function CentroDeReportesPage() {
                 <select
                   value={movementTypeFilter}
                   onChange={(e) => setMovementTypeFilter(e.target.value)}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 >
                   <option value="all">Todos los movimientos</option>
                   <option value="egreso">Egresos / Gastos</option>
@@ -1790,13 +1858,13 @@ export default function CentroDeReportesPage() {
             </div>
 
             {/* Fila de Exportación y Atajos de Rango */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-[#1E293B]/60">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-stone-800/60">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs text-stone-400 font-medium">Exportar egresos del rango:</span>
                 <button
                   type="button"
                   onClick={handleExportEgresosCSV}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-emerald-400" />
                   <span>CSV</span>
@@ -1804,7 +1872,7 @@ export default function CentroDeReportesPage() {
                 <button
                   type="button"
                   onClick={handleExportEgresosExcel}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-amber-400" />
                   <span>Excel</span>
@@ -1831,7 +1899,7 @@ export default function CentroDeReportesPage() {
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
                         isSelected
                           ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
-                          : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                          : "bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white border border-stone-800"
                       }`}
                     >
                       {q.label}
@@ -1850,7 +1918,7 @@ export default function CentroDeReportesPage() {
                 {/* Vista Desktop (Tabla) */}
                 <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left text-xs text-stone-300">
-                    <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
+                    <thead className="bg-stone-950 uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-stone-800">
                       <tr>
                         <th className="py-2.5 px-4">Fecha & Hora</th>
                         <th className="py-2.5 px-4">Tipo</th>
@@ -1860,7 +1928,7 @@ export default function CentroDeReportesPage() {
                         <th className="py-2.5 px-4 text-right font-black text-white">Monto</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1E293B]/70">
+                    <tbody className="divide-y divide-stone-800/70">
                       {filteredMovements.map((m) => (
                         <tr key={m.id} className="hover:bg-stone-800/30">
                           <td className="py-2.5 px-4 text-stone-400 whitespace-nowrap">
@@ -1953,7 +2021,7 @@ export default function CentroDeReportesPage() {
       {/* ========================================================= */}
       {activeTab === "personal" && (
         <div className="space-y-6">
-          <div className="bg-[#0D1527]/60 border border-[#1E293B] rounded-2xl p-5 md:p-6 space-y-5">
+          <div className="bg-stone-900/90/60 border border-stone-800 rounded-2xl p-5 md:p-6 space-y-5">
             <div>
               <div className="flex items-center gap-2">
                 <Users className="w-4 h-4 text-orange-400" />
@@ -1977,7 +2045,7 @@ export default function CentroDeReportesPage() {
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Filtrar por nombre de mozo..."
-                    className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs pl-8 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
+                    className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs pl-8 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all"
                   />
                 </div>
               </div>
@@ -1993,7 +2061,7 @@ export default function CentroDeReportesPage() {
                     setStartDate(e.target.value);
                     setActiveQuickRange("");
                   }}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
@@ -2008,19 +2076,19 @@ export default function CentroDeReportesPage() {
                     setEndDate(e.target.value);
                     setActiveQuickRange("");
                   }}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
             </div>
 
             {/* Fila de Exportación y Atajos de Rango */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-[#1E293B]/60">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-stone-800/60">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs text-stone-400 font-medium">Exportar personal del rango:</span>
                 <button
                   type="button"
                   onClick={handleExportPersonalCSV}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-emerald-400" />
                   <span>CSV</span>
@@ -2028,7 +2096,7 @@ export default function CentroDeReportesPage() {
                 <button
                   type="button"
                   onClick={handleExportPersonalExcel}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-amber-400" />
                   <span>Excel</span>
@@ -2055,7 +2123,7 @@ export default function CentroDeReportesPage() {
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
                         isSelected
                           ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
-                          : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                          : "bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white border border-stone-800"
                       }`}
                     >
                       {q.label}
@@ -2074,7 +2142,7 @@ export default function CentroDeReportesPage() {
                 {/* Vista Desktop (Tabla) */}
                 <div className="hidden md:block overflow-x-auto">
                   <table className="w-full text-left text-xs text-stone-300">
-                    <thead className="bg-[#080E1A] uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-[#1E293B]">
+                    <thead className="bg-stone-950 uppercase text-[10px] tracking-wider text-stone-400 font-bold border-b border-stone-800">
                       <tr>
                         <th className="py-3 px-4">Colaborador</th>
                         <th className="py-3 px-4 text-center">Comandas Atendidas</th>
@@ -2083,7 +2151,7 @@ export default function CentroDeReportesPage() {
                         <th className="py-3 px-4 w-32">% Ventas</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#1E293B]/70">
+                    <tbody className="divide-y divide-stone-800/70">
                       {waitersBreakdown.map((w) => (
                         <tr key={w.waiter} className="hover:bg-stone-800/30">
                           <td className="py-3 px-4 font-bold text-white flex items-center gap-2">
@@ -2178,7 +2246,7 @@ export default function CentroDeReportesPage() {
       {/* ========================================================= */}
       {activeTab === "pnl" && (
         <div className="space-y-6">
-          <div className="bg-[#0D1527]/60 border border-[#1E293B] rounded-2xl p-5 md:p-6 space-y-5">
+          <div className="bg-stone-900/90/60 border border-stone-800 rounded-2xl p-5 md:p-6 space-y-5">
             {/* Header */}
             <div>
               <div className="flex items-center gap-2">
@@ -2191,7 +2259,7 @@ export default function CentroDeReportesPage() {
             </div>
 
             {/* Banner Informativo Exacto (Screenshot 3) */}
-            <div className="p-4 rounded-xl bg-[#080E1A] border border-[#1E293B] text-xs text-stone-300 space-y-1.5">
+            <div className="p-4 rounded-xl bg-stone-950 border border-stone-800 text-xs text-stone-300 space-y-1.5">
               <div className="font-bold text-white flex items-center gap-1.5">
                 <AlertCircle className="w-4 h-4 text-orange-400 shrink-0" />
                 <span>Por qué no cuadra con Ventas Totales ni con Total en Caja</span>
@@ -2214,7 +2282,7 @@ export default function CentroDeReportesPage() {
                     setStartDate(e.target.value);
                     setActiveQuickRange("");
                   }}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
@@ -2229,7 +2297,7 @@ export default function CentroDeReportesPage() {
                     setEndDate(e.target.value);
                     setActiveQuickRange("");
                   }}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
@@ -2246,13 +2314,13 @@ export default function CentroDeReportesPage() {
             </div>
 
             {/* Fila de Exportación y Atajos de Rango */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-[#1E293B]/60">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1 border-t border-stone-800/60">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs text-stone-400 font-medium">Exportar P&L del rango:</span>
                 <button
                   type="button"
                   onClick={handleExportPnLCSV}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-emerald-400" />
                   <span>CSV</span>
@@ -2260,7 +2328,7 @@ export default function CentroDeReportesPage() {
                 <button
                   type="button"
                   onClick={handleExportPnLExcel}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#0F172A] hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-[#1E293B] transition-colors cursor-pointer"
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-stone-900 hover:bg-stone-800 text-stone-200 text-xs font-semibold border border-stone-800 transition-colors cursor-pointer"
                 >
                   <Download className="w-3 h-3 text-amber-400" />
                   <span>Excel</span>
@@ -2287,7 +2355,7 @@ export default function CentroDeReportesPage() {
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
                         isSelected
                           ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
-                          : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                          : "bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white border border-stone-800"
                       }`}
                     >
                       {q.label}
@@ -2299,13 +2367,13 @@ export default function CentroDeReportesPage() {
 
             {/* Estado de Resultados Card */}
             {generatedPnL && (
-              <div className="border border-[#1E293B] rounded-2xl bg-[#080E1A] p-5 space-y-4">
+              <div className="border border-stone-800 rounded-2xl bg-stone-950 p-5 space-y-4">
                 <h3 className="text-sm font-bold text-white uppercase tracking-wider">
                   Resumen de Rentabilidad Operativa
                 </h3>
 
                 <div className="space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between py-2 border-b border-[#1E293B]">
+                  <div className="flex items-center justify-between py-2 border-b border-stone-800">
                     <span className="text-stone-300 font-medium">(+) Ventas de Comandas y Salón</span>
                     <span className="font-bold text-emerald-400 text-sm">
                       +S/ {pnlData.revenue.toFixed(2)}
@@ -2313,7 +2381,7 @@ export default function CentroDeReportesPage() {
                   </div>
 
                   {pnlData.otherIncomes > 0 && (
-                    <div className="flex items-center justify-between py-2 border-b border-[#1E293B]">
+                    <div className="flex items-center justify-between py-2 border-b border-stone-800">
                       <span className="text-stone-300 font-medium">(+) Otros Ingresos en Caja</span>
                       <span className="font-bold text-emerald-400 text-sm">
                         +S/ {pnlData.otherIncomes.toFixed(2)}
@@ -2321,21 +2389,21 @@ export default function CentroDeReportesPage() {
                     </div>
                   )}
 
-                  <div className="flex items-center justify-between py-2 border-b border-[#1E293B]">
+                  <div className="flex items-center justify-between py-2 border-b border-stone-800">
                     <span className="text-stone-300 font-medium">(-) Egresos y Compras Operativas</span>
                     <span className="font-bold text-rose-400 text-sm">
                       -S/ {pnlData.expenses.toFixed(2)}
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between py-2 border-b border-[#1E293B]">
+                  <div className="flex items-center justify-between py-2 border-b border-stone-800">
                     <span className="text-stone-300 font-medium">(-) Adelantos de Sueldo a Personal</span>
                     <span className="font-bold text-amber-400 text-sm">
                       -S/ {pnlData.salaryAdvances.toFixed(2)}
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between py-3 border-t-2 border-[#1E293B] text-sm">
+                  <div className="flex items-center justify-between py-3 border-t-2 border-stone-800 text-sm">
                     <div>
                       <span className="font-black text-white uppercase tracking-wider block">
                         (=) Utilidad Neta Estimada
@@ -2364,7 +2432,7 @@ export default function CentroDeReportesPage() {
       {/* ========================================================= */}
       {activeTab === "analisis" && (
         <div className="space-y-6">
-          <div className="bg-[#0D1527]/60 border border-[#1E293B] rounded-2xl p-5 md:p-6 space-y-5">
+          <div className="bg-stone-900/90/60 border border-stone-800 rounded-2xl p-5 md:p-6 space-y-5">
             <div>
               <div className="flex items-center gap-2">
                 <PieChart className="w-4 h-4 text-orange-400" />
@@ -2388,7 +2456,7 @@ export default function CentroDeReportesPage() {
                     setStartDate(e.target.value);
                     setActiveQuickRange("");
                   }}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
@@ -2403,7 +2471,7 @@ export default function CentroDeReportesPage() {
                     setEndDate(e.target.value);
                     setActiveQuickRange("");
                   }}
-                  className="w-full bg-[#080E1A] border border-[#1E293B] text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500 transition-all cursor-pointer"
                 />
               </div>
 
@@ -2420,7 +2488,7 @@ export default function CentroDeReportesPage() {
             </div>
 
             {/* Fila de Atajos de Rango */}
-            <div className="flex items-center justify-end gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-[#1E293B]/60">
+            <div className="flex items-center justify-end gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-stone-800/60">
               <span className="text-[10px] uppercase font-bold text-stone-500 shrink-0">Rápido:</span>
               {[
                 { id: "hoy", label: "Hoy" },
@@ -2439,7 +2507,7 @@ export default function CentroDeReportesPage() {
                     className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shrink-0 cursor-pointer ${
                       isSelected
                         ? "bg-orange-500 text-white font-bold border border-orange-500 shadow-sm shadow-orange-500/30 scale-[1.02]"
-                        : "bg-[#0F172A] hover:bg-stone-800 text-stone-300 hover:text-white border border-[#1E293B]"
+                        : "bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white border border-stone-800"
                     }`}
                   >
                     {q.label}
@@ -2450,10 +2518,10 @@ export default function CentroDeReportesPage() {
 
             {/* Contenido / Dashboard Ejecutivo */}
             {generatedAnalisis ? (
-              <div className="space-y-6 pt-4 border-t border-[#1E293B]">
+              <div className="space-y-6 pt-4 border-t border-stone-800">
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {/* Mix de Métodos de Pago */}
-                  <div className="p-5 rounded-xl bg-[#080E1A] border border-[#1E293B] space-y-3">
+                  <div className="p-5 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
                     <h3 className="text-xs font-bold text-white uppercase tracking-wider">
                       Mix de Métodos de Pago
                     </h3>
@@ -2491,7 +2559,7 @@ export default function CentroDeReportesPage() {
                   </div>
 
                   {/* Comparativo de Canales */}
-                  <div className="p-5 rounded-xl bg-[#080E1A] border border-[#1E293B] space-y-3">
+                  <div className="p-5 rounded-xl bg-stone-950 border border-stone-800 space-y-3">
                     <h3 className="text-xs font-bold text-white uppercase tracking-wider">
                       Canales de Atención
                     </h3>
@@ -2538,7 +2606,7 @@ export default function CentroDeReportesPage() {
                 </div>
               </div>
             ) : (
-              <div className="border border-dashed border-[#1E293B] rounded-2xl p-12 text-center flex flex-col items-center justify-center space-y-3">
+              <div className="border border-dashed border-stone-800 rounded-2xl p-12 text-center flex flex-col items-center justify-center space-y-3">
                 <div className="w-12 h-12 rounded-2xl bg-stone-800/40 text-stone-400 flex items-center justify-center">
                   <PieChart className="w-6 h-6" />
                 </div>
@@ -2555,8 +2623,8 @@ export default function CentroDeReportesPage() {
       {/* Modal Detalle de Cierre Z */}
       {selectedShift && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
-          <div className="relative w-full max-w-md bg-[#0D1527] border border-[#1E293B] rounded-2xl p-6 space-y-4 shadow-2xl">
-            <div className="flex items-center justify-between border-b border-[#1E293B] pb-3">
+          <div className="relative w-full max-w-md bg-stone-900/90 border border-stone-800 rounded-2xl p-6 space-y-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-stone-800 pb-3">
               <div className="flex items-center gap-2">
                 <FileText className="w-4 h-4 text-orange-400" />
                 <h3 className="text-sm font-bold text-white">
@@ -2572,53 +2640,53 @@ export default function CentroDeReportesPage() {
             </div>
 
             <div className="space-y-2 text-xs">
-              <div className="flex justify-between py-1 border-b border-[#1E293B]">
+              <div className="flex justify-between py-1 border-b border-stone-800">
                 <span className="text-stone-400">Cajero Responsable</span>
                 <span className="text-white font-bold">{selectedShift.cashier_name}</span>
               </div>
-              <div className="flex justify-between py-1 border-b border-[#1E293B]">
+              <div className="flex justify-between py-1 border-b border-stone-800">
                 <span className="text-stone-400">Apertura</span>
                 <span className="text-stone-300">
                   {new Date(selectedShift.opened_at).toLocaleString("es-PE")}
                 </span>
               </div>
-              <div className="flex justify-between py-1 border-b border-[#1E293B]">
+              <div className="flex justify-between py-1 border-b border-stone-800">
                 <span className="text-stone-400">Cierre</span>
                 <span className="text-stone-300">
                   {new Date(selectedShift.closed_at).toLocaleString("es-PE")}
                 </span>
               </div>
-              <div className="flex justify-between py-1 border-b border-[#1E293B]">
+              <div className="flex justify-between py-1 border-b border-stone-800">
                 <span className="text-stone-400">Efectivo Inicial</span>
                 <span className="text-white">
                   S/ {Number(selectedShift.initial_amount || 0).toFixed(2)}
                 </span>
               </div>
-              <div className="flex justify-between py-1 border-b border-[#1E293B]">
+              <div className="flex justify-between py-1 border-b border-stone-800">
                 <span className="text-stone-400">Ventas en Efectivo</span>
                 <span className="text-emerald-400 font-bold">
                   +S/ {Number(selectedShift.cash_sales || 0).toFixed(2)}
                 </span>
               </div>
-              <div className="flex justify-between py-1 border-b border-[#1E293B]">
+              <div className="flex justify-between py-1 border-b border-stone-800">
                 <span className="text-stone-400">Total Egresos / Gastos</span>
                 <span className="text-rose-400 font-bold">
                   -S/ {Number(selectedShift.total_egresos || 0).toFixed(2)}
                 </span>
               </div>
-              <div className="flex justify-between py-1 border-b border-[#1E293B]">
+              <div className="flex justify-between py-1 border-b border-stone-800">
                 <span className="text-stone-400">Efectivo Esperado</span>
                 <span className="text-white font-bold">
                   S/ {Number(selectedShift.expected_cash || 0).toFixed(2)}
                 </span>
               </div>
-              <div className="flex justify-between py-1 border-b border-[#1E293B]">
+              <div className="flex justify-between py-1 border-b border-stone-800">
                 <span className="text-stone-400">Efectivo Contado</span>
                 <span className="text-white font-bold">
                   S/ {Number(selectedShift.counted_cash || 0).toFixed(2)}
                 </span>
               </div>
-              <div className="flex justify-between py-2 border-t border-[#1E293B] text-sm">
+              <div className="flex justify-between py-2 border-t border-stone-800 text-sm">
                 <span className="font-bold text-stone-200">Diferencia</span>
                 <span
                   className={`font-black ${

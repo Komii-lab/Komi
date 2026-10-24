@@ -980,24 +980,24 @@ export default function BusinessSettingsPage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
           {hasOnlineStore && (
             <Link
               href={`/t/${effectiveStoreSlug}`}
               target="_blank"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white text-xs font-bold transition-all border border-stone-700 active:scale-95 cursor-pointer shadow-sm"
+              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white text-xs font-bold transition-all border border-stone-700 active:scale-95 cursor-pointer shadow-sm text-center"
             >
-              <ExternalLink size={15} />
-              <span>Ver Tienda Online</span>
+              <ExternalLink size={14} />
+              <span>Ver Tienda</span>
             </Link>
           )}
           <button
             type="button"
             onClick={() => handleSaveAll()}
             disabled={isSaving}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-95 text-black font-extrabold text-xs shadow-lg shadow-amber-500/25 transition-all cursor-pointer disabled:opacity-50"
+            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-95 text-black font-extrabold text-xs shadow-lg shadow-amber-500/25 transition-all cursor-pointer disabled:opacity-50 text-center"
           >
-            {isSaving ? <Loader2 size={16} className="animate-spin text-black" /> : <Save size={16} className="text-black" />}
+            {isSaving ? <Loader2 size={15} className="animate-spin text-black" /> : <Save size={15} className="text-black" />}
             <span>{isSaving ? "Guardando..." : "Guardar Cambios"}</span>
           </button>
         </div>
@@ -1014,74 +1014,38 @@ export default function BusinessSettingsPage() {
         </div>
       )}
 
-      {/* Pestañas de Navegación Superiores */}
-      <div className="flex items-center gap-1.5 p-1.5 bg-stone-900/90 border border-stone-800 rounded-2xl overflow-x-auto text-xs font-semibold">
-        <button
-          type="button"
-          onClick={() => setActiveTab("negocio")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === "negocio"
-              ? "bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
-              : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-          }`}
-        >
-          <Building2 size={15} />
-          <span>Negocio</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("apariencia")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === "apariencia"
-              ? "bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
-              : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-          }`}
-        >
-          <Palette size={15} />
-          <span>Apariencia</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("comprobantes")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === "comprobantes"
-              ? "bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
-              : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-          }`}
-        >
-          <Receipt size={15} />
-          <span>Tickets e Impresión</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab("pagos")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-            activeTab === "pagos"
-              ? "bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
-              : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-          }`}
-        >
-          <CreditCard size={15} />
-          <span>Métodos de Pago & POS</span>
-        </button>
-
-        {hasOnlineStore && (
-          <button
-            type="button"
-            onClick={() => setActiveTab("tienda")}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap ${
-              activeTab === "tienda"
-                ? "bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
-                : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-            }`}
-          >
-            <Store size={15} />
-            <span>Tienda Online & Slug</span>
-          </button>
-        )}
+      {/* Pestañas de Navegación Superiores (Centradas en Desktop, solo activa expandida en móvil) */}
+      <div className="flex items-center justify-start md:justify-center mx-auto max-w-full md:max-w-fit gap-1.5 p-1.5 bg-stone-900/90 border border-stone-800 rounded-2xl overflow-x-auto no-scrollbar text-xs font-semibold shadow-sm">
+        {[
+          { id: "negocio", label: "Negocio", icon: Building2 },
+          { id: "apariencia", label: "Apariencia", icon: Palette },
+          { id: "comprobantes", label: "Tickets e Impresión", icon: Receipt },
+          { id: "pagos", label: "Métodos de Pago & POS", icon: CreditCard },
+          ...(hasOnlineStore ? [{ id: "tienda", label: "Tienda Online & Slug", icon: Store }] : []),
+        ].map((tab) => {
+          const Icon = tab.icon;
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id as any)}
+              title={tab.label}
+              aria-label={tab.label}
+              className={`flex items-center justify-center rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                isActive
+                  ? "gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
+                  : "w-9 h-9 md:w-auto md:px-3.5 md:py-2.5 text-stone-400 hover:text-white hover:bg-stone-800/60"
+              }`}
+            >
+              <Icon size={15} className="shrink-0" />
+              {/* En móvil solo la pestaña activa muestra el texto; en desktop se muestran todas centradas */}
+              <span className={isActive ? "inline font-bold" : "hidden md:inline"}>
+                {tab.label}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* CONTENIDO DE PESTAÑAS */}
@@ -1471,13 +1435,13 @@ export default function BusinessSettingsPage() {
                 <label className="block text-stone-300 font-semibold mb-1.5">
                   URL del Logo (Opcional)
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
                   <input
                     type="text"
                     value={logoUrl}
                     onChange={(e) => setLogoUrl(e.target.value)}
                     placeholder="https://... o /logo.png"
-                    className="flex-1 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 text-xs"
+                    className="flex-1 min-w-0 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 text-xs"
                   />
                   <input
                     type="file"
@@ -1486,24 +1450,26 @@ export default function BusinessSettingsPage() {
                     accept="image/*"
                     className="hidden"
                   />
-                  <button
-                    type="button"
-                    onClick={() => logoInputRef.current?.click()}
-                    disabled={isUploadingLogo}
-                    className="px-3 py-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                  >
-                    {isUploadingLogo ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-                    <span>Subir</span>
-                  </button>
-                  {logoUrl && (
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setLogoUrl("")}
-                      className="px-3 py-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-xl font-bold transition-colors cursor-pointer shrink-0"
+                      onClick={() => logoInputRef.current?.click()}
+                      disabled={isUploadingLogo}
+                      className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                     >
-                      Remover
+                      {isUploadingLogo ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+                      <span>Subir</span>
                     </button>
-                  )}
+                    {logoUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setLogoUrl("")}
+                        className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-xl font-bold transition-colors cursor-pointer shrink-0"
+                      >
+                        Remover
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1538,13 +1504,13 @@ export default function BusinessSettingsPage() {
                 <label className="block text-stone-300 font-semibold mb-1.5 text-xs">
                   Banner / Portada de la Tienda Online
                 </label>
-                <div className="flex items-center gap-2 mb-3 text-xs">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mb-3 text-xs">
                   <input
                     type="text"
                     value={bannerUrl}
                     onChange={(e) => setBannerUrl(e.target.value)}
                     placeholder="https://... o /Fondo restaurante.png"
-                    className="flex-1 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
+                    className="flex-1 min-w-0 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 text-xs"
                   />
                   <input
                     type="file"
@@ -1553,24 +1519,26 @@ export default function BusinessSettingsPage() {
                     accept="image/*"
                     className="hidden"
                   />
-                  <button
-                    type="button"
-                    onClick={() => bannerInputRef.current?.click()}
-                    disabled={isUploadingBanner}
-                    className="px-3 py-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                  >
-                    {isUploadingBanner ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-                    <span>Subir Portada</span>
-                  </button>
-                  {bannerUrl && (
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
-                      onClick={() => setBannerUrl("")}
-                      className="px-3 py-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-xl font-bold transition-colors cursor-pointer shrink-0"
+                      onClick={() => bannerInputRef.current?.click()}
+                      disabled={isUploadingBanner}
+                      className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                     >
-                      Remover
+                      {isUploadingBanner ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+                      <span>Subir Portada</span>
                     </button>
-                  )}
+                    {bannerUrl && (
+                      <button
+                        type="button"
+                        onClick={() => setBannerUrl("")}
+                        className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-xl font-bold transition-colors cursor-pointer shrink-0"
+                      >
+                        Remover
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* Vista previa de Portada */}
@@ -1815,7 +1783,7 @@ export default function BusinessSettingsPage() {
                 <label className="block text-stone-300 font-semibold mb-2">
                   Configuración del Ancho de Papel Térmico *
                 </label>
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <button
                     type="button"
                     onClick={() => setTicketPaperWidth("80mm")}

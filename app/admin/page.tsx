@@ -69,8 +69,24 @@ export default function AdminDashboard() {
   const [cashShiftData, setCashShiftData] = useState<any>(null);
   const [tablesData, setTablesData] = useState<any>(null);
 
-  // EL FILTRO POR DEFECTO SIEMPRE DEBE SER "HOY"
-  const [timePeriod, setTimePeriod] = useState<"hoy" | "semana" | "mes" | "ano">("hoy");
+  // FILTRO DE TIEMPO (HOY POR DEFECTO, CON SOPORTE PERSONALIZADO)
+  const [timePeriod, setTimePeriod] = useState<"hoy" | "semana" | "mes" | "ano" | "personalizado">("hoy");
+  const [customStartDate, setCustomStartDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 7);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  });
+  const [customEndDate, setCustomEndDate] = useState<string>(() => {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  });
+  const [showCustomDateModal, setShowCustomDateModal] = useState(false);
   const [selectedBranch, setSelectedBranch] = useState("all");
 
   // El banner de bienvenida solo debe aparecer 5 segundos máximo
@@ -86,10 +102,19 @@ export default function AdminDashboard() {
     };
   }, []);
 
+  // Obtener tenant activo con soporte para localStorage y Zustand
+  const getTenantTarget = useCallback(() => {
+    if (typeof window !== "undefined") {
+      const lsSlug = localStorage.getItem("active_store_slug");
+      if (lsSlug) return lsSlug;
+    }
+    return user?.storeSlug || (user as any)?.restaurantId || "";
+  }, [user]);
+
   // Cargar configuración estática (categorías, productos, mesas) solo al inicio o cambio de sucursal
   const fetchInitialConfig = useCallback(async () => {
     try {
-      const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+      const tenantTarget = getTenantTarget();
       const headers: Record<string, string> = {};
       if (tenantTarget) headers['x-restaurant-id'] = tenantTarget;
       const qs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
@@ -106,13 +131,13 @@ export default function AdminDashboard() {
     } catch (e) {
       console.error("Error fetching static config data:", e);
     }
-  }, [user]);
+  }, [getTenantTarget]);
 
   // Cargar datos dinámicos (órdenes y arqueo de caja)
   const fetchDynamicData = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+      const tenantTarget = getTenantTarget();
       const headers: Record<string, string> = {};
       if (tenantTarget) headers['x-restaurant-id'] = tenantTarget;
       const qs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
@@ -132,14 +157,14 @@ export default function AdminDashboard() {
     } finally {
       if (!silent) setLoading(false);
     }
-  }, [user]);
+  }, [getTenantTarget]);
 
   // Refresco manual completo para el botón de actualizar
   const fetchData = useCallback(async (silent = false) => {
     await Promise.all([fetchInitialConfig(), fetchDynamicData(silent)]);
   }, [fetchInitialConfig, fetchDynamicData]);
 
-  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+  const activeTenantSlug = getTenantTarget();
 
   useEffect(() => {
     fetchInitialConfig();
@@ -165,7 +190,7 @@ export default function AdminDashboard() {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-  }, [tenantTarget, fetchInitialConfig, fetchDynamicData]);
+  }, [activeTenantSlug, fetchInitialConfig, fetchDynamicData]);
 
   // Filtrado reactivo de comandas según el período y sucursal seleccionada
   const { filteredOrders, previousPeriodOrders, comparisonLabel } = useMemo(() => {
@@ -218,6 +243,15 @@ export default function AdminDashboard() {
       prevStart = prevYearStart;
       prevEnd = prevYearEnd;
       compLabel = "vs año anterior";
+    } else if (timePeriod === "personalizado") {
+      const [sy, sm, sd] = (customStartDate || "").split("-").map(Number);
+      const [ey, em, ed] = (customEndDate || "").split("-").map(Number);
+      currentStart = new Date(sy || now.getFullYear(), (sm || 1) - 1, sd || 1, 0, 0, 0, 0);
+      currentEnd = new Date(ey || now.getFullYear(), (em || 1) - 1, ed || 1, 23, 59, 59, 999);
+      const diffMs = Math.max(86400000, currentEnd.getTime() - currentStart.getTime());
+      prevEnd = new Date(currentStart.getTime() - 1);
+      prevStart = new Date(prevEnd.getTime() - diffMs);
+      compLabel = "vs período anterior";
     }
 
     const current = orders.filter((o) => {
@@ -251,7 +285,7 @@ export default function AdminDashboard() {
       previousPeriodOrders: previous,
       comparisonLabel: compLabel,
     };
-  }, [orders, timePeriod, selectedBranch]);
+  }, [orders, timePeriod, selectedBranch, customStartDate, customEndDate]);
 
   // Compute 100% REAL metrics without fake fallbacks
   const computedMetrics = useMemo(() => {
@@ -442,6 +476,19 @@ export default function AdminDashboard() {
         const m = new Date(o.created_at).getMonth();
         const t = Number(o.total) || 0;
         bins[Math.floor(m / 3)] += t;
+      });
+      trendValues = bins;
+    } else if (timePeriod === "personalizado") {
+      trendLabels = ["P1", "P2", "P3", "P4"];
+      const bins = [0, 0, 0, 0];
+      const sMs = new Date(customStartDate || Date.now()).getTime();
+      const eMs = new Date(customEndDate || Date.now()).getTime();
+      const span = Math.max(86400000, eMs - sMs);
+      filteredOrders.forEach((o) => {
+        const oMs = new Date(o.created_at).getTime();
+        const ratio = Math.min(0.999, Math.max(0, (oMs - sMs) / span));
+        const idx = Math.min(3, Math.floor(ratio * 4));
+        bins[idx] += Number(o.total) || 0;
       });
       trendValues = bins;
     } else {
@@ -778,7 +825,7 @@ export default function AdminDashboard() {
       {/* ========================================================================= */}
       {/* 2. BARRA DE RESUMEN GENERAL + FILTROS DE SUCURSAL Y PERÍODO */}
       {/* ========================================================================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-1">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
         <div className="flex items-center gap-2.5">
           <h2 className="text-lg sm:text-xl font-black text-white tracking-tight">
             Resumen General
@@ -793,54 +840,148 @@ export default function AdminDashboard() {
               ? "• Esta semana"
               : timePeriod === "mes"
               ? "• Este mes"
-              : "• Este año"}
+              : timePeriod === "ano"
+              ? "• Este año"
+              : `• ${customStartDate.slice(5)} al ${customEndDate.slice(5)}`}
           </span>
         </div>
 
-        {/* Controles de Filtros */}
-        <div className="flex flex-wrap items-center gap-2.5">
+        {/* Controles de Filtros: 1 sola fila en móvil y desktop */}
+        <div className="flex items-center gap-2 w-full sm:w-auto">
           {/* Sucursal */}
-          <div className="relative">
+          <div className="relative flex-1 min-w-0 sm:flex-none">
             <select
               value={selectedBranch}
               onChange={(e) => setSelectedBranch(e.target.value)}
-              className="appearance-none bg-stone-900 border border-stone-800 text-stone-200 text-xs font-semibold rounded-2xl pl-8 pr-8 py-2 focus:outline-none focus:border-amber-500/50 shadow-sm cursor-pointer"
+              className="w-full appearance-none bg-stone-900 border border-stone-800 text-stone-200 text-xs font-semibold rounded-2xl pl-7.5 sm:pl-8 pr-7 sm:pr-8 py-2 focus:outline-none focus:border-amber-500/50 shadow-sm cursor-pointer truncate"
             >
               <option value="all">Todas las Sucursales</option>
               <option value="principal">QUEBRAVAZO! PRINCIPAL</option>
               <option value="terraza">QUEBRAVAZO! TERRAZA</option>
             </select>
             <Building2 size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
-            <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
+            <ChevronDown size={14} className="absolute right-2 sm:right-2.5 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
           </div>
 
-          {/* Rango de Tiempo (SIEMPRE 'HOY' POR DEFECTO) */}
-          <div className="relative">
+          {/* Rango de Tiempo con Personalizado */}
+          <div className="relative shrink-0 sm:shrink-none">
             <select
               value={timePeriod}
-              onChange={(e) => setTimePeriod(e.target.value as any)}
-              className="appearance-none bg-stone-900 border border-stone-800 text-amber-400 font-bold text-xs rounded-2xl pl-8 pr-8 py-2 focus:outline-none focus:border-amber-500/50 shadow-sm cursor-pointer"
+              onChange={(e) => {
+                const val = e.target.value;
+                if (val === "personalizado") {
+                  setShowCustomDateModal(true);
+                } else {
+                  setTimePeriod(val as any);
+                }
+              }}
+              onClick={() => {
+                if (timePeriod === "personalizado") {
+                  setShowCustomDateModal(true);
+                }
+              }}
+              className="appearance-none bg-stone-900 border border-stone-800 text-amber-400 font-bold text-xs rounded-2xl pl-7.5 sm:pl-8 pr-7 sm:pr-8 py-2 focus:outline-none focus:border-amber-500/50 shadow-sm cursor-pointer"
             >
               <option value="hoy">Hoy</option>
               <option value="semana">Esta semana</option>
               <option value="mes">Este mes</option>
               <option value="ano">Este año</option>
+              <option value="personalizado">
+                {timePeriod === "personalizado" ? "Personalizado ▾" : "Personalizado..."}
+              </option>
             </select>
             <Calendar size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-amber-400 pointer-events-none" />
-            <ChevronDown size={14} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
+            <ChevronDown size={14} className="absolute right-2 sm:right-2.5 top-1/2 -translate-y-1/2 text-stone-500 pointer-events-none" />
           </div>
 
           {/* Botón Refrescar */}
           <button
             onClick={() => fetchData()}
             disabled={loading}
-            className="p-2 rounded-2xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer shadow-sm"
+            className="p-2 rounded-2xl bg-stone-900 hover:bg-stone-800 border border-stone-800 text-stone-400 hover:text-white transition-colors cursor-pointer shadow-sm shrink-0"
             title="Actualizar datos"
           >
             <RefreshCw size={14} className={loading ? "animate-spin text-amber-400" : ""} />
           </button>
         </div>
       </div>
+
+      {/* Modal de Rango de Fechas Personalizado */}
+      {showCustomDateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm animate-fade-in">
+          <div className="bg-stone-900 border border-stone-800 rounded-3xl p-5 sm:p-6 w-full max-w-sm shadow-2xl space-y-4">
+            <div className="flex items-center justify-between border-b border-stone-800/80 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400">
+                  <Calendar size={16} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-white">Rango de Fechas</h3>
+                  <p className="text-[10px] text-stone-400">Selecciona el período a consultar</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCustomDateModal(false)}
+                className="p-1.5 rounded-lg text-stone-400 hover:text-white hover:bg-stone-800 transition-colors cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* Inputs Desde - Hasta */}
+            <div className="space-y-3 pt-1">
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Desde
+                </label>
+                <input
+                  type="date"
+                  value={customStartDate}
+                  onChange={(e) => setCustomStartDate(e.target.value)}
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-amber-500 transition-all cursor-pointer"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Hasta
+                </label>
+                <input
+                  type="date"
+                  value={customEndDate}
+                  onChange={(e) => setCustomEndDate(e.target.value)}
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-xs px-3.5 py-2.5 rounded-xl focus:outline-none focus:border-amber-500 transition-all cursor-pointer"
+                />
+              </div>
+            </div>
+
+            {/* Acciones */}
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setTimePeriod("hoy");
+                  setShowCustomDateModal(false);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-750 text-stone-300 text-xs font-semibold border border-stone-700/60 transition-all cursor-pointer text-center"
+              >
+                Restablecer
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTimePeriod("personalizado");
+                  setShowCustomDateModal(false);
+                }}
+                className="flex-1 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 text-xs font-black transition-all shadow-md shadow-amber-500/20 cursor-pointer text-center"
+              >
+                Aplicar Rango
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
       {/* 3. ROW DE 6 TARJETAS KPI (VENTAS, MARGEN, TICKET PROM, POR COBRAR, CAJA, HORA PICO) */}
