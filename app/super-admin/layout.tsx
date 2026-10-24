@@ -119,8 +119,12 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
     },
   ];
 
-  // Lista plana derivada (carrusel móvil + rail colapsado)
+  // Lista plana derivada (rail colapsado desktop)
   const flatNavItems = navGroups.flatMap((g) => g.items);
+
+  // Grupo madre activo derivado de la pestaña actual
+  const activeGroup = navGroups.find((g) => g.items.some((i) => i.id === currentTab)) || navGroups[0];
+  const ActiveGroupIcon = activeGroup.icon;
 
   // Acordeón: solo una sección madre abierta a la vez (persistida + auto-abre el grupo activo)
   const [openGroupId, setOpenGroupId] = useState<string | null>(() => {
@@ -426,27 +430,48 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Carrusel Táctil de Pestañas Rápidas para Móvil y PWA (Permite cambiar de sección con 1 toque) */}
+        {/* Barra de Navegación Rápida Móvil: Filtrada por Sección Madre */}
         <div className="md:hidden flex items-center gap-1.5 px-3 py-2 bg-stone-950/95 border-b border-stone-800/80 overflow-x-auto no-scrollbar scroll-smooth flex-shrink-0 z-20">
-          {flatNavItems.map((item) => {
+          {/* Selector / Indicador de Sección Madre (toca para cambiar de sección en el menú) */}
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            title={`Sección: ${activeGroup.label} (Toca para cambiar de sección)`}
+            className="flex items-center gap-1.5 px-2.5 py-1.5 h-8.5 rounded-xl bg-stone-900 border border-stone-800 text-stone-300 hover:text-amber-300 hover:border-amber-500/30 text-[10px] font-black uppercase tracking-wider shrink-0 transition-all cursor-pointer active:scale-95"
+          >
+            <ActiveGroupIcon size={13} className="text-amber-400 shrink-0" />
+            <span className="truncate max-w-[85px]">{activeGroup.label}</span>
+            <ChevronDown size={11} className="text-stone-500 shrink-0" />
+          </button>
+
+          <div className="w-px h-5 bg-stone-800/80 shrink-0 mx-0.5" />
+
+          {/* Opciones de la Sección: solo la activa abierta (expandida con texto), las demás solo iconos */}
+          {activeGroup.items.map((item) => {
             const Icon = item.icon;
             const isActive = currentTab === item.id;
             return (
               <Link
                 key={item.id}
                 href={`/super-admin?tab=${item.id}`}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-[11px] font-semibold whitespace-nowrap transition-all shrink-0 cursor-pointer ${
+                title={item.label}
+                aria-label={item.label}
+                className={`flex items-center justify-center rounded-xl transition-all shrink-0 cursor-pointer ${
                   isActive
-                    ? "bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40 shadow-sm shadow-amber-500/10"
-                    : "text-stone-400 hover:text-white bg-stone-900/90 border border-stone-800/80"
+                    ? "gap-1.5 px-3 h-8.5 bg-amber-500/20 text-amber-300 font-bold border border-amber-500/40 shadow-sm shadow-amber-500/10 text-[11px] whitespace-nowrap"
+                    : "w-8.5 h-8.5 text-stone-400 hover:text-white bg-stone-900/90 hover:bg-stone-800 border border-stone-800/80 active:scale-95"
                 }`}
               >
-                <Icon size={13} className={isActive ? "text-amber-400" : "text-stone-400"} />
-                <span>{item.label}</span>
-                {item.tag && (
-                  <span className="text-[9px] font-bold px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                    {item.tag}
-                  </span>
+                <Icon size={14} className={isActive ? "text-amber-400 shrink-0" : "shrink-0"} />
+                {isActive && (
+                  <>
+                    <span>{item.label}</span>
+                    {item.tag && (
+                      <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/25 text-amber-300 border border-amber-500/30 shrink-0">
+                        {item.tag}
+                      </span>
+                    )}
+                  </>
                 )}
               </Link>
             );
