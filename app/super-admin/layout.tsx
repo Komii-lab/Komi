@@ -124,7 +124,6 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
 
   // Grupo madre activo derivado de la pestaña actual
   const activeGroup = navGroups.find((g) => g.items.some((i) => i.id === currentTab)) || navGroups[0];
-  const ActiveGroupIcon = activeGroup.icon;
 
   // Acordeón: solo una sección madre abierta a la vez (persistida + auto-abre el grupo activo)
   const [openGroupId, setOpenGroupId] = useState<string | null>(() => {
@@ -430,22 +429,8 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
           </div>
         </header>
 
-        {/* Barra de Navegación Rápida Móvil: Filtrada por Sección Madre */}
+        {/* Barra de Navegación Rápida Móvil: Opciones según sección activa */}
         <div className="md:hidden flex items-center gap-1.5 px-3 py-2 bg-stone-950/95 border-b border-stone-800/80 overflow-x-auto no-scrollbar scroll-smooth flex-shrink-0 z-20">
-          {/* Selector / Indicador de Sección Madre (toca para cambiar de sección en el menú) */}
-          <button
-            type="button"
-            onClick={() => setSidebarOpen(true)}
-            title={`Sección: ${activeGroup.label} (Toca para cambiar de sección)`}
-            className="flex items-center gap-1.5 px-2.5 py-1.5 h-8.5 rounded-xl bg-stone-900 border border-stone-800 text-stone-300 hover:text-amber-300 hover:border-amber-500/30 text-[10px] font-black uppercase tracking-wider shrink-0 transition-all cursor-pointer active:scale-95"
-          >
-            <ActiveGroupIcon size={13} className="text-amber-400 shrink-0" />
-            <span className="truncate max-w-[85px]">{activeGroup.label}</span>
-            <ChevronDown size={11} className="text-stone-500 shrink-0" />
-          </button>
-
-          <div className="w-px h-5 bg-stone-800/80 shrink-0 mx-0.5" />
-
           {/* Opciones de la Sección: solo la activa abierta (expandida con texto), las demás solo iconos */}
           {activeGroup.items.map((item) => {
             const Icon = item.icon;
