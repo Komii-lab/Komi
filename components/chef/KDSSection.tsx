@@ -283,6 +283,16 @@ export default function KDSSection() {
     const order = orders.find((o) => o.id === orderId);
     if (!order) return;
 
+    // VALIDACIÓN: No se puede tachar platos si la comanda aún no ha iniciado preparación
+    if (order.status === "pending" || order.status === "confirmed") {
+      notify({
+        type: "info",
+        title: "Inicia la cocina primero",
+        subtitle: "Debes presionar 'Iniciar Cocina' antes de marcar los platos.",
+      });
+      return;
+    }
+
     const newItems = [...order.items];
     const targetItem = newItems[itemIndex];
     if (!targetItem) return;
@@ -598,11 +608,25 @@ export default function KDSSection() {
                   </div>
                 </div>
 
-                {/* Lista de platos a preparar (Clickeables individualmente) */}
+                {/* Lista de platos a preparar (Clickeables individualmente solo al iniciar cocina) */}
                 <div className="space-y-1.5 py-1 mb-3">
                   <div className="flex items-center justify-between text-[11px] font-bold text-stone-400 px-0.5">
                     <span>Platos ({totalKitchenQty})</span>
-                    <span className="text-[10px] text-stone-400">Toca el plato para tachar</span>
+                    <span
+                      className={`text-[10px] ${
+                        isNew
+                          ? "text-amber-400/90 font-medium"
+                          : isServed
+                          ? "text-emerald-400 font-medium"
+                          : "text-stone-400"
+                      }`}
+                    >
+                      {isNew
+                        ? "Inicia cocina para tachar"
+                        : isServed
+                        ? "Platos preparados"
+                        : "Toca el plato para tachar"}
+                    </span>
                   </div>
 
                   <div className="space-y-1 max-h-[220px] overflow-y-auto no-scrollbar pr-0.5">
@@ -612,11 +636,23 @@ export default function KDSSection() {
                       return (
                         <div
                           key={`${item.product_id}_${idx}`}
-                          onClick={() => handleToggleItemReady(order.id, idx)}
-                          className={`p-2 rounded-xl border flex items-center justify-between gap-2 cursor-pointer transition-all select-none active:scale-[0.99] ${
-                            isItemReady
-                              ? "bg-emerald-500/15 border-emerald-500/40 text-stone-400 line-through"
-                              : "bg-stone-950/70 border-stone-800/80 hover:border-amber-500/40 text-white"
+                          onClick={() => {
+                            if (isNew) {
+                              notify({
+                                type: "info",
+                                title: "Inicia la cocina primero",
+                                subtitle: "Toca el botón 'Iniciar Cocina' para comenzar a preparar y tachar platos.",
+                              });
+                              return;
+                            }
+                            handleToggleItemReady(order.id, idx);
+                          }}
+                          className={`p-2 rounded-xl border flex items-center justify-between gap-2 transition-all select-none ${
+                            isNew
+                              ? "bg-stone-950/40 border-stone-800/60 text-stone-300 opacity-90 cursor-not-allowed"
+                              : isItemReady
+                              ? "bg-emerald-500/15 border-emerald-500/40 text-stone-400 line-through cursor-pointer active:scale-[0.99]"
+                              : "bg-stone-950/70 border-stone-800/80 hover:border-amber-500/40 text-white cursor-pointer active:scale-[0.99]"
                           }`}
                         >
                           <div className="flex items-center gap-2 min-w-0">
@@ -625,6 +661,8 @@ export default function KDSSection() {
                               className={`w-5 h-5 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
                                 isItemReady
                                   ? "bg-emerald-500 border-emerald-500 text-black font-black"
+                                  : isNew
+                                  ? "border-stone-800 bg-stone-950 text-stone-600"
                                   : "border-stone-700 bg-stone-900"
                               }`}
                             >
