@@ -3,18 +3,39 @@ import { createAdminClient } from '@/lib/supabase/server';
 import bcrypt from 'bcryptjs';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 
 const VALID_ROLES = ['admin', 'staff', 'chef', 'owner', 'cashier', 'superadmin'] as const;
 
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await verifyAdminAuth(req);
+  const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin'] });
   if (!auth.authorized) {
     return unauthorizedAdminResponse(auth.error);
   }
   try {
     const { id } = await params;
     const { name, dni, role, is_active, branch, base_salary, permissions, current_password, new_password } = await req.json();
+    const tenant = await resolveTenantFromRequest(req);
+    const targetRestId = auth.user?.restaurantId || tenant.id;
+    const isSuperAdmin = (auth.user as any)?.role === 'superadmin';
     const supabase = createAdminClient();
+
+    // Validar que el usuario objetivo pertenezca al mismo restaurante
+    const { data: targetUser } = await supabase
+      .from('admin_users')
+      .select('id, role, restaurant_id')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (!targetUser) {
+      return NextResponse.json({ ok: false, error: 'Usuario no encontrado' }, { status: 404 });
+    }
+
+    if (!isSuperAdmin) {
+      if (targetUser.role === 'superadmin' || (targetRestId && targetUser.restaurant_id && targetUser.restaurant_id !== targetRestId)) {
+        return NextResponse.json({ ok: false, error: 'Acceso denegado: No tienes permiso para gestionar este usuario.' }, { status: 403 });
+      }
+    }
 
     const updates: Record<string, any> = {};
 
@@ -149,18 +170,39 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 }
 
 export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const auth = await verifyAdminAuth(req);
+  const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin'] });
   if (!auth.authorized) {
     return unauthorizedAdminResponse(auth.error);
   }
   try {
     const { id } = await params;
+    const tenant = await resolveTenantFromRequest(req);
+    const targetRestId = auth.user?.restaurantId || tenant.id;
+    const isSuperAdmin = (auth.user as any)?.role === 'superadmin';
     const supabase = createAdminClient();
 
-    const { error } = await supabase
+    // Validar usuario antes de borrar
+    const { data: targetUser } = await supabase
       .from('admin_users')
-      .delete()
-      .eq('id', id);
+      .select('id, role, restaurant_id')
+      .eq('id', id)
+      .maybeSingle();
+
+    if (!targetUser) {
+      return NextResponse.json({ ok: false, error: 'Usuario no encontrado' }, { status: 404 });
+    }
+
+    if (!isSuperAdmin) {
+      if (targetUser.role === 'superadmin' || (targetRestId && targetUser.restaurant_id && targetUser.restaurant_id !== targetRestId)) {
+        return NextResponse.json({ ok: false, error: 'Acceso denegado: No tienes permiso para eliminar este usuario.' }, { status: 403 });
+      }
+    }
+
+    let delQuery = supabase.from('admin_users').delete().eq('id', id);
+    if (!isSuperAdmin && targetRestId) {
+      delQuery = delQuery.eq('restaurant_id', targetRestId);
+    }
+    const { error } = await delQuery;
 
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
 

@@ -83,7 +83,7 @@ export async function GET(req: Request) {
           query = query.eq('restaurant_id', tenantId);
         }
       } else {
-        query = query.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+        query = query.eq('restaurant_id', tenantId);
       }
 
       const { data, error } = await query;

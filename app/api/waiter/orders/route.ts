@@ -87,7 +87,7 @@ export async function GET(req: Request) {
           query = query.eq('restaurant_id', tenantId);
         }
       } else {
-        query = query.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+        query = query.eq('restaurant_id', tenantId);
       }
 
       const { data, error } = await query;
@@ -425,7 +425,7 @@ async function deductStockFromItems(
             .select('id, ventify_id, title, stock, extra_data');
 
           if (tenantId) {
-            prodQuery = prodQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+            prodQuery = prodQuery.eq('restaurant_id', tenantId);
           }
 
           if (productId) {
@@ -437,10 +437,11 @@ async function deductStockFromItems(
           const { data: matchedProds } = await prodQuery.limit(1);
           let matchedProd = matchedProds?.[0];
 
-          if (!matchedProd && itemTitle) {
+          if (!matchedProd && itemTitle && tenantId) {
             const { data: titleMatched } = await supabase
               .from('product_mappings')
               .select('id, ventify_id, title, stock, extra_data')
+              .eq('restaurant_id', tenantId)
               .ilike('title', itemTitle)
               .limit(1);
             matchedProd = titleMatched?.[0];

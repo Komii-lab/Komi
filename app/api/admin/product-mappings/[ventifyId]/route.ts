@@ -93,6 +93,28 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
     }
 
     const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ventifyId);
+    const isSuperAdmin = (auth.user as any)?.role === 'superadmin';
+
+    // 1. Validar que el producto pertenezca al restaurante antes de editar
+    let checkQuery = supabase.from('product_mappings').select('id, ventify_id, restaurant_id');
+    if (isUUID) {
+      checkQuery = checkQuery.or(`ventify_id.eq.${ventifyId},id.eq.${ventifyId}`);
+    } else {
+      checkQuery = checkQuery.eq('ventify_id', ventifyId);
+    }
+    const { data: existingProd } = await checkQuery.maybeSingle();
+
+    if (existingProd && !isSuperAdmin && targetRestId && existingProd.restaurant_id && existingProd.restaurant_id !== targetRestId) {
+      return NextResponse.json({ error: 'Acceso denegado: No tienes permiso para modificar este producto.' }, { status: 403 });
+    }
+
+    // 2. Si asigna categoría, validar que pertenezca al mismo restaurante
+    if (body.category_id && !isSuperAdmin && targetRestId) {
+      const { data: cat } = await supabase.from('categories').select('id, restaurant_id').eq('id', body.category_id).maybeSingle();
+      if (cat && cat.restaurant_id && cat.restaurant_id !== targetRestId) {
+        return NextResponse.json({ error: 'La categoría seleccionada no pertenece a tu restaurante.' }, { status: 400 });
+      }
+    }
 
     // Intentar actualizar con todas las columnas
     let query = supabase.from('product_mappings').update(updateData);
@@ -100,6 +122,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
       query = query.or(`ventify_id.eq.${ventifyId},id.eq.${ventifyId}`);
     } else {
       query = query.eq('ventify_id', ventifyId);
+    }
+    if (!isSuperAdmin && targetRestId) {
+      query = query.eq('restaurant_id', targetRestId);
     }
 
     let { data, error } = await query.select().maybeSingle();
@@ -203,14 +228,37 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ venti
   }
   try {
     const { ventifyId } = await params;
+    const tenant = await resolveTenantFromRequest(req);
+    const targetRestId = auth.user?.restaurantId || tenant.id;
+    const isSuperAdmin = (auth.user as any)?.role === 'superadmin';
     const supabase = createAdminClient();
     const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(ventifyId);
+
+    // 1. Validar que el producto pertenezca al restaurante
+    let checkQuery = supabase.from('product_mappings').select('id, ventify_id, restaurant_id');
+    if (isUUID) {
+      checkQuery = checkQuery.or(`ventify_id.eq.${ventifyId},id.eq.${ventifyId}`);
+    } else {
+      checkQuery = checkQuery.eq('ventify_id', ventifyId);
+    }
+    const { data: existingProd } = await checkQuery.maybeSingle();
+
+    if (!existingProd) {
+      return NextResponse.json({ error: 'Producto no encontrado' }, { status: 404 });
+    }
+
+    if (!isSuperAdmin && targetRestId && existingProd.restaurant_id && existingProd.restaurant_id !== targetRestId) {
+      return NextResponse.json({ error: 'Acceso denegado: No tienes permiso para eliminar este producto.' }, { status: 403 });
+    }
 
     let deleteQuery = supabase.from('product_mappings').delete();
     if (isUUID) {
       deleteQuery = deleteQuery.or(`ventify_id.eq.${ventifyId},id.eq.${ventifyId}`);
     } else {
       deleteQuery = deleteQuery.eq('ventify_id', ventifyId);
+    }
+    if (!isSuperAdmin && targetRestId) {
+      deleteQuery = deleteQuery.eq('restaurant_id', targetRestId);
     }
 
     const { error } = await deleteQuery;

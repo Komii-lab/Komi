@@ -187,6 +187,7 @@ export async function POST(req: Request) {
           },
           {
             key: `komi_account_modules_${restaurantId}`,
+            restaurant_id: restaurantId,
             value: {
               has_online_store: false,
               has_billing_permission: false,
@@ -194,9 +195,28 @@ export async function POST(req: Request) {
           },
           {
             key: `komi_account_modules_${cleanSlug}`,
+            restaurant_id: restaurantId,
             value: {
               has_online_store: false,
               has_billing_permission: false,
+            }
+          },
+          {
+            key: `komi_payment_methods_settings_${cleanSlug}`,
+            restaurant_id: restaurantId,
+            value: {
+              methods: [
+                { id: 'efectivo', name: 'Efectivo', type: 'efectivo', enabled: true, commission: 0, commissionRule: 'negocio', reportCategory: 'efectivo' },
+                { id: 'yape', name: 'Yape', type: 'digital', enabled: Boolean(finalPhone), commission: 0, phoneOrHolder: finalPhone.replace(/\D/g, '').slice(-9), commissionRule: 'negocio', reportCategory: 'digital' },
+                { id: 'plin', name: 'Plin', type: 'digital', enabled: false, commission: 0, phoneOrHolder: finalPhone.replace(/\D/g, '').slice(-9), commissionRule: 'negocio', reportCategory: 'digital' },
+                { id: 'transferencia', name: 'Transferencia', type: 'digital', enabled: false, commission: 0, phoneOrHolder: '', commissionRule: 'negocio', reportCategory: 'digital' },
+                { id: 'tarjeta', name: 'Tarjeta / CULQI', type: 'terminal_pos', enabled: true, provider: 'Culqi', commission: 4, terminalName: 'CULQI', commissionRule: 'negocio', reportCategory: 'tarjeta' },
+                { id: 'mixto', name: 'Mixto', type: 'mixto', enabled: true, commission: 0, commissionRule: 'negocio', reportCategory: 'tarjeta' },
+                { id: 'creditos', name: 'Créditos', type: 'creditos', enabled: false, commission: 0, commissionRule: 'negocio', reportCategory: 'creditos' },
+              ],
+              allowMixed: true,
+              allowFastSale: true,
+              defaultMethod: 'Efectivo',
             }
           }
         ], { onConflict: 'key' });

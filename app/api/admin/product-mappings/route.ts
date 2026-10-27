@@ -341,6 +341,28 @@ export async function POST(req: Request) {
       }
     }
 
+    // Validar que las categorías asignadas pertenezcan al mismo restaurante
+    const isSuperAdmin = (auth.user as any)?.role === 'superadmin';
+    if (!isSuperAdmin && targetRestId) {
+      const categoryIds = items.map((i: any) => i.category_id).filter(Boolean);
+      if (categoryIds.length > 0) {
+        const { data: validCats } = await supabase
+          .from('categories')
+          .select('id, restaurant_id')
+          .in('id', categoryIds);
+        const validCatMap = new Map((validCats || []).map((c: any) => [c.id, c.restaurant_id]));
+        for (const catId of categoryIds) {
+          const catRestId = validCatMap.get(catId);
+          if (catRestId && catRestId !== targetRestId) {
+            return NextResponse.json(
+              { error: 'Una o más categorías seleccionadas no pertenecen a tu restaurante.' },
+              { status: 400 }
+            );
+          }
+        }
+      }
+    }
+
     const records = items.map((item: any, index: number) => {
       const generatedId = crypto.randomUUID();
       const sku = item.sku?.trim() || `SKU-${Math.floor(1000 + Math.random() * 9000)}`;

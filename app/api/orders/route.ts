@@ -93,13 +93,15 @@ export async function POST(request: Request) {
 
       const insertRes = await supabase.from('waiter_orders').insert([orderRecord]);
       if (insertRes.error) {
-        console.warn('First insert attempt failed:', insertRes.error.message);
-        // Si falló por restaurant_id o alguna columna extra, reintentar sin ella
-        const fallbackRecord: any = { ...orderRecord };
-        delete fallbackRecord.restaurant_id;
-        const res2 = await supabase.from('waiter_orders').insert([fallbackRecord]);
-        if (res2.error) {
-          console.error('CRITICAL: Failed to insert order into waiter_orders:', res2.error);
+        console.error('Failed to insert order into waiter_orders:', insertRes.error.message);
+        // Solo si la base de datos no tuviera la columna restaurant_id reintentar sin ella
+        if (insertRes.error.code === '42703' || insertRes.error.message?.includes('column "restaurant_id"')) {
+          const fallbackRecord: any = { ...orderRecord };
+          delete fallbackRecord.restaurant_id;
+          const res2 = await supabase.from('waiter_orders').insert([fallbackRecord]);
+          if (res2.error) {
+            console.error('CRITICAL: Failed to insert order into waiter_orders:', res2.error);
+          }
         }
       }
 
@@ -116,7 +118,7 @@ export async function POST(request: Request) {
               .select('id, ventify_id, title, stock, extra_data');
 
             if (tenantId) {
-              prodQuery = prodQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
+              prodQuery = prodQuery.eq('restaurant_id', tenantId);
             }
             if (productId) {
               prodQuery = prodQuery.or(`id.eq.${productId},ventify_id.eq.${productId}`);
@@ -127,10 +129,11 @@ export async function POST(request: Request) {
             const { data: matchedProds } = await prodQuery.limit(1);
             let matchedProd = matchedProds?.[0];
 
-            if (!matchedProd && itemTitle) {
+            if (!matchedProd && itemTitle && tenantId) {
               const { data: titleMatched } = await supabase
                 .from('product_mappings')
                 .select('id, ventify_id, title, stock, extra_data')
+                .eq('restaurant_id', tenantId)
                 .ilike('title', itemTitle)
                 .limit(1);
               matchedProd = titleMatched?.[0];

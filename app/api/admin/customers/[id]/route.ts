@@ -120,7 +120,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       }
     }
 
-    const { data, error } = await supabase
+    const isSuperAdmin = (auth.user as any)?.role === 'superadmin';
+    let updateQuery = supabase
       .from('customers')
       .update({
         name,
@@ -131,11 +132,16 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         notes,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', id)
-      .select()
-      .single();
+      .eq('id', id);
+
+    if (!isSuperAdmin && targetRestId) {
+      updateQuery = updateQuery.eq('restaurant_id', targetRestId);
+    }
+
+    const { data, error } = await updateQuery.select().maybeSingle();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    if (!data) return NextResponse.json({ error: 'Cliente no encontrado o no pertenece a tu cuenta.' }, { status: 404 });
     return NextResponse.json({ success: true, data });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });
@@ -148,8 +154,16 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
   try {
     const { id } = await params;
+    const tenant = await resolveTenantFromRequest(req);
+    const targetRestId = auth.user?.restaurantId || tenant.id;
+    const isSuperAdmin = (auth.user as any)?.role === 'superadmin';
     const supabase = createAdminClient();
-    const { error } = await supabase.from('customers').delete().eq('id', id);
+
+    let delQuery = supabase.from('customers').delete().eq('id', id);
+    if (!isSuperAdmin && targetRestId) {
+      delQuery = delQuery.eq('restaurant_id', targetRestId);
+    }
+    const { error } = await delQuery;
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ success: true });
   } catch (err: any) {

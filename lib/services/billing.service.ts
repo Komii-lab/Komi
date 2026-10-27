@@ -110,34 +110,56 @@ async function getSunatSettings(tenantSlug?: string): Promise<any> {
 }
 
 /**
- * Obtiene e incrementa el número correlativo para la serie
+ * Obtiene e incrementa el número correlativo para la serie aislado por restaurante
  */
-async function getNextCorrelative(docType: InvoiceDocType, customSerie?: string): Promise<{ serie: string; number: number }> {
+async function getNextCorrelative(
+  docType: InvoiceDocType,
+  customSerie?: string,
+  restaurantId?: string
+): Promise<{ serie: string; number: number }> {
   const defaultSerie = docType === 'FACTURA' ? 'F001' : docType === 'BOLETA' ? 'B001' : 'NV01';
   const serie = (customSerie && customSerie.trim().length >= 3 ? customSerie.trim().toUpperCase() : defaultSerie);
 
   try {
     const supabase = createAdminClient();
-    // Intentar leer de tabla correlatives si existe
-    const { data } = await supabase
+    // Intentar leer de tabla correlatives por serie y restaurant_id
+    let query = supabase
       .from('invoice_series')
       .select('current_number')
-      .eq('serie', serie)
-      .maybeSingle();
+      .eq('serie', serie);
+
+    if (restaurantId) {
+      query = query.eq('restaurant_id', restaurantId);
+    }
+
+    const { data } = await query.maybeSingle();
 
     let nextNum = 1;
     if (data && typeof data.current_number === 'number') {
       nextNum = data.current_number + 1;
-      await supabase.from('invoice_series').update({ current_number: nextNum }).eq('serie', serie);
+      let updateQuery = supabase
+        .from('invoice_series')
+        .update({ current_number: nextNum })
+        .eq('serie', serie);
+
+      if (restaurantId) {
+        updateQuery = updateQuery.eq('restaurant_id', restaurantId);
+      }
+      await updateQuery;
     } else {
-      await supabase.from('invoice_series').insert({ serie, current_number: nextNum });
+      const insertPayload: Record<string, any> = { serie, current_number: nextNum };
+      if (restaurantId) {
+        insertPayload.restaurant_id = restaurantId;
+      }
+      await supabase.from('invoice_series').insert(insertPayload);
     }
 
     return { serie, number: nextNum };
   } catch {
     // Fallback a contador en memoria
-    const current = memorySequences[docType] || 1;
-    memorySequences[docType] = current + 1;
+    const memKey = `${restaurantId || 'global'}_${docType}`;
+    const current = memorySequences[memKey] || memorySequences[docType] || 1;
+    memorySequences[memKey] = current + 1;
     return { serie, number: current };
   }
 }
@@ -146,7 +168,11 @@ async function getNextCorrelative(docType: InvoiceDocType, customSerie?: string)
  * Emite un comprobante electrónico (Boleta, Factura) o comercial (Nota de Venta).
  * Soporta modo PSE / NubeFact y modo Simulador de pruebas.
  */
-export async function issueInvoice(input: IssueInvoiceInput, tenantSlug?: string): Promise<IssuedInvoice> {
+export async function issueInvoice(
+  input: IssueInvoiceInput,
+  tenantSlug?: string,
+  restaurantId?: string
+): Promise<IssuedInvoice> {
   const now = new Date();
   const fechaEmision = now.toISOString().split('T')[0];
   const horaEmision = now.toLocaleTimeString('es-PE', { hour12: false });
@@ -197,7 +223,7 @@ export async function issueInvoice(input: IssueInvoiceInput, tenantSlug?: string
       ? savedSettings?.serieBoleta
       : savedSettings?.serieNotaVenta;
 
-  const { serie, number } = await getNextCorrelative(input.docType, customSerie);
+  const { serie, number } = await getNextCorrelative(input.docType, customSerie, restaurantId);
   const formattedNumber = `${serie}-${String(number).padStart(8, '0')}`;
 
   // 3. Cálculos estrictos de impuestos
@@ -323,6 +349,7 @@ export async function issueInvoice(input: IssueInvoiceInput, tenantSlug?: string
       igv: invoice.igv,
       payment_method: invoice.paymentMethod,
       payload: invoice,
+      restaurant_id: restaurantId || null,
       created_at: new Date().toISOString(),
     });
   } catch {

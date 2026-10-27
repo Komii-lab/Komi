@@ -164,14 +164,24 @@ export async function GET(req: Request) {
             }
 
             if (key === 'komi_payment_methods_settings') {
-              const { data: defaultPay } = await supabase
-                .from('site_settings')
-                .select('value')
-                .eq('key', 'komi_payment_methods_settings')
-                .maybeSingle();
-              if (defaultPay?.value) {
-                return { value: defaultPay.value };
-              }
+              // NUNCA devolver el Yape/Plin global de Qué Bravazo a otro restaurante
+              const cleanPhone = (tenant.slug === targetSlug ? (tenant.phone || '') : '').replace(/\D/g, '');
+              return {
+                value: {
+                  methods: [
+                    { id: 'efectivo', name: 'Efectivo', type: 'efectivo', enabled: true, commission: 0, commissionRule: 'negocio', reportCategory: 'efectivo' },
+                    { id: 'yape', name: 'Yape', type: 'digital', enabled: Boolean(cleanPhone), commission: 0, phoneOrHolder: cleanPhone, commissionRule: 'negocio', reportCategory: 'digital' },
+                    { id: 'plin', name: 'Plin', type: 'digital', enabled: false, commission: 0, phoneOrHolder: cleanPhone, commissionRule: 'negocio', reportCategory: 'digital' },
+                    { id: 'transferencia', name: 'Transferencia', type: 'digital', enabled: false, commission: 0, phoneOrHolder: '', commissionRule: 'negocio', reportCategory: 'digital' },
+                    { id: 'tarjeta', name: 'Tarjeta / CULQI', type: 'terminal_pos', enabled: true, provider: 'Culqi', commission: 4, terminalName: 'CULQI', commissionRule: 'negocio', reportCategory: 'tarjeta' },
+                    { id: 'mixto', name: 'Mixto', type: 'mixto', enabled: true, commission: 0, commissionRule: 'negocio', reportCategory: 'tarjeta' },
+                    { id: 'creditos', name: 'Créditos', type: 'creditos', enabled: false, commission: 0, commissionRule: 'negocio', reportCategory: 'creditos' },
+                  ],
+                  allowMixed: true,
+                  allowFastSale: true,
+                  defaultMethod: 'Efectivo',
+                },
+              };
             }
 
             return { value: null };
@@ -253,22 +263,27 @@ export async function PUT(req: Request) {
       return unauthorizedAdminResponse(auth.error);
     }
 
-    const url = new URL(req.url);
-    const explicitSlug = (
-      url.searchParams.get('slug') ||
-      url.searchParams.get('storeSlug') ||
-      req.headers.get('x-restaurant-id') ||
-      req.headers.get('x-account-id') ||
-      value?.slug ||
-      (auth.user as any)?.storeSlug ||
-      (auth.user as any)?.restaurantId ||
-      ''
-    ).trim().toLowerCase();
-
     const tenant = await resolveTenantFromRequest(req);
-    const targetSlug = (explicitSlug && explicitSlug !== 'quebravazo')
-      ? explicitSlug
-      : (!tenant.is_default && tenant.slug ? tenant.slug : null);
+    const isSuperAdmin = (auth.user as any)?.role === 'superadmin';
+    const url = new URL(req.url);
+
+    let targetSlug: string | null = null;
+    if (isSuperAdmin) {
+      const explicitSlug = (
+        url.searchParams.get('slug') ||
+        url.searchParams.get('storeSlug') ||
+        req.headers.get('x-restaurant-id') ||
+        req.headers.get('x-account-id') ||
+        value?.slug ||
+        ''
+      ).trim().toLowerCase();
+      targetSlug = (explicitSlug && explicitSlug !== 'quebravazo')
+        ? explicitSlug
+        : (!tenant.is_default && tenant.slug ? tenant.slug : null);
+    } else {
+      // Para usuarios normales (owner, admin, etc.), targetSlug está ESTRICTAMENTE vinculado a su token
+      targetSlug = (!tenant.is_default && tenant.slug) ? tenant.slug : null;
+    }
 
     const targetKey = (targetSlug && !key.endsWith(`_${targetSlug}`))
       ? `${key}_${targetSlug}`
@@ -300,9 +315,14 @@ export async function PUT(req: Request) {
 
     const supabase = createAdminClient();
 
+    const upsertPayload: Record<string, any> = { key: targetKey, value };
+    if (tenant.id) {
+      upsertPayload.restaurant_id = tenant.id;
+    }
+
     const { data, error } = await supabase
       .from('site_settings')
-      .upsert({ key: targetKey, value }, { onConflict: 'key' })
+      .upsert(upsertPayload, { onConflict: 'key' })
       .select()
       .single();
 
