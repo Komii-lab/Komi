@@ -469,7 +469,7 @@ function StoreSettingsContent() {
 
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-4 border-t border-stone-800">
             <a
-              href={`https://wa.me/51946826535?text=Hola,%20deseo%20activar%20el%20módulo%20de%20Tienda%20Online%20en%20Komi%20para%20mi%20restaurante%20(${encodeURIComponent(user?.restaurantName || user?.name || "Mi Restaurante")})`}
+              href={`https://wa.me/51983495868?text=Hola,%20deseo%20activar%20el%20módulo%20de%20Tienda%20Online%20en%20Komi%20para%20mi%20restaurante%20(${encodeURIComponent(user?.restaurantName || user?.name || "Mi Restaurante")})`}
               target="_blank"
               rel="noreferrer"
               className="w-full sm:w-auto px-6 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/20 active:scale-95 transition-all cursor-pointer"

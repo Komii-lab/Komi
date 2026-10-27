@@ -155,7 +155,7 @@ export const DEFAULT_SAAS_PAYMENT_SETTINGS: SaaSPaymentSettings = {
   bankAccount: "",
   bankCci: "",
   bankHolder: "",
-  supportPhone: "946826535",
+  supportPhone: "983495868",
 };
 
 export interface SaaSActivityLog {

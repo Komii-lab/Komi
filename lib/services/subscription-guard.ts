@@ -116,7 +116,7 @@ export async function checkTenantSubscriptionAccess(
         bankCci: paymentSettings.bankCci || '',
         bankHolder: paymentSettings.bankHolder || '',
       };
-      const contactPhone = paymentSettings.supportPhone || '946826535';
+      const contactPhone = paymentSettings.supportPhone || '983495868';
 
       // Buscar la suscripción que corresponde a este restaurante
       const matchedSub = subs.find((s) => {
@@ -282,7 +282,7 @@ export async function checkTenantSubscriptionAccess(
       price: 79,
       nextBillingDate: null,
       daysOverdue: 0,
-      contactPhone: '946826535',
+      contactPhone: '983495868',
       paymentDetails: DEFAULT_PAYMENT_DETAILS,
     };
   }
@@ -298,7 +298,7 @@ function createBlockedStatus(
   price: number = 79,
   billingCycle: 'monthly' | 'annual' = 'monthly',
   nextBillingDate: string | null = null,
-  contactPhone: string = '946826535',
+  contactPhone: string = '983495868',
   paymentDetails: SubscriptionPaymentDetails = DEFAULT_PAYMENT_DETAILS
 ): SubscriptionAccessStatus {
   return {

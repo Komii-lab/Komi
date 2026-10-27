@@ -152,7 +152,7 @@ export default function ContactBlock() {
               <label className="block text-[10px] text-stone-500 font-bold tracking-widest uppercase mb-1.5">Teléfono</label>
               <input
                 type="tel"
-                placeholder="946 826 535"
+                placeholder="983 495 868"
                 value={form.phone}
                 onChange={(e) => setForm({ ...form, phone: e.target.value })}
                 required

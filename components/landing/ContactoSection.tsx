@@ -24,7 +24,7 @@ export default function ContactoSection() {
     msg += `\n💬 *Mensaje:*\n${formData.message}\n`;
     msg += `\n✅ *Enviado desde la web*`;
 
-    const url = `https://wa.me/51946826535?text=${encodeURIComponent(msg)}`;
+    const url = `https://wa.me/51983495868?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank");
 
     setFormData({ name: "", phone: "", subject: "", message: "" });
@@ -89,9 +89,9 @@ export default function ContactoSection() {
                 </div>
                 <h4 className="font-semibold mb-2">WhatsApp / Pedidos</h4>
                 <p className="text-stone-400 text-sm">
-                  <a href="https://wa.me/51946826535" target="_blank" rel="noopener noreferrer"
+                  <a href="https://wa.me/51983495868" target="_blank" rel="noopener noreferrer"
                     className="text-emerald-400 hover:text-emerald-300 transition-colors font-semibold">
-                    +51 946 826 535
+                    +51 983 495 868
                   </a><br />
                   <span className="text-emerald-400">¡Escríbenos ahora!</span>
                 </p>
@@ -138,7 +138,7 @@ export default function ContactoSection() {
                   className="bg-blue-600 p-3 rounded-full hover:scale-110 transition-transform shadow-lg" aria-label="Facebook">
                   <Facebook className="w-6 h-6" />
                 </a>
-                <a href="https://wa.me/51946826535" target="_blank" rel="noopener noreferrer"
+                <a href="https://wa.me/51983495868" target="_blank" rel="noopener noreferrer"
                   className="bg-green-600/20 border border-green-500/30 p-2.5 rounded-full hover:scale-110 transition-transform shadow-lg flex items-center justify-center" aria-label="WhatsApp">
                   <Image src="/Wspicono.png" alt="WhatsApp" width={24} height={24} className="w-6 h-6 object-contain" />
                 </a>
@@ -173,7 +173,7 @@ export default function ContactoSection() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium mb-2 text-stone-300">Teléfono</label>
-                  <input type="tel" name="phone" value={formData.phone} onChange={handleChange} placeholder="946 826 535" required
+                  <input type="tel" name="phone" value={formData.phone} onChange={handleChange} placeholder="983 495 868" required
                     className="w-full px-4 py-3 bg-white/10 border border-white/20 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 focus:border-transparent transition-all placeholder-stone-500" />
                 </div>
               </div>

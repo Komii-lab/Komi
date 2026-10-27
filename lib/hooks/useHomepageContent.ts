@@ -60,7 +60,7 @@ const DEFAULTS: HomepageContent = {
   contact_handle: '@quebravazorestobar',
   contact_description: 'Visítanos en nuestro local o pide por delivery. ¡También puedes escribirnos al WhatsApp!',
   contact_address: 'Urb. Los Jardines de San Andrés, Pisco, Ica',
-  contact_whatsapp: '+51 946 826 535',
+  contact_whatsapp: '+51 983 495 868',
   contact_email: 'quebravazorestobar@gmail.com',
   contact_hours: ['Lun – Sáb: 12pm – 11pm', 'Dom: 12pm – 9pm'],
 };

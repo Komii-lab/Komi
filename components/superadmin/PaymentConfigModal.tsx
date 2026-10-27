@@ -390,7 +390,7 @@ export default function PaymentConfigModal({
                   type="text"
                   value={supportPhone}
                   onChange={(e) => setSupportPhone(e.target.value)}
-                  placeholder="946826535"
+                  placeholder="983495868"
                   className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white font-mono text-xs outline-none focus:border-emerald-500"
                 />
               </div>

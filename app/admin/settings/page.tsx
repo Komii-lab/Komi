@@ -1721,7 +1721,7 @@ export default function BusinessSettingsPage() {
 
                 <div className="pt-2 flex flex-wrap items-center gap-3">
                   <a
-                    href="https://wa.me/51946826535?text=Hola,%20deseo%20solicitar%20la%20activaci%C3%B3n%20de%20Facturaci%C3%B3n%20Electr%C3%B3nica%20SUNAT%20para%20mi%20restaurante"
+                    href="https://wa.me/51983495868?text=Hola,%20deseo%20solicitar%20la%20activaci%C3%B3n%20de%20Facturaci%C3%B3n%20Electr%C3%B3nica%20SUNAT%20para%20mi%20restaurante"
                     target="_blank"
                     rel="noreferrer"
                     className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs flex items-center gap-2 transition cursor-pointer shadow-md shadow-emerald-500/10"
