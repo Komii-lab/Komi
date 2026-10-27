@@ -62,9 +62,17 @@ export default function SubscriptionsSection() {
 
   const isFetchingRef = useRef(false);
 
+  // Tick para refrescar vigencias relativas cada 15s en la UI
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const timer = setInterval(() => setTick(t => t + 1), 15000);
+    return () => clearInterval(timer);
+  }, []);
+
   // Funciones de formateo y cálculo de fechas (Hora local / Perú UTC-5)
   const toDateInputValue = (dateStr?: string): string => {
     if (!dateStr) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return '';
     const pad = (n: number) => n.toString().padStart(2, '0');
@@ -73,6 +81,7 @@ export default function SubscriptionsSection() {
 
   const toDatetimeLocalValue = (dateStr?: string): string => {
     if (!dateStr) return '';
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(dateStr)) return dateStr;
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return '';
     const pad = (n: number) => n.toString().padStart(2, '0');
@@ -81,6 +90,30 @@ export default function SubscriptionsSection() {
 
   const formatFriendlyDate = (dateStr?: string, withTime = true): string => {
     if (!dateStr) return 'No definida';
+    // Si es solo YYYY-MM-DD sin hora, evitar desfase de UTC medianoche usando mediodía local
+    if (!withTime && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      const [y, m, d] = dateStr.split('-').map(Number);
+      const localDate = new Date(y, m - 1, d, 12, 0, 0);
+      return localDate.toLocaleString('es-PE', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      });
+    }
+
+    if (dateStr.includes('T') && !dateStr.endsWith('Z')) {
+      const [dp, tp] = dateStr.split('T');
+      const [y, m, d] = dp.split('-').map(Number);
+      const [hh, mm] = (tp || '00:00').split(':').map(Number);
+      const localDate = new Date(y, m - 1, d, hh || 0, mm || 0, 0);
+      return localDate.toLocaleString('es-PE', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        ...(withTime ? { hour: '2-digit', minute: '2-digit', hour12: false } : {}),
+      });
+    }
+
     const d = new Date(dateStr);
     if (isNaN(d.getTime())) return 'Fecha inválida';
     return d.toLocaleString('es-PE', {
@@ -98,42 +131,77 @@ export default function SubscriptionsSection() {
         isExpired: false,
         days: 0,
         hours: 0,
+        minutes: 0,
         statusClass: 'text-stone-400 bg-stone-800/50 border-stone-700/60'
       };
     }
-    const expiry = new Date(expiryStr).getTime();
+
+    let expiry: number;
+    if (expiryStr.includes('T') && !expiryStr.endsWith('Z')) {
+      const [dp, tp] = expiryStr.split('T');
+      const [y, m, d] = dp.split('-').map(Number);
+      const [hh, mm] = (tp || '00:00').split(':').map(Number);
+      expiry = new Date(y, m - 1, d, hh || 0, mm || 0, 0).getTime();
+    } else {
+      expiry = new Date(expiryStr).getTime();
+    }
+
     if (isNaN(expiry)) {
       return {
         label: 'Fecha no válida',
         isExpired: false,
         days: 0,
         hours: 0,
+        minutes: 0,
         statusClass: 'text-stone-400 bg-stone-800/50 border-stone-700/60'
       };
     }
+
     const now = Date.now();
     const diffMs = expiry - now;
-    const isExpired = diffMs < 0;
+    const isExpired = diffMs <= 0;
     const absDiffMs = Math.abs(diffMs);
     const days = Math.floor(absDiffMs / (1000 * 60 * 60 * 24));
     const hours = Math.floor((absDiffMs % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
+    const minutes = Math.floor((absDiffMs % (1000 * 60 * 60)) / (1000 * 60));
 
     if (isExpired) {
+      let expiredText = '';
+      if (days === 0 && hours === 0) {
+        expiredText = `Vencida hace ${Math.max(1, minutes)}m`;
+      } else if (days === 0) {
+        expiredText = `Vencida hace ${hours}h ${minutes}m`;
+      } else {
+        expiredText = `Vencida hace ${days}d ${hours}h`;
+      }
       return {
-        label: days === 0 ? `Vencida hace ${hours}h` : `Vencida hace ${days}d ${hours}h`,
+        label: expiredText,
         isExpired: true,
         days,
         hours,
+        minutes,
         statusClass: 'text-rose-400 bg-rose-500/15 border-rose-500/30'
+      };
+    }
+
+    if (days === 0 && hours === 0) {
+      return {
+        label: `Vence en ${Math.max(1, minutes)}m`,
+        isExpired: false,
+        days,
+        hours,
+        minutes,
+        statusClass: 'text-amber-400 bg-amber-500/15 border-amber-500/30 animate-pulse'
       };
     }
 
     if (days === 0) {
       return {
-        label: `Vence hoy (${hours}h restantes)`,
+        label: `Vence hoy (${hours}h ${minutes}m)`,
         isExpired: false,
         days,
         hours,
+        minutes,
         statusClass: 'text-amber-400 bg-amber-500/15 border-amber-500/30'
       };
     }
@@ -144,6 +212,7 @@ export default function SubscriptionsSection() {
         isExpired: false,
         days,
         hours,
+        minutes,
         statusClass: 'text-amber-400 bg-amber-500/15 border-amber-500/30'
       };
     }
@@ -153,19 +222,19 @@ export default function SubscriptionsSection() {
       isExpired: false,
       days,
       hours,
+      minutes,
       statusClass: 'text-emerald-400 bg-emerald-500/15 border-emerald-500/30'
     };
   };
 
   const fetchSubscriptions = () => {
-    if (isFetchingRef.current) return;
     isFetchingRef.current = true;
     setLoading(true);
-    // Optimización DB: accounts?light=true evita lecturas masivas a waiter_orders y product_mappings
+    const t = Date.now();
     Promise.all([
-      fetch("/api/superadmin/subscriptions", { credentials: "same-origin" }).then(r => r.json()),
-      fetch("/api/superadmin/accounts?light=true", { credentials: "same-origin" }).then(r => r.json()),
-      fetch("/api/superadmin/plans", { credentials: "same-origin" }).then(r => r.json()),
+      fetch(`/api/superadmin/subscriptions?_t=${t}`, { credentials: "same-origin", cache: "no-store" }).then(r => r.json()),
+      fetch(`/api/superadmin/accounts?light=true&_t=${t}`, { credentials: "same-origin", cache: "no-store" }).then(r => r.json()),
+      fetch(`/api/superadmin/plans?_t=${t}`, { credentials: "same-origin", cache: "no-store" }).then(r => r.json()),
     ])
       .then(([subRes, accRes, planRes]) => {
         if (subRes.ok) setSubscriptions(subRes.data);
@@ -195,6 +264,7 @@ export default function SubscriptionsSection() {
       const res = await fetch("/api/superadmin/subscriptions", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
         body: JSON.stringify({ id, status }),
       });
       if (res.ok) fetchSubscriptions();
@@ -210,7 +280,8 @@ export default function SubscriptionsSection() {
       const res = await fetch("/api/superadmin/subscriptions", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id: sub.id, extendDays: days, status: sub.status === 'expired' ? 'active' : undefined }),
+        cache: "no-store",
+        body: JSON.stringify({ id: sub.id, extendDays: days, status: 'active' }),
       });
       if (res.ok) fetchSubscriptions();
     } catch (err: any) {
@@ -264,20 +335,43 @@ export default function SubscriptionsSection() {
   const handleQuickTimePreset = (timeStr: string) => {
     setEditForm(prev => {
       const datePart = prev.nextBillingDate ? prev.nextBillingDate.split('T')[0] : toDateInputValue(new Date().toISOString());
-      return { ...prev, nextBillingDate: `${datePart}T${timeStr}` };
+      const nextDt = `${datePart}T${timeStr}`;
+      const [y, m, d] = datePart.split('-').map(Number);
+      const [hh, mm] = timeStr.split(':').map(Number);
+      const expTime = new Date(y, m - 1, d, hh || 0, mm || 0, 0).getTime();
+      const isPast = expTime <= Date.now();
+      return {
+        ...prev,
+        nextBillingDate: nextDt,
+        status: prev.status !== 'canceled' && prev.status !== 'paused'
+          ? (isPast ? 'expired' : 'active')
+          : prev.status
+      };
     });
   };
 
   const handleAddDaysToEditDate = (days: number) => {
     setEditForm(prev => {
-      const current = prev.nextBillingDate ? new Date(prev.nextBillingDate) : new Date();
-      const baseTime = current.getTime() > Date.now() ? current.getTime() : Date.now();
-      const newDate = new Date(baseTime + days * 86400000);
-      const timePart = prev.nextBillingDate?.includes('T') ? prev.nextBillingDate.split('T')[1] : '23:59';
-      const datePart = toDateInputValue(newDate.toISOString());
+      let baseDate = new Date();
+      let timePart = '23:59';
+      if (prev.nextBillingDate) {
+        const [dp, tp] = prev.nextBillingDate.split('T');
+        if (dp) {
+          const [y, m, d] = dp.split('-').map(Number);
+          const [hh, mm] = (tp || '23:59').split(':').map(Number);
+          const parsed = new Date(y, m - 1, d, hh || 0, mm || 0, 0);
+          if (parsed.getTime() > Date.now()) {
+            baseDate = parsed;
+          }
+        }
+        if (tp) timePart = tp;
+      }
+      const targetDate = new Date(baseDate.getTime() + days * 86400000);
+      const pad = (n: number) => n.toString().padStart(2, '0');
+      const dateStr = `${targetDate.getFullYear()}-${pad(targetDate.getMonth() + 1)}-${pad(targetDate.getDate())}`;
       return {
         ...prev,
-        nextBillingDate: `${datePart}T${timePart}`,
+        nextBillingDate: `${dateStr}T${timePart}`,
         status: prev.status === 'expired' ? 'active' : prev.status
       };
     });
@@ -285,11 +379,25 @@ export default function SubscriptionsSection() {
 
   const handleSetEndOfMonth = () => {
     setEditForm(prev => {
-      const d = prev.nextBillingDate ? new Date(prev.nextBillingDate) : new Date();
-      const endOfMonth = new Date(d.getFullYear(), d.getMonth() + 1, 0, 23, 59, 0);
+      const now = new Date();
+      let year = now.getFullYear();
+      let month = now.getMonth();
+      if (prev.nextBillingDate) {
+        const [dp] = prev.nextBillingDate.split('T');
+        if (dp) {
+          const [y, m] = dp.split('-').map(Number);
+          if (y && m) {
+            year = y;
+            month = m - 1;
+          }
+        }
+      }
+      const lastDay = new Date(year, month + 1, 0).getDate();
+      const pad = (n: number) => n.toString().padStart(2, '0');
+      const nextDt = `${year}-${pad(month + 1)}-${pad(lastDay)}T23:59`;
       return {
         ...prev,
-        nextBillingDate: toDatetimeLocalValue(endOfMonth.toISOString()),
+        nextBillingDate: nextDt,
         status: prev.status === 'expired' ? 'active' : prev.status
       };
     });
@@ -301,17 +409,49 @@ export default function SubscriptionsSection() {
     setSavingEdit(true);
 
     try {
+      let startDateIso: string | undefined = undefined;
+      if (editForm.startDate) {
+        const [y, m, d] = editForm.startDate.split('-').map(Number);
+        if (y && m && d) {
+          // Guardar a inicio de día local sin desfase UTC
+          startDateIso = new Date(y, m - 1, d, 0, 0, 0).toISOString();
+        }
+      }
+
+      let nextBillingIso: string | undefined = undefined;
+      let effectiveStatus = editForm.status;
+
+      if (editForm.nextBillingDate) {
+        const [dp, tp] = editForm.nextBillingDate.split('T');
+        if (dp) {
+          const [y, m, d] = dp.split('-').map(Number);
+          const [hh, mm] = (tp || '23:59').split(':').map(Number);
+          const localDt = new Date(y, m - 1, d, hh || 0, mm || 0, 0);
+          nextBillingIso = localDt.toISOString();
+
+          // Auto-ajustar status según vencimiento si no es 'canceled' ni 'paused'
+          if (effectiveStatus !== 'canceled' && effectiveStatus !== 'paused') {
+            if (localDt.getTime() <= Date.now()) {
+              effectiveStatus = 'expired';
+            } else if (effectiveStatus === 'expired') {
+              effectiveStatus = 'active';
+            }
+          }
+        }
+      }
+
       const res = await fetch("/api/superadmin/subscriptions", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
         body: JSON.stringify({
           id: editingSub.id,
-          status: editForm.status,
+          status: effectiveStatus,
           planId: editForm.planId,
           billingCycle: editForm.billingCycle,
           price: editForm.price,
-          startDate: editForm.startDate ? new Date(editForm.startDate).toISOString() : undefined,
-          nextBillingDate: editForm.nextBillingDate ? new Date(editForm.nextBillingDate).toISOString() : undefined,
+          startDate: startDateIso,
+          nextBillingDate: nextBillingIso,
         }),
       });
 
@@ -978,7 +1118,24 @@ export default function SubscriptionsSection() {
                             type="datetime-local"
                             required
                             value={editForm.nextBillingDate}
-                            onChange={(e) => setEditForm(prev => ({ ...prev, nextBillingDate: e.target.value }))}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              let newStatus = editForm.status;
+                              if (val && editForm.status !== 'canceled' && editForm.status !== 'paused') {
+                                const [dp, tp] = val.split('T');
+                                if (dp) {
+                                  const [y, m, d] = dp.split('-').map(Number);
+                                  const [hh, mm] = (tp || '23:59').split(':').map(Number);
+                                  const dt = new Date(y, m - 1, d, hh || 0, mm || 0, 0);
+                                  if (dt.getTime() <= Date.now()) {
+                                    newStatus = 'expired';
+                                  } else if (newStatus === 'expired') {
+                                    newStatus = 'active';
+                                  }
+                                }
+                              }
+                              setEditForm(prev => ({ ...prev, nextBillingDate: val, status: newStatus }));
+                            }}
                             className="w-full px-3 py-2 bg-stone-900 border border-purple-500/40 rounded-xl text-white outline-none focus:border-purple-400 font-mono text-[11.5px] focus:ring-1 focus:ring-purple-500/30"
                           />
                         </div>

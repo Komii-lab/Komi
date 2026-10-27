@@ -1844,9 +1844,36 @@ class SuperAdminService {
         }
         // Solo suscripciones de cuentas que realmente existen (evita subs fantasma de demos eliminados).
         const validIds = new Set(restaurants.map(r => r.id));
-        return merged.filter(s => validIds.has(s.accountId));
+        const activeSubs = merged.filter(s => validIds.has(s.accountId));
+
+        // Sincronización automática de estado vencido según nextBillingDate
+        const now = Date.now();
+        let hasChanges = false;
+        for (const s of activeSubs) {
+          if (s.nextBillingDate) {
+            const expTime = new Date(s.nextBillingDate).getTime();
+            if (!isNaN(expTime)) {
+              if (expTime <= now && (s.status === 'active' || s.status === 'trial')) {
+                s.status = 'expired';
+                hasChanges = true;
+                await this.updateAccount(s.accountId, { status: 'suspended' }).catch(console.error);
+              } else if (expTime > now && s.status === 'expired') {
+                s.status = 'active';
+                hasChanges = true;
+                await this.updateAccount(s.accountId, { status: 'active' }).catch(console.error);
+              }
+            }
+          }
+        }
+
+        if (hasChanges) {
+          await this.saveSetting('komi_saas_subscriptions', activeSubs);
+          memoryCache.invalidate('subscription_guard:*');
+        }
+
+        return activeSubs;
       },
-      180 // 180 segundos de cache
+      30 // 30 segundos de cache para sincronización rápida y precisa
     );
   }
 
@@ -1911,9 +1938,9 @@ class SuperAdminService {
     if (data.status) {
       sub.status = data.status;
       if (data.status === 'paused' || data.status === 'canceled' || data.status === 'expired') {
-        await this.updateAccount(sub.accountId, { status: 'suspended' });
+        await this.updateAccount(sub.accountId, { status: 'suspended' }).catch(console.error);
       } else if (data.status === 'active' || data.status === 'trial') {
-        await this.updateAccount(sub.accountId, { status: 'active' });
+        await this.updateAccount(sub.accountId, { status: 'active' }).catch(console.error);
       }
     }
 
@@ -1927,7 +1954,7 @@ class SuperAdminService {
           const cycle = data.billingCycle || sub.billingCycle;
           sub.price = cycle === 'annual' ? plan.priceAnnual : plan.priceMonthly;
         }
-        await this.updateAccount(sub.accountId, { planId: plan.id });
+        await this.updateAccount(sub.accountId, { planId: plan.id }).catch(console.error);
       }
     }
 
@@ -1958,8 +1985,25 @@ class SuperAdminService {
       }
     }
 
+    // Auto-evaluación de estado según nextBillingDate si no está cancelada ni pausada
+    if (sub.nextBillingDate && sub.status !== 'canceled' && sub.status !== 'paused') {
+      const expTime = new Date(sub.nextBillingDate).getTime();
+      const now = Date.now();
+      if (!isNaN(expTime)) {
+        if (expTime <= now) {
+          sub.status = 'expired';
+          await this.updateAccount(sub.accountId, { status: 'suspended' }).catch(console.error);
+        } else if (sub.status === 'expired') {
+          sub.status = 'active';
+          await this.updateAccount(sub.accountId, { status: 'active' }).catch(console.error);
+        }
+      }
+    }
+
     await this.saveSetting('komi_saas_subscriptions', subs);
     memoryCache.invalidate('superadmin:*');
+    memoryCache.invalidate('superadmin:subscriptions');
+    memoryCache.invalidate('setting:komi_saas_subscriptions');
     memoryCache.invalidate('subscription_guard:*');
     return sub;
   }

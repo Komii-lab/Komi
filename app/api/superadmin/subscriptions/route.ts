@@ -2,15 +2,25 @@ import { NextResponse } from 'next/server';
 import { superAdminService } from '@/lib/services/superadmin.service';
 import { verifySuperAdminAuth, unauthorizedResponse } from '@/lib/services/superadmin-auth';
 
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
+export const fetchCache = 'force-no-store';
+
+const NO_CACHE_HEADERS = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  'Pragma': 'no-cache',
+  'Expires': '0',
+};
+
 export async function GET(req: Request) {
   try {
     const auth = await verifySuperAdminAuth(req);
     if (!auth.authorized) return unauthorizedResponse(auth.error);
 
     const subscriptions = await superAdminService.getSubscriptions();
-    return NextResponse.json({ ok: true, data: subscriptions });
+    return NextResponse.json({ ok: true, data: subscriptions }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
-    return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: err?.message }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
 
@@ -25,9 +35,9 @@ export async function POST(req: Request) {
     }
 
     const sub = await superAdminService.assignSubscription(accountId, planId, billingCycle || 'monthly');
-    return NextResponse.json({ ok: true, data: sub });
+    return NextResponse.json({ ok: true, data: sub }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
-    return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: err?.message }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
 
@@ -39,7 +49,7 @@ export async function PATCH(req: Request) {
     const body = await req.json();
     const { id, status, planId, billingCycle, price, startDate, nextBillingDate, extendDays } = body;
     if (!id) {
-      return NextResponse.json({ ok: false, error: 'id de suscripción es requerido' }, { status: 400 });
+      return NextResponse.json({ ok: false, error: 'id de suscripción es requerido' }, { status: 400, headers: NO_CACHE_HEADERS });
     }
 
     const sub = await superAdminService.updateSubscription(id, {
@@ -53,11 +63,11 @@ export async function PATCH(req: Request) {
     });
 
     if (!sub) {
-      return NextResponse.json({ ok: false, error: 'Suscripción no encontrada' }, { status: 404 });
+      return NextResponse.json({ ok: false, error: 'Suscripción no encontrada' }, { status: 404, headers: NO_CACHE_HEADERS });
     }
 
-    return NextResponse.json({ ok: true, data: sub });
+    return NextResponse.json({ ok: true, data: sub }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
-    return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: err?.message }, { status: 500, headers: NO_CACHE_HEADERS });
   }
 }
