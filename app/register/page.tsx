@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import LazyVideo from "@/components/shared/LazyVideo";
 import {
   Mail,
   Lock,
@@ -254,6 +255,7 @@ export default function RegisterPage() {
             src="/login-imagen.png"
             alt="Restaurante Komi"
             fill
+            sizes="(max-width: 1024px) 100vw, 55vw"
             className="object-cover object-center"
             priority
           />
@@ -373,16 +375,15 @@ export default function RegisterPage() {
       {/* ======================================================== */}
       <div className="w-full lg:w-1/2 xl:w-[45%] min-h-screen flex items-center justify-center relative overflow-hidden p-6 sm:p-10">
         {/* Video de Fondo */}
-        <video
+        <LazyVideo
+          src="/login.mp4"
+          poster="/login-poster.webp"
           autoPlay
           muted
           loop
           playsInline
-          poster="/login.png"
           className="absolute inset-0 w-full h-full object-cover"
-        >
-          <source src="/login.mp4" type="video/mp4" />
-        </video>
+        />
 
         {/* Overlay oscuro para contraste */}
         <div className="absolute inset-0 bg-stone-950/75 backdrop-blur-[2px]" />

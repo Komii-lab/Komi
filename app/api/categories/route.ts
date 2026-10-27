@@ -11,7 +11,9 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const menuType = searchParams.get('menu_type') || 'all';
-    const forceRefresh = searchParams.get('refresh') === 'true' || searchParams.has('_t');
+    // Solo se refresca con una bandera explícita. El parámetro _t se usaba
+    // en cada visita de la tienda e invalidaba toda la caché de categorías.
+    const forceRefresh = searchParams.get('refresh') === 'true';
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');

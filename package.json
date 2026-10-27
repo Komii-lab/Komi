@@ -7,7 +7,9 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed:rincon": "node scripts/seed-rincon-products.mjs"
+    "seed:rincon": "node scripts/seed-rincon-products.mjs",
+    "media:optimize": "node --env-file=.env scripts/optimize-existing-media.mjs",
+    "media:migrate-inline": "node --env-file=.env scripts/migrate-inline-images.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.8",
@@ -21,6 +23,7 @@
     "qrcode": "^1.5.4",
     "react": "19.2.3",
     "react-dom": "19.2.3",
+    "sharp": "^0.35.5",
     "xlsx": "^0.18.5",
     "zustand": "^5.0.10"
   },

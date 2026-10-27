@@ -465,7 +465,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     setImageError(false);
 
     try {
-      const url = await uploadMediaFile(file, { maxWidth: 1600, maxHeight: 1600, quality: 0.85 });
+      const url = await uploadMediaFile(file, { maxWidth: 800, maxHeight: 800, quality: 0.78 });
       setFormData((prev) => ({ ...prev, image: url }));
     } catch (err: any) {
       console.warn("Upload al servidor falló:", err);

@@ -1,6 +1,7 @@
 "use client";
 import { useState, useMemo, useEffect, useRef } from "react";
 import Link from "next/link";
+import LazyVideo from "@/components/shared/LazyVideo";
 import { 
   Calculator, 
   ArrowRight, 
@@ -280,7 +281,8 @@ export default function SaasCalculator() {
             <div className="flex-1 flex flex-col justify-center">
               
               {/* VISTA ESCRITORIO */}
-              <div className={viewMode === "desktop" ? "block space-y-4" : "hidden"}>
+              {viewMode === "desktop" && (
+              <div className="block space-y-4">
                 <div className="w-full rounded-xl sm:rounded-2xl border border-neutral-700/80 bg-neutral-900 shadow-2xl overflow-hidden ring-1 ring-white/5">
                   {/* Browser Chrome */}
                   <div className="bg-neutral-950/95 px-3.5 py-2 border-b border-neutral-800 flex items-center justify-between gap-2">
@@ -303,14 +305,15 @@ export default function SaasCalculator() {
 
                   {/* Video Escritorio */}
                   <div className="relative bg-black w-full overflow-hidden select-none" onContextMenu={(e) => e.preventDefault()}>
-                    <video
+                    <LazyVideo
                       ref={desktopVideoRef}
                       src="/tiendaonline-desk.webm"
+                      poster="/tiendaonline-desk-poster.webp"
+                      rootMargin="0px"
                       autoPlay
                       loop
                       muted
                       playsInline
-                      preload="auto"
                       controls={false}
                       disablePictureInPicture
                       disableRemotePlayback
@@ -352,9 +355,11 @@ export default function SaasCalculator() {
                   </div>
                 </div>
               </div>
+              )}
 
               {/* VISTA MÓVIL */}
-              <div className={viewMode === "mobile" ? "block" : "hidden"}>
+              {viewMode === "mobile" && (
+              <div className="block">
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center">
                   
                   {/* Video Móvil Integrado Directamente (Sin teléfono exterior ni bordes artificiales) */}
@@ -363,14 +368,15 @@ export default function SaasCalculator() {
                       className="w-[195px] sm:w-[220px] rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl shadow-emerald-500/10 select-none bg-black relative"
                       onContextMenu={(e) => e.preventDefault()}
                     >
-                      <video
+                      <LazyVideo
                         ref={mobileVideoRef}
                         src="/tiendaonline-movil.webm"
+                        poster="/tiendaonline-movil-poster.webp"
+                        rootMargin="0px"
                         autoPlay
                         loop
                         muted
                         playsInline
-                        preload="auto"
                         controls={false}
                         disablePictureInPicture
                         disableRemotePlayback
@@ -414,6 +420,7 @@ export default function SaasCalculator() {
 
                 </div>
               </div>
+              )}
 
             </div>
 

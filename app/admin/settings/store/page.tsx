@@ -270,7 +270,7 @@ function StoreSettingsContent() {
     if (!file) return;
     setIsUploadingBanner(true);
     try {
-      const url = await uploadMediaFile(file, { maxWidth: 1920, maxHeight: 1080 });
+      const url = await uploadMediaFile(file, { maxWidth: 1280, maxHeight: 720 });
       setBannerUrl(url);
     } catch (err: any) {
       console.error("Error subiendo banner:", err);

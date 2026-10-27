@@ -5,6 +5,7 @@ import Image from 'next/image';
 import { Plus, ImageIcon } from 'lucide-react';
 import { Product, AppMode } from '@/types';
 import { useProductActions } from '@/lib/hooks/useProductActions';
+import { shouldOptimizeImage } from '@/lib/image-utils';
 
 interface ProductCardProps {
   product: Product;
@@ -30,10 +31,11 @@ export const ProductCard = ({ product, mode, onQuickView }: ProductCardProps) =>
           </div>
         ) : (
           <Image
-            src={product.image || '/logo-que-bravazo.png'}
+            src={product.image || '/logo_que_bravazo.png'}
             alt={product.title}
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
+            unoptimized={!shouldOptimizeImage(product.image)}
             onError={() => setImgError(true)}
             className={`object-cover transition-transform duration-300 ${!isOutOfStock ? 'group-hover:scale-105' : 'opacity-60'}`}
           />

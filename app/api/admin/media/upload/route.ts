@@ -41,7 +41,11 @@ export async function POST(req: Request) {
 
     const { error: uploadError } = await supabase.storage
       .from(BUCKET)
-      .upload(filename, file, { upsert: true, contentType: file.type });
+      .upload(filename, file, {
+        upsert: true,
+        contentType: file.type || 'image/webp',
+        cacheControl: '31536000', // 1 año de caché para navegadores (evita re-descargas y ahorra Egress)
+      });
 
     if (uploadError) return NextResponse.json({ error: uploadError.message }, { status: 500 });
 

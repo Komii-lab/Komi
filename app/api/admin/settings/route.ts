@@ -217,15 +217,21 @@ export async function GET(req: Request) {
         if (error) throw new Error(error.message);
         return { data };
       },
-      key === 'komi_store_settings' || key === 'restaurant_settings' ? 0 : 60
+      key === 'komi_store_settings' || key === 'restaurant_settings' ? 30 : 60
     );
 
     return NextResponse.json(result, {
-      headers: {
-        'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
-        'Pragma': 'no-cache',
-        'Expires': '0',
-      },
+      headers: isPublicRead
+        ? {
+            // La configuración pública cambia poco; 30 s de CDN evita una
+            // consulta a Supabase por cada visita sin volverla obsoleta.
+            'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=60',
+          }
+        : {
+            'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+            'Pragma': 'no-cache',
+            'Expires': '0',
+          },
     });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });

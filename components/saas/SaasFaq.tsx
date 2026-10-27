@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { ChevronDown, HelpCircle, Volume2, VolumeX, Sparkles, Smartphone } from "lucide-react";
+import LazyVideo from "@/components/shared/LazyVideo";
 
 export default function SaasFaq() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
@@ -139,14 +140,15 @@ export default function SaasFaq() {
                 </div>
 
                 {/* Video Vertical 9:16 con reproducción continua sin controles */}
-                <video
+                <LazyVideo
                   ref={videoRef}
                   src="/Videoherovertical.mp4"
+                  poster="/Videoherovertical-poster.webp"
+                  rootMargin="0px"
                   autoPlay
                   loop
                   muted
                   playsInline
-                  preload="auto"
                   controls={false}
                   disablePictureInPicture
                   disableRemotePlayback

@@ -2,6 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import LazyVideo from "@/components/shared/LazyVideo";
 import { 
   Smartphone, 
   ChefHat, 
@@ -219,9 +220,10 @@ export default function SaasHero() {
 
               {/* Contenedor del video */}
               <div className="relative aspect-video rounded-lg overflow-hidden bg-black group">
-                <video
+                <LazyVideo
                   ref={videoRef}
                   src="/Videohero.mp4"
+                  poster="/Videohero-poster.webp"
                   autoPlay
                   muted={isMuted}
                   playsInline

@@ -57,6 +57,7 @@ import {
 } from "lucide-react";
 import { komiConfirm } from "@/lib/stores/dialog";
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
+import { shouldOptimizeImage } from "@/lib/image-utils";
 import {
   printThermalTicket,
   sendTicketViaWhatsApp,
@@ -2126,7 +2127,7 @@ export default function POSSection() {
                         fill
                         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
                         className="object-cover group-hover:scale-105 transition-transform duration-300"
-                        unoptimized
+                        unoptimized={!shouldOptimizeImage(p.image)}
                       />
 
                       {/* Quantity in cart badge */}

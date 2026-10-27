@@ -96,7 +96,7 @@ export default function PresetBannersSection() {
     setIsUploading(true);
     setFormError(null);
     try {
-      const url = await uploadMediaFile(file, { maxWidth: 1920, maxHeight: 1080, quality: 0.85 });
+      const url = await uploadMediaFile(file, { maxWidth: 1280, maxHeight: 720, quality: 0.8 });
       setFormUrl(url);
     } catch (err: any) {
       setFormError(err.message || "Error al subir la imagen.");

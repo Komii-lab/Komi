@@ -6,6 +6,7 @@ import { useCartStore } from '@/lib/stores/cart';
 import { Product } from '@/types';
 import { useState, useEffect } from 'react';
 import { fetchProducts } from '@/lib/api/products';
+import { shouldOptimizeImage } from '@/lib/image-utils';
 
 interface CartDrawerProps {
   visible: boolean;
@@ -84,6 +85,7 @@ export const CartDrawer = ({ visible, onClose, bebidas }: CartDrawerProps) => {
                       fill
                       sizes="48px"
                       className="object-cover"
+                      unoptimized={!shouldOptimizeImage(item.image)}
                     />
                   </div>
                   <div className="flex-1">
@@ -120,11 +122,12 @@ export const CartDrawer = ({ visible, onClose, bebidas }: CartDrawerProps) => {
                     {/* Imagen con tamaño fijo y posición relative explícita */}
                     <div className="relative w-16 h-16 rounded-xl overflow-hidden mb-1 bg-stone-100">
                       <Image
-                        src={bebida.image || '/logo-que-bravazo.png'}
+                        src={bebida.image || '/logo_que_bravazo.png'}
                         alt={bebida.title || 'Bebida'}
                         fill
                         sizes="64px"
                         className="object-cover"
+                        unoptimized={!shouldOptimizeImage(bebida.image)}
                       />
                     </div>
                     {/* Nombre con wrap para que no se corte */}

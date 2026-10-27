@@ -6,6 +6,7 @@ import { User, MapPin, ArrowLeft, CheckCircle, Banknote, CreditCard, Loader2 } f
 import { useRouter } from 'next/navigation';
 import { useCartStore } from '@/lib/stores/cart';
 import { useToastStore } from '@/lib/stores/toast';
+import { shouldOptimizeImage } from '@/lib/image-utils';
 
 // Configuración de pagos - PERSONALIZA ESTOS DATOS
 const PAYMENT_CONFIG = {
@@ -288,7 +289,7 @@ export default function CheckoutPage() {
                 {items.map((item) => (
                   <div key={item.id} className="flex items-center gap-2 md:gap-3 p-1.5 md:p-2 bg-stone-50 rounded-lg">
                     <div className="relative w-10 h-10 md:w-12 md:h-12 rounded-lg overflow-hidden bg-stone-100 flex-shrink-0">
-                      <Image src={item.image || '/logo_que_bravazo.png'} alt={item.title} fill className="object-cover" sizes="48px" />
+                      <Image src={item.image || '/logo_que_bravazo.png'} alt={item.title} fill className="object-cover" sizes="48px" unoptimized={!shouldOptimizeImage(item.image)} />
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm md:font-medium text-stone-800 truncate">{item.title}</p>

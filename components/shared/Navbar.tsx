@@ -9,6 +9,7 @@ import { useUIStore } from '@/lib/stores/ui';
 import { useToastStore } from '@/lib/stores/toast';
 import { usePathname, useRouter } from 'next/navigation';
 import { fetchProducts } from '@/lib/api/products';
+import { shouldOptimizeImage } from '@/lib/image-utils';
 
 export default function Navbar() {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -277,6 +278,7 @@ export default function Navbar() {
                               width={48}
                               height={48}
                               className="w-full h-full object-cover"
+                              unoptimized={!shouldOptimizeImage(product.image)}
                             />
                           </div>
 

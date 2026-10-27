@@ -7,6 +7,7 @@ export interface CompressOptions {
   maxWidth?: number;
   maxHeight?: number;
   quality?: number;
+  format?: 'image/webp' | 'image/jpeg' | 'image/png';
 }
 
 export async function compressImageFile(file: File, options?: CompressOptions): Promise<File> {
@@ -20,9 +21,12 @@ export async function compressImageFile(file: File, options?: CompressOptions): 
     return file;
   }
 
-  const maxWidth = options?.maxWidth || 1600;
-  const maxHeight = options?.maxHeight || 1600;
-  const quality = options?.quality || 0.85;
+  // Dimensiones óptimas: 900px por defecto (perfecto para menús móviles y retina sin exceder peso).
+  // Máximo permitido con override: 1280px (para banners panorámicos).
+  const maxWidth = options?.maxWidth ? Math.min(options.maxWidth, 1280) : 900;
+  const maxHeight = options?.maxHeight ? Math.min(options.maxHeight, 1280) : 900;
+  // Calidad 0.78 en WebP genera imágenes ultraligeras (30-60 KB) visualmente indistinguibles del original.
+  const quality = options?.quality ? Math.min(options.quality, 0.8) : 0.78;
 
   return new Promise((resolve) => {
     const img = document.createElement('img');
@@ -57,28 +61,45 @@ export async function compressImageFile(file: File, options?: CompressOptions): 
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, width, height);
 
-      // Preserve PNG if transparency is needed, otherwise JPEG
-      const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+      // Usar WebP por defecto para máximo ahorro de Egress
+      const targetFormat = options?.format || 'image/webp';
 
       canvas.toBlob(
         (blob) => {
           if (!blob) {
-            return resolve(file);
+            // Fallback a JPEG si el navegador no soporta toBlob con WebP
+            canvas.toBlob(
+              (fallbackBlob) => {
+                if (!fallbackBlob) return resolve(file);
+                const safeName = file.name.replace(/\.[^.]+$/, '.jpg');
+                resolve(
+                  new File([fallbackBlob], safeName, {
+                    type: 'image/jpeg',
+                    lastModified: Date.now(),
+                  })
+                );
+              },
+              'image/jpeg',
+              quality
+            );
+            return;
           }
 
-          // If compression resulted in larger file, keep original
+          // Si el archivo comprimido resultó más pesado y las dimensiones no cambiaron, conservar original
           if (blob.size >= file.size && width === img.width && height === img.height) {
             return resolve(file);
           }
 
-          const compressedFile = new File([blob], file.name, {
-            type: blob.type || outputType,
+          const baseName = file.name.replace(/\.[^.]+$/, '');
+          const extension = blob.type === 'image/webp' ? '.webp' : (blob.type === 'image/png' ? '.png' : '.jpg');
+          const compressedFile = new File([blob], `${baseName}${extension}`, {
+            type: blob.type || targetFormat,
             lastModified: Date.now(),
           });
 
           resolve(compressedFile);
         },
-        outputType,
+        targetFormat,
         quality
       );
     };
@@ -98,10 +119,10 @@ export async function uploadMediaFile(
 ): Promise<string> {
   const processedFile = await compressImageFile(file, options);
 
-  // Vercel limit is 4.5 MB. Check limit at 4.2 MB for safety margin.
-  if (processedFile.size > 4.2 * 1024 * 1024) {
+  // Vercel limit is 4.5 MB. Con WebP difícilmente superará 500 KB, pero limitamos a 3 MB por seguridad.
+  if (processedFile.size > 3 * 1024 * 1024) {
     throw new Error(
-      `El archivo (${(processedFile.size / (1024 * 1024)).toFixed(1)} MB) excede el tamaño máximo permitido de 4 MB. Por favor elige una imagen más ligera o con menor resolución.`
+      `El archivo (${(processedFile.size / (1024 * 1024)).toFixed(1)} MB) excede el tamaño máximo permitido de 3 MB. Por favor elige una imagen más ligera o con menor resolución.`
     );
   }
 

@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { guardPublicRateLimit } from '@/lib/security/api-guard';
+import { safeImageSrc } from '@/lib/image-utils';
 
 export async function GET(req: Request) {
   try {
@@ -163,7 +164,9 @@ export async function GET(req: Request) {
             sku: item.sku || item.ventify_id || item.id,
             title: item.title,
             price: Number(item.price || 0),
-            image: item.image || '/logo-que-bravazo.png',
+            // Nunca devolver base64 en el catálogo público: una sola imagen
+            // inline puede convertir una respuesta de 30 KB en 7 MB.
+            image: safeImageSrc(item.image, '/logo_que_bravazo.png'),
             category: catName,
             category_id: item.category_id || null,
             category_slug: catSlug,

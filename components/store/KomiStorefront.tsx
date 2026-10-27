@@ -44,6 +44,7 @@ import { fetchProducts } from "@/lib/api/products";
 import { getTenantBySlug } from "@/lib/tenant";
 import { getDistrictsForProvince } from "@/lib/constants/peru-locations";
 import { komiAlert } from "@/lib/stores/dialog";
+import { shouldOptimizeImage } from "@/lib/image-utils";
 
 interface KomiStorefrontProps {
   slug?: string;
@@ -134,10 +135,10 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     // 2. Sincronización en tiempo real desde Supabase sin caché obsoleto
     const slugQuery = slug ? `&slug=${encodeURIComponent(slug)}` : "";
     Promise.all([
-      fetch(`/api/admin/settings?key=komi_store_settings${slugQuery}`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
-      fetch(`/api/admin/settings?key=restaurant_settings${slugQuery}`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
-      fetch(`/api/admin/media${slug ? `?slug=${encodeURIComponent(slug)}` : ""}`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
-      fetch(`/api/admin/modules/status?slug=${encodeURIComponent(slug || "quebravazo")}`, { cache: "no-store" }).then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/admin/settings?key=komi_store_settings${slugQuery}`, { cache: "default" }).then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/admin/settings?key=restaurant_settings${slugQuery}`, { cache: "default" }).then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/admin/media${slug ? `?slug=${encodeURIComponent(slug)}` : ""}`, { cache: "default" }).then((r) => r.json()).catch(() => ({})),
+      fetch(`/api/admin/modules/status?slug=${encodeURIComponent(slug || "quebravazo")}`, { cache: "default" }).then((r) => r.json()).catch(() => ({})),
     ])
       .then(([storeRes, restRes, mediaRes, moduleRes]) => {
         if (moduleRes?.ok && moduleRes?.has_online_store !== undefined) {
@@ -279,7 +280,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       setCategoriesMap(map);
     };
 
-    fetch(`/api/categories?slug=${encodeURIComponent(slug)}&_t=${Date.now()}`, { cache: "no-store" })
+    fetch(`/api/categories?slug=${encodeURIComponent(slug)}`, { cache: "default" })
       .then((r) => r.json())
       .then((res) => {
         if (res?.data && Array.isArray(res.data)) {
@@ -993,7 +994,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                   fill
                   sizes="36px"
                   className="object-contain p-0.5"
-                  unoptimized
+                  unoptimized={!shouldOptimizeImage(storeConfig.logo_url)}
                 />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-black font-black text-sm">
@@ -1100,7 +1101,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             sizes="100vw"
             className="object-cover opacity-60"
             priority
-            unoptimized
+            unoptimized={!shouldOptimizeImage(storeConfig.banner_url)}
           />
           <div className="absolute inset-0 bg-gradient-to-t from-stone-950 via-stone-950/60 to-black/30" />
         </div>
@@ -1118,7 +1119,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                   sizes="(max-width: 640px) 80px, 112px"
                   className="object-contain p-1.5 bg-black/40"
                   priority
-                  unoptimized
+                  unoptimized={!shouldOptimizeImage(storeConfig.logo_url)}
                 />
               ) : (
                 <div className="w-full h-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-black font-black text-3xl sm:text-4xl">
@@ -1356,7 +1357,6 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 alt="Komi"
                 fill
                 className="object-cover scale-[1.2] object-center"
-                unoptimized
               />
             </div>
             <span className="text-xs font-black text-white group-hover:text-amber-400 transition-colors">
@@ -1424,8 +1424,9 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 src={selectedProductDetail.image || "/menú.webp"}
                 alt={selectedProductDetail.title}
                 fill
+                sizes="(max-width: 640px) 100vw, 420px"
                 className="object-cover transition-transform duration-500 hover:scale-105"
-                unoptimized
+                unoptimized={!shouldOptimizeImage(selectedProductDetail.image)}
               />
               <div className="absolute inset-0 bg-gradient-to-t from-stone-900 via-transparent to-black/20" />
               <div className="absolute bottom-3 left-4 flex items-center gap-2 flex-wrap">
@@ -2490,7 +2491,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             fill
             sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
             className="object-cover group-hover:scale-105 transition-transform duration-300"
-            unoptimized
+            unoptimized={!shouldOptimizeImage(product.image)}
           />
 
           {/* Badge Top / Destacado */}
