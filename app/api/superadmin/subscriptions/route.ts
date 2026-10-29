@@ -35,6 +35,12 @@ export async function POST(req: Request) {
     }
 
     const sub = await superAdminService.assignSubscription(accountId, planId, billingCycle || 'monthly');
+    if (!sub) {
+      return NextResponse.json(
+        { ok: false, error: 'No se pudo asignar la suscripción. Cuenta o plan no encontrado.' },
+        { status: 400, headers: NO_CACHE_HEADERS }
+      );
+    }
     return NextResponse.json({ ok: true, data: sub }, { headers: NO_CACHE_HEADERS });
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: err?.message }, { status: 500, headers: NO_CACHE_HEADERS });

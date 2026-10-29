@@ -86,12 +86,14 @@ export async function checkTenantSubscriptionAccess(
       let dbPlan: string = tenant?.plan || 'starter';
 
       if (tenantId || tenantSlug) {
-        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId || tenantSlug);
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId);
         let query = supabase.from('restaurants').select('id, name, slug, status, plan');
         if (isUuid) {
-          query = query.or(`id.eq.${tenantId},slug.eq.${tenantSlug}`);
+          query = query.eq('id', tenantId);
+        } else if (tenantSlug) {
+          query = query.eq('slug', tenantSlug.toLowerCase().trim());
         } else {
-          query = query.or(`slug.eq.${tenantSlug},id.eq.${tenantId}`);
+          query = query.eq('slug', tenantId.toLowerCase().trim());
         }
         const { data: restData } = await query.maybeSingle();
         if (restData) {
@@ -118,23 +120,32 @@ export async function checkTenantSubscriptionAccess(
       };
       const contactPhone = paymentSettings.supportPhone || '983495868';
 
-      // Buscar la suscripción que corresponde a este restaurante
-      const matchedSub = subs.find((s) => {
-        const sAccId = (s.accountId || '').toLowerCase();
-        const sAccName = (s.accountName || '').toLowerCase();
-        const sId = (s.id || '').toLowerCase();
-        const tId = tenantId.toLowerCase();
-        const tSlug = tenantSlug.toLowerCase();
-        const tName = accountName.toLowerCase();
+      // Buscar la suscripción que corresponde estrictamente a este restaurante
+      const normalizedTenantId = (tenantId || '').toLowerCase().trim();
+      const normalizedTenantSlug = (tenantSlug || '').toLowerCase().trim();
+      const normalizedAccountName = (accountName || '').toLowerCase().trim();
+
+      // 1. Coincidencias por ID de cuenta o ID de suscripción
+      const idMatches = subs.filter((s) => {
+        const sAccId = (s.accountId || '').toLowerCase().trim();
+        const sId = (s.id || '').toLowerCase().trim();
 
         return (
-          sAccId === tId ||
-          sAccId === tSlug ||
-          sId === `sub_${tSlug}` ||
-          sId === `sub_${tId}` ||
-          (sAccName && tName && (sAccName === tName || sAccName.includes(tSlug) || tName.includes(sAccName)))
+          (normalizedTenantId && (sAccId === normalizedTenantId || sId === `sub_${normalizedTenantId}`)) ||
+          (normalizedTenantSlug && (sAccId === normalizedTenantSlug || sId === `sub_${normalizedTenantSlug}`))
         );
       });
+
+      // 2. Si no hay coincidencia por ID, buscar por nombre exacto completo (NUNCA substring parcial .includes)
+      const nameMatches = idMatches.length > 0 ? [] : subs.filter((s) => {
+        const sAccName = (s.accountName || '').toLowerCase().trim();
+        return normalizedAccountName && sAccName === normalizedAccountName;
+      });
+
+      const candidateSubs = idMatches.length > 0 ? idMatches : nameMatches;
+
+      // Priorizar suscripción activa sobre suscripciones pausadas o expiradas históricas
+      const matchedSub = candidateSubs.find(s => s.status === 'active') || candidateSubs[0] || null;
 
       const planName = matchedSub?.planName || (dbPlan === 'pro' ? 'Pro Restobar' : dbPlan === 'enterprise' ? 'Enterprise Cadena' : 'Starter / Emprendedor');
       const price = matchedSub?.price || (dbPlan === 'pro' ? 149 : dbPlan === 'enterprise' ? 299 : 79);
