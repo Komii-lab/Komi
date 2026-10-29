@@ -79,6 +79,7 @@ export async function GET(req: Request) {
         pseProvider: sunatSettings?.pseProvider || 'nubefact',
         pseApiUrl: sunatSettings?.pseApiUrl || '',
         pseApiToken: sunatSettings?.pseApiToken ? '********' : '',
+        connectionType: sunatSettings?.connectionType || (sunatSettings?.useLegacyPse ? 'pse' : 'direct'),
         updated_at: sunatSettings?.updated_at || null,
       },
     });
@@ -155,6 +156,8 @@ export async function PUT(req: Request) {
       pseProvider: body.pseProvider || previousValue.pseProvider || 'nubefact',
       pseApiUrl: body.pseApiUrl !== undefined ? body.pseApiUrl : (previousValue.pseApiUrl || ''),
       pseApiToken: resolvedPseToken,
+      connectionType: body.connectionType === 'pse' ? 'pse' : 'direct',
+      useLegacyPse: body.connectionType === 'pse',
       sunatAnexo: (body.sunatAnexo || '0000').trim(),
       sunatUbigeo: (body.sunatUbigeo || '150101').trim(),
       distrito: (body.distrito || 'Lima').trim(),
