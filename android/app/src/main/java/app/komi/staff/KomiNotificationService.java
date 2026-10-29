@@ -46,16 +46,17 @@ public class KomiNotificationService extends Service {
     public static final String ACTION_STOP_SERVICE = "app.komi.staff.STOP_SERVICE";
 
     private static final String CHANNEL_SERVICE_ID = "komi_service_channel";
-    // Usamos canal v2 para garantizar que Android configure IMPORTANCE_HIGH (alerta emergente estilo WhatsApp)
+    // Canal v2 configurado con IMPORTANCE_HIGH (alerta emergente estilo WhatsApp en pantalla y bloqueo)
     private static final String CHANNEL_ORDERS_ID = "komi_alerts_v2";
     private static final int SERVICE_NOTIFICATION_ID = 2001;
 
-    // Conexión directa a Supabase (independiente de cookies, Vercel o localhost)
+    // Conexión directa a Supabase REST API (máxima velocidad, sin cookies ni intermediarios)
     private static final String SUPABASE_REST_URL = "https://bnwgpttpzepolncjnvaz.supabase.co/rest/v1/waiter_orders";
     private static final String SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJud2dwdHRwemVwb2xuY2pudmF6Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4NTEwMzAyMSwiZXhwIjoyMTAwNjc5MDIxfQ.n4WA0RD_GJE6T9uFejS54WMVT_3PHRmvMw80qIyAW10";
 
     private ScheduledExecutorService executorService;
     private final Map<String, String> knownOrderStatuses = new HashMap<>();
+    private final Map<String, String> knownPaymentStatuses = new HashMap<>();
     private boolean isInitialPoll = true;
     private PowerManager.WakeLock wakeLock;
 
@@ -84,14 +85,11 @@ public class KomiNotificationService extends Service {
             } else if (ACTION_SHOW_NOTIFICATION.equals(action)) {
                 String title = intent.getStringExtra("title");
                 String message = intent.getStringExtra("message");
-                String type = intent.getStringExtra("type");
-                String tableNumber = intent.getStringExtra("tableNumber");
 
                 int notifId = (int) (System.currentTimeMillis() % 100000) + 5000;
                 showOrderNotification(notifId, title != null ? title : "Aviso de Cocina", message != null ? message : "");
             } else if (ACTION_SYNC_SESSION.equals(action)) {
-                // Al recibir nueva sesión, no reseteamos para no duplicar alertas
-                Log.i(TAG, "Sesión de staff sincronizada en segundo plano.");
+                Log.i(TAG, "Sesión de staff actualizada en segundo plano.");
             }
         }
 
@@ -105,7 +103,7 @@ public class KomiNotificationService extends Service {
         }
 
         executorService = Executors.newSingleThreadScheduledExecutor();
-        // Consultar cada 3 segundos a Supabase para respuesta instantánea (< 3s)
+        // Consultar cada 3 segundos a Supabase para respuesta en tiempo real (< 3s)
         executorService.scheduleWithFixedDelay(this::pollOrdersSafely, 1, 3, TimeUnit.SECONDS);
     }
 
@@ -118,7 +116,7 @@ public class KomiNotificationService extends Service {
             }
             pollSupabaseOrders();
         } catch (Throwable t) {
-            Log.d(TAG, "Error in poll loop: " + t.getMessage());
+            Log.d(TAG, "Error en bucle de polling: " + t.getMessage());
         } finally {
             if (wakeLock != null && wakeLock.isHeld()) {
                 try {
@@ -128,19 +126,35 @@ public class KomiNotificationService extends Service {
         }
     }
 
+    private String resolveRestaurantUuid(String rawRestId) {
+        if (rawRestId == null || rawRestId.trim().isEmpty()) {
+            return null;
+        }
+        String clean = rawRestId.trim();
+        // Si ya es un UUID válido (formato 8-4-4-4-12)
+        if (clean.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")) {
+            return clean;
+        }
+        // Identificadores conocidos de Qué Bravazo
+        if ("acc_que_bravazo".equalsIgnoreCase(clean) || "quebravazo".equalsIgnoreCase(clean) || "que-bravazo".equalsIgnoreCase(clean)) {
+            return "383d5fba-ff21-49f7-9736-0c86a383bdab";
+        }
+        return null;
+    }
+
     private void pollSupabaseOrders() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String restaurantId = prefs.getString("restaurant_id", "");
 
         HttpURLConnection conn = null;
         try {
-            // Consulta directa a la API REST de Supabase donde escriben tanto localhost:3000 como vercel
             StringBuilder queryUrl = new StringBuilder(SUPABASE_REST_URL);
-            queryUrl.append("?select=id,status,table_number,order_type,restaurant_id,waiter_name,customer_name,items,updated_at");
-            queryUrl.append("&order=updated_at.desc&limit=15");
+            queryUrl.append("?select=id,status,table_number,order_type,restaurant_id,waiter_name,customer_name,items,total,payment_status,payment_method,created_at,updated_at");
+            queryUrl.append("&order=updated_at.desc&limit=25");
 
-            if (restaurantId != null && !restaurantId.trim().isEmpty()) {
-                queryUrl.append("&restaurant_id=eq.").append(restaurantId.trim());
+            String uuid = resolveRestaurantUuid(restaurantId);
+            if (uuid != null) {
+                queryUrl.append("&restaurant_id=eq.").append(uuid);
             }
 
             URL url = new URL(queryUrl.toString());
@@ -151,7 +165,7 @@ public class KomiNotificationService extends Service {
             conn.setRequestProperty("apikey", SUPABASE_KEY);
             conn.setRequestProperty("Authorization", "Bearer " + SUPABASE_KEY);
             conn.setRequestProperty("Accept", "application/json");
-            conn.setRequestProperty("User-Agent", "KomiStaffNative/1.3 (Android)");
+            conn.setRequestProperty("User-Agent", "KomiStaffNative/1.4 (Android)");
 
             int code = conn.getResponseCode();
             if (code == 200) {
@@ -190,6 +204,17 @@ public class KomiNotificationService extends Service {
     }
 
     private void evaluateOrders(JSONArray orders) {
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String role = prefs.getString("role", "").toLowerCase().trim();
+
+        // Clasificación de rol del usuario que tiene abierta la app
+        boolean isChef = role.equals("chef") || role.contains("cocin");
+        boolean isCashier = role.equals("cashier") || role.contains("caj");
+        boolean isOwnerOrAdmin = role.equals("owner") || role.equals("admin") || role.equals("superadmin") || role.contains("dueñ") || role.contains("duen") || role.contains("administrador");
+        boolean isWaiter = role.equals("staff") || role.equals("waiter") || role.contains("meser") || role.contains("moz");
+        // Si el rol aún no está definido o es genérico, alertamos tanto nuevos pedidos como platos listos
+        boolean isGeneric = !isChef && !isCashier && !isOwnerOrAdmin && !isWaiter;
+
         long now = System.currentTimeMillis();
 
         for (int i = 0; i < orders.length(); i++) {
@@ -200,87 +225,215 @@ public class KomiNotificationService extends Service {
             if (orderId.isEmpty()) continue;
 
             String status = o.optString("status");
+            String paymentStatus = o.optString("payment_status", "pending");
             String prevStatus = knownOrderStatuses.get(orderId);
+            String prevPaymentStatus = knownPaymentStatuses.get(orderId);
 
-            // Actualizar mapa
+            // Actualizar registros conocidos
             knownOrderStatuses.put(orderId, status);
+            knownPaymentStatuses.put(orderId, paymentStatus);
 
+            // Durante la primera consulta tras iniciar el servicio, solo registramos estados actuales
+            // para evitar disparar alertas de pedidos antiguos del restaurante
             if (isInitialPoll) {
-                continue; // En el primer arranque guardamos los estados sin generar ruido
+                continue;
             }
 
-            // 1. CONDICIÓN PRINCIPAL: La orden pasó de cocina/preparación a "served" (¡Listo para servir!)
-            boolean transitionedToServed = "served".equalsIgnoreCase(status) && !"served".equalsIgnoreCase(prevStatus);
+            // Datos comunes de la orden
+            String orderType = o.optString("order_type", "mesa");
+            String tableNumber = o.optString("table_number", "").trim();
+            String waiterName = o.optString("waiter_name", "").trim();
+            String customerName = o.optString("customer_name", "").trim();
+            String paymentMethod = o.optString("payment_method", "").trim();
+            double total = o.optDouble("total", 0.0);
+            String totalStr = total > 0 ? String.format(Locale.US, "%.2f", total) : "";
 
-            // 2. CONDICIÓN RÁPIDA: Si no la habíamos visto antes pero se marcó como "served" en los últimos 60 segundos
+            boolean isTakeaway = "llevar".equalsIgnoreCase(orderType) || "delivery".equalsIgnoreCase(orderType);
+            String tableLabel = !tableNumber.isEmpty() ? ("Mesa " + tableNumber) : "Mesa 1";
+            String forName = !customerName.isEmpty() ? customerName : "Cliente";
+
+            // Resumen de platos (ej: 2x Lomo Saltado, 1x Ceviche)
+            StringBuilder dishesSummary = new StringBuilder();
+            JSONArray itemsArray = o.optJSONArray("items");
+            if (itemsArray != null && itemsArray.length() > 0) {
+                for (int j = 0; j < Math.min(itemsArray.length(), 4); j++) {
+                    JSONObject item = itemsArray.optJSONObject(j);
+                    if (item != null) {
+                        int qty = item.optInt("quantity", item.optInt("qty", 1));
+                        String name = item.optString("name", item.optString("title", "")).trim();
+                        if (!name.isEmpty()) {
+                            if (dishesSummary.length() > 0) dishesSummary.append(", ");
+                            dishesSummary.append(qty).append("x ").append(name);
+                        }
+                    }
+                }
+                if (itemsArray.length() > 4) {
+                    dishesSummary.append(" (+").append(itemsArray.length() - 4).append(" más)");
+                }
+            }
+
+            long createdTime = parseIsoDate(o.optString("created_at"));
+            long updatedTime = parseIsoDate(o.optString("updated_at"));
+
+            // -------------------------------------------------------------
+            // CONDICIÓN 1: NUEVO PEDIDO / COMANDA ENTRA A COCINA
+            // -------------------------------------------------------------
+            boolean isStatusNew = "pending".equalsIgnoreCase(status) || "confirmed".equalsIgnoreCase(status) || "preparing".equalsIgnoreCase(status);
+            boolean isNewOrder = false;
+            if (prevStatus == null && isStatusNew) {
+                // Verificar que haya sido creado recientemente (en los últimos 5 minutos)
+                if (createdTime == 0 || (now - createdTime) < 300000) {
+                    isNewOrder = true;
+                }
+            }
+
+            if (isNewOrder) {
+                int notifId = Math.abs(orderId.hashCode()) + 1000;
+
+                if (isChef) {
+                    // Notificación para COCINERO: ¡Nueva comanda pendiente de preparar!
+                    String title = isTakeaway ? "🔥 ¡Nueva Comanda! Para Llevar" : ("🔥 ¡Nueva Comanda! " + tableLabel);
+                    StringBuilder body = new StringBuilder();
+                    if (isTakeaway) {
+                        body.append("Pedido para: ").append(forName);
+                    } else {
+                        body.append(tableLabel);
+                        if (!customerName.isEmpty()) body.append(" (Cliente: ").append(customerName).append(")");
+                    }
+                    if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
+                    if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
+                    body.append("\n¡Nueva orden pendiente en cocina!");
+                    showOrderNotification(notifId, title, body.toString());
+
+                } else if (isCashier) {
+                    // Notificación para CAJERO: ¡Nuevo pedido registrado!
+                    String title = isTakeaway ? "💵 ¡Nuevo Pedido! Para Llevar" : ("💵 ¡Nuevo Pedido! " + tableLabel);
+                    StringBuilder body = new StringBuilder();
+                    if (isTakeaway) {
+                        body.append("Pedido para: ").append(forName);
+                    } else {
+                        body.append(tableLabel);
+                    }
+                    if (!totalStr.isEmpty()) body.append(" • Total: S/ ").append(totalStr);
+                    if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
+                    if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
+                    showOrderNotification(notifId, title, body.toString());
+
+                } else if (isOwnerOrAdmin) {
+                    // Notificación para DUEÑO / ADMIN: Supervisión general
+                    String title = isTakeaway 
+                        ? ("🔔 ¡Nuevo Pedido! Para Llevar" + (!totalStr.isEmpty() ? (" • S/ " + totalStr) : ""))
+                        : ("🔔 ¡Nuevo Pedido! " + tableLabel + (!totalStr.isEmpty() ? (" • S/ " + totalStr) : ""));
+                    StringBuilder body = new StringBuilder();
+                    if (isTakeaway) {
+                        body.append("Pedido para: ").append(forName);
+                    } else {
+                        body.append(tableLabel);
+                        if (!customerName.isEmpty()) body.append(" (Cliente: ").append(customerName).append(")");
+                    }
+                    if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
+                    if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
+                    showOrderNotification(notifId, title, body.toString());
+
+                } else if (isGeneric) {
+                    // Notificación para rol no definido: asegurar que nadie pierda una comanda
+                    String title = isTakeaway ? "🔔 ¡Nuevo Pedido! Para Llevar" : ("🔔 ¡Nuevo Pedido! " + tableLabel);
+                    StringBuilder body = new StringBuilder();
+                    body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
+                    if (!totalStr.isEmpty()) body.append(" • Total: S/ ").append(totalStr);
+                    if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
+                    if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
+                    showOrderNotification(notifId, title, body.toString());
+                }
+            }
+
+            // -------------------------------------------------------------
+            // CONDICIÓN 2: COMANDA LISTA / PLATOS TERMINADOS ("served")
+            // -------------------------------------------------------------
+            boolean transitionedToServed = "served".equalsIgnoreCase(status) && !"served".equalsIgnoreCase(prevStatus);
             boolean recentlyMarkedServed = false;
             if ("served".equalsIgnoreCase(status) && prevStatus == null) {
-                long updatedTime = parseIsoDate(o.optString("updated_at"));
                 if (updatedTime > 0 && (now - updatedTime) < 60000) {
                     recentlyMarkedServed = true;
                 }
             }
+            boolean isServed = transitionedToServed || recentlyMarkedServed;
 
-            if (transitionedToServed || recentlyMarkedServed) {
-                String orderType = o.optString("order_type", "mesa");
-                String tableNumber = o.optString("table_number", "").trim();
-                String waiterName = o.optString("waiter_name", "").trim();
-                String customerName = o.optString("customer_name", "").trim();
+            if (isServed) {
+                int notifId = Math.abs(orderId.hashCode()) + 2000;
 
-                // Construir resumen de platos preparados (ej: 2x Salchibroster, 1x Broaster)
-                StringBuilder dishesSummary = new StringBuilder();
-                JSONArray itemsArray = o.optJSONArray("items");
-                if (itemsArray != null && itemsArray.length() > 0) {
-                    for (int j = 0; j < Math.min(itemsArray.length(), 3); j++) {
-                        JSONObject item = itemsArray.optJSONObject(j);
-                        if (item != null) {
-                            int qty = item.optInt("quantity", item.optInt("qty", 1));
-                            String name = item.optString("name", item.optString("title", "")).trim();
-                            if (!name.isEmpty()) {
-                                if (dishesSummary.length() > 0) dishesSummary.append(", ");
-                                dishesSummary.append(qty).append("x ").append(name);
-                            }
-                        }
+                if (isWaiter || isGeneric) {
+                    // Notificación para MESERO: ¡Platos listos para recoger y servir!
+                    String title;
+                    StringBuilder body = new StringBuilder();
+
+                    if (isTakeaway) {
+                        title = "🥡 ¡Pedido Listo! Para Llevar";
+                        body.append("Pedido para: ").append(forName);
+                        if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
+                        if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
+                        body.append("\n¡Listo para empaquetar y entregar!");
+                    } else {
+                        title = "🍽️ ¡Plato Listo! " + tableLabel;
+                        body.append(tableLabel);
+                        if (!customerName.isEmpty()) body.append(" (Cliente: ").append(customerName).append(")");
+                        if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
+                        if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
+                        body.append("\n¡Listo para recoger y servir!");
                     }
-                    if (itemsArray.length() > 3) {
-                        dishesSummary.append(" (+").append(itemsArray.length() - 3).append(" más)");
-                    }
+                    showOrderNotification(notifId, title, body.toString());
+
+                } else if (isCashier) {
+                    // Notificación para CAJERO: Comanda despachada por cocina
+                    String title = isTakeaway ? "🥡 Comanda Lista: Para Llevar" : ("🍽️ Comanda Lista: " + tableLabel);
+                    StringBuilder body = new StringBuilder();
+                    body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
+                    if (!totalStr.isEmpty()) body.append(" • Total: S/ ").append(totalStr);
+                    if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
+                    if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
+                    body.append("\nPlatos listos en despacho.");
+                    showOrderNotification(notifId, title, body.toString());
+
+                } else if (isOwnerOrAdmin) {
+                    // Notificación para DUEÑO / ADMIN: Estado de cocina
+                    String title = isTakeaway ? "🍽️ Comanda Despachada: Para Llevar" : ("🍽️ Comanda Despachada: " + tableLabel);
+                    StringBuilder body = new StringBuilder();
+                    body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
+                    if (!totalStr.isEmpty()) body.append(" • S/ ").append(totalStr);
+                    if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
+                    if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
+                    showOrderNotification(notifId, title, body.toString());
                 }
+            }
 
-                boolean isTakeaway = "llevar".equalsIgnoreCase(orderType) || "delivery".equalsIgnoreCase(orderType);
-                String title;
+            // -------------------------------------------------------------
+            // CONDICIÓN 3: COBRO REGISTRADO ("paid")
+            // -------------------------------------------------------------
+            boolean transitionedToPaid = "paid".equalsIgnoreCase(paymentStatus) && !"paid".equalsIgnoreCase(prevPaymentStatus);
+            if (transitionedToPaid && prevPaymentStatus != null) {
+                // Alerta de pago para Cajero, Dueño/Admin y Mesero
+                if (isCashier || isOwnerOrAdmin || isWaiter) {
+                    int notifId = Math.abs(orderId.hashCode()) + 3000;
+                    String title = isTakeaway ? "💰 ¡Cobro Registrado! Para Llevar" : ("💰 ¡Cobro Registrado! " + tableLabel);
+                    StringBuilder body = new StringBuilder();
+                    body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
+                    if (!totalStr.isEmpty()) body.append(" • S/ ").append(totalStr);
+                    if (!paymentMethod.isEmpty()) body.append(" (").append(paymentMethod.toUpperCase()).append(")");
+                    if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
+                    showOrderNotification(notifId, title, body.toString());
+                }
+            }
+
+            // -------------------------------------------------------------
+            // CONDICIÓN 4: COMANDA ANULADA O CANCELADA
+            // -------------------------------------------------------------
+            boolean transitionedToCancelled = "cancelled".equalsIgnoreCase(status) && !"cancelled".equalsIgnoreCase(prevStatus) && prevStatus != null;
+            if (transitionedToCancelled && isChef) {
+                int notifId = Math.abs(orderId.hashCode()) + 4000;
+                String title = isTakeaway ? "⚠️ Comanda Anulada: Para Llevar" : ("⚠️ Comanda Anulada: " + tableLabel);
                 StringBuilder body = new StringBuilder();
-
-                if (isTakeaway) {
-                    // Personalización para llevar: "pedido para: [nombre]"
-                    String forName = !customerName.isEmpty() ? customerName : "Cliente";
-                    title = "🥡 ¡Pedido Listo! Para Llevar";
-                    body.append("Pedido para: ").append(forName);
-                    if (!waiterName.isEmpty()) {
-                        body.append(" • Mozo: ").append(waiterName);
-                    }
-                    if (dishesSummary.length() > 0) {
-                        body.append("\n").append(dishesSummary);
-                    }
-                    body.append("\n¡Listo para empaquetar y entregar!");
-                } else {
-                    // Personalización para mesa: "Mesa [número de mesa]"
-                    String tableStr = "Mesa " + (!tableNumber.isEmpty() ? tableNumber : "1");
-                    title = "🍽️ ¡Plato Listo! " + tableStr;
-                    body.append(tableStr);
-                    if (!customerName.isEmpty()) {
-                        body.append(" (Cliente: ").append(customerName).append(")");
-                    }
-                    if (!waiterName.isEmpty()) {
-                        body.append(" • Mozo: ").append(waiterName);
-                    }
-                    if (dishesSummary.length() > 0) {
-                        body.append("\n").append(dishesSummary);
-                    }
-                    body.append("\n¡Listo para recoger y servir!");
-                }
-
-                int notifId = Math.abs(orderId.hashCode()) + 1000;
+                body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
+                body.append("\nCocina: No preparar esta orden.");
                 showOrderNotification(notifId, title, body.toString());
             }
         }
@@ -310,7 +463,7 @@ public class KomiNotificationService extends Service {
 
         Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
 
-        // Estilo emergente (Heads-Up Banner) como WhatsApp con CATEGORY_MESSAGE y PRIORITY_MAX
+        // Estilo emergente Heads-Up (alerta emergente superior estilo WhatsApp)
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ORDERS_ID)
             .setContentTitle(title)
             .setContentText(body)
@@ -328,7 +481,7 @@ public class KomiNotificationService extends Service {
 
         manager.notify(notificationId, builder.build());
 
-        // Forzar vibración en el hardware físico para alertar al mozo con total certeza
+        // Forzar vibración en el hardware físico para alertar al personal
         try {
             Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrator != null && vibrator.hasVibrator()) {
@@ -344,6 +497,31 @@ public class KomiNotificationService extends Service {
     private void startForegroundWithStatusNotification() {
         createNotificationChannels();
 
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String role = prefs.getString("role", "").toLowerCase().trim();
+        String waiterName = prefs.getString("waiter_name", "").trim();
+
+        String roleDisplay = "Staff";
+        String actionSub = "Monitoreando pedidos en tiempo real";
+        if (role.equals("chef") || role.contains("cocin")) {
+            roleDisplay = "Cocina";
+            actionSub = "Monitoreando nuevas comandas en tiempo real";
+        } else if (role.equals("cashier") || role.contains("caj")) {
+            roleDisplay = "Caja";
+            actionSub = "Monitoreando pedidos y cobros en tiempo real";
+        } else if (role.equals("owner") || role.contains("dueñ") || role.contains("duen")) {
+            roleDisplay = "Dueño";
+            actionSub = "Monitoreando actividad de restaurante en tiempo real";
+        } else if (role.equals("admin") || role.equals("superadmin") || role.contains("administrador")) {
+            roleDisplay = "Administrador";
+            actionSub = "Monitoreando actividad de restaurante en tiempo real";
+        } else if (role.equals("staff") || role.equals("waiter") || role.contains("meser") || role.contains("moz")) {
+            roleDisplay = "Mozo";
+            actionSub = "Monitoreando platos listos de cocina en tiempo real";
+        }
+
+        String title = "Komi Staff • " + roleDisplay + (!waiterName.isEmpty() ? (" (" + waiterName + ")") : "");
+
         Intent openAppIntent = new Intent(this, MainActivity.class);
         openAppIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pendingIntent = PendingIntent.getActivity(
@@ -354,8 +532,8 @@ public class KomiNotificationService extends Service {
         );
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_SERVICE_ID)
-            .setContentTitle("Komi Staff • Activo")
-            .setContentText("Monitoreando pedidos de cocina en tiempo real")
+            .setContentTitle(title)
+            .setContentText(actionSub)
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .setContentIntent(pendingIntent)
@@ -390,7 +568,7 @@ public class KomiNotificationService extends Service {
                 "Servicio de Segundo Plano",
                 NotificationManager.IMPORTANCE_LOW
             );
-            serviceChannel.setDescription("Mantiene activa la conexión para recibir pedidos de cocina");
+            serviceChannel.setDescription("Mantiene activa la conexión en segundo plano");
             serviceChannel.setShowBadge(false);
             serviceChannel.enableVibration(false);
             serviceChannel.setSound(null, null);
@@ -399,10 +577,10 @@ public class KomiNotificationService extends Service {
             // Canal 2: Alertas de Cocina y Pedidos (Alta Prioridad estilo WhatsApp)
             NotificationChannel ordersChannel = new NotificationChannel(
                 CHANNEL_ORDERS_ID,
-                "Alertas de Cocina (Platos Listos)",
+                "Alertas de Pedidos y Cocina",
                 NotificationManager.IMPORTANCE_HIGH
             );
-            ordersChannel.setDescription("Alertas emergentes inmediatas cuando cocina termina un plato");
+            ordersChannel.setDescription("Alertas emergentes inmediatas de nuevos pedidos, platos listos y cobros");
             ordersChannel.setShowBadge(true);
             ordersChannel.enableLights(true);
             ordersChannel.enableVibration(true);

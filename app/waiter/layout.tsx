@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { useAuthStore } from "@/lib/stores/auth";
+import { useAuthStore, syncKomiNativeSession } from "@/lib/stores/auth";
 import {
   ShoppingBag,
   ClipboardList,
@@ -35,6 +35,13 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
   const pathname = usePathname();
   const { user, isLoggedIn, isHydrated, logout, setUser } = useAuthStore();
   const { status: subStatus, isBlocked, refetch: refetchSub } = useSubscriptionStatus();
+
+  // Sincronizar sesión con servicio nativo de Android para alertas de pedidos
+  useEffect(() => {
+    if (user) {
+      syncKomiNativeSession(user);
+    }
+  }, [user]);
 
   // Sincronizar permisos en tiempo real si el administrador o dueño los modificó
   useEffect(() => {

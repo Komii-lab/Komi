@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { useAuthStore } from "@/lib/stores/auth";
+import { useAuthStore, syncKomiNativeSession } from "@/lib/stores/auth";
 import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 import { useOpsNotificationStore } from "@/lib/stores/ops-notifications";
 import { subscribeToRestaurantOps, broadcastRestaurantEvent } from "@/lib/realtime/restaurant-realtime";
@@ -73,6 +73,12 @@ function getMinutesElapsed(dateStr: string): number {
 export default function KDSSection() {
   const { user } = useAuthStore();
   const { notify, soundEnabled, setSoundEnabled } = useOpsNotificationStore();
+
+  useEffect(() => {
+    if (user) {
+      syncKomiNativeSession(user);
+    }
+  }, [user]);
 
   const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
   const tenantHeaders = useMemo(() => {

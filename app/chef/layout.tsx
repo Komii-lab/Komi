@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { useAuthStore } from "@/lib/stores/auth";
+import { useAuthStore, syncKomiNativeSession } from "@/lib/stores/auth";
 import {
   CookingPot,
   ClipboardCheck,
@@ -28,6 +28,13 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
   const pathname = usePathname();
   const { user, isLoggedIn, logout, isHydrated } = useAuthStore();
   const { status: subStatus, isBlocked, refetch: refetchSub } = useSubscriptionStatus();
+
+  // Sincronizar sesión con el servicio nativo de Android para alertas de cocina
+  useEffect(() => {
+    if (user) {
+      syncKomiNativeSession(user);
+    }
+  }, [user]);
 
   // Estado de colapso de la barra lateral (Mini-rail vs Expandido)
   const [isCollapsed, setIsCollapsed] = useState(false);

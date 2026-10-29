@@ -4,7 +4,7 @@ import { useEffect, useState, useRef, Suspense } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { useAuthStore } from "@/lib/stores/auth";
+import { useAuthStore, syncKomiNativeSession } from "@/lib/stores/auth";
 import {
   LayoutDashboard,
   UtensilsCrossed,
@@ -47,6 +47,13 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   
   const [verifying, setVerifying] = useState(true);
   const [authorized, setAuthorized] = useState(false);
+
+  // Sincronizar sesión con el servicio nativo de Android para alertas de administrador/dueño
+  useEffect(() => {
+    if (user) {
+      syncKomiNativeSession(user);
+    }
+  }, [user]);
 
   
   // Estado de colapso de la barra lateral (Mini-rail vs Expandido)

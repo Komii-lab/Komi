@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { useAuthStore } from "@/lib/stores/auth";
+import { useAuthStore, syncKomiNativeSession } from "@/lib/stores/auth";
 import {
   ShoppingBag,
   Receipt,
@@ -33,6 +33,13 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
   const searchParams = useSearchParams();
   const { user, isLoggedIn, isHydrated, logout } = useAuthStore();
   const { status: subStatus, isBlocked, refetch: refetchSub } = useSubscriptionStatus();
+
+  // Sincronizar sesión con el servicio nativo de Android para alertas de caja
+  useEffect(() => {
+    if (user) {
+      syncKomiNativeSession(user);
+    }
+  }, [user]);
 
   // Estado de colapso de la barra lateral (Mini-rail vs Expandido)
   const [isCollapsed, setIsCollapsed] = useState(false);
