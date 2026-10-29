@@ -787,9 +787,12 @@ class SuperAdminService {
   private async saveSetting<T>(key: string, value: T): Promise<void> {
     try {
       const supabase = createAdminClient();
-      await supabase
+      const { error } = await supabase
         .from('site_settings')
         .upsert({ key, value }, { onConflict: 'key' });
+      if (error) {
+        console.error(`[SuperAdmin] Error saving setting ${key}:`, error.message);
+      }
       memoryCache.invalidate(`setting:${key}`);
       memoryCache.invalidate('superadmin:*');
     } catch (err) {
@@ -965,10 +968,14 @@ class SuperAdminService {
     return memoryCache.getOrSet(
       'superadmin:accounts_light',
       async () => {
-        const restaurants = await this.getRestaurantsLight();
+        const [restaurants, plans] = await Promise.all([
+          this.getRestaurantsLight(),
+          this.getPlans(),
+        ]);
         return restaurants.map(r => {
-          const planName = r.plan === 'enterprise' ? 'Enterprise Cadena' : r.plan === 'starter' ? 'Emprendedor' : r.plan === 'free' ? 'Gratuito' : 'Pro Restobar';
-          const planId = `plan_${r.plan || 'pro'}`;
+          const matchedPlan = plans.find(p => p.id === `plan_${r.plan}` || p.slug === r.plan || p.id === r.plan);
+          const planName = matchedPlan ? matchedPlan.name : (r.plan === 'enterprise' ? 'Enterprise Cadena' : r.plan === 'starter' ? 'Emprendedor' : r.plan === 'free' ? 'Gratuito' : 'Pro Restobar');
+          const planId = matchedPlan ? matchedPlan.id : `plan_${r.plan || 'pro'}`;
           return {
             id: r.id,
             name: r.name || 'Restaurante',
@@ -994,7 +1001,7 @@ class SuperAdminService {
           };
         });
       },
-      300 // 5 minutos de cache
+      60 // 60 segundos de cache
     );
   }
 
@@ -1042,7 +1049,10 @@ class SuperAdminService {
           'komi_saas_account_modules',
           {}
         );
-        const restaurantSettings = await this.getSetting<any>('restaurant_settings', {});
+        const [restaurantSettings, plans] = await Promise.all([
+          this.getSetting<any>('restaurant_settings', {}),
+          this.getPlans(),
+        ]);
 
         const accounts: SaaSAccount[] = restaurants.map(r => {
           const isQueBravazo = r.slug === 'quebravazo';
@@ -1082,8 +1092,9 @@ class SuperAdminService {
           });
           const productsCount = restProducts.length;
 
-          const planName = r.plan === 'enterprise' ? 'Enterprise Cadena' : r.plan === 'starter' ? 'Emprendedor' : r.plan === 'free' ? 'Gratuito' : 'Pro Restobar';
-          const planId = `plan_${r.plan || 'pro'}`;
+          const matchedPlan = plans.find(p => p.id === `plan_${r.plan}` || p.slug === r.plan || p.id === r.plan);
+          const planName = matchedPlan ? matchedPlan.name : (r.plan === 'enterprise' ? 'Enterprise Cadena' : r.plan === 'starter' ? 'Emprendedor' : r.plan === 'free' ? 'Gratuito' : 'Pro Restobar');
+          const planId = matchedPlan ? matchedPlan.id : `plan_${r.plan || 'pro'}`;
 
           return {
             id: r.id,
@@ -1233,6 +1244,25 @@ class SuperAdminService {
   async updateAccount(accountId: string, data: Partial<SaaSAccount>): Promise<SaaSAccount | null> {
     const supabase = createAdminClient();
 
+    // 1. Resolver restaurante existente de forma segura (por UUID o por slug)
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId);
+    let targetRestId = accountId;
+    let effectiveSlug = (data.slug || '').trim().toLowerCase();
+    let currentRestName = data.name || '';
+
+    let restLookup = supabase.from('restaurants').select('id, name, slug, plan, status');
+    if (isUuid) {
+      restLookup = restLookup.eq('id', accountId);
+    } else {
+      restLookup = restLookup.eq('slug', accountId.toLowerCase().trim());
+    }
+    const { data: foundRest } = await restLookup.maybeSingle();
+    if (foundRest) {
+      targetRestId = foundRest.id;
+      if (!effectiveSlug) effectiveSlug = foundRest.slug;
+      if (!currentRestName) currentRestName = foundRest.name;
+    }
+
     const updateFields: any = { updated_at: new Date().toISOString() };
     if (data.name) updateFields.name = data.name;
     if (data.slug) updateFields.slug = data.slug.toLowerCase().trim();
@@ -1243,33 +1273,55 @@ class SuperAdminService {
       updateFields.plan = data.planId.replace('plan_', '');
     }
 
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId);
-    let updateQuery = supabase.from('restaurants').update(updateFields);
-    if (isUuid) {
-      updateQuery = updateQuery.or(`id.eq.${accountId},slug.eq.${accountId}`);
-    } else {
-      updateQuery = updateQuery.or(`slug.eq.${accountId},id.eq.${accountId}`);
+    // Actualizar restaurante por su ID único sin consultas 'or' propensas a error de tipo UUID
+    const { error: updateError } = await supabase
+      .from('restaurants')
+      .update(updateFields)
+      .eq('id', targetRestId);
+
+    if (updateError) {
+      console.warn(`[SuperAdmin] Warning updating restaurant by id (${targetRestId}):`, updateError.message);
     }
 
-    const { error } = await updateQuery;
-
-    if (error) {
-      console.warn(`[SuperAdmin] Warning updating restaurant by id/slug (${accountId}):`, error.message);
-    }
-
-    // Actualizar suscripción si cambió de plan
+    // Actualizar o crear suscripción si cambió de plan
     if (data.planId) {
+      const targetPlanId = data.planId;
       const plans = await this.getPlans();
-      const plan = plans.find(p => p.id === data.planId);
+      const plan = plans.find(p => p.id === targetPlanId || p.slug === targetPlanId.replace('plan_', ''));
       if (plan) {
         const subs = await this.getSubscriptions();
-        const sub = subs.find(s => s.accountId === accountId);
+        let sub = subs.find(s => 
+          s.accountId === targetRestId || 
+          s.accountId === effectiveSlug || 
+          s.accountId === accountId
+        );
         if (sub) {
+          sub.accountId = targetRestId; // Normalizar a UUID
+          sub.accountName = data.name || currentRestName || sub.accountName;
           sub.planId = plan.id;
           sub.planName = plan.name;
           sub.price = plan.priceMonthly;
-          await this.saveSetting('komi_saas_subscriptions', subs);
+          if (data.status === 'active' || data.status === 'trial') {
+            sub.status = data.status;
+          }
+        } else {
+          // Si no existía suscripción, crearla para que la cuenta quede debidamente respaldada
+          sub = {
+            id: `sub_${Date.now().toString(36)}`,
+            accountId: targetRestId,
+            accountName: data.name || currentRestName || 'Restaurante',
+            planId: plan.id,
+            planName: plan.name,
+            billingCycle: 'monthly',
+            price: plan.priceMonthly,
+            status: data.status === 'suspended' ? 'paused' : 'active',
+            startDate: new Date().toISOString(),
+            nextBillingDate: new Date(Date.now() + 30 * 86400000).toISOString(),
+            autoRenew: true,
+          };
+          subs.unshift(sub);
         }
+        await this.saveSetting('komi_saas_subscriptions', subs);
       }
     }
 
@@ -1402,8 +1454,13 @@ class SuperAdminService {
     memoryCache.invalidate('superadmin:*');
     memoryCache.invalidate('settings:*');
     memoryCache.invalidate('modules:*');
+    memoryCache.invalidate('subscription_guard:*');
+    memoryCache.invalidate('tenant:*');
+    if (targetRestId) memoryCache.invalidate(`tenant:id:${targetRestId}`);
+    if (effectiveSlug) memoryCache.invalidate(`tenant:slug:${effectiveSlug}`);
+    if (accountId) memoryCache.invalidate(`tenant:id:${accountId}`);
     const accounts = await this.getAccounts();
-    return accounts.find(a => a.id === accountId) || null;
+    return accounts.find(a => a.id === targetRestId || a.id === accountId) || null;
   }
 
   async deleteAccount(accountId: string): Promise<boolean> {
@@ -1871,7 +1928,12 @@ class SuperAdminService {
           }
         }
         // Solo suscripciones de cuentas que realmente existen (evita subs fantasma de demos eliminados).
-        const validIds = new Set(restaurants.map(r => r.id));
+        const validIds = new Set([
+          ...restaurants.map(r => r.id),
+          ...restaurants.map(r => r.slug),
+          'quebravazo',
+          'acc_que_bravazo'
+        ]);
         const activeSubs = merged.filter(s => validIds.has(s.accountId));
 
         // Sincronización automática de estado vencido según nextBillingDate
@@ -1907,16 +1969,30 @@ class SuperAdminService {
 
   async assignSubscription(accountId: string, planId: string, billingCycle: 'monthly' | 'annual'): Promise<SaaSSubscription | null> {
     const restaurants = await this.getRestaurantsLight();
-    const acc = restaurants.find(a => a.id === accountId);
+    const cleanAccountId = (accountId || '').toLowerCase().trim();
+    const acc = restaurants.find(a => 
+      a.id === accountId || 
+      a.slug?.toLowerCase() === cleanAccountId ||
+      a.slug?.toLowerCase() === cleanAccountId.replace(/^acc_/, '').replace(/_/g, '-')
+    );
     const plans = await this.getPlans();
-    const plan = plans.find(p => p.id === planId);
-    if (!acc || !plan) return null;
+    const plan = plans.find(p => p.id === planId || p.slug === planId.replace('plan_', ''));
+    if (!acc || !plan) {
+      console.warn(`[SuperAdmin] assignSubscription: restaurant or plan not found (acc: ${Boolean(acc)}, plan: ${Boolean(plan)})`);
+      return null;
+    }
 
     const price = billingCycle === 'annual' ? plan.priceAnnual : plan.priceMonthly;
     const subs = await this.getSubscriptions();
 
-    let sub = subs.find(s => s.accountId === accountId);
+    let sub = subs.find(s => 
+      s.accountId === acc.id || 
+      s.accountId === acc.slug || 
+      s.accountId === accountId
+    );
     if (sub) {
+      sub.accountId = acc.id; // Siempre normalizado al UUID del restaurante
+      sub.accountName = acc.name;
       sub.planId = plan.id;
       sub.planName = plan.name;
       sub.billingCycle = billingCycle;
@@ -1941,9 +2017,12 @@ class SuperAdminService {
     }
 
     await this.saveSetting('komi_saas_subscriptions', subs);
-    await this.updateAccount(accountId, { planId: plan.id, status: 'active' });
+    await this.updateAccount(acc.id, { planId: plan.id, status: 'active' });
     memoryCache.invalidate('superadmin:*');
     memoryCache.invalidate('subscription_guard:*');
+    memoryCache.invalidate('tenant:*');
+    if (acc.id) memoryCache.invalidate(`tenant:id:${acc.id}`);
+    if (acc.slug) memoryCache.invalidate(`tenant:slug:${acc.slug}`);
     return sub;
   }
 
@@ -2033,6 +2112,10 @@ class SuperAdminService {
     memoryCache.invalidate('superadmin:subscriptions');
     memoryCache.invalidate('setting:komi_saas_subscriptions');
     memoryCache.invalidate('subscription_guard:*');
+    memoryCache.invalidate('tenant:*');
+    if (sub.accountId) {
+      memoryCache.invalidate(`tenant:id:${sub.accountId}`);
+    }
     return sub;
   }
 
