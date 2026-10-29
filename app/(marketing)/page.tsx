@@ -22,11 +22,15 @@ export default function SaasLandingPage() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    // Si la aplicación se abre desde el acceso directo instalado / PWA / Standalone
+    // Si la aplicación se abre desde el acceso directo instalado / PWA / Standalone / Capacitor Nativo
+    const isCapacitor = Boolean(
+      (window as any).Capacitor?.isNativePlatform?.() || (window as any).Capacitor
+    );
     const isStandalone =
       window.matchMedia("(display-mode: standalone)").matches ||
       (window.navigator as any).standalone === true ||
-      document.referrer.includes("android-app://");
+      document.referrer.includes("android-app://") ||
+      isCapacitor;
 
     if (isStandalone) {
       if (isLoggedIn && user?.role) {

@@ -1,0 +1,23 @@
+{
+	"appId": "app.komi.staff",
+	"appName": "Komi",
+	"webDir": "public",
+	"server": {
+		"url": "https://komi-com.vercel.app",
+		"cleartext": true,
+		"androidScheme": "https",
+		"allowNavigation": [
+			"komi-com.vercel.app",
+			"*.vercel.app"
+		]
+	},
+	"plugins": {
+		"PushNotifications": {
+			"presentationOptions": [
+				"badge",
+				"sound",
+				"alert"
+			]
+		}
+	}
+}

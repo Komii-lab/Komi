@@ -1,10 +1,10 @@
 {
     "logs": [
         {
-            "outputFile": "com.quebravazo.staff.app-mergeDebugResources-18:/values-ldltr-v21/values-ldltr-v21.xml",
+            "outputFile": "com.quebravazo.staff.app-mergeDebugResources-27:/values-ldltr-v21/values-ldltr-v21.xml",
             "map": [
                 {
-                    "source": "/home/mp/.gradle/caches/transforms-3/68b2f9db80fd5fbadc0f11fe19280caa/transformed/appcompat-1.6.1/res/values-ldltr-v21/values-ldltr-v21.xml",
+                    "source": "/home/mp/.gradle/caches/transforms-3/a87fd0cac2a7ce746b928ae9bcb1c322/transformed/appcompat-1.7.0/res/values-ldltr-v21/values-ldltr-v21.xml",
                     "from": {
                         "startLines": "2",
                         "startColumns": "4",

@@ -38,9 +38,9 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       data: {
-        packageName: "com.quebravazo.staff",
-        version: "1.0",
-        versionCode: 1,
+        packageName: "app.komi.staff",
+        version: "1.1",
+        versionCode: 2,
         targetSdk: 34,
         minSdk: 24,
         apks: {

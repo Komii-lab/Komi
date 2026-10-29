@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
@@ -28,7 +28,23 @@ export default function LoginPage() {
   const [error, setError] = useState("");
 
   const router = useRouter();
-  const { login } = useAuthStore();
+  const { login, user, isLoggedIn, isHydrated } = useAuthStore();
+
+  useEffect(() => {
+    if (isHydrated && isLoggedIn && user?.role) {
+      if (user.role === "superadmin" || user.isSuperAdmin) {
+        router.replace("/super-admin");
+      } else if (user.role === "staff") {
+        router.replace("/waiter");
+      } else if (user.role === "chef") {
+        router.replace("/chef");
+      } else if (user.role === "cashier") {
+        router.replace("/cashier");
+      } else {
+        router.replace("/admin");
+      }
+    }
+  }, [isHydrated, isLoggedIn, user, router]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

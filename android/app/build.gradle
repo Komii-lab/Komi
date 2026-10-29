@@ -1,11 +1,11 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace 'com.quebravazo.staff'
+    namespace 'app.komi.staff'
     compileSdk 34
 
     defaultConfig {
-        applicationId 'com.quebravazo.staff'
+        applicationId 'app.komi.staff'
         minSdk 24
         targetSdk 34
         versionCode 2
