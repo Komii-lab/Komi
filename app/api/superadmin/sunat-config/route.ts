@@ -58,17 +58,27 @@ export async function GET(req: Request) {
         serieBoleta: sunatSettings?.serieBoleta || 'B001',
         serieFactura: sunatSettings?.serieFactura || 'F001',
         serieNotaVenta: sunatSettings?.serieNotaVenta || 'NV01',
-        billingMode: sunatSettings?.billingMode || 'mock',
-        pseProvider: sunatSettings?.pseProvider || 'nubefact',
-        pseApiUrl: sunatSettings?.pseApiUrl || '',
-        pseApiToken: sunatSettings?.pseApiToken || '',
+        serieNotaCreditoBoleta: sunatSettings?.serieNotaCreditoBoleta || 'BC01',
+        serieNotaCreditoFactura: sunatSettings?.serieNotaCreditoFactura || 'FC01',
+        billingMode: sunatSettings?.billingMode || 'mock', // 'beta' | 'produccion' | 'mock'
+        solUser: sunatSettings?.solUser || '',
+        solPassword: sunatSettings?.solPassword ? '********' : '', // Ocultar por seguridad
+        hasCertificate: Boolean(sunatSettings?.certPem && sunatSettings?.keyPem),
+        certPem: sunatSettings?.certPem || '',
+        keyPem: sunatSettings?.keyPem ? '********' : '',
         sunatAnexo: sunatSettings?.sunatAnexo || '0000',
-        sunatUbigeo: sunatSettings?.sunatUbigeo || '110301',
+        sunatUbigeo: sunatSettings?.sunatUbigeo || '150101',
+        distrito: sunatSettings?.distrito || 'Lima',
+        provincia: sunatSettings?.provincia || 'Lima',
+        departamento: sunatSettings?.departamento || 'Lima',
         sunatRegimen: sunatSettings?.sunatRegimen || 'mype',
         sunatAfectacionIgv: sunatSettings?.sunatAfectacionIgv || '10',
         ticketPaperWidth: sunatSettings?.ticketPaperWidth || '80mm',
         ticket_footer: sunatSettings?.ticket_footer || '',
         ticket_legal: sunatSettings?.ticket_legal || '',
+        pseProvider: sunatSettings?.pseProvider || 'nubefact',
+        pseApiUrl: sunatSettings?.pseApiUrl || '',
+        pseApiToken: sunatSettings?.pseApiToken ? '********' : '',
         updated_at: sunatSettings?.updated_at || null,
       },
     });
@@ -91,6 +101,36 @@ export async function PUT(req: Request) {
 
     const supabase = createAdminClient();
 
+    // Obtener configuración previa para preservar contraseñas/certificados si no fueron modificados
+    const targetKey = `restaurant_sunat_settings_${slug}`;
+    const { data: previousData } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', targetKey)
+      .maybeSingle();
+
+    const previousValue = previousData?.value || {};
+
+    const resolvedSolPassword =
+      body.solPassword && body.solPassword !== '********'
+        ? (body.solPassword || '').trim()
+        : previousValue.solPassword || '';
+
+    const resolvedKeyPem =
+      body.keyPem && body.keyPem !== '********'
+        ? (body.keyPem || '').trim()
+        : previousValue.keyPem || '';
+
+    const resolvedCertPem =
+      body.certPem !== undefined && body.certPem !== ''
+        ? (body.certPem || '').trim()
+        : previousValue.certPem || '';
+
+    const resolvedPseToken =
+      body.pseApiToken && body.pseApiToken !== '********'
+        ? (body.pseApiToken || '').trim()
+        : previousValue.pseApiToken || '';
+
     const payload = {
       electronicBillingEnabled: Boolean(body.electronicBillingEnabled),
       ruc: (body.ruc || '').trim(),
@@ -100,12 +140,26 @@ export async function PUT(req: Request) {
       serieBoleta: (body.serieBoleta || 'B001').toUpperCase().trim(),
       serieFactura: (body.serieFactura || 'F001').toUpperCase().trim(),
       serieNotaVenta: (body.serieNotaVenta || 'NV01').toUpperCase().trim(),
-      billingMode: body.billingMode === 'production' ? 'production' : 'mock',
-      pseProvider: body.pseProvider || 'nubefact',
-      pseApiUrl: (body.pseApiUrl || '').trim(),
-      pseApiToken: (body.pseApiToken || '').trim(),
+      serieNotaCreditoBoleta: (body.serieNotaCreditoBoleta || 'BC01').toUpperCase().trim(),
+      serieNotaCreditoFactura: (body.serieNotaCreditoFactura || 'FC01').toUpperCase().trim(),
+      billingMode:
+        body.billingMode === 'production' || body.billingMode === 'produccion'
+          ? 'produccion'
+          : body.billingMode === 'beta'
+          ? 'beta'
+          : 'mock',
+      solUser: (body.solUser || '').trim(),
+      solPassword: resolvedSolPassword,
+      certPem: resolvedCertPem,
+      keyPem: resolvedKeyPem,
+      pseProvider: body.pseProvider || previousValue.pseProvider || 'nubefact',
+      pseApiUrl: body.pseApiUrl !== undefined ? body.pseApiUrl : (previousValue.pseApiUrl || ''),
+      pseApiToken: resolvedPseToken,
       sunatAnexo: (body.sunatAnexo || '0000').trim(),
-      sunatUbigeo: (body.sunatUbigeo || '110301').trim(),
+      sunatUbigeo: (body.sunatUbigeo || '150101').trim(),
+      distrito: (body.distrito || 'Lima').trim(),
+      provincia: (body.provincia || 'Lima').trim(),
+      departamento: (body.departamento || 'Lima').trim(),
       sunatRegimen: body.sunatRegimen || 'mype',
       sunatAfectacionIgv: body.sunatAfectacionIgv || '10',
       ticketPaperWidth: body.ticketPaperWidth || '80mm',
@@ -116,12 +170,11 @@ export async function PUT(req: Request) {
     };
 
     // 1. Guardar en site_settings con key scoped por tenant
-    const targetKey = `restaurant_sunat_settings_${slug}`;
     await supabase
       .from('site_settings')
       .upsert({ key: targetKey, value: payload }, { onConflict: 'key' });
 
-    // Si es el restaurante principal/default o si no hay settings generales
+    // Si es el restaurante principal/default
     const { data: defaultRest } = await supabase
       .from('restaurants')
       .select('id, slug')
@@ -143,7 +196,7 @@ export async function PUT(req: Request) {
         .or(`slug.eq.${slug},id.eq.${slug}`);
     }
 
-    // 3. Sincronizar también con komi_saas_account_modules para coherencia absoluta entre módulos y sunat
+    // 3. Sincronizar también con komi_saas_account_modules
     try {
       const { data: modSetting } = await supabase
         .from('site_settings')
@@ -180,7 +233,14 @@ export async function PUT(req: Request) {
     memoryCache.invalidate('modules:*');
     memoryCache.invalidate('superadmin:*');
 
-    return NextResponse.json({ ok: true, data: payload });
+    return NextResponse.json({
+      ok: true,
+      data: {
+        ...payload,
+        solPassword: payload.solPassword ? '********' : '',
+        keyPem: payload.keyPem ? '********' : '',
+      },
+    });
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
   }

@@ -16,6 +16,10 @@ export function createAdminClient(): SupabaseClient {
     throw new Error('Supabase environment variables not configured (NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)');
   }
 
+  if (typeof globalThis.WebSocket === 'undefined') {
+    (globalThis as any).WebSocket = class ServerWebSocket {};
+  }
+
   const client = createClient(supabaseUrl, serviceRoleKey, {
     auth: {
       autoRefreshToken: false,

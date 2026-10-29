@@ -5,6 +5,21 @@ import {
   LineItemInput,
   CalculatedLineItem,
 } from '@/lib/sunat/tax-calculator';
+import { buildInvoiceXml } from '@/lib/sunat/ubl-builder';
+import { signXml } from '@/lib/sunat/xml-signer';
+import { sendBill, getStatus, DOCUMENT_STATUS, SunatSendError } from '@/lib/sunat/sunat-client';
+import { parseCdr } from '@/lib/sunat/cdr-parser';
+import { buildQrContent, formatQrEmissionDate, formatEmissionTime } from '@/lib/sunat/qr-content';
+import {
+  DOCUMENT_TYPES,
+  DocumentType,
+  InvoiceData,
+  InvoiceEmitterConfig,
+  InvoiceCustomer,
+  InvoiceLine,
+  isCdrAccepted,
+  UNIT_CODES,
+} from '@/lib/sunat/types';
 
 export type InvoiceDocType = 'BOLETA' | 'FACTURA' | 'NTV';
 
@@ -32,6 +47,7 @@ export interface IssuedInvoice {
     razonSocial: string;
     nombreComercial: string;
     direccion: string;
+    ubigeo?: string;
   };
   cliente: {
     tipoDoc: 'dni' | 'ruc' | 'ninguno';
@@ -50,12 +66,17 @@ export interface IssuedInvoice {
   amountInWords: string;
   qrString: string;
   hash: string;
-  sunatStatus: 'ACEPTADO' | 'LOCAL' | 'RECHAZADO';
+  sunatStatus: 'ACEPTADO' | 'LOCAL' | 'RECHAZADO' | 'ERROR';
   sunatDescription: string;
+  sunatResponseCode?: number;
+  sunatNotes?: string[];
+  xmlSigned?: string;
+  cdrXml?: string;
+  cdrB64?: string;
   isMock: boolean;
 }
 
-// Secuencias correlativas en memoria (fallback en desarrollo)
+// Secuencias correlativas en memoria para fallback en desarrollo offline
 const memorySequences: Record<string, number> = {
   NTV: 1,
   BOLETA: 1,
@@ -63,9 +84,9 @@ const memorySequences: Record<string, number> = {
 };
 
 /**
- * Obtiene la configuración SUNAT guardada en base de datos si existe
+ * Obtiene la configuración SUNAT guardada para el restaurante
  */
-async function getSunatSettings(tenantSlug?: string): Promise<any> {
+export async function getSunatSettings(tenantSlug?: string): Promise<any> {
   try {
     const supabase = createAdminClient();
     if (tenantSlug && tenantSlug !== 'quebravazo') {
@@ -76,22 +97,8 @@ async function getSunatSettings(tenantSlug?: string): Promise<any> {
         .maybeSingle();
 
       if (tenantData?.value) {
-        const val = { ...tenantData.value };
-        if (val.nombreComercial === 'Que Bravazo! Restobar' || val.nombreComercial === 'QUEBRAVAZO!') {
-          val.nombreComercial = '';
-        }
-        if (val.razonSocial === 'QUE BRAVAZO RESTOBAR S.A.C.' || val.razonSocial === 'QUE BRAVAZO RESTOBAR') {
-          val.razonSocial = '';
-        }
-        if (val.ruc === '20608945123' || val.ruc === '10410018531') {
-          val.ruc = '';
-        }
-        if (val.direccion === 'Urb. Los Jardines de San Andrés, Pisco, Ica' || val.direccion === 'URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5') {
-          val.direccion = '';
-        }
-        return val;
+        return tenantData.value;
       }
-      return null;
     }
 
     const { data } = await supabase
@@ -104,7 +111,7 @@ async function getSunatSettings(tenantSlug?: string): Promise<any> {
       return data.value;
     }
   } catch {
-    // Ignore fallback
+    // Fallback silencioso
   }
   return null;
 }
@@ -112,17 +119,33 @@ async function getSunatSettings(tenantSlug?: string): Promise<any> {
 /**
  * Obtiene e incrementa el número correlativo para la serie aislado por restaurante
  */
-async function getNextCorrelative(
+export async function getNextCorrelative(
   docType: InvoiceDocType,
   customSerie?: string,
   restaurantId?: string
 ): Promise<{ serie: string; number: number }> {
   const defaultSerie = docType === 'FACTURA' ? 'F001' : docType === 'BOLETA' ? 'B001' : 'NV01';
-  const serie = (customSerie && customSerie.trim().length >= 3 ? customSerie.trim().toUpperCase() : defaultSerie);
+  const serie = customSerie && customSerie.trim().length >= 3 ? customSerie.trim().toUpperCase() : defaultSerie;
 
   try {
     const supabase = createAdminClient();
-    // Intentar leer de tabla correlatives por serie y restaurant_id
+
+    // 1. Intentar invocar la RPC next_invoice_correlative (bloqueo pesimista FOR UPDATE en PostgreSQL)
+    if (restaurantId) {
+      try {
+        const { data: rpcNum, error: rpcErr } = await supabase.rpc('next_invoice_correlative', {
+          p_restaurant_id: restaurantId,
+          p_serie: serie,
+        });
+        if (!rpcErr && typeof rpcNum === 'number' && rpcNum > 0) {
+          return { serie, number: rpcNum };
+        }
+      } catch {
+        // La función RPC no ha sido creada aún en la BD del usuario, continuar con query tradicional
+      }
+    }
+
+    // 2. Query tradicional por si la RPC no existe aún
     let query = supabase
       .from('invoice_series')
       .select('current_number')
@@ -130,6 +153,8 @@ async function getNextCorrelative(
 
     if (restaurantId) {
       query = query.eq('restaurant_id', restaurantId);
+    } else {
+      query = query.is('restaurant_id', null);
     }
 
     const { data } = await query.maybeSingle();
@@ -139,15 +164,21 @@ async function getNextCorrelative(
       nextNum = data.current_number + 1;
       let updateQuery = supabase
         .from('invoice_series')
-        .update({ current_number: nextNum })
+        .update({ current_number: nextNum, updated_at: new Date().toISOString() })
         .eq('serie', serie);
 
       if (restaurantId) {
         updateQuery = updateQuery.eq('restaurant_id', restaurantId);
+      } else {
+        updateQuery = updateQuery.is('restaurant_id', null);
       }
       await updateQuery;
     } else {
-      const insertPayload: Record<string, any> = { serie, current_number: nextNum };
+      const insertPayload: Record<string, any> = {
+        serie,
+        doc_type: docType,
+        current_number: nextNum,
+      };
       if (restaurantId) {
         insertPayload.restaurant_id = restaurantId;
       }
@@ -155,8 +186,8 @@ async function getNextCorrelative(
     }
 
     return { serie, number: nextNum };
-  } catch {
-    // Fallback a contador en memoria
+  } catch (err) {
+    console.warn('[Correlative] Error al consultar correlativo en BD, usando memoria:', err);
     const memKey = `${restaurantId || 'global'}_${docType}`;
     const current = memorySequences[memKey] || memorySequences[docType] || 1;
     memorySequences[memKey] = current + 1;
@@ -165,8 +196,13 @@ async function getNextCorrelative(
 }
 
 /**
- * Emite un comprobante electrónico (Boleta, Factura) o comercial (Nota de Venta).
- * Soporta modo PSE / NubeFact y modo Simulador de pruebas.
+ * Emite un comprobante electrónico (Boleta, Factura) o comercial (Nota de Venta) en Komi.com.
+ *
+ * Utiliza el SEE del Contribuyente nativo en Node.js:
+ * 1. Genera UBL 2.1 XML
+ * 2. Firma con XMLDSig (C14N 1.0, RSA-SHA256)
+ * 3. Comprime en ZIP y envía vía SOAP WS-Security a SUNAT
+ * 4. Procesa y almacena el CDR oficial
  */
 export async function issueInvoice(
   input: IssueInvoiceInput,
@@ -174,48 +210,59 @@ export async function issueInvoice(
   restaurantId?: string
 ): Promise<IssuedInvoice> {
   const now = new Date();
-  const fechaEmision = now.toISOString().split('T')[0];
-  const horaEmision = now.toLocaleTimeString('es-PE', { hour12: false });
+  const fechaEmision = formatQrEmissionDate(now);
+  const horaEmision = formatEmissionTime(now);
 
-  // 1. Cargar configuración de base de datos o variables de entorno
+  // 1. Cargar configuración fiscal guardada
   const savedSettings = await getSunatSettings(tenantSlug);
 
-  if ((input.docType === 'BOLETA' || input.docType === 'FACTURA') && savedSettings && savedSettings.electronicBillingEnabled === false) {
-    throw new Error('La Facturación Electrónica SUNAT (Boletas/Facturas) no está habilitada para el plan o cuenta de este restaurante. Solo se permite emitir Nota de Venta (Ticket interno). Comuníquese con el Super Administrador.');
+  if (
+    (input.docType === 'BOLETA' || input.docType === 'FACTURA') &&
+    savedSettings &&
+    savedSettings.electronicBillingEnabled === false
+  ) {
+    throw new Error(
+      'La Facturación Electrónica SUNAT (Boletas/Facturas) no está habilitada para el plan o cuenta de este restaurante. Solo se permite emitir Nota de Venta (Ticket interno). Comuníquese con el Super Administrador.'
+    );
   }
 
-  const isQuebravazo = tenantSlug === 'quebravazo';
+  // 2. Resolver emisor
   let fallbackName = 'Restaurante';
   let fallbackAddress = '';
 
-  if (!isQuebravazo) {
-    if (tenantSlug) {
-      try {
-        const { getTenantBySlugFromDb } = await import('@/lib/tenant-resolver');
-        const tenantRecord = await getTenantBySlugFromDb(tenantSlug);
-        if (tenantRecord) {
-          fallbackName = tenantRecord.name || 'Restaurante';
-          fallbackAddress = tenantRecord.address || '';
-        }
-      } catch {}
+  if (tenantSlug) {
+    try {
+      const { getTenantBySlugFromDb } = await import('@/lib/tenant-resolver');
+      const tenantRecord = await getTenantBySlugFromDb(tenantSlug);
+      if (tenantRecord) {
+        fallbackName = tenantRecord.name || fallbackName;
+        fallbackAddress = tenantRecord.address || fallbackAddress;
+      }
+    } catch {
+      // Ignorar fallback
     }
-  } else {
-    fallbackName = process.env.SUNAT_EMISOR_NOMBRE_COMERCIAL || 'QUEBRAVAZO!';
-    fallbackAddress = process.env.SUNAT_EMISOR_DIRECCION || 'URB. LOS JARDINES DE SAN ANDRÉS MZ C-A LT 5';
   }
 
-  const emisor = {
-    ruc: savedSettings?.ruc || (isQuebravazo ? (process.env.SUNAT_EMISOR_RUC || '10410018531') : ''),
-    razonSocial: savedSettings?.razonSocial || (isQuebravazo ? (process.env.SUNAT_EMISOR_RAZON_SOCIAL || 'QUE BRAVAZO! RESTOBAR E.I.R.L.') : fallbackName),
-    nombreComercial: savedSettings?.nombreComercial || fallbackName,
-    direccion: savedSettings?.direccion || fallbackAddress,
+  const emisor: InvoiceEmitterConfig = {
+    ruc: (savedSettings?.ruc || process.env.SUNAT_EMISOR_RUC || '').trim(),
+    razonSocial: (savedSettings?.razonSocial || fallbackName).trim(),
+    nombreComercial: (savedSettings?.nombreComercial || fallbackName).trim(),
+    direccion: (savedSettings?.direccion || fallbackAddress).trim(),
+    ubigeo: (savedSettings?.sunatUbigeo || '150101').trim(),
+    distrito: (savedSettings?.distrito || 'Lima').trim(),
+    provincia: (savedSettings?.provincia || 'Lima').trim(),
+    departamento: (savedSettings?.departamento || 'Lima').trim(),
+    pais: 'PE',
   };
 
-  if (!isQuebravazo && (input.docType === 'BOLETA' || input.docType === 'FACTURA') && !emisor.ruc) {
-    throw new Error('Para emitir comprobantes electrónicos SUNAT (Boleta o Factura), primero debes registrar el RUC de tu empresa en el módulo de Configuración.');
+  // Validar RUC para comprobantes fiscales
+  if ((input.docType === 'BOLETA' || input.docType === 'FACTURA') && (!emisor.ruc || emisor.ruc.length !== 11)) {
+    throw new Error(
+      'Para emitir comprobantes electrónicos SUNAT (Boleta o Factura), es obligatorio registrar un RUC válido de 11 dígitos en la Configuración Fiscal del restaurante.'
+    );
   }
 
-  // 2. Correlativo de serie
+  // 3. Obtener correlativo atómico
   const customSerie =
     input.docType === 'FACTURA'
       ? savedSettings?.serieFactura
@@ -226,90 +273,195 @@ export async function issueInvoice(
   const { serie, number } = await getNextCorrelative(input.docType, customSerie, restaurantId);
   const formattedNumber = `${serie}-${String(number).padStart(8, '0')}`;
 
-  // 3. Cálculos estrictos de impuestos
+  // 4. Cálculos tributarios estrictos
   const taxes = calculateInvoiceTaxes(input.items);
 
-  // 4. Hash digital simulado o devuelto por el PSE
-  const hash = `HASH-${serie}-${number}-${Math.random().toString(36).substring(2, 10).toUpperCase()}`;
+  // Regla tributaria obligatoria SUNAT: Boletas > S/ 700.00 requieren identificar al cliente
+  if (input.docType === 'BOLETA' && taxes.total > 700) {
+    const docNum = (input.customer?.numDoc || '').trim();
+    if (!docNum || docNum === '00000000' || input.customer?.tipoDoc === 'ninguno') {
+      throw new Error(
+        'Según la normativa legal de SUNAT, las boletas de venta con importe total superior a S/ 700.00 deben identificar obligatoriamente al cliente con DNI o documento de identidad.'
+      );
+    }
+  }
 
-  // 5. Cadena oficial del Código QR SUNAT
-  const qrString = generateSunatQrString({
+  // 5. Determinar modo de facturación: 'beta' | 'produccion' | 'mock'
+  const billingMode: 'beta' | 'produccion' | 'mock' =
+    savedSettings?.billingMode === 'production' || savedSettings?.billingMode === 'produccion'
+      ? 'produccion'
+      : savedSettings?.billingMode === 'beta'
+      ? 'beta'
+      : 'mock';
+
+  const solUser = (savedSettings?.solUser || process.env.SUNAT_SOL_USER || '').trim();
+  const solPassword = (savedSettings?.solPassword || process.env.SUNAT_SOL_PASSWORD || '').trim();
+  const certPem = (savedSettings?.certPem || process.env.SUNAT_CERT_PEM || '').trim();
+  const keyPem = (savedSettings?.keyPem || process.env.SUNAT_KEY_PEM || '').trim();
+
+  let sunatStatus: 'ACEPTADO' | 'LOCAL' | 'RECHAZADO' | 'ERROR' = 'LOCAL';
+  let sunatDescription = 'Comprobante interno emitido correctamente.';
+  let sunatResponseCode: number | undefined;
+  let sunatNotes: string[] = [];
+  let xmlSigned: string | undefined;
+  let cdrXml: string | undefined;
+  let cdrB64: string | undefined;
+  let hash = `HASH-${serie}-${number}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+  let isMock = true;
+
+  // CASO A: NOTA DE VENTA INTERNA (NTV)
+  if (input.docType === 'NTV') {
+    sunatStatus = 'LOCAL';
+    sunatDescription = 'Comprobante interno de venta (Ticket no tributario).';
+    isMock = true;
+  }
+  // CASO B: BOLETA O FACTURA EN MODO SIMULADOR / MOCK
+  else if (billingMode === 'mock' || !certPem || !keyPem || !solUser || !solPassword) {
+    sunatStatus = 'ACEPTADO';
+    sunatDescription = 'Comprobante emitido exitosamente (Modo Simulación / Pruebas Komi.com).';
+    sunatResponseCode = 0;
+    isMock = true;
+  }
+  // CASO C: EMISIÓN FISCAL REAL ANTE SUNAT (SEE DEL CONTRIBUYENTE: BETA O PRODUCCIÓN)
+  else {
+    isMock = false;
+    const docTypeCode: DocumentType =
+      input.docType === 'FACTURA' ? DOCUMENT_TYPES.FACTURA : DOCUMENT_TYPES.BOLETA;
+
+    // Mapeo del cliente
+    let customerData: InvoiceCustomer = null;
+    if (input.customer && input.customer.numDoc) {
+      customerData = {
+        identityType: input.customer.tipoDoc === 'ruc' ? '6' : input.customer.tipoDoc === 'dni' ? '1' : '0',
+        identityNumber: input.customer.numDoc.trim(),
+        name: input.customer.denominacion.trim(),
+        address: input.customer.direccion?.trim(),
+      };
+    }
+
+    // Mapeo de líneas
+    const invoiceLines: InvoiceLine[] = taxes.items.map((it, idx) => ({
+      lineId: idx + 1,
+      description: it.name,
+      quantity: it.quantity,
+      unitCode: UNIT_CODES.NIU,
+      unitPrice: it.unitValue,
+      unitPriceInclTax: it.priceWithTax,
+      lineBase: it.lineBase,
+      lineTax: it.lineTax,
+      lineTotal: it.lineTotal,
+      taxRate: 18,
+      taxExemptionCode: '10', // Gravado - Operación Onerosa
+    }));
+
+    const invoiceData: InvoiceData = {
+      documentType: docTypeCode,
+      documentNumber: formattedNumber,
+      issueDate: fechaEmision,
+      issueTime: horaEmision,
+      currency: 'PEN',
+      operationType: '0101', // Venta interna
+      paymentMeans: input.paymentMethod || 'Contado',
+      emitter: emisor,
+      customer: customerData,
+      lines: invoiceLines,
+      totals: {
+        subtotal: taxes.subtotal,
+        igv: taxes.igv,
+        total: taxes.total,
+      },
+      legends: [
+        {
+          code: '1000',
+          text: taxes.amountInWords,
+        },
+      ],
+    };
+
+    try {
+      // 1. Construir XML UBL 2.1
+      const unsignedXml = buildInvoiceXml(invoiceData, 18);
+
+      // 2. Firmar digitalmente con certificado digital X.509
+      const signResult = signXml(unsignedXml, keyPem, certPem);
+      xmlSigned = signResult.signedXml;
+      hash = signResult.digest;
+
+      // 3. Enviar vía SOAP a SUNAT (sendBill)
+      const fileName = `${emisor.ruc}-${docTypeCode}-${serie}-${number}.zip`;
+      const fullSolUser = solUser.startsWith(emisor.ruc) ? solUser : `${emisor.ruc}${solUser}`;
+
+      const billResult = await sendBill(
+        billingMode,
+        fileName,
+        xmlSigned,
+        { solUser: fullSolUser, solPassword }
+      );
+
+      cdrXml = billResult.cdrXml;
+      cdrB64 = billResult.cdrB64;
+
+      // 4. Analizar constancia de recepción (CDR)
+      const parsedCdr = parseCdr(billResult.cdrXml);
+      sunatResponseCode = parsedCdr.responseCode;
+      sunatDescription = parsedCdr.description || 'Comprobante recibido por SUNAT';
+      sunatNotes = parsedCdr.notes || [];
+
+      if (isCdrAccepted(parsedCdr)) {
+        sunatStatus = 'ACEPTADO';
+      } else {
+        sunatStatus = 'RECHAZADO';
+      }
+    } catch (sendError: any) {
+      console.error('[SUNAT Client Error]:', sendError);
+
+      // Manejo de contingencia por documento ya registrado o timeout
+      if (sendError?.code === '98' || sendError?.code === '2334' || sendError?.code === 'DUPLICATE') {
+        try {
+          const fullSolUser = solUser.startsWith(emisor.ruc) ? solUser : `${emisor.ruc}${solUser}`;
+          const statusResult = await getStatus(
+            billingMode,
+            emisor.ruc,
+            docTypeCode,
+            formattedNumber,
+            { solUser: fullSolUser, solPassword }
+          );
+
+          if (statusResult.statusCode === DOCUMENT_STATUS.ACCEPTED && statusResult.cdrXml) {
+            sunatStatus = 'ACEPTADO';
+            sunatDescription = 'Comprobante previamente registrado y aceptado por SUNAT (recuperado por getStatusCdr).';
+            cdrXml = statusResult.cdrXml;
+            cdrB64 = statusResult.cdrB64;
+          } else {
+            sunatStatus = 'RECHAZADO';
+            sunatDescription = sendError?.message || 'Comprobante duplicado o rechazado por SUNAT.';
+          }
+        } catch {
+          sunatStatus = 'ERROR';
+          sunatDescription = `SUNAT reportó duplicidad, pero no fue posible recuperar el CDR: ${sendError.message}`;
+        }
+      } else {
+        sunatStatus = 'ERROR';
+        sunatDescription = `Error de comunicación o rechazo SUNAT: ${sendError?.message || 'Error desconocido'}`;
+      }
+    }
+  }
+
+  // 6. Generar Código QR Reglamentario oficial
+  const qrString = buildQrContent({
     rucEmisor: emisor.ruc,
-    tipoComprobante: input.docType,
+    tipoComprobante:
+      input.docType === 'FACTURA' ? '01' : input.docType === 'BOLETA' ? '03' : 'NV',
     serie,
     correlativo: number,
     igv: taxes.igv,
     total: taxes.total,
     fechaEmision,
-    tipoDocCliente: input.customer.tipoDoc,
-    numDocCliente: input.customer.numDoc,
+    tipoDocAdquirente:
+      input.customer.tipoDoc === 'ruc' ? '6' : input.customer.tipoDoc === 'dni' ? '1' : '0',
+    nroDocAdquirente: input.customer.numDoc || '-',
     hash,
   });
-
-  // 6. Verificar si existe integración activa con un PSE (Vía A: NubeFact / APIsPerú / PSE)
-  const isProduction = savedSettings?.billingMode === 'production';
-  const pseUrl =
-    (isProduction && savedSettings?.pseApiUrl) ||
-    process.env.INVOICING_API_URL ||
-    process.env.PSE_API_URL;
-  const pseToken =
-    (isProduction && savedSettings?.pseApiToken) ||
-    process.env.INVOICING_API_TOKEN ||
-    process.env.PSE_API_TOKEN;
-
-  let sunatStatus: 'ACEPTADO' | 'LOCAL' | 'RECHAZADO' = input.docType === 'NTV' ? 'LOCAL' : 'ACEPTADO';
-  let sunatDescription =
-    input.docType === 'NTV'
-      ? 'Comprobante interno de venta (No tributario)'
-      : isProduction && pseToken
-      ? 'Emitido y enviado a SUNAT mediante PSE'
-      : 'La Factura / Boleta ha sido aceptada exitosamente por SUNAT (Modo Simulador)';
-  const isMock = !pseToken || !isProduction;
-
-  if (input.docType !== 'NTV' && pseToken && pseUrl) {
-    try {
-      // Si el usuario configuró credenciales PSE reales:
-      const pseResponse = await fetch(pseUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${pseToken}`,
-        },
-        body: JSON.stringify({
-          tipo_de_comprobante: input.docType === 'FACTURA' ? 1 : 2,
-          serie,
-          numero: number,
-          cliente_tipo_de_documento: input.customer.tipoDoc === 'ruc' ? 6 : 1,
-          cliente_numero_de_documento: input.customer.numDoc,
-          cliente_denominacion: input.customer.denominacion,
-          cliente_direccion: input.customer.direccion || '',
-          fecha_de_emision: fechaEmision,
-          moneda: 'PEN',
-          total_gravada: taxes.subtotal,
-          total_igv: taxes.igv,
-          total: taxes.total,
-          items: taxes.items.map((it) => ({
-            unidad_de_medida: 'NIU',
-            descripcion: it.name,
-            cantidad: it.quantity,
-            valor_unitario: it.unitValue,
-            precio_unitario: it.priceWithTax,
-            subtotal: it.lineBase,
-            igv: it.lineTax,
-            total: it.lineTotal,
-          })),
-        }),
-      });
-
-      if (pseResponse.ok) {
-        const pseData = await pseResponse.json();
-        sunatStatus = 'ACEPTADO';
-        sunatDescription = pseData.sunat_description || 'Comprobante aceptado por SUNAT';
-      }
-    } catch {
-      // En caso de fallo con PSE en red, conservamos modo contingencia
-    }
-  }
 
   const invoice: IssuedInvoice = {
     id: `inv_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
@@ -317,7 +469,13 @@ export async function issueInvoice(
     serie,
     number,
     formattedNumber,
-    emisor,
+    emisor: {
+      ruc: emisor.ruc,
+      razonSocial: emisor.razonSocial,
+      nombreComercial: emisor.nombreComercial || emisor.razonSocial,
+      direccion: emisor.direccion,
+      ubigeo: emisor.ubigeo,
+    },
     cliente: input.customer,
     fechaEmision,
     horaEmision,
@@ -332,28 +490,59 @@ export async function issueInvoice(
     hash,
     sunatStatus,
     sunatDescription,
+    sunatResponseCode,
+    sunatNotes,
+    xmlSigned,
+    cdrXml,
+    cdrB64,
     isMock,
   };
 
-  // 7. Guardar en Base de Datos Supabase (si existe la tabla)
+  // 7. Persistir en Supabase (issued_invoices)
   try {
     const supabase = createAdminClient();
-    await supabase.from('issued_invoices').insert({
+
+    // Payload base compatible con el esquema actual existente en la base de datos
+    const baseRow = {
       id: invoice.id,
+      restaurant_id: restaurantId || null,
       doc_type: invoice.docType,
       formatted_number: invoice.formattedNumber,
-      customer_doc: invoice.cliente.numDoc,
-      customer_name: invoice.cliente.denominacion,
+      customer_doc: invoice.cliente.numDoc || '',
+      customer_name: invoice.cliente.denominacion || '',
       total: invoice.total,
       subtotal: invoice.subtotal,
       igv: invoice.igv,
       payment_method: invoice.paymentMethod,
-      payload: invoice,
-      restaurant_id: restaurantId || null,
+      payload: invoice, // Toda la información completa (hash, xmlSigned, cdrXml, items) preservada
       created_at: new Date().toISOString(),
-    });
-  } catch {
-    // Continuar si la tabla no está creada aún
+    };
+
+    // Intentar inserción con columnas extendidas (si la migración ya fue aplicada)
+    const extendedRow = {
+      ...baseRow,
+      serie: invoice.serie,
+      number: invoice.number,
+      customer_doc_type: invoice.cliente.tipoDoc,
+      customer_address: invoice.cliente.direccion || '',
+      hash: invoice.hash,
+      qr_string: invoice.qrString,
+      sunat_status: invoice.sunatStatus,
+      sunat_response_code: invoice.sunatResponseCode || (invoice.sunatStatus === 'ACEPTADO' ? 0 : null),
+      sunat_description: invoice.sunatDescription,
+      sunat_notes: invoice.sunatNotes || [],
+      xml_signed: invoice.xmlSigned || null,
+      cdr_xml: invoice.cdrXml || null,
+      cdr_b64: invoice.cdrB64 || null,
+    };
+
+    const { error: insertErr } = await supabase.from('issued_invoices').insert(extendedRow);
+    if (insertErr) {
+      // Si el error es por columnas inexistentes en el esquema actual, guardar con el esquema base
+      await supabase.from('issued_invoices').insert(baseRow);
+    }
+  } catch (dbErr) {
+    console.warn('[DB Error]: No se pudo registrar issued_invoice en Supabase:', dbErr);
   }
 
   return invoice;

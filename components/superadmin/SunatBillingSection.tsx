@@ -65,13 +65,13 @@ export default function SunatBillingSection() {
             <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">
               Control Fiscal Centralizado
             </span>
-            <span className="text-xs text-stone-400">Emisión Electrónica Homologada SUNAT & PSE</span>
+            <span className="text-xs text-stone-400">Emisión Electrónica Directa SUNAT (SEE del Contribuyente)</span>
           </div>
           <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-1">
             Facturación Electrónica SUNAT por Cliente
           </h1>
           <p className="text-xs text-stone-400 mt-1 max-w-2xl">
-            Como Super Administrador, configura y autoriza aquí los RUCs, series (B001, F001) y credenciales PSE de cada restaurante según el plan contratado. La configuración está bloqueada para los clientes.
+            Como Super Administrador, configura y autoriza aquí los RUCs, series (B001, F001), credenciales SOL y certificados digitales de cada restaurante. Emisión nativa UBL 2.1 directa a SUNAT.
           </p>
         </div>
 
@@ -153,7 +153,7 @@ export default function SunatBillingSection() {
                   className="w-full py-2.5 px-3 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 text-orange-400 border border-orange-500/35 transition-all font-bold text-xs flex items-center justify-center gap-2 cursor-pointer shadow-sm"
                 >
                   <Receipt size={15} />
-                  <span>Configurar SUNAT & PSE</span>
+                  <span>Configurar SUNAT</span>
                 </button>
               </div>
             ))
@@ -232,7 +232,7 @@ export default function SunatBillingSection() {
                         className="px-3.5 py-1.5 rounded-xl bg-orange-500/15 hover:bg-orange-500/25 text-orange-400 border border-orange-500/30 transition-all font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-sm"
                       >
                         <Receipt size={14} />
-                        <span>Configurar SUNAT & PSE</span>
+                        <span>Configurar SUNAT</span>
                       </button>
                     </td>
                   </tr>

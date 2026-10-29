@@ -44,7 +44,7 @@ export function calculateInvoiceTaxes(items: LineItemInput[]): InvoiceTotals {
     const lineTotal = round2(item.price * item.quantity);
     const lineBase = round2(lineTotal / 1.18);
     const lineTax = round2(lineTotal - lineBase);
-    const unitValue = item.quantity > 0 ? Number((lineBase / item.quantity).toFixed(4)) : 0;
+    const unitValue = item.quantity > 0 ? lineBase / item.quantity : 0;
 
     return {
       id: item.id,
