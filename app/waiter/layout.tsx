@@ -28,6 +28,7 @@ import { DEFAULT_ROLE_PERMISSIONS } from "@/app/admin/staff/page";
 import { useSubscriptionStatus } from "@/lib/hooks/useSubscriptionStatus";
 import SubscriptionBlockedModal from "@/components/subscription/SubscriptionBlockedModal";
 import { BusinessLogoImage, BusinessName, BusinessAvatar } from "@/components/shared/BusinessLogo";
+import { DeviceHardwareButton } from "@/components/shared/DeviceHardwareModal";
 
 export default function WaiterLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -605,6 +606,7 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
           </div>
 
           <div className="flex items-center gap-2">
+            <DeviceHardwareButton />
             <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-800/80 border border-stone-700/60 text-xs text-stone-300">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
               {user?.name || "Mesero"}

@@ -506,3 +506,44 @@ export async function smartPrintTicket(
     message: "Enviando ticket a la impresora térmica del sistema...",
   };
 }
+
+/**
+ * Desconecta la tiquetera Bluetooth activa
+ */
+export async function disconnectBluetoothPrinter(): Promise<void> {
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform() && activeCapacitorDeviceId) {
+    try {
+      await BleClient.disconnect(activeCapacitorDeviceId);
+    } catch {}
+    activeCapacitorDeviceId = null;
+    activeCapacitorService = null;
+    activeCapacitorChar = null;
+  }
+  if (activeBluetoothDevice && activeBluetoothDevice.gatt?.connected) {
+    try {
+      activeBluetoothDevice.gatt.disconnect();
+    } catch {}
+  }
+  activeBluetoothDevice = null;
+  activeBluetoothCharacteristic = null;
+}
+
+/**
+ * Imprime un ticket de prueba para verificar la tiquetera Bluetooth o del sistema
+ */
+export async function printTestTicket(restaurantName = "Komi POS"): Promise<{ success: boolean; error?: string }> {
+  const result = await smartPrintTicket({
+    orderId: "PRUEBA-" + Math.floor(100 + Math.random() * 900),
+    restaurantName,
+    orderType: "mesa",
+    tableNumber: 1,
+    customerName: "Prueba de Hardware",
+    paymentMethod: "Efectivo",
+    createdAt: new Date().toISOString(),
+    items: [
+      { title: "Prueba de Impresión Komi", quantity: 1, price: 0 },
+    ],
+    total: 0,
+  });
+  return { success: result.success, error: result.success ? undefined : result.message };
+}
