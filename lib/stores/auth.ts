@@ -176,20 +176,25 @@ export function syncKomiNativeSession(user: UserProfile | null) {
     const native = (window as any).KomiNative;
     if (!native) return;
 
-    if (user) {
-      const restId = user.restaurantId || user.storeSlug || user.tenantId || user.accountId || '';
+    if (user && user.uid) {
+      const restId = user.restaurantId || user.tenantId || user.accountId || '';
+      const restSlug = user.storeSlug || '';
+      const restName = user.restaurantName || '';
       const role = user.role || 'staff';
       const name = user.name || '';
       const uid = user.uid || '';
-      const sessionCookie = typeof document !== 'undefined' ? document.cookie : '';
 
-      if (typeof native.setStaffSessionWithCookie === 'function') {
-        native.setStaffSessionWithCookie(restId, role, name, uid, sessionCookie);
+      if (typeof native.setSessionData === 'function') {
+        native.setSessionData(restId, restSlug, restName, role, name, uid);
+      } else if (typeof native.setStaffSessionWithCookie === 'function') {
+        native.setStaffSessionWithCookie(restId, role, name, uid, '');
       } else if (typeof native.setStaffSession === 'function') {
         native.setStaffSession(restId, role, name, uid);
       }
     } else {
-      if (typeof native.stopBackgroundService === 'function') {
+      if (typeof native.clearSession === 'function') {
+        native.clearSession();
+      } else if (typeof native.stopBackgroundService === 'function') {
         native.stopBackgroundService();
       }
     }

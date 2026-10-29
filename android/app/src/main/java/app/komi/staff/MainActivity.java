@@ -14,6 +14,7 @@ import java.util.List;
 public class MainActivity extends BridgeActivity {
 
     private static final int PERMISSION_REQUEST_CODE = 1001;
+    private boolean isSyncLoopStarted = false;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -27,7 +28,7 @@ public class MainActivity extends BridgeActivity {
     public void onStart() {
         super.onStart();
         setupKomiNativeBridge();
-        // Redirigir al portal de staff / mozos / cocina si la app carga en la raíz
+        // Redirigir al portal de login si la app carga en la raíz sin ruta
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             String url = webView.getUrl();
@@ -37,38 +38,68 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            injectAuthSync(getBridge().getWebView());
+        }
+    }
+
     private void setupKomiNativeBridge() {
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             webView.addJavascriptInterface(new KomiNativeBridge(this), "KomiNative");
 
-            // Inyectar sincronizador automático cada 2.5 segundos para extraer la sesión de localStorage
-            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
-                @Override
-                public void run() {
-                    try {
-                        if (getBridge() != null && getBridge().getWebView() != null) {
-                            injectAuthSync(getBridge().getWebView());
-                        }
-                    } catch (Exception ignored) {}
-                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this, 2500);
-                }
-            }, 1200);
+            if (!isSyncLoopStarted) {
+                isSyncLoopStarted = true;
+                // Sincronizar automáticamente cada 2 segundos para detectar cambios de usuario o logout
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            if (getBridge() != null && getBridge().getWebView() != null) {
+                                injectAuthSync(getBridge().getWebView());
+                            }
+                        } catch (Exception ignored) {}
+                        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this, 2000);
+                    }
+                });
+            }
         }
     }
 
     private void injectAuthSync(WebView webView) {
         String js = "(function() { " +
             "  try { " +
+            "    if (!window.KomiNative) return; " +
             "    var raw = localStorage.getItem('ventify-auth'); " +
-            "    if (raw && window.KomiNative) { " +
-            "      var d = JSON.parse(raw); " +
-            "      var u = d.state && d.state.user; " +
-            "      if (u) { " +
-            "        var restId = u.restaurantId || u.storeSlug || u.tenantId || u.accountId || ''; " +
-            "        window.KomiNative.setStaffSessionWithCookie(restId, u.role || 'staff', u.name || '', u.uid || '', document.cookie || ''); " +
-            "      } " +
+            "    if (!raw) { " +
+            "      window.KomiNative.clearSession(); " +
+            "      return; " +
             "    } " +
+            "    var d = JSON.parse(raw); " +
+            "    var u = d && d.state && d.state.user; " +
+            "    var isLoggedIn = d && d.state && d.state.isLoggedIn; " +
+            "    if (!u || !isLoggedIn || !u.uid) { " +
+            "      window.KomiNative.clearSession(); " +
+            "      return; " +
+            "    } " +
+            "    var path = (window.location && window.location.pathname) || ''; " +
+            "    var role = (u.role || '').toLowerCase().trim(); " +
+            "    if (!role || role === 'client') { " +
+            "      if (path.indexOf('/chef') !== -1) role = 'chef'; " +
+            "      else if (path.indexOf('/waiter') !== -1) role = 'staff'; " +
+            "      else if (path.indexOf('/cashier') !== -1) role = 'cashier'; " +
+            "      else if (path.indexOf('/admin') !== -1 || path.indexOf('/owner') !== -1 || path.indexOf('/super-admin') !== -1) role = 'admin'; " +
+            "      else role = 'staff'; " +
+            "    } " +
+            "    var restId = u.restaurantId || u.tenantId || u.accountId || localStorage.getItem('active_account_id') || ''; " +
+            "    var restSlug = u.storeSlug || localStorage.getItem('active_store_slug') || ''; " +
+            "    var restName = u.restaurantName || ''; " +
+            "    var name = u.name || ''; " +
+            "    var uid = u.uid || ''; " +
+            "    window.KomiNative.setSessionData(restId, restSlug, restName, role, name, uid); " +
             "  } catch(e) {} " +
             "})()";
         webView.evaluateJavascript(js, null);

@@ -18,29 +18,26 @@ public class KomiNativeBridge {
         this.context = context.getApplicationContext();
     }
 
+    /**
+     * Sincronización completa de sesión multi-rol y multi-tenant
+     */
     @JavascriptInterface
-    public void setStaffSession(String restaurantId, String role, String waiterName, String waiterId) {
-        setStaffSessionWithCookie(restaurantId, role, waiterName, waiterId, "");
-    }
-
-    @JavascriptInterface
-    public void setStaffSessionWithCookie(String restaurantId, String role, String waiterName, String waiterId, String sessionCookie) {
-        Log.i(TAG, "setStaffSession: restId=" + restaurantId + ", role=" + role + ", waiter=" + waiterName);
+    public void setSessionData(String restaurantId, String restaurantSlug, String restaurantName, String role, String userName, String userId) {
+        Log.i(TAG, "setSessionData -> restId=" + restaurantId + ", slug=" + restaurantSlug + ", role=" + role + ", user=" + userName);
 
         SharedPreferences prefs = context.getSharedPreferences(KomiNotificationService.PREFS_NAME, Context.MODE_PRIVATE);
         SharedPreferences.Editor editor = prefs.edit();
-        if (restaurantId != null && !restaurantId.trim().isEmpty()) {
-            editor.putString("restaurant_id", restaurantId.trim());
-        }
-        if (role != null) editor.putString("role", role.trim());
-        if (waiterName != null) editor.putString("waiter_name", waiterName.trim());
-        if (waiterId != null) editor.putString("waiter_id", waiterId.trim());
-        if (sessionCookie != null && !sessionCookie.trim().isEmpty()) {
-            editor.putString("session_cookie", sessionCookie.trim());
-        }
+
+        editor.putBoolean("is_logged_in", true);
+        editor.putString("restaurant_id", restaurantId != null ? restaurantId.trim() : "");
+        editor.putString("restaurant_slug", restaurantSlug != null ? restaurantSlug.trim() : "");
+        editor.putString("restaurant_name", restaurantName != null ? restaurantName.trim() : "");
+        editor.putString("role", role != null ? role.trim().toLowerCase() : "");
+        editor.putString("waiter_name", userName != null ? userName.trim() : "");
+        editor.putString("waiter_id", userId != null ? userId.trim() : "");
         editor.apply();
 
-        // Arrancar el servicio de monitoreo en segundo plano
+        // Notificar al servicio que se actualizó la sesión para refrescar el monitoreo
         Intent serviceIntent = new Intent(context, KomiNotificationService.class);
         serviceIntent.setAction(KomiNotificationService.ACTION_SYNC_SESSION);
         try {
@@ -52,6 +49,34 @@ public class KomiNativeBridge {
         } catch (Exception e) {
             Log.e(TAG, "Error iniciando KomiNotificationService: " + e.getMessage());
         }
+    }
+
+    @JavascriptInterface
+    public void setStaffSession(String restaurantId, String role, String waiterName, String waiterId) {
+        setSessionData(restaurantId, "", "", role, waiterName, waiterId);
+    }
+
+    @JavascriptInterface
+    public void setStaffSessionWithCookie(String restaurantId, String role, String waiterName, String waiterId, String sessionCookie) {
+        setSessionData(restaurantId, "", "", role, waiterName, waiterId);
+    }
+
+    @JavascriptInterface
+    public void clearSession() {
+        Log.i(TAG, "clearSession: Sesión cerrada en la app, limpiando datos nativos...");
+        SharedPreferences prefs = context.getSharedPreferences(KomiNotificationService.PREFS_NAME, Context.MODE_PRIVATE);
+        prefs.edit().clear().apply();
+
+        Intent serviceIntent = new Intent(context, KomiNotificationService.class);
+        serviceIntent.setAction(KomiNotificationService.ACTION_STOP_SERVICE);
+        try {
+            context.stopService(serviceIntent);
+        } catch (Exception ignored) {}
+    }
+
+    @JavascriptInterface
+    public void stopBackgroundService() {
+        clearSession();
     }
 
     @JavascriptInterface
@@ -86,20 +111,5 @@ public class KomiNativeBridge {
                 }
             }
         } catch (Exception ignored) {}
-    }
-
-    @JavascriptInterface
-    public void stopBackgroundService() {
-        Log.i(TAG, "Deteniendo servicio en segundo plano por logout...");
-        SharedPreferences prefs = context.getSharedPreferences(KomiNotificationService.PREFS_NAME, Context.MODE_PRIVATE);
-        prefs.edit().clear().apply();
-
-        Intent serviceIntent = new Intent(context, KomiNotificationService.class);
-        serviceIntent.setAction(KomiNotificationService.ACTION_STOP_SERVICE);
-        try {
-            context.stopService(serviceIntent);
-        } catch (Exception e) {
-            Log.e(TAG, "Error deteniendo servicio: " + e.getMessage());
-        }
     }
 }

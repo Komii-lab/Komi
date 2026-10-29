@@ -50,14 +50,19 @@ public class KomiNotificationService extends Service {
     private static final String CHANNEL_ORDERS_ID = "komi_alerts_v2";
     private static final int SERVICE_NOTIFICATION_ID = 2001;
 
-    // Conexión directa a Supabase REST API (máxima velocidad, sin cookies ni intermediarios)
+    // Conexión directa a Supabase REST API (máxima velocidad e independencia)
     private static final String SUPABASE_REST_URL = "https://bnwgpttpzepolncjnvaz.supabase.co/rest/v1/waiter_orders";
+    private static final String SUPABASE_RESTAURANTS_URL = "https://bnwgpttpzepolncjnvaz.supabase.co/rest/v1/restaurants";
     private static final String SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJud2dwdHRwemVwb2xuY2pudmF6Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4NTEwMzAyMSwiZXhwIjoyMTAwNjc5MDIxfQ.n4WA0RD_GJE6T9uFejS54WMVT_3PHRmvMw80qIyAW10";
 
     private ScheduledExecutorService executorService;
     private final Map<String, String> knownOrderStatuses = new HashMap<>();
     private final Map<String, String> knownPaymentStatuses = new HashMap<>();
+    private final Map<String, String> slugToUuidCache = new HashMap<>();
+
     private boolean isInitialPoll = true;
+    private String lastPolledRestaurantUuid = "";
+    private String lastPolledRole = "";
     private PowerManager.WakeLock wakeLock;
 
     @Override
@@ -90,6 +95,7 @@ public class KomiNotificationService extends Service {
                 showOrderNotification(notifId, title != null ? title : "Aviso de Cocina", message != null ? message : "");
             } else if (ACTION_SYNC_SESSION.equals(action)) {
                 Log.i(TAG, "Sesión de staff actualizada en segundo plano.");
+                startForegroundWithStatusNotification();
             }
         }
 
@@ -103,12 +109,21 @@ public class KomiNotificationService extends Service {
         }
 
         executorService = Executors.newSingleThreadScheduledExecutor();
-        // Consultar cada 3 segundos a Supabase para respuesta en tiempo real (< 3s)
+        // Consultar cada 3 segundos a Supabase para respuesta instantánea (< 3s)
         executorService.scheduleWithFixedDelay(this::pollOrdersSafely, 1, 3, TimeUnit.SECONDS);
     }
 
     private void pollOrdersSafely() {
         try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            boolean isLoggedIn = prefs.getBoolean("is_logged_in", false);
+            String role = prefs.getString("role", "").trim();
+
+            // Si el usuario no ha iniciado sesión, no consumir batería ni red
+            if (!isLoggedIn || role.isEmpty()) {
+                return;
+            }
+
             if (wakeLock != null) {
                 try {
                     wakeLock.acquire(3000);
@@ -126,36 +141,113 @@ public class KomiNotificationService extends Service {
         }
     }
 
-    private String resolveRestaurantUuid(String rawRestId) {
-        if (rawRestId == null || rawRestId.trim().isEmpty()) {
-            return null;
+    private String getOrResolveRestaurantUuid(String rawRestId, String rawSlug) {
+        // 1. Si rawRestId ya es un UUID válido (formato 8-4-4-4-12)
+        if (rawRestId != null && rawRestId.trim().matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")) {
+            return rawRestId.trim();
         }
-        String clean = rawRestId.trim();
-        // Si ya es un UUID válido (formato 8-4-4-4-12)
-        if (clean.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")) {
-            return clean;
+
+        // 2. Si rawSlug ya es un UUID válido
+        if (rawSlug != null && rawSlug.trim().matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")) {
+            return rawSlug.trim();
         }
-        // Identificadores conocidos de Qué Bravazo
-        if ("acc_que_bravazo".equalsIgnoreCase(clean) || "quebravazo".equalsIgnoreCase(clean) || "que-bravazo".equalsIgnoreCase(clean)) {
+
+        // 3. Revisar en caché de slugs resueltos
+        String targetSlug = (rawSlug != null && !rawSlug.trim().isEmpty()) ? rawSlug.trim() : (rawRestId != null ? rawRestId.trim() : "");
+        if (targetSlug.isEmpty()) return null;
+        targetSlug = targetSlug.toLowerCase();
+
+        if (slugToUuidCache.containsKey(targetSlug)) {
+            return slugToUuidCache.get(targetSlug);
+        }
+
+        // 4. Mapeo conocido para Qué Bravazo
+        if ("acc_que_bravazo".equals(targetSlug) || "quebravazo".equals(targetSlug) || "que-bravazo".equals(targetSlug)) {
+            slugToUuidCache.put(targetSlug, "383d5fba-ff21-49f7-9736-0c86a383bdab");
             return "383d5fba-ff21-49f7-9736-0c86a383bdab";
         }
+
+        // 5. Resolución dinámica de slug en la tabla restaurants de Supabase
+        HttpURLConnection conn = null;
+        try {
+            String lookupUrl = SUPABASE_RESTAURANTS_URL + "?slug=eq." + targetSlug + "&select=id&limit=1";
+            URL url = new URL(lookupUrl);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(4000);
+            conn.setReadTimeout(4000);
+            conn.setRequestProperty("apikey", SUPABASE_KEY);
+            conn.setRequestProperty("Authorization", "Bearer " + SUPABASE_KEY);
+            conn.setRequestProperty("Accept", "application/json");
+
+            if (conn.getResponseCode() == 200) {
+                BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+                StringBuilder sb = new StringBuilder();
+                String line;
+                while ((line = reader.readLine()) != null) sb.append(line);
+                reader.close();
+
+                JSONArray arr = new JSONArray(sb.toString());
+                if (arr.length() > 0) {
+                    JSONObject restObj = arr.getJSONObject(0);
+                    String foundId = restObj.optString("id");
+                    if (foundId != null && foundId.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")) {
+                        slugToUuidCache.put(targetSlug, foundId);
+                        return foundId;
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.d(TAG, "Error resolviendo slug de restaurante: " + e.getMessage());
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+
         return null;
     }
 
     private void pollSupabaseOrders() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String restaurantId = prefs.getString("restaurant_id", "");
+        boolean isLoggedIn = prefs.getBoolean("is_logged_in", false);
+        String role = prefs.getString("role", "").toLowerCase().trim();
+        String rawRestId = prefs.getString("restaurant_id", "");
+        String rawSlug = prefs.getString("restaurant_slug", "");
+
+        // AISLAMIENTO MULTI-TENANT OBLIGATORIO:
+        // Si no está logueado o no hay rol, NO consultar ninguna orden.
+        if (!isLoggedIn || role.isEmpty()) {
+            return;
+        }
+
+        String restaurantUuid = getOrResolveRestaurantUuid(rawRestId, rawSlug);
+        // Si no se puede validar el UUID del restaurante, NO consultar para jamás mezclar órdenes de otros locales
+        if (restaurantUuid == null || restaurantUuid.isEmpty()) {
+            Log.d(TAG, "No se pudo identificar el UUID del restaurante (" + rawRestId + " / " + rawSlug + "). Omitiendo consulta.");
+            return;
+        }
+
+        // Si cambió el restaurante logueado, resetear mapa para no heredar órdenes del local anterior
+        if (!restaurantUuid.equals(lastPolledRestaurantUuid)) {
+            Log.i(TAG, "Cambio de restaurante: de " + lastPolledRestaurantUuid + " a " + restaurantUuid + ". Reseteando historial.");
+            lastPolledRestaurantUuid = restaurantUuid;
+            knownOrderStatuses.clear();
+            knownPaymentStatuses.clear();
+            isInitialPoll = true;
+        }
+
+        // Si cambió el rol, actualizar el título del drawer
+        if (!role.equals(lastPolledRole)) {
+            lastPolledRole = role;
+            startForegroundWithStatusNotification();
+        }
 
         HttpURLConnection conn = null;
         try {
+            // Consulta estrictamente filtrada por restaurant_id=eq.<UUID>
             StringBuilder queryUrl = new StringBuilder(SUPABASE_REST_URL);
             queryUrl.append("?select=id,status,table_number,order_type,restaurant_id,waiter_name,customer_name,items,total,payment_status,payment_method,created_at,updated_at");
+            queryUrl.append("&restaurant_id=eq.").append(restaurantUuid);
             queryUrl.append("&order=updated_at.desc&limit=25");
-
-            String uuid = resolveRestaurantUuid(restaurantId);
-            if (uuid != null) {
-                queryUrl.append("&restaurant_id=eq.").append(uuid);
-            }
 
             URL url = new URL(queryUrl.toString());
             conn = (HttpURLConnection) url.openConnection();
@@ -165,7 +257,7 @@ public class KomiNotificationService extends Service {
             conn.setRequestProperty("apikey", SUPABASE_KEY);
             conn.setRequestProperty("Authorization", "Bearer " + SUPABASE_KEY);
             conn.setRequestProperty("Accept", "application/json");
-            conn.setRequestProperty("User-Agent", "KomiStaffNative/1.4 (Android)");
+            conn.setRequestProperty("User-Agent", "KomiStaffNative/1.5 (Android)");
 
             int code = conn.getResponseCode();
             if (code == 200) {
@@ -178,7 +270,7 @@ public class KomiNotificationService extends Service {
                 reader.close();
 
                 JSONArray orders = new JSONArray(sb.toString());
-                evaluateOrders(orders);
+                evaluateOrders(orders, role);
             } else {
                 Log.d(TAG, "Supabase REST poll status: " + code);
             }
@@ -203,17 +295,17 @@ public class KomiNotificationService extends Service {
         }
     }
 
-    private void evaluateOrders(JSONArray orders) {
-        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String role = prefs.getString("role", "").toLowerCase().trim();
+    private void evaluateOrders(JSONArray orders, String currentRole) {
+        // Clasificación estricta de roles:
+        boolean isChef = currentRole.equals("chef") || currentRole.contains("cocin");
+        boolean isCashier = currentRole.equals("cashier") || currentRole.contains("caj");
+        boolean isOwnerOrAdmin = currentRole.equals("owner") || currentRole.equals("admin") || currentRole.equals("superadmin") || currentRole.contains("dueñ") || currentRole.contains("duen") || currentRole.contains("administrador");
+        boolean isWaiter = currentRole.equals("staff") || currentRole.equals("waiter") || currentRole.contains("meser") || currentRole.contains("moz");
 
-        // Clasificación de rol del usuario que tiene abierta la app
-        boolean isChef = role.equals("chef") || role.contains("cocin");
-        boolean isCashier = role.equals("cashier") || role.contains("caj");
-        boolean isOwnerOrAdmin = role.equals("owner") || role.equals("admin") || role.equals("superadmin") || role.contains("dueñ") || role.contains("duen") || role.contains("administrador");
-        boolean isWaiter = role.equals("staff") || role.equals("waiter") || role.contains("meser") || role.contains("moz");
-        // Si el rol aún no está definido o es genérico, alertamos tanto nuevos pedidos como platos listos
-        boolean isGeneric = !isChef && !isCashier && !isOwnerOrAdmin && !isWaiter;
+        // Si el rol no coincide con personal del restaurante, no emitir alertas
+        if (!isChef && !isCashier && !isOwnerOrAdmin && !isWaiter) {
+            return;
+        }
 
         long now = System.currentTimeMillis();
 
@@ -233,13 +325,12 @@ public class KomiNotificationService extends Service {
             knownOrderStatuses.put(orderId, status);
             knownPaymentStatuses.put(orderId, paymentStatus);
 
-            // Durante la primera consulta tras iniciar el servicio, solo registramos estados actuales
-            // para evitar disparar alertas de pedidos antiguos del restaurante
+            // Durante la primera consulta tras iniciar o cambiar de restaurante, solo guardamos estados actuales
             if (isInitialPoll) {
                 continue;
             }
 
-            // Datos comunes de la orden
+            // Datos del pedido
             String orderType = o.optString("order_type", "mesa");
             String tableNumber = o.optString("table_number", "").trim();
             String waiterName = o.optString("waiter_name", "").trim();
@@ -281,7 +372,7 @@ public class KomiNotificationService extends Service {
             boolean isStatusNew = "pending".equalsIgnoreCase(status) || "confirmed".equalsIgnoreCase(status) || "preparing".equalsIgnoreCase(status);
             boolean isNewOrder = false;
             if (prevStatus == null && isStatusNew) {
-                // Verificar que haya sido creado recientemente (en los últimos 5 minutos)
+                // Verificar que haya sido creado recientemente (últimos 5 minutos)
                 if (createdTime == 0 || (now - createdTime) < 300000) {
                     isNewOrder = true;
                 }
@@ -291,7 +382,7 @@ public class KomiNotificationService extends Service {
                 int notifId = Math.abs(orderId.hashCode()) + 1000;
 
                 if (isChef) {
-                    // Notificación para COCINERO: ¡Nueva comanda pendiente de preparar!
+                    // Para COCINERO: ¡Nueva comanda pendiente de preparar!
                     String title = isTakeaway ? "🔥 ¡Nueva Comanda! Para Llevar" : ("🔥 ¡Nueva Comanda! " + tableLabel);
                     StringBuilder body = new StringBuilder();
                     if (isTakeaway) {
@@ -306,45 +397,27 @@ public class KomiNotificationService extends Service {
                     showOrderNotification(notifId, title, body.toString());
 
                 } else if (isCashier) {
-                    // Notificación para CAJERO: ¡Nuevo pedido registrado!
+                    // Para CAJERO: ¡Nuevo pedido registrado!
                     String title = isTakeaway ? "💵 ¡Nuevo Pedido! Para Llevar" : ("💵 ¡Nuevo Pedido! " + tableLabel);
-                    StringBuilder body = new StringBuilder();
-                    if (isTakeaway) {
-                        body.append("Pedido para: ").append(forName);
-                    } else {
-                        body.append(tableLabel);
-                    }
-                    if (!totalStr.isEmpty()) body.append(" • Total: S/ ").append(totalStr);
-                    if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
-                    if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
-                    showOrderNotification(notifId, title, body.toString());
-
-                } else if (isOwnerOrAdmin) {
-                    // Notificación para DUEÑO / ADMIN: Supervisión general
-                    String title = isTakeaway 
-                        ? ("🔔 ¡Nuevo Pedido! Para Llevar" + (!totalStr.isEmpty() ? (" • S/ " + totalStr) : ""))
-                        : ("🔔 ¡Nuevo Pedido! " + tableLabel + (!totalStr.isEmpty() ? (" • S/ " + totalStr) : ""));
-                    StringBuilder body = new StringBuilder();
-                    if (isTakeaway) {
-                        body.append("Pedido para: ").append(forName);
-                    } else {
-                        body.append(tableLabel);
-                        if (!customerName.isEmpty()) body.append(" (Cliente: ").append(customerName).append(")");
-                    }
-                    if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
-                    if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
-                    showOrderNotification(notifId, title, body.toString());
-
-                } else if (isGeneric) {
-                    // Notificación para rol no definido: asegurar que nadie pierda una comanda
-                    String title = isTakeaway ? "🔔 ¡Nuevo Pedido! Para Llevar" : ("🔔 ¡Nuevo Pedido! " + tableLabel);
                     StringBuilder body = new StringBuilder();
                     body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
                     if (!totalStr.isEmpty()) body.append(" • Total: S/ ").append(totalStr);
                     if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
                     if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
                     showOrderNotification(notifId, title, body.toString());
+
+                } else if (isOwnerOrAdmin) {
+                    // Para DUEÑO / ADMIN: Supervisión de nuevos pedidos
+                    String title = isTakeaway 
+                        ? ("🔔 ¡Nuevo Pedido! Para Llevar" + (!totalStr.isEmpty() ? (" • S/ " + totalStr) : ""))
+                        : ("🔔 ¡Nuevo Pedido! " + tableLabel + (!totalStr.isEmpty() ? (" • S/ " + totalStr) : ""));
+                    StringBuilder body = new StringBuilder();
+                    body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
+                    if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
+                    if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
+                    showOrderNotification(notifId, title, body.toString());
                 }
+                // NOTA: Los mozos (isWaiter) NO reciben alerta de nueva orden porque ellos mismos la tomaron
             }
 
             // -------------------------------------------------------------
@@ -362,8 +435,8 @@ public class KomiNotificationService extends Service {
             if (isServed) {
                 int notifId = Math.abs(orderId.hashCode()) + 2000;
 
-                if (isWaiter || isGeneric) {
-                    // Notificación para MESERO: ¡Platos listos para recoger y servir!
+                if (isWaiter) {
+                    // Para MESERO: ¡Platos listos para recoger y servir!
                     String title;
                     StringBuilder body = new StringBuilder();
 
@@ -384,7 +457,7 @@ public class KomiNotificationService extends Service {
                     showOrderNotification(notifId, title, body.toString());
 
                 } else if (isCashier) {
-                    // Notificación para CAJERO: Comanda despachada por cocina
+                    // Para CAJERO: Aviso de que cocina despachó la comanda
                     String title = isTakeaway ? "🥡 Comanda Lista: Para Llevar" : ("🍽️ Comanda Lista: " + tableLabel);
                     StringBuilder body = new StringBuilder();
                     body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
@@ -395,7 +468,7 @@ public class KomiNotificationService extends Service {
                     showOrderNotification(notifId, title, body.toString());
 
                 } else if (isOwnerOrAdmin) {
-                    // Notificación para DUEÑO / ADMIN: Estado de cocina
+                    // Para DUEÑO: Despacho completado
                     String title = isTakeaway ? "🍽️ Comanda Despachada: Para Llevar" : ("🍽️ Comanda Despachada: " + tableLabel);
                     StringBuilder body = new StringBuilder();
                     body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
@@ -404,6 +477,7 @@ public class KomiNotificationService extends Service {
                     if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
                     showOrderNotification(notifId, title, body.toString());
                 }
+                // NOTA: El cocinero (isChef) NUNCA recibe alerta de plato servido porque él fue quien lo preparó
             }
 
             // -------------------------------------------------------------
@@ -481,7 +555,7 @@ public class KomiNotificationService extends Service {
 
         manager.notify(notificationId, builder.build());
 
-        // Forzar vibración en el hardware físico para alertar al personal
+        // Forzar vibración en el hardware físico
         try {
             Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrator != null && vibrator.hasVibrator()) {
@@ -498,29 +572,38 @@ public class KomiNotificationService extends Service {
         createNotificationChannels();
 
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        boolean isLoggedIn = prefs.getBoolean("is_logged_in", false);
         String role = prefs.getString("role", "").toLowerCase().trim();
         String waiterName = prefs.getString("waiter_name", "").trim();
-
-        String roleDisplay = "Staff";
-        String actionSub = "Monitoreando pedidos en tiempo real";
-        if (role.equals("chef") || role.contains("cocin")) {
-            roleDisplay = "Cocina";
-            actionSub = "Monitoreando nuevas comandas en tiempo real";
-        } else if (role.equals("cashier") || role.contains("caj")) {
-            roleDisplay = "Caja";
-            actionSub = "Monitoreando pedidos y cobros en tiempo real";
-        } else if (role.equals("owner") || role.contains("dueñ") || role.contains("duen")) {
-            roleDisplay = "Dueño";
-            actionSub = "Monitoreando actividad de restaurante en tiempo real";
-        } else if (role.equals("admin") || role.equals("superadmin") || role.contains("administrador")) {
-            roleDisplay = "Administrador";
-            actionSub = "Monitoreando actividad de restaurante en tiempo real";
-        } else if (role.equals("staff") || role.equals("waiter") || role.contains("meser") || role.contains("moz")) {
-            roleDisplay = "Mozo";
-            actionSub = "Monitoreando platos listos de cocina en tiempo real";
+        String restName = prefs.getString("restaurant_name", "").trim();
+        if (restName.isEmpty()) {
+            restName = prefs.getString("restaurant_slug", "").trim();
         }
 
-        String title = "Komi Staff • " + roleDisplay + (!waiterName.isEmpty() ? (" (" + waiterName + ")") : "");
+        String roleDisplay = "Staff";
+        String actionSub;
+
+        if (!isLoggedIn || role.isEmpty()) {
+            roleDisplay = "Sesión requerida";
+            actionSub = "Inicia sesión en Komi para activar alertas";
+        } else if (role.equals("chef") || role.contains("cocin")) {
+            roleDisplay = "Cocina";
+            actionSub = (!restName.isEmpty() ? (restName + " • ") : "") + "Alertas de nuevas comandas";
+        } else if (role.equals("cashier") || role.contains("caj")) {
+            roleDisplay = "Caja";
+            actionSub = (!restName.isEmpty() ? (restName + " • ") : "") + "Alertas de pedidos y cobros";
+        } else if (role.equals("owner") || role.contains("dueñ") || role.contains("duen")) {
+            roleDisplay = "Dueño";
+            actionSub = (!restName.isEmpty() ? (restName + " • ") : "") + "Supervisión en tiempo real";
+        } else if (role.equals("admin") || role.equals("superadmin") || role.contains("administrador")) {
+            roleDisplay = "Administrador";
+            actionSub = (!restName.isEmpty() ? (restName + " • ") : "") + "Supervisión en tiempo real";
+        } else {
+            roleDisplay = "Mozo";
+            actionSub = (!restName.isEmpty() ? (restName + " • ") : "") + "Alertas de platos listos";
+        }
+
+        String title = "Komi • " + roleDisplay + (!waiterName.isEmpty() ? (" (" + waiterName + ")") : "");
 
         Intent openAppIntent = new Intent(this, MainActivity.class);
         openAppIntent.setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -574,7 +657,7 @@ public class KomiNotificationService extends Service {
             serviceChannel.setSound(null, null);
             manager.createNotificationChannel(serviceChannel);
 
-            // Canal 2: Alertas de Cocina y Pedidos (Alta Prioridad estilo WhatsApp)
+            // Canal 2: Alertas de Pedidos y Cocina (Alta Prioridad estilo WhatsApp)
             NotificationChannel ordersChannel = new NotificationChannel(
                 CHANNEL_ORDERS_ID,
                 "Alertas de Pedidos y Cocina",
