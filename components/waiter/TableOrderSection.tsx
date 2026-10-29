@@ -822,11 +822,20 @@ export default function TableOrderSection() {
             });
           } else if (o.status === "served" && prevStatus !== "served") {
             // Plato terminado en cocina
-            const tableStr = o.order_type === "mesa" ? `Mesa ${o.table_number || "?"}` : (o.order_type === "delivery" ? "Delivery Web" : "Para Llevar");
+            const isTakeaway = o.order_type === "llevar" || o.order_type === "delivery";
+            const custName = o.customer_name?.trim() || "";
+            const tableStr = `Mesa ${o.table_number || "1"}`;
+            const title = isTakeaway
+              ? `🥡 ¡Pedido Listo! Para Llevar`
+              : `🍽️ ¡Plato Listo! ${tableStr}`;
+            const subtitle = isTakeaway
+              ? `Pedido para: ${custName || "Cliente"} • ¡Listo para empaquetar y entregar!`
+              : `${tableStr}${custName ? ` (Cliente: ${custName})` : ""} • ¡Listo para recoger y servir!`;
+
             notify({
               type: "order_ready",
-              title: `¡Platos Listos! ${tableStr}`,
-              subtitle: `Cocina terminó la comanda de ${tableStr}. ¡Listo para recoger y servir!`,
+              title,
+              subtitle,
               tableNumber: o.table_number,
               orderType: o.order_type,
             });

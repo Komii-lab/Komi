@@ -44,7 +44,7 @@ export interface WaiterOrder {
   waiter_id: string;
   waiter_name: string;
   table_number: string | null;
-  order_type: "mesa" | "llevar";
+  order_type: "mesa" | "llevar" | "delivery";
   items: OrderItem[];
   subtotal: number;
   total: number;
@@ -247,11 +247,20 @@ export default function KDSSection() {
 
       // Si se marca como listo para servir, emitir aviso en el sistema
       if (newStatus === "served" && targetOrder) {
-        const tableStr = targetOrder.order_type === "mesa" ? `Mesa ${targetOrder.table_number || "?"}` : "Para Llevar";
+        const isTakeaway = targetOrder.order_type === "llevar" || targetOrder.order_type === "delivery";
+        const custName = targetOrder.customer_name?.trim() || "";
+        const tableStr = `Mesa ${targetOrder.table_number || "1"}`;
+        const title = isTakeaway
+          ? `🥡 ¡Pedido Listo! Para Llevar`
+          : `🍽️ ¡Plato Listo! ${tableStr}`;
+        const subtitle = isTakeaway
+          ? `Pedido para: ${custName || "Cliente"} • Mozo: ${targetOrder.waiter_name || "Mesero"}`
+          : `${tableStr}${custName ? ` (Cliente: ${custName})` : ""} • Mozo: ${targetOrder.waiter_name || "Mesero"}`;
+
         notify({
           type: "order_ready",
-          title: `¡Listo para entregar en ${tableStr}!`,
-          subtitle: `Comanda de ${targetOrder.waiter_name || "Mesero"} terminada en cocina`,
+          title,
+          subtitle,
           tableNumber: targetOrder.table_number,
           orderType: targetOrder.order_type,
         });

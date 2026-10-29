@@ -136,7 +136,7 @@ public class KomiNotificationService extends Service {
         try {
             // Consulta directa a la API REST de Supabase donde escriben tanto localhost:3000 como vercel
             StringBuilder queryUrl = new StringBuilder(SUPABASE_REST_URL);
-            queryUrl.append("?select=id,status,table_number,order_type,restaurant_id,waiter_name,updated_at");
+            queryUrl.append("?select=id,status,table_number,order_type,restaurant_id,waiter_name,customer_name,items,updated_at");
             queryUrl.append("&order=updated_at.desc&limit=15");
 
             if (restaurantId != null && !restaurantId.trim().isEmpty()) {
@@ -151,7 +151,7 @@ public class KomiNotificationService extends Service {
             conn.setRequestProperty("apikey", SUPABASE_KEY);
             conn.setRequestProperty("Authorization", "Bearer " + SUPABASE_KEY);
             conn.setRequestProperty("Accept", "application/json");
-            conn.setRequestProperty("User-Agent", "KomiStaffNative/1.2 (Android)");
+            conn.setRequestProperty("User-Agent", "KomiStaffNative/1.3 (Android)");
 
             int code = conn.getResponseCode();
             if (code == 200) {
@@ -223,23 +223,65 @@ public class KomiNotificationService extends Service {
 
             if (transitionedToServed || recentlyMarkedServed) {
                 String orderType = o.optString("order_type", "mesa");
-                String tableNumber = o.optString("table_number", "");
-                String waiterName = o.optString("waiter_name", "");
+                String tableNumber = o.optString("table_number", "").trim();
+                String waiterName = o.optString("waiter_name", "").trim();
+                String customerName = o.optString("customer_name", "").trim();
 
-                String tableLabel;
-                if ("delivery".equalsIgnoreCase(orderType)) {
-                    tableLabel = "Delivery Web";
-                } else if ("llevar".equalsIgnoreCase(orderType)) {
-                    tableLabel = "Para Llevar";
-                } else {
-                    tableLabel = "Mesa " + (tableNumber.isEmpty() ? "?" : tableNumber);
+                // Construir resumen de platos preparados (ej: 2x Salchibroster, 1x Broaster)
+                StringBuilder dishesSummary = new StringBuilder();
+                JSONArray itemsArray = o.optJSONArray("items");
+                if (itemsArray != null && itemsArray.length() > 0) {
+                    for (int j = 0; j < Math.min(itemsArray.length(), 3); j++) {
+                        JSONObject item = itemsArray.optJSONObject(j);
+                        if (item != null) {
+                            int qty = item.optInt("quantity", item.optInt("qty", 1));
+                            String name = item.optString("name", item.optString("title", "")).trim();
+                            if (!name.isEmpty()) {
+                                if (dishesSummary.length() > 0) dishesSummary.append(", ");
+                                dishesSummary.append(qty).append("x ").append(name);
+                            }
+                        }
+                    }
+                    if (itemsArray.length() > 3) {
+                        dishesSummary.append(" (+").append(itemsArray.length() - 3).append(" más)");
+                    }
                 }
 
-                String title = "🍽️ ¡Plato Listo! " + tableLabel;
-                String body = "Cocina terminó la comanda" + (waiterName.isEmpty() ? "" : " de " + waiterName) + ". ¡Listo para recoger y servir!";
+                boolean isTakeaway = "llevar".equalsIgnoreCase(orderType) || "delivery".equalsIgnoreCase(orderType);
+                String title;
+                StringBuilder body = new StringBuilder();
+
+                if (isTakeaway) {
+                    // Personalización para llevar: "pedido para: [nombre]"
+                    String forName = !customerName.isEmpty() ? customerName : "Cliente";
+                    title = "🥡 ¡Pedido Listo! Para Llevar";
+                    body.append("Pedido para: ").append(forName);
+                    if (!waiterName.isEmpty()) {
+                        body.append(" • Mozo: ").append(waiterName);
+                    }
+                    if (dishesSummary.length() > 0) {
+                        body.append("\n").append(dishesSummary);
+                    }
+                    body.append("\n¡Listo para empaquetar y entregar!");
+                } else {
+                    // Personalización para mesa: "Mesa [número de mesa]"
+                    String tableStr = "Mesa " + (!tableNumber.isEmpty() ? tableNumber : "1");
+                    title = "🍽️ ¡Plato Listo! " + tableStr;
+                    body.append(tableStr);
+                    if (!customerName.isEmpty()) {
+                        body.append(" (Cliente: ").append(customerName).append(")");
+                    }
+                    if (!waiterName.isEmpty()) {
+                        body.append(" • Mozo: ").append(waiterName);
+                    }
+                    if (dishesSummary.length() > 0) {
+                        body.append("\n").append(dishesSummary);
+                    }
+                    body.append("\n¡Listo para recoger y servir!");
+                }
 
                 int notifId = Math.abs(orderId.hashCode()) + 1000;
-                showOrderNotification(notifId, title, body);
+                showOrderNotification(notifId, title, body.toString());
             }
         }
 
