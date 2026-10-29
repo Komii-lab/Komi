@@ -11,6 +11,8 @@ export async function GET(req: NextRequest) {
     // Intentar buscar en public/downloads/ o directamente en android/app/build/...
     const possiblePaths = [
       path.join(process.cwd(), "public", "downloads", fileName),
+      path.join(process.cwd(), "public", "downloads", "komi-staff.apk"),
+      path.join("/home/mp/Escritorio", "Komi-Staff.apk"),
       variant === "release"
         ? path.join(process.cwd(), "android", "app", "build", "outputs", "apk", "release", "app-release-unsigned.apk")
         : path.join(process.cwd(), "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk"),
