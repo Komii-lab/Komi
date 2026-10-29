@@ -29,7 +29,9 @@ public class KomiNativeBridge {
 
         SharedPreferences prefs = context.getSharedPreferences(KomiNotificationService.PREFS_NAME, Context.MODE_PRIVATE);
         SharedPreferences.Editor editor = prefs.edit();
-        if (restaurantId != null) editor.putString("restaurant_id", restaurantId.trim());
+        if (restaurantId != null && !restaurantId.trim().isEmpty()) {
+            editor.putString("restaurant_id", restaurantId.trim());
+        }
         if (role != null) editor.putString("role", role.trim());
         if (waiterName != null) editor.putString("waiter_name", waiterName.trim());
         if (waiterId != null) editor.putString("waiter_id", waiterId.trim());

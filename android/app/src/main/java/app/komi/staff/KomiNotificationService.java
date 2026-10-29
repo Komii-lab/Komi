@@ -18,7 +18,6 @@ import android.os.PowerManager;
 import android.os.Vibrator;
 import android.os.VibrationEffect;
 import android.util.Log;
-import android.webkit.CookieManager;
 import androidx.core.app.NotificationCompat;
 
 import org.json.JSONArray;
@@ -28,8 +27,11 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.text.SimpleDateFormat;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import java.util.TimeZone;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -44,8 +46,13 @@ public class KomiNotificationService extends Service {
     public static final String ACTION_STOP_SERVICE = "app.komi.staff.STOP_SERVICE";
 
     private static final String CHANNEL_SERVICE_ID = "komi_service_channel";
-    private static final String CHANNEL_ORDERS_ID = "komi_orders_channel";
+    // Usamos canal v2 para garantizar que Android configure IMPORTANCE_HIGH (alerta emergente estilo WhatsApp)
+    private static final String CHANNEL_ORDERS_ID = "komi_alerts_v2";
     private static final int SERVICE_NOTIFICATION_ID = 2001;
+
+    // Conexión directa a Supabase (independiente de cookies, Vercel o localhost)
+    private static final String SUPABASE_REST_URL = "https://bnwgpttpzepolncjnvaz.supabase.co/rest/v1/waiter_orders";
+    private static final String SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJud2dwdHRwemVwb2xuY2pudmF6Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4NTEwMzAyMSwiZXhwIjoyMTAwNjc5MDIxfQ.n4WA0RD_GJE6T9uFejS54WMVT_3PHRmvMw80qIyAW10";
 
     private ScheduledExecutorService executorService;
     private final Map<String, String> knownOrderStatuses = new HashMap<>();
@@ -81,11 +88,10 @@ public class KomiNotificationService extends Service {
                 String tableNumber = intent.getStringExtra("tableNumber");
 
                 int notifId = (int) (System.currentTimeMillis() % 100000) + 5000;
-                showOrderNotification(notifId, title, message);
+                showOrderNotification(notifId, title != null ? title : "Aviso de Cocina", message != null ? message : "");
             } else if (ACTION_SYNC_SESSION.equals(action)) {
-                // Al cambiar sesión, resetear mapa para capturar estado fresco
-                isInitialPoll = true;
-                knownOrderStatuses.clear();
+                // Al recibir nueva sesión, no reseteamos para no duplicar alertas
+                Log.i(TAG, "Sesión de staff sincronizada en segundo plano.");
             }
         }
 
@@ -99,18 +105,18 @@ public class KomiNotificationService extends Service {
         }
 
         executorService = Executors.newSingleThreadScheduledExecutor();
-        // Consultar cada 4 segundos para respuesta ultra rápida cuando cocina marca listo
-        executorService.scheduleWithFixedDelay(this::pollOrdersSafely, 1, 4, TimeUnit.SECONDS);
+        // Consultar cada 3 segundos a Supabase para respuesta instantánea (< 3s)
+        executorService.scheduleWithFixedDelay(this::pollOrdersSafely, 1, 3, TimeUnit.SECONDS);
     }
 
     private void pollOrdersSafely() {
         try {
             if (wakeLock != null) {
                 try {
-                    wakeLock.acquire(4000);
+                    wakeLock.acquire(3000);
                 } catch (Exception ignored) {}
             }
-            pollActiveOrders();
+            pollSupabaseOrders();
         } catch (Throwable t) {
             Log.d(TAG, "Error in poll loop: " + t.getMessage());
         } finally {
@@ -122,44 +128,30 @@ public class KomiNotificationService extends Service {
         }
     }
 
-    private void pollActiveOrders() {
+    private void pollSupabaseOrders() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String restaurantId = prefs.getString("restaurant_id", "");
-        if (restaurantId == null || restaurantId.trim().isEmpty()) {
-            return;
-        }
 
         HttpURLConnection conn = null;
         try {
-            String urlStr = "https://komi-com.vercel.app/api/waiter/orders?active_only=true";
-            URL url = new URL(urlStr);
+            // Consulta directa a la API REST de Supabase donde escriben tanto localhost:3000 como vercel
+            StringBuilder queryUrl = new StringBuilder(SUPABASE_REST_URL);
+            queryUrl.append("?select=id,status,table_number,order_type,restaurant_id,waiter_name,updated_at");
+            queryUrl.append("&order=updated_at.desc&limit=15");
+
+            if (restaurantId != null && !restaurantId.trim().isEmpty()) {
+                queryUrl.append("&restaurant_id=eq.").append(restaurantId.trim());
+            }
+
+            URL url = new URL(queryUrl.toString());
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
-            conn.setConnectTimeout(6000);
-            conn.setReadTimeout(6000);
-            conn.setRequestProperty("User-Agent", "KomiStaffNative/1.1 (Android)");
-            conn.setRequestProperty("x-restaurant-id", restaurantId.trim());
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(5000);
+            conn.setRequestProperty("apikey", SUPABASE_KEY);
+            conn.setRequestProperty("Authorization", "Bearer " + SUPABASE_KEY);
             conn.setRequestProperty("Accept", "application/json");
-
-            // 1. Obtener cookies de WebView (session=...)
-            StringBuilder cookieHeader = new StringBuilder();
-            try {
-                String webCookies = CookieManager.getInstance().getCookie("https://komi-com.vercel.app");
-                if (webCookies != null && !webCookies.isEmpty()) {
-                    cookieHeader.append(webCookies);
-                }
-            } catch (Exception ignored) {}
-
-            // 2. Cookie guardada explícitamente como respaldo
-            String savedCookie = prefs.getString("session_cookie", "");
-            if (savedCookie != null && !savedCookie.isEmpty()) {
-                if (cookieHeader.length() > 0) cookieHeader.append("; ");
-                cookieHeader.append(savedCookie);
-            }
-
-            if (cookieHeader.length() > 0) {
-                conn.setRequestProperty("Cookie", cookieHeader.toString());
-            }
+            conn.setRequestProperty("User-Agent", "KomiStaffNative/1.2 (Android)");
 
             int code = conn.getResponseCode();
             if (code == 200) {
@@ -171,16 +163,13 @@ public class KomiNotificationService extends Service {
                 }
                 reader.close();
 
-                JSONObject response = new JSONObject(sb.toString());
-                JSONArray orders = response.optJSONArray("data");
-                if (orders != null) {
-                    evaluateOrders(orders);
-                }
+                JSONArray orders = new JSONArray(sb.toString());
+                evaluateOrders(orders);
             } else {
-                Log.d(TAG, "HTTP Poll status: " + code);
+                Log.d(TAG, "Supabase REST poll status: " + code);
             }
         } catch (Exception e) {
-            Log.d(TAG, "HTTP Poll failed: " + e.getMessage());
+            Log.d(TAG, "Supabase REST poll failed: " + e.getMessage());
         } finally {
             if (conn != null) {
                 conn.disconnect();
@@ -188,22 +177,20 @@ public class KomiNotificationService extends Service {
         }
     }
 
-    private void evaluateOrders(JSONArray orders) {
-        if (isInitialPoll) {
-            // Carga inicial: almacenar estados sin disparar notificaciones de comandas pasadas
-            for (int i = 0; i < orders.length(); i++) {
-                JSONObject o = orders.optJSONObject(i);
-                if (o != null) {
-                    String id = o.optString("id");
-                    String st = o.optString("status");
-                    if (!id.isEmpty()) {
-                        knownOrderStatuses.put(id, st);
-                    }
-                }
-            }
-            isInitialPoll = false;
-            return;
+    private long parseIsoDate(String iso) {
+        if (iso == null || iso.isEmpty()) return 0;
+        try {
+            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
+            sdf.setTimeZone(TimeZone.getTimeZone("UTC"));
+            String clean = iso.length() >= 19 ? iso.substring(0, 19) : iso;
+            return sdf.parse(clean).getTime();
+        } catch (Exception e) {
+            return 0;
         }
+    }
+
+    private void evaluateOrders(JSONArray orders) {
+        long now = System.currentTimeMillis();
 
         for (int i = 0; i < orders.length(); i++) {
             JSONObject o = orders.optJSONObject(i);
@@ -215,11 +202,26 @@ public class KomiNotificationService extends Service {
             String status = o.optString("status");
             String prevStatus = knownOrderStatuses.get(orderId);
 
-            // Actualizar estado conocido
+            // Actualizar mapa
             knownOrderStatuses.put(orderId, status);
 
-            // 1. EVENTO PRINCIPAL: ¡Platos listos en cocina! (status pasó a "served")
-            if ("served".equals(status) && !"served".equals(prevStatus)) {
+            if (isInitialPoll) {
+                continue; // En el primer arranque guardamos los estados sin generar ruido
+            }
+
+            // 1. CONDICIÓN PRINCIPAL: La orden pasó de cocina/preparación a "served" (¡Listo para servir!)
+            boolean transitionedToServed = "served".equalsIgnoreCase(status) && !"served".equalsIgnoreCase(prevStatus);
+
+            // 2. CONDICIÓN RÁPIDA: Si no la habíamos visto antes pero se marcó como "served" en los últimos 60 segundos
+            boolean recentlyMarkedServed = false;
+            if ("served".equalsIgnoreCase(status) && prevStatus == null) {
+                long updatedTime = parseIsoDate(o.optString("updated_at"));
+                if (updatedTime > 0 && (now - updatedTime) < 60000) {
+                    recentlyMarkedServed = true;
+                }
+            }
+
+            if (transitionedToServed || recentlyMarkedServed) {
                 String orderType = o.optString("order_type", "mesa");
                 String tableNumber = o.optString("table_number", "");
                 String waiterName = o.optString("waiter_name", "");
@@ -233,29 +235,16 @@ public class KomiNotificationService extends Service {
                     tableLabel = "Mesa " + (tableNumber.isEmpty() ? "?" : tableNumber);
                 }
 
-                String title = "🍽️ ¡Platos Listos! " + tableLabel;
+                String title = "🍽️ ¡Plato Listo! " + tableLabel;
                 String body = "Cocina terminó la comanda" + (waiterName.isEmpty() ? "" : " de " + waiterName) + ". ¡Listo para recoger y servir!";
 
                 int notifId = Math.abs(orderId.hashCode()) + 1000;
                 showOrderNotification(notifId, title, body);
             }
+        }
 
-            // 2. EVENTO SECUNDARIO: Nuevo pedido entrante
-            else if (prevStatus == null && ("pending".equals(status) || "confirmed".equals(status))) {
-                String orderType = o.optString("order_type", "mesa");
-                String tableNumber = o.optString("table_number", "");
-                String custName = o.optString("customer_name", "Cliente");
-
-                String tableLabel = "mesa".equalsIgnoreCase(orderType)
-                    ? "Mesa " + (tableNumber.isEmpty() ? "?" : tableNumber)
-                    : ("delivery".equalsIgnoreCase(orderType) ? "Delivery Web" : "Para Llevar");
-
-                String title = "🔔 ¡Nuevo Pedido! " + tableLabel;
-                String body = custName + " • Comanda lista para preparación";
-
-                int notifId = Math.abs(orderId.hashCode()) + 2000;
-                showOrderNotification(notifId, title, body);
-            }
+        if (isInitialPoll) {
+            isInitialPoll = false;
         }
     }
 
@@ -279,29 +268,32 @@ public class KomiNotificationService extends Service {
 
         Uri soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);
 
+        // Estilo emergente (Heads-Up Banner) como WhatsApp con CATEGORY_MESSAGE y PRIORITY_MAX
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_ORDERS_ID)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(new NotificationCompat.BigTextStyle().bigText(body))
             .setSmallIcon(R.mipmap.ic_launcher)
             .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setSound(soundUri)
             .setVibrate(new long[]{0, 500, 200, 500, 200, 500})
+            .setDefaults(NotificationCompat.DEFAULT_SOUND | NotificationCompat.DEFAULT_VIBRATE | NotificationCompat.DEFAULT_LIGHTS)
             .setAutoCancel(true)
-            .setContentIntent(pendingIntent);
+            .setContentIntent(pendingIntent)
+            .setFullScreenIntent(pendingIntent, false);
 
         manager.notify(notificationId, builder.build());
 
-        // Forzar vibración en el hardware físico para alertar de inmediato al mozo
+        // Forzar vibración en el hardware físico para alertar al mozo con total certeza
         try {
             Vibrator vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrator != null && vibrator.hasVibrator()) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0, 450, 150, 450, 150, 450}, -1));
+                    vibrator.vibrate(VibrationEffect.createWaveform(new long[]{0, 500, 200, 500, 200, 500}, -1));
                 } else {
-                    vibrator.vibrate(new long[]{0, 450, 150, 450, 150, 450}, -1);
+                    vibrator.vibrate(new long[]{0, 500, 200, 500, 200, 500}, -1);
                 }
             }
         } catch (Exception ignored) {}
@@ -320,8 +312,8 @@ public class KomiNotificationService extends Service {
         );
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_SERVICE_ID)
-            .setContentTitle("Komi Staff • En línea")
-            .setContentText("Monitoreando pedidos y avisos de cocina en tiempo real")
+            .setContentTitle("Komi Staff • Activo")
+            .setContentText("Monitoreando pedidos de cocina en tiempo real")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .setContentIntent(pendingIntent)
@@ -362,16 +354,17 @@ public class KomiNotificationService extends Service {
             serviceChannel.setSound(null, null);
             manager.createNotificationChannel(serviceChannel);
 
-            // Canal 2: Alertas de Cocina y Pedidos (Alta Prioridad, Sonido y Vibración)
+            // Canal 2: Alertas de Cocina y Pedidos (Alta Prioridad estilo WhatsApp)
             NotificationChannel ordersChannel = new NotificationChannel(
                 CHANNEL_ORDERS_ID,
-                "Comandas y Cocina (Alertas)",
+                "Alertas de Cocina (Platos Listos)",
                 NotificationManager.IMPORTANCE_HIGH
             );
-            ordersChannel.setDescription("Alertas inmediatas cuando cocina termina un plato o entra una comanda");
+            ordersChannel.setDescription("Alertas emergentes inmediatas cuando cocina termina un plato");
             ordersChannel.setShowBadge(true);
+            ordersChannel.enableLights(true);
             ordersChannel.enableVibration(true);
-            ordersChannel.setVibrationPattern(new long[]{0, 450, 150, 450, 150, 450});
+            ordersChannel.setVibrationPattern(new long[]{0, 500, 200, 500, 200, 500});
             ordersChannel.setLockscreenVisibility(Notification.VISIBILITY_PUBLIC);
 
             Uri defaultSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION);

@@ -41,23 +41,49 @@ public class MainActivity extends BridgeActivity {
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
             webView.addJavascriptInterface(new KomiNativeBridge(this), "KomiNative");
+
+            // Inyectar sincronizador automático cada 2.5 segundos para extraer la sesión de localStorage
+            new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        if (getBridge() != null && getBridge().getWebView() != null) {
+                            injectAuthSync(getBridge().getWebView());
+                        }
+                    } catch (Exception ignored) {}
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(this, 2500);
+                }
+            }, 1200);
         }
     }
 
+    private void injectAuthSync(WebView webView) {
+        String js = "(function() { " +
+            "  try { " +
+            "    var raw = localStorage.getItem('ventify-auth'); " +
+            "    if (raw && window.KomiNative) { " +
+            "      var d = JSON.parse(raw); " +
+            "      var u = d.state && d.state.user; " +
+            "      if (u) { " +
+            "        var restId = u.restaurantId || u.storeSlug || u.tenantId || u.accountId || ''; " +
+            "        window.KomiNative.setStaffSessionWithCookie(restId, u.role || 'staff', u.name || '', u.uid || '', document.cookie || ''); " +
+            "      } " +
+            "    } " +
+            "  } catch(e) {} " +
+            "})()";
+        webView.evaluateJavascript(js, null);
+    }
+
     private void checkAutoStartService() {
-        android.content.SharedPreferences prefs = getSharedPreferences(KomiNotificationService.PREFS_NAME, MODE_PRIVATE);
-        String restId = prefs.getString("restaurant_id", "");
-        if (restId != null && !restId.trim().isEmpty()) {
-            android.content.Intent serviceIntent = new android.content.Intent(this, KomiNotificationService.class);
-            serviceIntent.setAction(KomiNotificationService.ACTION_SYNC_SESSION);
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    startForegroundService(serviceIntent);
-                } else {
-                    startService(serviceIntent);
-                }
-            } catch (Exception ignored) {}
-        }
+        android.content.Intent serviceIntent = new android.content.Intent(this, KomiNotificationService.class);
+        serviceIntent.setAction(KomiNotificationService.ACTION_SYNC_SESSION);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(serviceIntent);
+            } else {
+                startService(serviceIntent);
+            }
+        } catch (Exception ignored) {}
     }
 
     private void requestNativeAppPermissions() {
