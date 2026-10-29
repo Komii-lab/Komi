@@ -187,9 +187,9 @@ export default function SaasHero() {
 
           {/* COLUMNA DERECHA: VENTANA FLOTANTE DE CRISTAL (6 COLUMNAS EN LG) */}
           <div className="lg:col-span-6 xl:col-span-6 relative mt-4 lg:mt-0">
-            {/* Halo de luz naranja difuso con desenfoque alto (blur-[120px]) y opacidad suave (15-20%) para profundidad */}
-            <div className="pointer-events-none absolute -inset-6 sm:-inset-10 bg-orange-500/20 blur-[120px] rounded-full -z-10" />
-            <div className="pointer-events-none absolute -inset-4 sm:-inset-6 bg-gradient-to-tr from-orange-600/20 via-amber-500/15 to-orange-500/10 blur-3xl rounded-3xl -z-10" />
+            {/* Halo radial difuso naranja/ámbar detrás del mockup para profundidad y atmósfera */}
+            <div className="pointer-events-none absolute -inset-10 sm:-inset-16 bg-gradient-to-b from-orange-600/20 via-amber-500/10 to-transparent blur-[140px] rounded-full -z-10" />
+            <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] sm:w-[650px] h-[450px] bg-gradient-to-b from-orange-600/15 to-transparent blur-[140px] rounded-full -z-10" />
 
             <div className="relative rounded-2xl border border-neutral-700/80 bg-neutral-900/60 backdrop-blur-2xl shadow-[0_20px_50px_rgba(0,0,0,0.8),0_0_40px_rgba(249,115,22,0.12)] p-2 sm:p-3 overflow-hidden">
               
@@ -327,23 +327,42 @@ export default function SaasHero() {
           </div>
         </div>
 
-        {/* 4. BARRA DE MÉTRICAS (STATS) ABIERTA Y MINIMALISTA */}
-        <div className="mt-14 pt-8 border-t border-neutral-900 grid grid-cols-2 sm:grid-cols-4 gap-6 text-left max-w-7xl mx-auto">
-          <div>
-            <p className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">2 seg</p>
-            <p className="text-xs text-neutral-400 mt-1">Comanda en cocina al instante</p>
+        {/* 4. BARRA DE MÉTRICAS FLOTANTE Y ABIERTA (DIVIDERS SUTILES) */}
+        <div className="mt-16 pt-10 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 sm:divide-x divide-white/10 gap-6 sm:gap-0 max-w-6xl mx-auto">
+          <div className="sm:px-6 flex flex-col text-left sm:text-center">
+            <p className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight font-heading drop-shadow-sm">
+              2 <span className="text-xl sm:text-2xl text-orange-400 font-bold">seg</span>
+            </p>
+            <p className="text-xs sm:text-sm text-neutral-400 mt-2 font-medium leading-snug">
+              Comanda en cocina al instante
+            </p>
           </div>
-          <div>
-            <p className="text-2xl sm:text-3xl font-extrabold text-emerald-400 tracking-tight">0%</p>
-            <p className="text-xs text-neutral-400 mt-1">Comisiones en pedidos y delivery</p>
+
+          <div className="sm:px-6 flex flex-col text-left sm:text-center">
+            <p className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight font-heading drop-shadow-sm">
+              0<span className="text-xl sm:text-2xl text-emerald-400 font-bold">%</span>
+            </p>
+            <p className="text-xs sm:text-sm text-neutral-400 mt-2 font-medium leading-snug">
+              Comisiones en pedidos y delivery
+            </p>
           </div>
-          <div>
-            <p className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">100%</p>
-            <p className="text-xs text-neutral-400 mt-1">En cualquier celular o tablet</p>
+
+          <div className="sm:px-6 flex flex-col text-left sm:text-center">
+            <p className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight font-heading drop-shadow-sm">
+              100<span className="text-xl sm:text-2xl text-amber-400 font-bold">%</span>
+            </p>
+            <p className="text-xs sm:text-sm text-neutral-400 mt-2 font-medium leading-snug">
+              En cualquier celular o tablet
+            </p>
           </div>
-          <div>
-            <p className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">Asesoría</p>
-            <p className="text-xs text-neutral-400 mt-1">Inducción y guía del sistema</p>
+
+          <div className="sm:px-6 flex flex-col text-left sm:text-center">
+            <p className="text-3xl sm:text-4xl lg:text-5xl font-black text-white tracking-tight font-heading drop-shadow-sm">
+              Asesoría
+            </p>
+            <p className="text-xs sm:text-sm text-neutral-400 mt-2 font-medium leading-snug">
+              Inducción y guía del sistema
+            </p>
           </div>
         </div>
 

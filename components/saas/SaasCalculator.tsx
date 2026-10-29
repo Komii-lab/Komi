@@ -21,8 +21,8 @@ export default function SaasCalculator() {
       {/* Anchor compatible con enlaces #calculadora */}
       <span id="calculadora" className="sr-only" />
 
-      {/* Halos de luz esmeralda y teal en el fondo */}
-      <div className="absolute top-1/2 right-1/4 -translate-y-1/2 w-[700px] h-[550px] bg-emerald-600/15 blur-[160px] pointer-events-none -z-10" />
+      {/* Halos radiales difusos verde esmeralda suave de fondo */}
+      <div className="absolute top-1/2 right-1/4 -translate-y-1/2 w-[700px] h-[550px] bg-gradient-to-b from-emerald-600/15 to-transparent blur-[140px] pointer-events-none -z-10" />
       <div className="absolute top-1/2 left-1/4 -translate-y-1/2 w-[500px] h-[450px] bg-teal-600/10 blur-[140px] pointer-events-none -z-10" />
 
       <div className="max-w-7xl 2xl:max-w-[1536px] mx-auto px-4 sm:px-6 lg:px-8">
@@ -115,8 +115,9 @@ export default function SaasCalculator() {
 
           {/* ================= COLUMNA DERECHA: SHOWCASE INTERACTIVO CON TABS (7 Columnas Amplias) ================= */}
           <div className="lg:col-span-7 xl:col-span-7 flex flex-col items-center justify-center relative w-full">
-            {/* Halo de luz esmeralda */}
-            <div className="absolute -inset-6 bg-emerald-500/15 blur-3xl -z-10 rounded-full pointer-events-none" />
+            {/* Halos radiales difusos verde esmeralda para atmósfera y despegue de las maquetas */}
+            <div className="pointer-events-none absolute -inset-10 sm:-inset-16 bg-gradient-to-b from-emerald-600/20 via-teal-500/10 to-transparent blur-[140px] rounded-full -z-10" />
+            <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] sm:w-[750px] h-[500px] bg-gradient-to-b from-emerald-600/15 to-transparent blur-[140px] rounded-full -z-10" />
 
             {/* Selector de Vista interactivo (Tabs pastilla) */}
             <div className="inline-flex items-center p-1 rounded-full bg-neutral-900 border border-neutral-800 mb-6 shadow-inner z-10 max-w-full">
@@ -149,7 +150,7 @@ export default function SaasCalculator() {
 
             {/* CONTENIDO 1: MODO ESCRITORIO (Ventana Navegador Panorámica Ampliada) */}
             {viewMode === 'desktop' && (
-              <div className="w-full max-w-[820px] 2xl:max-w-[900px] rounded-2xl border border-white/10 bg-neutral-900/95 overflow-hidden shadow-[0_25px_60px_rgba(0,0,0,0.85)] backdrop-blur-xl transition-all">
+              <div className="w-full max-w-[820px] 2xl:max-w-[900px] rounded-2xl border border-white/15 border-t-white/30 bg-gradient-to-b from-neutral-900/95 to-neutral-950/95 overflow-hidden shadow-[0_25px_60px_-15px_rgba(0,0,0,0.9),0_0_50px_rgba(16,185,129,0.12)] backdrop-blur-xl transition-all">
                 {/* Barra de Ventana tipo Navegador macOS */}
                 <div className="flex items-center justify-between px-3.5 sm:px-4 py-2.5 sm:py-3 bg-neutral-900 border-b border-neutral-800">
                   <div className="flex items-center gap-2 min-w-0">
@@ -187,9 +188,9 @@ export default function SaasCalculator() {
               </div>
             )}
 
-            {/* CONTENIDO 2: MODO CELULAR (Smartphone vertical 9:19 con tamaño amplio y legible) */}
+            {/* CONTENIDO 2: MODO CELULAR (Smartphone vertical 9:19 con elevación y resplandor esmeralda) */}
             {viewMode === 'mobile' && (
-              <div className="relative w-full max-w-[340px] sm:max-w-[370px] md:max-w-[400px] lg:max-w-[390px] xl:max-w-[420px] 2xl:max-w-[440px] rounded-[48px] p-3 sm:p-3.5 bg-gradient-to-b from-neutral-800 via-neutral-900 to-neutral-950 border border-white/20 shadow-[0_30px_70px_rgba(0,0,0,0.95)] backdrop-blur-xl transition-all">
+              <div className="relative w-full max-w-[340px] sm:max-w-[370px] md:max-w-[400px] lg:max-w-[390px] xl:max-w-[420px] 2xl:max-w-[440px] rounded-[48px] p-3 sm:p-3.5 bg-gradient-to-b from-neutral-800 via-neutral-900 to-neutral-950 border border-white/20 border-t-white/30 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.9),0_0_50px_rgba(16,185,129,0.18)] backdrop-blur-xl transition-all">
                 {/* Notch / Isla superior */}
                 <div className="absolute top-4 left-1/2 -translate-x-1/2 w-24 sm:w-28 h-4.5 sm:h-5 bg-black/95 rounded-full z-20 border border-neutral-800 flex items-center justify-center">
                   <span className="w-2.5 h-2.5 rounded-full bg-neutral-700" />

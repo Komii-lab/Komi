@@ -79,8 +79,9 @@ export default function SaasPricing() {
       {/* Anchor compatible con enlaces #planes */}
       <span id="planes" className="sr-only" />
 
-      {/* Halo de luz central */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[400px] bg-orange-600/10 blur-[140px] pointer-events-none -z-10" />
+      {/* Halos de luz radial difusa naranja/ámbar para atmósfera y profundidad */}
+      <div className="absolute top-1/3 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[850px] sm:w-[1000px] h-[550px] bg-gradient-to-b from-orange-600/15 via-amber-500/10 to-transparent blur-[140px] pointer-events-none -z-10" />
+      <div className="absolute bottom-1/4 left-1/2 -translate-x-1/2 w-[700px] h-[400px] bg-gradient-to-t from-orange-600/10 to-transparent blur-[140px] pointer-events-none -z-10" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         

@@ -32,8 +32,8 @@ export default function SaasFeatures() {
 
   return (
     <section id="modulos" className="py-24 bg-neutral-950 relative overflow-hidden">
-      {/* Halo de luz sutil en el fondo */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[400px] bg-orange-600/10 blur-[140px] pointer-events-none -z-10" />
+      {/* Halo radial difuso naranja/ámbar para atmósfera y profundidad */}
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[500px] bg-gradient-to-b from-orange-600/15 via-amber-500/10 to-transparent blur-[140px] pointer-events-none -z-10" />
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Cabecera de la sección */}
@@ -52,7 +52,7 @@ export default function SaasFeatures() {
           </p>
         </div>
 
-        {/* Bento Grid Asimétrico con Scroll Reveal Stagger y Hover Spotlight */}
+        {/* Bento Grid Asimétrico con Iluminación Superior y Elevación */}
         <div
           ref={containerRef}
           className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-6"
@@ -61,7 +61,7 @@ export default function SaasFeatures() {
           {/* Tarjeta 1 (Protagónica - Doble ancho / 7 columnas): Comandero + KDS */}
           <div
             style={{ transitionDelay: isVisible ? '0ms' : '0ms' }}
-            className={`group md:col-span-2 lg:col-span-7 bg-neutral-900/40 border border-white/10 hover:border-orange-500/40 hover:shadow-[0_0_30px_rgba(234,88,12,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 flex flex-col justify-between ${
+            className={`group md:col-span-2 lg:col-span-7 bg-gradient-to-b from-neutral-900/60 to-neutral-950/80 border border-white/10 border-t border-white/15 hover:border-orange-500/40 hover:border-t-orange-400/50 hover:shadow-[0_0_30px_rgba(234,88,12,0.12),0_15px_35px_-10px_rgba(0,0,0,0.85)] shadow-[0_10px_30px_-10px_rgba(0,0,0,0.7),inset_0_1px_0_0_rgba(255,255,255,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 flex flex-col justify-between ${
               isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
             }`}
           >
@@ -92,7 +92,7 @@ export default function SaasFeatures() {
           {/* Tarjeta 2 (5 columnas): Menú QR & Delivery 0% */}
           <div
             style={{ transitionDelay: isVisible ? '80ms' : '0ms' }}
-            className={`group md:col-span-2 lg:col-span-5 bg-neutral-900/40 border border-white/10 hover:border-orange-500/40 hover:shadow-[0_0_30px_rgba(234,88,12,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 flex flex-col justify-between ${
+            className={`group md:col-span-2 lg:col-span-5 bg-gradient-to-b from-neutral-900/60 to-neutral-950/80 border border-white/10 border-t border-white/15 hover:border-orange-500/40 hover:border-t-orange-400/50 hover:shadow-[0_0_30px_rgba(234,88,12,0.12),0_15px_35px_-10px_rgba(0,0,0,0.85)] shadow-[0_10px_30px_-10px_rgba(0,0,0,0.7),inset_0_1px_0_0_rgba(255,255,255,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 flex flex-col justify-between ${
               isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
             }`}
           >
@@ -116,7 +116,7 @@ export default function SaasFeatures() {
           {/* Tarjeta 3 (4 columnas): Caja & Arqueo Ciego */}
           <div
             style={{ transitionDelay: isVisible ? '160ms' : '0ms' }}
-            className={`group md:col-span-1 lg:col-span-4 bg-neutral-900/40 border border-white/10 hover:border-orange-500/40 hover:shadow-[0_0_30px_rgba(234,88,12,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 ${
+            className={`group md:col-span-1 lg:col-span-4 bg-gradient-to-b from-neutral-900/60 to-neutral-950/80 border border-white/10 border-t border-white/15 hover:border-orange-500/40 hover:border-t-orange-400/50 hover:shadow-[0_0_30px_rgba(234,88,12,0.12),0_15px_35px_-10px_rgba(0,0,0,0.85)] shadow-[0_10px_30px_-10px_rgba(0,0,0,0.7),inset_0_1px_0_0_rgba(255,255,255,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 ${
               isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
             }`}
           >
@@ -134,7 +134,7 @@ export default function SaasFeatures() {
           {/* Tarjeta 4 (4 columnas): Control de Stock & Merma */}
           <div
             style={{ transitionDelay: isVisible ? '240ms' : '0ms' }}
-            className={`group md:col-span-1 lg:col-span-4 bg-neutral-900/40 border border-white/10 hover:border-orange-500/40 hover:shadow-[0_0_30px_rgba(234,88,12,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 ${
+            className={`group md:col-span-1 lg:col-span-4 bg-gradient-to-b from-neutral-900/60 to-neutral-950/80 border border-white/10 border-t border-white/15 hover:border-orange-500/40 hover:border-t-orange-400/50 hover:shadow-[0_0_30px_rgba(234,88,12,0.12),0_15px_35px_-10px_rgba(0,0,0,0.85)] shadow-[0_10px_30px_-10px_rgba(0,0,0,0.7),inset_0_1px_0_0_rgba(255,255,255,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 ${
               isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
             }`}
           >
@@ -152,7 +152,7 @@ export default function SaasFeatures() {
           {/* Tarjeta 5 (4 columnas): Reportes & Métricas */}
           <div
             style={{ transitionDelay: isVisible ? '320ms' : '0ms' }}
-            className={`group md:col-span-2 lg:col-span-4 bg-neutral-900/40 border border-white/10 hover:border-orange-500/40 hover:shadow-[0_0_30px_rgba(234,88,12,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 ${
+            className={`group md:col-span-2 lg:col-span-4 bg-gradient-to-b from-neutral-900/60 to-neutral-950/80 border border-white/10 border-t border-white/15 hover:border-orange-500/40 hover:border-t-orange-400/50 hover:shadow-[0_0_30px_rgba(234,88,12,0.12),0_15px_35px_-10px_rgba(0,0,0,0.85)] shadow-[0_10px_30px_-10px_rgba(0,0,0,0.7),inset_0_1px_0_0_rgba(255,255,255,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 ${
               isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
             }`}
           >
