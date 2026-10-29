@@ -49,7 +49,7 @@ function SuperAdminPageContent() {
     return (
       <div className="py-24 flex flex-col items-center justify-center gap-4 text-stone-400">
         <div className="w-10 h-10 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs uppercase tracking-widest">Verificando credenciales criptográficas 360°...</p>
+        <p className="text-xs uppercase tracking-widest">Verificando credenciales de acceso...</p>
       </div>
     );
   }

@@ -25,7 +25,7 @@ export default function AccessDenied() {
             Error 403 • Restringido
           </span>
           <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
-            Acceso Denegado al Centro 360°
+            Acceso Denegado al Panel de Control
           </h1>
           <p className="text-xs sm:text-sm text-stone-400 leading-relaxed">
             Esta zona requiere credenciales criptográficas de <span className="text-white font-semibold">Super Administrador</span>. Tu cuenta actual ({user?.email || "No autenticado"}) no cuenta con esta autorización.

@@ -1,5 +1,15 @@
 @import "tailwindcss";
 
+@theme {
+  --font-heading: var(--font-heading), 'Plus Jakarta Sans', sans-serif;
+  --font-sans: var(--font-sans), 'Inter', sans-serif;
+  --font-mono: 'JetBrains Mono', monospace;
+
+  --color-primary: #ea580c;
+  --color-primary-light: #f97316;
+  --color-primary-dark: #c2410c;
+}
+
 /* ========== Paleta de Colores y Tipografías de ¡Qué Bravazo! ========== */
 :root {
   /* Colores Principales (Esencia Restobar: Fuego y Noche) */
@@ -34,10 +44,9 @@ body {
 }
 
 /* ========== Tipografía de Títulos y Header (Look Moderno) ========== */
-h1, h2, h3, .font-title {
+h1, h2, h3, h4, h5, h6, .font-title {
   font-family: var(--font-heading);
-  font-weight: 800;
-  letter-spacing: -0.02em;
+  letter-spacing: -0.025em;
   line-height: 1.15;
 }
 

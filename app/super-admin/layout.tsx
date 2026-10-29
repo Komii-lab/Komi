@@ -40,8 +40,22 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // En móvil el drawer es overlay: nunca debe verse "comprimido", solo abierto o cerrado.
   const [isMobile, setIsMobile] = useState(false);
+  const [pinnedRailGroup, setPinnedRailGroup] = useState<string | null>(null);
 
   const currentTab = searchParams?.get("tab") || "overview";
+
+  // Cerrar flyout anclado al hacer clic fuera
+  useEffect(() => {
+    if (!pinnedRailGroup) return;
+    const handleClickOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (!target?.closest("[data-rail-group]")) {
+        setPinnedRailGroup(null);
+      }
+    };
+    window.addEventListener("click", handleClickOutside);
+    return () => window.removeEventListener("click", handleClickOutside);
+  }, [pinnedRailGroup]);
 
   useEffect(() => {
     const saved = localStorage.getItem("superadmin_sidebar_collapsed");
@@ -83,7 +97,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
       label: "Mando",
       icon: Gauge,
       items: [
-        { id: "overview", label: "Panel General", icon: LayoutDashboard, tag: "360°" },
+        { id: "overview", label: "Panel General", icon: LayoutDashboard },
         { id: "user-profits", label: "Ganancias & Ranking", icon: TrendingUp, tag: "LIVE" },
         { id: "analytics", label: "Analítica Avanzada", icon: BarChart3 },
       ],
@@ -119,8 +133,6 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
     },
   ];
 
-  // Lista plana derivada (rail colapsado desktop)
-  const flatNavItems = navGroups.flatMap((g) => g.items);
 
   // Grupo madre activo derivado de la pestaña actual
   const activeGroup = navGroups.find((g) => g.items.some((i) => i.id === currentTab)) || navGroups[0];
@@ -188,7 +200,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
                   <div className="flex flex-col min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="text-[10px] uppercase font-black tracking-wider px-2 py-0.5 rounded bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                        SUPER ADMIN 360°
+                        PANEL DE CONTROL
                       </span>
                     </div>
                     <span className="text-[11px] text-stone-400 font-medium truncate mt-0.5">
@@ -211,7 +223,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
               <div className="flex items-center justify-between gap-2">
                 <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/25 text-[10px] text-cyan-400 font-bold">
                   <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
-                  Mando 360 Activo
+                  Mando Central Activo
                 </span>
 
                 <button
@@ -249,26 +261,95 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
         </div>
 
         {/* Navegación agrupada en 4 secciones madre (acordeón en desktop, expandida en móvil) */}
-        <nav className={`flex-1 py-3 space-y-2 overflow-y-auto overflow-x-hidden no-scrollbar ${showRail ? "px-2 flex flex-col items-center gap-1.5" : "px-3"}`}>
+        <nav className={`flex-1 ${showRail ? "overflow-visible px-2 flex flex-col items-center gap-3 py-4" : "py-3 px-3 space-y-2 overflow-y-auto overflow-x-hidden no-scrollbar"}`}>
           {showRail ? (
-            // Rail colapsado: iconos planos de acceso directo
-            flatNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = currentTab === item.id;
+            // Rail colapsado: Solo los 4 iconos de Sección Madre con menú flotante (Flyout)
+            navGroups.map((group) => {
+              const GroupIcon = group.icon;
+              const isGroupActive = group.items.some((i) => i.id === currentTab);
+              const defaultTab = group.items[0]?.id || "overview";
+
+              const isPinned = pinnedRailGroup === group.id;
+
               return (
-                <Link
-                  key={item.id}
-                  href={`/super-admin?tab=${item.id}`}
-                  onClick={() => setSidebarOpen(false)}
-                  title={item.label}
-                  className={`w-11 h-11 flex items-center justify-center rounded-2xl transition-all ${
-                    isActive
-                      ? "bg-amber-500/15 text-amber-300 border border-amber-500/30 shadow-sm"
-                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                  }`}
+                <div
+                  key={group.id}
+                  data-rail-group={group.id}
+                  className="relative group/rail w-full flex justify-center"
                 >
-                  <Icon size={17} />
-                </Link>
+                  {/* Botón de la Sección Madre (Hover o Clic para fijar) */}
+                  <button
+                    type="button"
+                    onClick={() => setPinnedRailGroup((prev) => (prev === group.id ? null : group.id))}
+                    title={group.label}
+                    className={`w-12 h-12 flex items-center justify-center rounded-2xl transition-all relative cursor-pointer ${
+                      isGroupActive || isPinned
+                        ? "bg-amber-500/20 text-amber-300 border-2 border-amber-500/50 shadow-md shadow-amber-500/20"
+                        : "text-stone-400 hover:text-white hover:bg-stone-800/80 border border-transparent"
+                    }`}
+                  >
+                    <GroupIcon size={20} />
+                    {isGroupActive && (
+                      <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-stone-900 animate-pulse" />
+                    )}
+                  </button>
+
+                  {/* Menú Flotante hacia la derecha con PUENTE INVISIBLE continuo */}
+                  <div
+                    className={`absolute left-full top-0 -mt-1 pl-3 w-64 z-50 transition-all duration-150 ${
+                      isPinned
+                        ? "opacity-100 translate-x-0 pointer-events-auto"
+                        : "opacity-0 -translate-x-1 pointer-events-none group-hover/rail:opacity-100 group-hover/rail:translate-x-0 group-hover/rail:pointer-events-auto"
+                    }`}
+                  >
+                    {/* Zona de captura / puente invisible para que el cursor NUNCA pierda el hover */}
+                    <div className="absolute inset-y-0 -left-3 w-6" />
+
+                    <div className="rounded-2xl bg-stone-900/95 backdrop-blur-xl border border-stone-800 p-2 shadow-2xl">
+                      <div className="px-3 py-2 border-b border-stone-800/80 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-lg bg-amber-500/15 text-amber-400 flex items-center justify-center">
+                            <GroupIcon size={13} />
+                          </span>
+                          <span className="text-xs font-bold text-white uppercase tracking-wider">{group.label}</span>
+                        </div>
+                        <span className="text-[10px] font-bold text-stone-500 bg-stone-800/80 px-1.5 py-0.5 rounded">
+                          {group.items.length}
+                        </span>
+                      </div>
+
+                      <div className="py-1.5 space-y-1">
+                        {group.items.map((item) => {
+                          const ItemIcon = item.icon;
+                          const isItemActive = currentTab === item.id;
+                          return (
+                            <Link
+                              key={item.id}
+                              href={`/super-admin?tab=${item.id}`}
+                              onClick={() => {
+                                setPinnedRailGroup(null);
+                                setSidebarOpen(false);
+                              }}
+                              className={`flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-medium transition-all ${
+                                isItemActive
+                                  ? "bg-amber-500/20 text-amber-300 font-bold border border-amber-500/30"
+                                  : "text-stone-300 hover:text-white hover:bg-stone-800/80"
+                              }`}
+                            >
+                              <ItemIcon size={15} className={isItemActive ? "text-amber-400" : "text-stone-400"} />
+                              <span className="flex-1 truncate">{item.label}</span>
+                              {item.tag && (
+                                <span className="text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
+                                  {item.tag}
+                                </span>
+                              )}
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
               );
             })
           ) : (
@@ -405,7 +486,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
             </span>
             <span className="text-stone-600 hidden sm:inline">•</span>
             <span className="text-[11px] sm:text-xs text-amber-400 font-bold hidden sm:inline whitespace-nowrap">
-              Centro 360°
+              Panel Central
             </span>
           </div>
 
@@ -415,7 +496,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-400 font-semibold">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              Cifrado 360°
+              Infraestructura Multi-Tenant Activa
             </span>
 
             <Link

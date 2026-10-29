@@ -1,52 +1,76 @@
-"use client";
-import Link from "next/link";
-import Image from "next/image";
-import { UtensilsCrossed, ArrowRight, Smartphone } from "lucide-react";
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { ArrowRight, MessageCircle, ShieldCheck } from 'lucide-react';
 
 export default function SaasCta() {
   return (
-    <section className="py-20 relative overflow-hidden">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="relative rounded-3xl bg-gradient-to-tr from-orange-600 via-amber-600 to-orange-500 p-6 sm:p-12 lg:p-16 text-center text-white shadow-2xl shadow-orange-600/25 overflow-hidden">
-          {/* Círculos decorativos de fondo */}
-          <div className="absolute -top-24 -left-24 w-80 h-80 rounded-full bg-white/10 blur-2xl pointer-events-none" />
-          <div className="absolute -bottom-24 -right-24 w-80 h-80 rounded-full bg-black/20 blur-2xl pointer-events-none" />
+    <section className="py-20 bg-neutral-950 relative overflow-hidden">
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+        
+        {/* Contenedor Dark Premium con halo y bordes en degradado */}
+        <div className="relative rounded-3xl border-2 border-orange-500/30 bg-gradient-to-b from-neutral-900/90 via-neutral-900/60 to-black p-8 sm:p-14 text-center overflow-hidden shadow-[0_20px_60px_rgba(234,88,12,0.12)]">
+          
+          {/* Halo difuso interno */}
+          <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-[500px] h-[250px] bg-orange-500/20 blur-[100px] pointer-events-none" />
 
-          <div className="relative max-w-3xl mx-auto space-y-6">
-            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 text-white text-xs font-bold uppercase tracking-wider backdrop-blur-sm">
-              <UtensilsCrossed className="w-3.5 h-3.5" />
-              Empieza Hoy Mismo
-            </span>
-
-            <h2 className="text-3xl sm:text-4xl lg:text-5xl font-heading font-black tracking-tight leading-tight">
-              ¿Listo para modernizar tu restaurante y aumentar tu margen?
-            </h2>
-
-            <p className="text-base sm:text-lg text-white/90 max-w-2xl mx-auto leading-relaxed">
-              Configura tu menú digital, mesas y equipo en menos de 5 minutos. Empieza a operar hoy mismo sin contratos forzosos ni comisiones por ventas.
-            </p>
-
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-4">
-              <Link
-                href="/register"
-                className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-8 py-4 rounded-xl bg-neutral-950 hover:bg-neutral-900 text-white font-bold text-base shadow-xl transition-all hover:scale-[1.02] active:scale-[0.98]"
-              >
-                <span>Comenzar Ahora con Komi</span>
-                <ArrowRight className="w-4 h-4" />
-              </Link>
-
-              <a
-                href="https://wa.me/51983495868?text=Hola,%20deseo%20una%20demostraci%C3%B3n%20de%20Komi%20SaaS%20para%20mi%20negocio"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full sm:w-auto flex items-center justify-center gap-2.5 px-7 py-4 rounded-xl bg-white/15 hover:bg-white/25 text-white font-semibold text-base border border-white/30 backdrop-blur-sm transition-all"
-              >
-                <Image src="/Wspicono.png" alt="WhatsApp" width={20} height={20} className="w-5 h-5 object-contain shrink-0" />
-                <span>Hablar con un Asesor por WhatsApp</span>
-              </a>
-            </div>
+          {/* Badge */}
+          <div className="inline-flex items-center px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-orange-400 bg-orange-950/60 border border-orange-500/30 rounded-full mb-6">
+            Empieza Hoy Mismo
           </div>
+
+          {/* Titular */}
+          <h2 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold text-white tracking-tight max-w-3xl mx-auto leading-tight">
+            ¿Listo para modernizar tu restaurante y{' '}
+            <span className="bg-gradient-to-r from-orange-400 to-amber-300 bg-clip-text text-transparent">
+              recuperar tu margen?
+            </span>
+          </h2>
+
+          <p className="mt-5 text-sm sm:text-base text-neutral-300 max-w-2xl mx-auto leading-relaxed">
+            Configura tu menú digital, mesas y personal en menos de 5 minutos. Empieza a operar hoy mismo sin contratos forzosos ni comisiones por venta.
+          </p>
+
+          {/* Botones de Acción */}
+          <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
+            <Link
+              href="/register"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-3.5 px-8 rounded-xl font-bold text-sm text-neutral-950 bg-gradient-to-r from-orange-400 via-amber-400 to-orange-500 hover:brightness-110 shadow-lg shadow-orange-500/25 transition-all group active:scale-[0.99]"
+            >
+              <span>Comenzar Ahora con Komi</span>
+              <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+            </Link>
+
+            <a
+              href="https://wa.me/51983495868?text=Hola,%20quiero%20hablar%20con%20un%20asesor%20sobre%20Komi"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl font-semibold text-sm text-white bg-neutral-800/80 hover:bg-neutral-800 border border-white/10 transition-all active:scale-[0.99]"
+            >
+              <MessageCircle className="w-4 h-4 text-emerald-400" />
+              <span>Hablar con un Asesor por WhatsApp</span>
+            </a>
+          </div>
+
+          {/* Micro-garantías */}
+          <div className="mt-8 pt-6 border-t border-neutral-800/80 flex flex-wrap justify-center gap-6 text-xs text-neutral-400">
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-orange-400" />
+              14 días de prueba completa
+            </span>
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-orange-400" />
+              Sin tarjeta de crédito requerida
+            </span>
+            <span className="flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-orange-400" />
+              Cancela cuando quieras con un clic
+            </span>
+          </div>
+
         </div>
+
       </div>
     </section>
   );

@@ -71,7 +71,7 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-400 border border-cyan-500/30">
-                  Modo Binoculares 360
+                  Inspección de Cuenta
                 </span>
                 <span className="text-xs text-stone-400 font-mono">ID: {accountId}</span>
               </div>
@@ -365,7 +365,7 @@ export default function BinocularsModal({ accountId, onClose }: BinocularsModalP
 
         {/* Footer */}
         <div className="p-4 bg-stone-950 border-t border-stone-800 flex items-center justify-between text-xs text-stone-400 flex-shrink-0">
-          <span>Komi SaaS Multi-Tenant Radiografía 360°</span>
+          <span>Komi SaaS Multi-Tenant • Inspección Activa</span>
           <button
             onClick={onClose}
             className="px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-750 text-white font-medium transition-colors cursor-pointer"

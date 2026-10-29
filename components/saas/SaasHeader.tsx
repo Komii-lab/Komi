@@ -161,10 +161,10 @@ export default function SaasHeader() {
             </div>
 
             <a
-              href="#calculadora"
+              href="#tienda-online"
               className="text-sm font-medium text-neutral-300 hover:text-white transition-colors"
             >
-              Calculadora ROI
+              Tienda Online
             </a>
 
             <a
@@ -274,11 +274,11 @@ export default function SaasHeader() {
               Demos en Vivo
             </Link>
             <a
-              href="#calculadora"
+              href="#tienda-online"
               onClick={() => setMobileMenuOpen(false)}
               className="block px-3 py-2 text-base font-medium text-neutral-300 hover:text-white hover:bg-neutral-900 rounded-lg"
             >
-              Calculadora de Ahorro
+              Tienda Online
             </a>
             <a
               href="#precios"

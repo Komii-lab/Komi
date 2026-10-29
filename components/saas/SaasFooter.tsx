@@ -98,8 +98,8 @@ export default function SaasFooter() {
                 </a>
               </li>
               <li>
-                <a href="#calculadora" className="hover:text-white transition-colors">
-                  Calculadora de Ahorro
+                <a href="#tienda-online" className="hover:text-white transition-colors">
+                  Tienda Online
                 </a>
               </li>
               <li>
