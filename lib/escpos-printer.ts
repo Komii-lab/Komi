@@ -1,12 +1,15 @@
 "use client";
 
 import { TicketData, StoreTicketSettings, getStoreTicketSettings, printThermalTicket } from "./ticket-printer";
+import { Capacitor } from "@capacitor/core";
+import { BleClient } from "@capacitor-community/bluetooth-le";
 
 /**
  * Módulo para impresión directa ESC/POS mediante:
- * 1. Web Bluetooth API (para celulares y tablets conectados por Bluetooth a tiqueteras térmicas)
- * 2. Web Serial / USB API (para laptops y computadoras conectadas por cable USB a tiqueteras térmicas)
- * 3. Fallback a Impresión del Sistema (iframe térmico 80mm sin popups)
+ * 1. Capacitor Native BLE (para app nativa Android / iOS compilada)
+ * 2. Web Bluetooth API (para Google Chrome en celulares y tablets)
+ * 3. Web Serial / USB API (para laptops y computadoras conectadas por cable USB)
+ * 4. Fallback a Impresión del Sistema (iframe térmico 80mm sin popups)
  */
 
 // Referencias en memoria para dispositivos conectados
@@ -14,7 +17,16 @@ let activeBluetoothDevice: any = null;
 let activeBluetoothCharacteristic: any = null;
 let activeSerialPort: any = null;
 
+// Referencias nativas para Capacitor BLE
+let activeCapacitorDeviceId: string | null = null;
+let activeCapacitorDeviceName: string = "Tiquetera Bluetooth";
+let activeCapacitorService: string | null = null;
+let activeCapacitorChar: string | null = null;
+
 export function isBluetoothSupported(): boolean {
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+    return true;
+  }
   return typeof navigator !== "undefined" && "bluetooth" in navigator;
 }
 
@@ -28,6 +40,14 @@ export function getPrinterConnectionStatus(): {
   activeType: "bluetooth" | "usb" | "none";
   deviceName?: string;
 } {
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform() && activeCapacitorDeviceId && activeCapacitorChar) {
+    return {
+      hasBluetooth: true,
+      hasUsb: false,
+      activeType: "bluetooth",
+      deviceName: activeCapacitorDeviceName,
+    };
+  }
   if (activeBluetoothCharacteristic) {
     return {
       hasBluetooth: true,
@@ -227,13 +247,67 @@ export function buildEscPosTicket(
 }
 
 /**
- * Conecta con una tiquetera térmica por Bluetooth
+ * Conecta con una tiquetera térmica por Bluetooth (Dual: Capacitor Nativo vs Web Bluetooth)
  */
 export async function connectBluetoothPrinter(): Promise<{ success: boolean; deviceName: string; error?: string }> {
   if (!isBluetoothSupported()) {
     return { success: false, deviceName: "", error: "Bluetooth no compatible en este navegador o sistema operativo." };
   }
 
+  // 1. MODO NATIVO CAPACITOR (Android / iOS)
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+    try {
+      await BleClient.initialize();
+      const device = await BleClient.requestDevice({
+        optionalServices: [
+          "000018f0-0000-1000-8000-00805f9b34fb",
+          "0000e0ff-0000-1000-8000-00805f9b34fb",
+          "49535343-fe7d-4ae5-8fa9-9fafd205e455",
+          "0000ffe0-0000-1000-8000-00805f9b34fb",
+        ],
+      });
+
+      activeCapacitorDeviceId = device.deviceId;
+      activeCapacitorDeviceName = device.name || "Tiquetera Bluetooth";
+
+      await BleClient.connect(device.deviceId, (disconnectedDeviceId) => {
+        console.warn(`[Capacitor BLE] Tiquetera desconectada: ${disconnectedDeviceId}`);
+        activeCapacitorDeviceId = null;
+        activeCapacitorService = null;
+        activeCapacitorChar = null;
+      });
+
+      const services = await BleClient.getServices(device.deviceId);
+      for (const service of services) {
+        for (const char of service.characteristics) {
+          if (char.properties.write || char.properties.writeWithoutResponse) {
+            activeCapacitorService = service.uuid;
+            activeCapacitorChar = char.uuid;
+            break;
+          }
+        }
+        if (activeCapacitorChar) break;
+      }
+
+      if (!activeCapacitorChar || !activeCapacitorService) {
+        throw new Error("No se encontró un canal escribible en la tiquetera Bluetooth conectada.");
+      }
+
+      return {
+        success: true,
+        deviceName: activeCapacitorDeviceName,
+      };
+    } catch (err: any) {
+      console.error("[Capacitor BLE] Error conectando:", err);
+      return {
+        success: false,
+        deviceName: "",
+        error: err.message || "Conexión Bluetooth nativa cancelada o fallida.",
+      };
+    }
+  }
+
+  // 2. MODO WEB BLUETOOTH API (Google Chrome / PWA en Android o Desktop)
   try {
     const nav = navigator as any;
     const device = await nav.bluetooth.requestDevice({
@@ -283,12 +357,43 @@ export async function connectBluetoothPrinter(): Promise<{ success: boolean; dev
 }
 
 /**
- * Imprime un ticket directamente a través de Bluetooth
+ * Imprime un ticket directamente a través de Bluetooth (Dual: Capacitor Nativo vs Web Bluetooth)
  */
 export async function printViaBluetooth(
   data: TicketData,
   storeSettings?: Partial<StoreTicketSettings>
 ): Promise<{ success: boolean; error?: string }> {
+  // 1. MODO NATIVO CAPACITOR
+  if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
+    try {
+      if (!activeCapacitorDeviceId || !activeCapacitorChar || !activeCapacitorService) {
+        const conn = await connectBluetoothPrinter();
+        if (!conn.success || !activeCapacitorDeviceId || !activeCapacitorChar || !activeCapacitorService) {
+          return { success: false, error: conn.error || "No se pudo conectar con la tiquetera Bluetooth." };
+        }
+      }
+
+      const payload = buildEscPosTicket(data, storeSettings);
+      const chunkSize = 256;
+
+      for (let i = 0; i < payload.length; i += chunkSize) {
+        const chunk = payload.slice(i, i + chunkSize);
+        const dataView = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
+        await BleClient.writeWithoutResponse(activeCapacitorDeviceId, activeCapacitorService, activeCapacitorChar, dataView);
+        await new Promise((res) => setTimeout(res, 20));
+      }
+
+      return { success: true };
+    } catch (err: any) {
+      console.error("[Capacitor BLE] Error al imprimir:", err);
+      activeCapacitorDeviceId = null;
+      activeCapacitorService = null;
+      activeCapacitorChar = null;
+      return { success: false, error: err.message || "Error al transmitir a la tiquetera Bluetooth nativa." };
+    }
+  }
+
+  // 2. MODO WEB BLUETOOTH API (Google Chrome)
   try {
     if (!activeBluetoothCharacteristic) {
       const conn = await connectBluetoothPrinter();
@@ -369,7 +474,7 @@ export async function printViaUsbSerial(
 
 /**
  * Orquestador inteligente de impresión directa:
- * 1. Si hay una tiquetera Bluetooth conectada, imprime directamente vía Bluetooth.
+ * 1. Si hay una tiquetera Bluetooth conectada (Capacitor o Web), imprime vía Bluetooth.
  * 2. Si hay una tiquetera USB conectada, imprime directamente vía cable USB.
  * 3. En caso contrario, imprime mediante el motor térmico limpio del sistema (iframe invisible de 80mm).
  */
@@ -377,8 +482,8 @@ export async function smartPrintTicket(
   data: TicketData,
   storeSettings?: Partial<StoreTicketSettings>
 ): Promise<{ success: boolean; mode: "bluetooth" | "usb" | "system"; message: string }> {
-  // 1. Intentar Bluetooth si está activo
-  if (activeBluetoothCharacteristic) {
+  // 1. Intentar Bluetooth si está activo (Web Bluetooth o Capacitor BLE)
+  if (activeBluetoothCharacteristic || (activeCapacitorDeviceId && activeCapacitorChar)) {
     const btResult = await printViaBluetooth(data, storeSettings);
     if (btResult.success) {
       return { success: true, mode: "bluetooth", message: "¡Ticket impreso directamente por Bluetooth!" };
