@@ -169,17 +169,17 @@ export function DeviceHardwareButton() {
           refreshStatus();
           setIsOpen(true);
         }}
-        className={`flex items-center gap-2 px-3 py-1.5 rounded-2xl border text-xs font-bold transition-all shadow-sm cursor-pointer select-none ${
+        className={`flex items-center justify-center gap-2 px-3.5 py-2 rounded-2xl border text-xs font-bold transition-all shadow-sm cursor-pointer select-none active:scale-95 ${
           btStatus.hasBluetooth
-            ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/25"
-            : "bg-stone-900 border-stone-700/80 text-stone-300 hover:bg-stone-800 hover:text-white"
+            ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25"
+            : "bg-stone-900 border-amber-500/40 text-amber-300 hover:bg-stone-800 hover:border-amber-500"
         }`}
         title="Hardware & Dispositivos (Bluetooth / Notificaciones)"
       >
-        <Bluetooth size={14} className={btStatus.hasBluetooth ? "text-emerald-400 animate-pulse" : "text-amber-400"} />
-        <Bell size={14} className={pushStatus === "granted" ? "text-emerald-400" : "text-stone-400"} />
-        <span className="hidden sm:inline">
-          {btStatus.hasBluetooth ? "Tiquetera Lista" : "Hardware"}
+        <span className={`w-2 h-2 rounded-full ${btStatus.hasBluetooth ? "bg-emerald-400 animate-pulse" : "bg-amber-400"}`} />
+        <Bluetooth size={15} className={btStatus.hasBluetooth ? "text-emerald-400" : "text-amber-400"} />
+        <span className="font-bold tracking-tight">
+          {btStatus.hasBluetooth ? "Tiquetera Lista" : "Conectar Tiquetera"}
         </span>
       </button>
 
