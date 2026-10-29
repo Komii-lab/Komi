@@ -24,6 +24,7 @@ export interface SaaSAccount {
   branchesCount: number;
   has_online_store?: boolean;
   has_billing_permission?: boolean;
+  is_test_account?: boolean;
   logo_url?: string;
   banner_url?: string;
 }
@@ -989,6 +990,7 @@ class SuperAdminService {
             branchesCount: 1,
             has_online_store: true,
             has_billing_permission: true,
+            is_test_account: Boolean(r.slug?.toLowerCase().includes('prueba') || r.name?.toLowerCase().includes('prueba') || r.status === 'trial'),
           };
         });
       },
@@ -1036,7 +1038,7 @@ class SuperAdminService {
           .limit(500);
 
         // 5. Configuración de contacto y módulos en site_settings para complementar
-        const modulesMap = await this.getSetting<Record<string, { has_online_store?: boolean; has_billing_permission?: boolean }>>(
+        const modulesMap = await this.getSetting<Record<string, { has_online_store?: boolean; has_billing_permission?: boolean; is_test_account?: boolean }>>(
           'komi_saas_account_modules',
           {}
         );
@@ -1049,6 +1051,9 @@ class SuperAdminService {
           const defaultOnlineStore = isQueBravazo ? true : isPlanStarter ? false : true;
           const hasOnlineStore = mod.has_online_store !== undefined ? Boolean(mod.has_online_store) : defaultOnlineStore;
           const hasBillingPermission = mod.has_billing_permission !== undefined ? Boolean(mod.has_billing_permission) : (isQueBravazo || r.plan === 'enterprise');
+          const isTestAccount = mod.is_test_account !== undefined
+            ? Boolean(mod.is_test_account)
+            : Boolean(r.slug?.toLowerCase().includes('prueba') || r.name?.toLowerCase().includes('prueba') || r.status === 'trial');
 
           // Filtrar ventas por restaurant_id estricto
           // Los pedidos antiguos con restaurant_id nulo corresponden exclusivamente al restaurante principal (quebravazo)
@@ -1101,6 +1106,7 @@ class SuperAdminService {
             branchesCount: 1,
             has_online_store: hasOnlineStore,
             has_billing_permission: hasBillingPermission,
+            is_test_account: isTestAccount,
             logo_url: r.logo_url || (isQueBravazo ? '/logokomi.png' : ''),
             banner_url: r.banner_url || (isQueBravazo ? '/Fondo restaurante.png' : ''),
           };
@@ -1122,6 +1128,7 @@ class SuperAdminService {
     phone: string;
     planId: string;
     address?: string;
+    is_test_account?: boolean;
   }): Promise<SaaSAccount> {
     const supabase = createAdminClient();
     const plans = await this.getPlans();
@@ -1183,8 +1190,9 @@ class SuperAdminService {
     const initModules = {
       has_online_store: !isStarter,
       has_billing_permission: plan.slug === 'enterprise',
+      is_test_account: Boolean(data.is_test_account),
     };
-    const modulesMap = await this.getSetting<Record<string, { has_online_store?: boolean; has_billing_permission?: boolean }>>(
+    const modulesMap = await this.getSetting<Record<string, { has_online_store?: boolean; has_billing_permission?: boolean; is_test_account?: boolean }>>(
       'komi_saas_account_modules',
       {}
     );
@@ -1216,6 +1224,9 @@ class SuperAdminService {
       totalRevenue: 0,
       productsCount: 0,
       branchesCount: 1,
+      has_online_store: initModules.has_online_store,
+      has_billing_permission: initModules.has_billing_permission,
+      is_test_account: initModules.is_test_account,
     };
   }
 
@@ -1262,9 +1273,9 @@ class SuperAdminService {
       }
     }
 
-    // Actualizar permisos de módulos (Tienda Online / Facturación)
-    if (data.has_online_store !== undefined || data.has_billing_permission !== undefined) {
-      const modulesMap = await this.getSetting<Record<string, { has_online_store?: boolean; has_billing_permission?: boolean }>>(
+    // Actualizar permisos de módulos (Tienda Online / Facturación / Cuenta de Prueba)
+    if (data.has_online_store !== undefined || data.has_billing_permission !== undefined || data.is_test_account !== undefined) {
+      const modulesMap = await this.getSetting<Record<string, { has_online_store?: boolean; has_billing_permission?: boolean; is_test_account?: boolean }>>(
         'komi_saas_account_modules',
         {}
       );
@@ -1289,6 +1300,7 @@ class SuperAdminService {
         ...existingMod,
         ...(data.has_online_store !== undefined ? { has_online_store: Boolean(data.has_online_store) } : {}),
         ...(data.has_billing_permission !== undefined ? { has_billing_permission: Boolean(data.has_billing_permission) } : {}),
+        ...(data.is_test_account !== undefined ? { is_test_account: Boolean(data.is_test_account) } : {}),
       };
 
       modulesMap[accountId] = updatedMod;
@@ -1306,7 +1318,7 @@ class SuperAdminService {
       }
 
       // Sincronizar también en komi_store_settings para coherencia total
-      if (data.has_online_store !== undefined) {
+      if (data.has_online_store !== undefined || data.is_test_account !== undefined) {
         try {
           const storeKeys = [
             effectiveSlug ? `komi_store_settings_${effectiveSlug}` : null,
@@ -1318,8 +1330,13 @@ class SuperAdminService {
             if (currentStore && typeof currentStore === 'object') {
               await this.saveSetting(sKey, {
                 ...currentStore,
-                has_online_store: Boolean(data.has_online_store),
-                ...(data.has_online_store === false ? { isOpen: false } : {}),
+                ...(data.has_online_store !== undefined ? {
+                  has_online_store: Boolean(data.has_online_store),
+                  ...(data.has_online_store === false ? { isOpen: false } : {}),
+                } : {}),
+                ...(data.is_test_account !== undefined ? {
+                  is_test_account: Boolean(data.is_test_account),
+                } : {}),
               });
             }
           }

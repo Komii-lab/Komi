@@ -150,11 +150,13 @@ export default function SaasHero() {
                 href="https://wa.me/51983495868?text=Hola,%20deseo%20pedir%20una%20demo%20por%20WhatsApp%20de%20Komi%20para%20mi%20restaurante"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-3 bg-gradient-to-r from-orange-500 to-amber-600 hover:brightness-110 shadow-lg shadow-orange-500/25 rounded-xl px-6 py-3.5 font-medium text-white transition-all hover:scale-[1.01] active:scale-[0.99]"
+                className="relative overflow-hidden group flex items-center justify-center gap-3 bg-gradient-to-r from-orange-500 to-amber-600 hover:brightness-110 shadow-lg shadow-orange-500/25 rounded-xl px-6 py-3.5 font-medium text-white transition-all hover:scale-[1.01] active:scale-[0.99]"
               >
-                <Image src="/Wspicono.png" alt="WhatsApp" width={20} height={20} className="w-5 h-5 object-contain shrink-0" />
-                <span>Pedir demo por WhatsApp</span>
-                <ArrowRight className="w-4 h-4" />
+                {/* Shimmer diagonal sweep en hover */}
+                <span className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-out bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none -skew-x-12" />
+                <Image src="/Wspicono.png" alt="WhatsApp" width={20} height={20} className="w-5 h-5 object-contain shrink-0 relative z-10" />
+                <span className="relative z-10">Pedir demo por WhatsApp</span>
+                <ArrowRight className="w-4 h-4 relative z-10 transition-transform group-hover:translate-x-0.5" />
               </a>
 
               <a

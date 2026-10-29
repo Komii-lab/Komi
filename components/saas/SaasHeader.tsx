@@ -29,7 +29,8 @@ export default function SaasHeader() {
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 20);
     };
-    window.addEventListener("scroll", handleScroll);
+    handleScroll();
+    window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
@@ -75,8 +76,8 @@ export default function SaasHeader() {
     <header
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-300 ${
         isScrolled
-          ? "bg-neutral-950/90 backdrop-blur-md border-b border-neutral-800 shadow-xl py-3"
-          : "bg-transparent py-5"
+          ? "bg-neutral-950/80 backdrop-blur-md border-b border-white/10 shadow-lg shadow-black/20 py-3"
+          : "bg-transparent border-b border-transparent py-5"
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -194,11 +195,13 @@ export default function SaasHeader() {
 
             <Link
               href="/register"
-              className="flex items-center gap-1.5 px-3.5 lg:px-5 py-2 text-xs lg:text-sm font-semibold text-white bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 rounded-lg shadow-lg shadow-orange-600/30 hover:shadow-orange-600/50 transition-all hover:scale-[1.02] active:scale-[0.98]"
+              className="relative overflow-hidden group flex items-center gap-1.5 px-3.5 lg:px-5 py-2 text-xs lg:text-sm font-semibold text-white bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 rounded-lg shadow-lg shadow-orange-600/30 hover:shadow-orange-600/50 transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
-              <UtensilsCrossed className="w-4 h-4 shrink-0" />
-              <span className="whitespace-nowrap">Registrarse</span>
-              <ArrowRight className="w-3.5 h-3.5 hidden lg:inline-block" />
+              {/* Shimmer diagonal sweep en hover */}
+              <span className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-out bg-gradient-to-r from-transparent via-white/30 to-transparent pointer-events-none -skew-x-12" />
+              <UtensilsCrossed className="w-4 h-4 shrink-0 relative z-10" />
+              <span className="whitespace-nowrap relative z-10">Registrarse</span>
+              <ArrowRight className="w-3.5 h-3.5 hidden lg:inline-block relative z-10 transition-transform group-hover:translate-x-0.5" />
             </Link>
           </div>
 
@@ -332,10 +335,12 @@ export default function SaasHeader() {
               <Link
                 href="/register"
                 onClick={() => setMobileMenuOpen(false)}
-                className="flex items-center justify-center gap-2 py-2.5 px-3 min-h-[48px] rounded-lg bg-gradient-to-r from-orange-600 to-amber-600 text-sm font-semibold text-white shadow-lg"
+                className="relative overflow-hidden group flex items-center justify-center gap-2 py-2.5 px-3 min-h-[48px] rounded-lg bg-gradient-to-r from-orange-600 to-amber-600 text-sm font-semibold text-white shadow-lg active:scale-[0.98] transition-all"
               >
-                <UtensilsCrossed className="w-4 h-4" />
-                <span>Registrarse</span>
+                {/* Shimmer diagonal sweep en hover */}
+                <span className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-out bg-gradient-to-r from-transparent via-white/30 to-transparent pointer-events-none -skew-x-12" />
+                <UtensilsCrossed className="w-4 h-4 relative z-10" />
+                <span className="relative z-10">Registrarse</span>
               </Link>
             </div>
           </div>

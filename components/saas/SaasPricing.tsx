@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import {
   Check,
@@ -16,6 +16,31 @@ import { SaaSPlan, DEFAULT_PLANS } from '@/lib/services/superadmin.service';
 export default function SaasPricing() {
   const [plans, setPlans] = useState<SaaSPlan[]>(DEFAULT_PLANS);
   const [annualBilling, setAnnualBilling] = useState(false);
+  const [isVisible, setIsVisible] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    if (typeof IntersectionObserver === 'undefined') {
+      setIsVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          observer.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.1, rootMargin: '0px 0px -40px 0px' }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   // Addons interactivos gestionados dinámicamente por cada plan (id -> { sunat, store })
   const [selectedAddons, setSelectedAddons] = useState<Record<string, { sunat?: boolean; store?: boolean }>>({});
@@ -102,6 +127,7 @@ export default function SaasPricing() {
 
         {/* Grid de Planes */}
         <div
+          ref={containerRef}
           className={`grid grid-cols-1 ${
             plans.length === 1
               ? 'max-w-md mx-auto'
@@ -112,7 +138,7 @@ export default function SaasPricing() {
               : 'md:grid-cols-2 lg:grid-cols-4 max-w-7xl mx-auto'
           } gap-8 items-stretch`}
         >
-          {plans.map((plan) => {
+          {plans.map((plan, idx) => {
             const disc = plan.annualDiscount ?? 20;
             const monthlyPrice = plan.priceMonthly ?? 0;
             const annualMonthlyEquivalent = plan.priceAnnual
@@ -164,10 +190,17 @@ export default function SaasPricing() {
             return (
               <div
                 key={plan.id}
-                className={`relative rounded-2xl flex flex-col justify-between transition-all duration-300 ${
+                style={{ transitionDelay: isVisible ? `${idx * 80}ms` : '0ms' }}
+                className={`relative rounded-2xl flex flex-col justify-between transition-all duration-500 ease-out ${
+                  isVisible
+                    ? isHighlighted
+                      ? 'opacity-100 translate-y-0 lg:-translate-y-2'
+                      : 'opacity-100 translate-y-0'
+                    : 'opacity-0 translate-y-4'
+                } ${
                   isHighlighted
-                    ? 'bg-neutral-900/95 border-2 border-orange-500/80 shadow-[0_12px_45px_rgba(234,88,12,0.18)] lg:-translate-y-2 p-7 sm:p-8 z-20 backdrop-blur-md'
-                    : 'bg-neutral-900/40 border border-white/10 hover:border-white/20 p-6 sm:p-7 backdrop-blur-sm'
+                    ? 'bg-neutral-900/95 border-2 border-orange-500/80 shadow-[0_12px_45px_rgba(234,88,12,0.18)] hover:border-orange-500 hover:shadow-[0_16px_50px_rgba(234,88,12,0.25)] p-7 sm:p-8 z-20 backdrop-blur-md'
+                    : 'bg-neutral-900/40 border border-white/10 hover:border-orange-500/40 hover:shadow-[0_0_30px_rgba(234,88,12,0.1)] p-6 sm:p-7 backdrop-blur-sm'
                 }`}
               >
                 {/* Badge Flotante para el Plan Recomendado */}
@@ -358,14 +391,18 @@ export default function SaasPricing() {
                   <Link
                     href={href}
                     {...(isEnterprise ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                    className={`w-full py-3.5 px-6 rounded-xl font-medium text-sm transition-all text-center flex items-center justify-center gap-2 ${
+                    className={`relative overflow-hidden group w-full py-3.5 px-6 rounded-xl font-medium text-sm transition-all text-center flex items-center justify-center gap-2 ${
                       isHighlighted
                         ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:brightness-110 shadow-lg shadow-orange-500/25 active:scale-[0.99]'
                         : 'bg-neutral-800/80 hover:bg-neutral-800 text-neutral-200 border border-neutral-700/60 hover:text-white active:scale-[0.99]'
                     }`}
                   >
-                    <span>{ctaText}</span>
-                    <ArrowRight className="w-4 h-4" />
+                    {/* Shimmer diagonal sweep en hover para plan destacado */}
+                    {isHighlighted && (
+                      <span className="absolute inset-0 -translate-x-full group-hover:translate-x-full transition-transform duration-1000 ease-out bg-gradient-to-r from-transparent via-white/25 to-transparent pointer-events-none -skew-x-12" />
+                    )}
+                    <span className="relative z-10">{ctaText}</span>
+                    <ArrowRight className="w-4 h-4 relative z-10 transition-transform group-hover:translate-x-0.5" />
                   </Link>
                 </div>
               </div>

@@ -31,7 +31,7 @@ export async function GET(req: Request) {
           .eq('key', 'komi_saas_account_modules')
           .maybeSingle();
 
-        const modulesMap: Record<string, { has_online_store?: boolean; has_billing_permission?: boolean }> = modSetting?.value || {};
+        const modulesMap: Record<string, { has_online_store?: boolean; has_billing_permission?: boolean; is_test_account?: boolean }> = modSetting?.value || {};
 
         // 2. Buscar datos del restaurante en la tabla restaurants
         let restQuery = supabase.from('restaurants').select('id, slug, name, plan, status');
@@ -98,6 +98,31 @@ export async function GET(req: Request) {
           hasBilling = plan === 'enterprise' || restSlug === 'quebravazo';
         }
 
+        // 5. Verificar si es cuenta de prueba (Modo Demo)
+        let isTestAccount: boolean;
+        if (explicitMod?.is_test_account !== undefined) {
+          isTestAccount = Boolean(explicitMod.is_test_account);
+        } else {
+          isTestAccount = Boolean(
+            restSlug.toLowerCase().includes('prueba') ||
+            restaurant?.name?.toLowerCase().includes('prueba') ||
+            restaurant?.status === 'trial'
+          );
+        }
+
+        // 6. Obtener teléfono oficial de soporte de Komi
+        let supportPhone = '983495868';
+        try {
+          const { data: paySetting } = await supabase
+            .from('site_settings')
+            .select('value')
+            .eq('key', 'komi_saas_payment_settings')
+            .maybeSingle();
+          if (paySetting?.value?.supportPhone) {
+            supportPhone = String(paySetting.value.supportPhone).replace(/\D/g, '') || '983495868';
+          }
+        } catch {}
+
         return {
           ok: true,
           restaurantId: restId,
@@ -106,6 +131,8 @@ export async function GET(req: Request) {
           plan: restaurant?.plan || 'starter',
           has_online_store: hasOnlineStore,
           has_billing_permission: hasBilling,
+          is_test_account: isTestAccount,
+          supportPhone,
         };
       },
       10 // Cache corta de 10 segundos para reflejar cambios inmediatos del Super Admin

@@ -2,16 +2,19 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/stores/auth";
+import dynamic from "next/dynamic";
 import SaasHeader from "@/components/saas/SaasHeader";
 import SaasHero from "@/components/saas/SaasHero";
-import SaasComparison from "@/components/saas/SaasComparison";
-import SaasFeatures from "@/components/saas/SaasFeatures";
-import SaasCalculator from "@/components/saas/SaasCalculator";
-import SaasPricing from "@/components/saas/SaasPricing";
-import SaasFaq from "@/components/saas/SaasFaq";
-import SaasCta from "@/components/saas/SaasCta";
-import SaasFooter from "@/components/saas/SaasFooter";
-import SaasWhatsAppButton from "@/components/saas/SaasWhatsAppButton";
+
+// Lazy-loaded components por debajo del primer pantallazo (Code Splitting progresivo)
+const SaasComparison = dynamic(() => import("@/components/saas/SaasComparison"));
+const SaasFeatures = dynamic(() => import("@/components/saas/SaasFeatures"));
+const SaasCalculator = dynamic(() => import("@/components/saas/SaasCalculator"));
+const SaasPricing = dynamic(() => import("@/components/saas/SaasPricing"));
+const SaasFaq = dynamic(() => import("@/components/saas/SaasFaq"));
+const SaasCta = dynamic(() => import("@/components/saas/SaasCta"));
+const SaasFooter = dynamic(() => import("@/components/saas/SaasFooter"));
+const SaasWhatsAppButton = dynamic(() => import("@/components/saas/SaasWhatsAppButton"), { ssr: false });
 
 export default function SaasLandingPage() {
   const router = useRouter();

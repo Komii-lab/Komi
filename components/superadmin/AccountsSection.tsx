@@ -19,6 +19,7 @@ import {
   PlayCircle,
   Receipt,
   Store,
+  FlaskConical,
 } from "lucide-react";
 import { SaaSAccount, SaaSPlan } from "@/lib/services/superadmin.service";
 import SunatBillingModal from "./SunatBillingModal";
@@ -45,6 +46,7 @@ export default function AccountsSection() {
     phone: "",
     planId: "plan_pro",
     address: "",
+    is_test_account: false,
   });
 
   // La carga inicial usa caché del servidor; solo el botón manual fuerza refresh.
@@ -80,8 +82,8 @@ export default function AccountsSection() {
       const json = await res.json();
       if (json.ok) {
         setShowCreateModal(false);
-        setFormData({ name: "", slug: "", ownerName: "", ownerEmail: "", phone: "", planId: "plan_pro", address: "" });
-        fetchAccounts();
+        setFormData({ name: "", slug: "", ownerName: "", ownerEmail: "", phone: "", planId: "plan_pro", address: "", is_test_account: false });
+        fetchAccounts(true);
       } else {
         alert(json.error || "Error al crear la cuenta");
       }
@@ -102,7 +104,7 @@ export default function AccountsSection() {
       const json = await res.json();
       if (json.ok) {
         setEditingAccount(null);
-        fetchAccounts();
+        fetchAccounts(true);
         if (typeof window !== "undefined") {
           window.dispatchEvent(new Event("komi_store_settings_updated"));
           localStorage.setItem("komi_store_settings_updated", String(Date.now()));
@@ -153,7 +155,7 @@ export default function AccountsSection() {
       });
       const json = await res.json();
       if (json.ok) {
-        fetchAccounts();
+        fetchAccounts(true);
         if (typeof window !== "undefined") {
           window.dispatchEvent(new Event("komi_store_settings_updated"));
           localStorage.setItem("komi_store_settings_updated", String(Date.now()));
@@ -161,6 +163,37 @@ export default function AccountsSection() {
         }
       } else {
         alert(json.error || "Error al actualizar permiso");
+      }
+    } catch (err: any) {
+      alert(err.message);
+    }
+  };
+
+  const handleToggleTestAccount = async (acc: SaaSAccount) => {
+    const nextVal = !acc.is_test_account;
+    const actionText = nextVal ? "marcar como CUENTA DE PRUEBA (Modo Demo)" : "quitar el modo de prueba";
+    if (!confirm(`¿Deseas ${actionText} a "${acc.name}"? ${nextVal ? 'En su tienda online saldrá aviso de prueba y los pedidos irán al WhatsApp de soporte de Komi.' : 'Volverá a operar como tienda real.'}`)) return;
+
+    try {
+      const res = await fetch("/api/superadmin/accounts", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: acc.id,
+          slug: acc.slug,
+          is_test_account: nextVal,
+        }),
+      });
+      const json = await res.json();
+      if (json.ok) {
+        fetchAccounts(true);
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(new Event("komi_store_settings_updated"));
+          localStorage.setItem("komi_store_settings_updated", String(Date.now()));
+          localStorage.setItem("komi_modules_updated_at", String(Date.now()));
+        }
+      } else {
+        alert(json.error || "Error al actualizar estado de cuenta de prueba");
       }
     } catch (err: any) {
       alert(err.message);
@@ -278,6 +311,11 @@ export default function AccountsSection() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="font-bold text-white text-sm truncate">{acc.name}</span>
+                      {acc.is_test_account && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-purple-500/20 text-purple-300 border border-purple-500/35 uppercase tracking-wide shrink-0">
+                          DEMO
+                        </span>
+                      )}
                       <a
                         href={`/t/${acc.slug}`}
                         target="_blank"
@@ -322,7 +360,7 @@ export default function AccountsSection() {
                     <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 inline-block mb-1">
                       {acc.planName}
                     </span>
-                    <div>
+                    <div className="flex items-center gap-1 flex-wrap">
                       <button
                         type="button"
                         onClick={() => handleToggleStorePermission(acc)}
@@ -334,6 +372,19 @@ export default function AccountsSection() {
                       >
                         <Store size={10} />
                         {acc.has_online_store ? 'Tienda: SÍ' : 'Tienda: NO'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleTestAccount(acc)}
+                        className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+                          acc.is_test_account
+                            ? 'bg-purple-500/20 text-purple-300 border-purple-500/40'
+                            : 'bg-stone-850 text-stone-400 border-stone-750'
+                        }`}
+                        title="Alternar Tienda de Prueba"
+                      >
+                        <FlaskConical size={10} />
+                        {acc.is_test_account ? 'DEMO' : 'REAL'}
                       </button>
                     </div>
                   </div>
@@ -356,6 +407,18 @@ export default function AccountsSection() {
                       title={acc.has_online_store ? 'Deshabilitar Tienda Online' : 'Habilitar Tienda Online'}
                     >
                       <Store size={15} />
+                    </button>
+
+                    <button
+                      onClick={() => handleToggleTestAccount(acc)}
+                      className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                        acc.is_test_account
+                          ? 'bg-purple-500/20 border-purple-500/40 text-purple-300'
+                          : 'bg-stone-800 border-stone-750 text-stone-400'
+                      }`}
+                      title={acc.is_test_account ? 'Quitar modo de prueba (Actualmente DEMO)' : 'Marcar como cuenta de prueba (DEMO)'}
+                    >
+                      <FlaskConical size={15} />
                     </button>
 
                     <button
@@ -439,6 +502,11 @@ export default function AccountsSection() {
                       <div>
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-white text-sm">{acc.name}</span>
+                          {acc.is_test_account && (
+                            <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-purple-500/20 text-purple-300 border border-purple-500/35 uppercase tracking-wide shrink-0">
+                              DEMO
+                            </span>
+                          )}
                           <a
                             href={`/t/${acc.slug}`}
                             target="_blank"
@@ -468,7 +536,7 @@ export default function AccountsSection() {
                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 inline-block">
                           {acc.planName}
                         </span>
-                        <div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <button
                             type="button"
                             onClick={() => handleToggleStorePermission(acc)}
@@ -480,7 +548,20 @@ export default function AccountsSection() {
                             title="Haz clic para alternar permiso de Tienda Online"
                           >
                             <Store size={10} />
-                            {acc.has_online_store ? 'Tienda Online: SÍ' : 'Tienda Online: NO'}
+                            {acc.has_online_store ? 'Tienda: SÍ' : 'Tienda: NO'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleToggleTestAccount(acc)}
+                            className={`inline-flex items-center gap-1 text-[10px] font-semibold px-2 py-0.5 rounded-md border transition-all cursor-pointer ${
+                              acc.is_test_account
+                                ? 'bg-purple-500/20 text-purple-300 border-purple-500/40 hover:bg-purple-500/30'
+                                : 'bg-stone-850 text-stone-400 border-stone-750 hover:text-stone-300 hover:border-stone-600'
+                            }`}
+                            title="Alternar Tienda de Prueba (Demo)"
+                          >
+                            <FlaskConical size={10} />
+                            {acc.is_test_account ? 'Modo: DEMO' : 'Modo: REAL'}
                           </button>
                         </div>
                       </div>
@@ -521,6 +602,19 @@ export default function AccountsSection() {
                           title={acc.has_online_store ? 'Deshabilitar Tienda Online' : 'Habilitar Tienda Online'}
                         >
                           <Store size={14} />
+                        </button>
+
+                        {/* Botón Modo Prueba */}
+                        <button
+                          onClick={() => handleToggleTestAccount(acc)}
+                          className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                            acc.is_test_account
+                              ? 'bg-purple-500/20 border-purple-500/40 text-purple-300 hover:bg-purple-500/30'
+                              : 'bg-stone-800 border-stone-700 text-stone-400 hover:text-white'
+                          }`}
+                          title={acc.is_test_account ? 'Quitar modo prueba (Actualmente DEMO)' : 'Marcar como tienda de prueba (DEMO)'}
+                        >
+                          <FlaskConical size={14} />
                         </button>
 
                         {/* Botón Suspender / Reactivar */}
@@ -671,6 +765,28 @@ export default function AccountsSection() {
                   placeholder="Av. Principal 123, Lima"
                   className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-white focus:border-emerald-500 outline-none"
                 />
+              </div>
+
+              {/* Cuenta de Prueba (Modo Demo) */}
+              <div className="p-3 bg-stone-950 border border-stone-800 rounded-2xl flex items-center justify-between">
+                <div>
+                  <div className="flex items-center gap-1.5 font-bold text-white text-xs">
+                    <FlaskConical size={14} className={formData.is_test_account ? "text-purple-400" : "text-stone-500"} />
+                    <span>Cuenta / Tienda de Prueba (Modo Demo)</span>
+                  </div>
+                  <p className="text-[10px] text-stone-400 mt-0.5">
+                    Activa avisos demo en la carta online y desvía pedidos de WhatsApp al soporte de Komi.
+                  </p>
+                </div>
+                <label className="relative inline-flex items-center cursor-pointer ml-3 shrink-0">
+                  <input
+                    type="checkbox"
+                    checked={formData.is_test_account}
+                    onChange={(e) => setFormData({ ...formData, is_test_account: e.target.checked })}
+                    className="sr-only peer"
+                  />
+                  <div className="w-10 h-5 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-500"></div>
+                </label>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-800">
@@ -833,6 +949,33 @@ export default function AccountsSection() {
                       className="sr-only peer"
                     />
                     <div className="w-10 h-5 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-blue-500"></div>
+                  </label>
+                </div>
+
+                {/* Switch Cuenta de Prueba (Modo Demo) */}
+                <div className="p-3 bg-stone-950 border border-stone-800 rounded-2xl flex items-center justify-between">
+                  <div>
+                    <div className="flex items-center gap-1.5 font-bold text-white text-xs">
+                      <FlaskConical size={14} className={editingAccount.is_test_account ? "text-purple-400" : "text-stone-500"} />
+                      <span>Cuenta / Tienda de Prueba (Modo Demo)</span>
+                      {editingAccount.is_test_account && (
+                        <span className="text-[9px] px-1.5 py-0.2 rounded bg-purple-500/20 text-purple-300 font-bold border border-purple-500/30">
+                          ACTIVO
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-[10px] text-stone-400 mt-0.5">
+                      Muestra banner de prueba en la carta online y desvía los pedidos de WhatsApp hacia el soporte de Komi para captación.
+                    </p>
+                  </div>
+                  <label className="relative inline-flex items-center cursor-pointer ml-3 shrink-0">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(editingAccount.is_test_account)}
+                      onChange={(e) => setEditingAccount({ ...editingAccount, is_test_account: e.target.checked })}
+                      className="sr-only peer"
+                    />
+                    <div className="w-10 h-5 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-purple-500"></div>
                   </label>
                 </div>
               </div>

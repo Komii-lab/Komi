@@ -35,6 +35,8 @@ import {
   QrCode,
   Download,
   ChevronDown,
+  FlaskConical,
+  Sparkles,
 } from "lucide-react";
 import QRCode from "qrcode";
 import { Product } from "@/types";
@@ -79,6 +81,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
   });
 
   const [isStoreModuleActive, setIsStoreModuleActive] = useState<boolean | null>(null);
+  const [isTestMode, setIsTestMode] = useState<boolean>(() => {
+    const s = (slug || "").toLowerCase();
+    return s.includes("prueba") || s.startsWith("demo") || s.includes("test");
+  });
+  const [supportPhone, setSupportPhone] = useState<string>("983495868");
 
   const loadStoreSettings = useCallback(() => {
     // 1. Carga inmediata desde localStorage aislada por tienda
@@ -118,6 +125,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         const parsed = JSON.parse(savedStore);
         if (!slug || !parsed.slug || parsed.slug === slug) {
           if (parsed.deliveryCost !== undefined) parsed.deliveryCost = Number(parsed.deliveryCost) || 0;
+          if (parsed.is_test_account !== undefined) setIsTestMode(Boolean(parsed.is_test_account));
           if (!isQueBravazo && parsed.logo_url && String(parsed.logo_url).toLowerCase().includes("1790382184144")) {
             parsed.logo_url = "";
           }
@@ -141,10 +149,24 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       fetch(`/api/admin/modules/status?slug=${encodeURIComponent(slug || "quebravazo")}`, { cache: "default" }).then((r) => r.json()).catch(() => ({})),
     ])
       .then(([storeRes, restRes, mediaRes, moduleRes]) => {
-        if (moduleRes?.ok && moduleRes?.has_online_store !== undefined) {
-          setIsStoreModuleActive(Boolean(moduleRes.has_online_store));
+        if (moduleRes?.ok) {
+          if (moduleRes.has_online_store !== undefined) {
+            setIsStoreModuleActive(Boolean(moduleRes.has_online_store));
+          } else {
+            setIsStoreModuleActive(true);
+          }
+          if (moduleRes.is_test_account !== undefined) {
+            setIsTestMode(Boolean(moduleRes.is_test_account));
+          }
+          if (moduleRes.supportPhone) {
+            setSupportPhone(String(moduleRes.supportPhone).replace(/\D/g, ""));
+          }
         } else {
           setIsStoreModuleActive(true);
+        }
+
+        if (storeRes?.value?.is_test_account !== undefined) {
+          setIsTestMode(Boolean(storeRes.value.is_test_account));
         }
 
         let merged: any = {};
@@ -847,69 +869,139 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         } catch {}
       }
 
-      // 2. Formato de mensaje WhatsApp estructurado y profesional
-      const lines: string[] = [];
-      lines.push(`¡Hola! 👋 Quiero realizar este pedido en *${storeConfig.name}*:`);
-      lines.push(``);
-      lines.push(`🏷️ *PEDIDO #${orderId}*`);
-      lines.push(`────────────────────────`);
-      lines.push(`🛒 *DETALLE DEL PEDIDO:*`);
+      // 2. Formato de mensaje WhatsApp estructurado y profesional (Demo vs Real)
+      let messageText = "";
+      let targetWhatsAppPhone = "";
 
-      cartItems.forEach((item) => {
-        const itemSub = (item.price * item.quantity).toFixed(2);
-        const hasTaper = isProductChargingTaper(item);
-        lines.push(`• *${item.quantity}x* ${item.title} — S/ ${itemSub}${hasTaper ? ` _(+S/ 1.00 táper c/u)_` : ""}`);
-        if (item.notes) {
-          lines.push(`  ↳ _Nota: ${item.notes}_`);
-        }
-      });
+      if (isTestMode) {
+        // Formato para TIENDA DEMO / PRUEBA enviado a Soporte de Komi
+        const cleanSupport = (supportPhone || "983495868").replace(/\D/g, "") || "983495868";
+        targetWhatsAppPhone = cleanSupport.startsWith("51") ? cleanSupport : `51${cleanSupport}`;
 
-      lines.push(`────────────────────────`);
-      lines.push(`📦 *Subtotal productos:* S/ ${subtotal.toFixed(2)}`);
-      if (taperCost > 0) {
-        lines.push(`🥡 *Envases / Táperes (${taperItemCount}):* S/ ${taperCost.toFixed(2)}`);
-      }
-      if (deliveryType === "delivery") {
-        lines.push(`🛵 *Envío Delivery:* ${deliveryFee > 0 ? `S/ ${deliveryFee.toFixed(2)}` : "Gratis"} _(Sujeto a distancia)_`);
-      } else {
-        lines.push(`🏪 *Modalidad:* Retiro en Tienda (Gratis)`);
-      }
-      lines.push(`💰 *TOTAL A PAGAR: S/ ${finalTotal.toFixed(2)}*`);
-      lines.push(``);
-
-      lines.push(`📍 *INFORMACIÓN DE ENTREGA:*`);
-      lines.push(`👤 *Cliente:* ${customerName.trim()}`);
-      if (customerPhone.trim()) lines.push(`📱 *WhatsApp:* ${customerPhone.trim()}`);
-
-      if (deliveryType === "delivery") {
-        lines.push(`🗺️ *Provincia autorizada:* ${chosenProvince}`);
-        lines.push(`🏘️ *Distrito / Sector:* ${chosenDistrict}`);
-        lines.push(`🏠 *Dirección exacta:* ${address.trim()}`);
-        if (reference.trim()) lines.push(`📌 *Referencia:* ${reference.trim()}`);
-        lines.push(`⚠️ _*Nota: El monto de delivery puede variar según la distancia exacta._`);
-      } else {
-        lines.push(`🏬 *Punto de Retiro:* En tienda (${storeConfig.address})`);
-      }
-
-      lines.push(``);
-      lines.push(`💳 *MÉTODO DE PAGO:* ${paymentMethod.toUpperCase()}`);
-      if (paymentMethod === "efectivo" && cashAmount.trim()) {
-        lines.push(`💵 *Paga con billete de:* S/ ${cashAmount.trim()} (llevar vuelto)`);
-      }
-
-      if (orderNotes.trim()) {
+        const lines: string[] = [];
+        lines.push(`👋 *¡Hola Equipo Komi!*`);
+        lines.push(`Acabo de probar la *Tienda Online Demo* de *"${storeConfig.name}"* y ¡me encantó la experiencia de compra! 🔥✨`);
         lines.push(``);
-        lines.push(`📝 *INDICACIONES ADICIONALES:*`);
-        lines.push(`_${orderNotes.trim()}_`);
+        lines.push(`📋 *SIMULACIÓN DE PEDIDO (#KM-${orderId})*`);
+        lines.push(`─────────────────────────────`);
+        lines.push(`🛒 *PLATOS QUE SELECCIONÉ:*`);
+
+        cartItems.forEach((item) => {
+          const itemSub = (item.price * item.quantity).toFixed(2);
+          const hasTaper = isProductChargingTaper(item);
+          lines.push(`• *${item.quantity}x* ${item.title} — S/ ${itemSub}${hasTaper ? ` _(+S/ 1.00 táper c/u)_` : ""}`);
+          if (item.notes) {
+            lines.push(`   ↳ _Nota: ${item.notes}_`);
+          }
+        });
+
+        lines.push(`─────────────────────────────`);
+        lines.push(`📦 *Subtotal platos:* S/ ${subtotal.toFixed(2)}`);
+        if (taperCost > 0) {
+          lines.push(`🥡 *Envases / Táperes (${taperItemCount}):* S/ ${taperCost.toFixed(2)}`);
+        }
+        lines.push(`🛵 *Modalidad simulada:* ${deliveryType === "delivery" ? `Delivery (${chosenDistrict})` : "Retiro en Tienda"}`);
+        lines.push(`💰 *TOTAL SIMULADO: S/ ${finalTotal.toFixed(2)}*`);
+        lines.push(``);
+
+        lines.push(`👤 *MIS DATOS DE CONTACTO:*`);
+        lines.push(`• *Nombre:* ${customerName.trim()}`);
+        if (customerPhone.trim()) lines.push(`• *Celular:* ${customerPhone.trim()}`);
+        if (deliveryType === "delivery") {
+          lines.push(`• *Ubicación:* ${chosenDistrict}, ${chosenProvince}`);
+          if (address.trim()) lines.push(`• *Dirección:* ${address.trim()}`);
+        }
+        if (orderNotes.trim()) {
+          lines.push(`• *Comentarios:* "${orderNotes.trim()}"`);
+        }
+        lines.push(``);
+
+        lines.push(`💬 *CONSULTA COMERCIAL:*`);
+        lines.push(`Me gustaría que me asesoren para tener una *Tienda Online con Sistema Komi* para mi propio restaurante/negocio. ¿Podrían brindarme información y precios de los planes disponibles? 🙏`);
+        lines.push(``);
+        lines.push(`_⚡ Enviado desde la versión demo de Komi (${typeof window !== "undefined" ? window.location.host : "komi.app"}/t/${slug})_`);
+
+        messageText = lines.join("\n");
+      } else {
+        // Formato MEJORADO Y PERSONALIZADO para TIENDA REAL
+        const cleanPhone = (storeConfig.whatsapp || "").replace(/\D/g, "");
+        targetWhatsAppPhone = cleanPhone.startsWith("51") ? cleanPhone : `51${cleanPhone}`;
+
+        const paymentTitle = 
+          paymentMethod === "yape" ? `YAPE (${storeConfig.yapeNumber || cleanPhone})` :
+          paymentMethod === "plin" ? "PLIN" :
+          paymentMethod === "transferencia" ? "TRANSFERENCIA BANCARIA" : "EFECTIVO (CONTRA ENTREGA)";
+
+        const now = new Date();
+        const dateStr = now.toLocaleDateString("es-PE", { day: "2-digit", month: "2-digit", year: "numeric" });
+        const timeStr = now.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit", hour12: true });
+
+        const lines: string[] = [];
+        lines.push(`🍽️ *¡NUEVO PEDIDO RECIBIDO! — ${storeConfig.name.toUpperCase()}*`);
+        lines.push(`─────────────────────────────`);
+        lines.push(`🏷️ *ORDEN #${orderId}*`);
+        lines.push(`📅 *Fecha:* ${dateStr} • ${timeStr}`);
+        lines.push(`🛵 *Modalidad:* ${deliveryType === "delivery" ? "🛵 ENTREGA A DOMICILIO (Delivery)" : "🏪 RETIRO EN LOCAL / TIENDA"}`);
+        lines.push(`─────────────────────────────`);
+        lines.push(`🛒 *DETALLE DEL PEDIDO:*`);
+
+        cartItems.forEach((item) => {
+          const itemSub = (item.price * item.quantity).toFixed(2);
+          const hasTaper = isProductChargingTaper(item);
+          lines.push(`• *${item.quantity}x* ${item.title} — S/ ${itemSub}${hasTaper ? ` _(+S/ 1.00 táper c/u)_` : ""}`);
+          if (item.notes) {
+            lines.push(`   ↳ _Nota: ${item.notes}_`);
+          }
+        });
+
+        lines.push(`─────────────────────────────`);
+        lines.push(`📊 *RESUMEN DE LA CUENTA:*`);
+        lines.push(`• Subtotal de platos: S/ ${subtotal.toFixed(2)}`);
+        if (taperCost > 0) {
+          lines.push(`• Empaques / Táperes (${taperItemCount}): S/ ${taperCost.toFixed(2)}`);
+        }
+        if (deliveryType === "delivery") {
+          lines.push(`• Costo de envío: ${deliveryFee > 0 ? `S/ ${deliveryFee.toFixed(2)}` : "A coordinar / Gratis"}`);
+        }
+        lines.push(`💰 *TOTAL A PAGAR: S/ ${finalTotal.toFixed(2)}*`);
+        lines.push(``);
+
+        lines.push(`💳 *MÉTODO DE PAGO:* ${paymentTitle}`);
+        if (paymentMethod === "efectivo" && cashAmount.trim()) {
+          const cashVal = parseFloat(cashAmount) || 0;
+          const changeVal = cashVal > finalTotal ? (cashVal - finalTotal).toFixed(2) : "0.00";
+          lines.push(`💵 *Paga con billete de:* S/ ${cashAmount.trim()} _(Llevar vuelto de S/ ${changeVal})_`);
+        }
+        lines.push(``);
+
+        lines.push(`📍 *DATOS DE ENTREGA DEL CLIENTE:*`);
+        lines.push(`👤 *Cliente:* ${customerName.trim()}`);
+        if (customerPhone.trim()) lines.push(`📱 *WhatsApp:* ${customerPhone.trim()}`);
+
+        if (deliveryType === "delivery") {
+          lines.push(`🗺️ *Provincia:* ${chosenProvince}`);
+          lines.push(`🏘️ *Distrito / Sector:* ${chosenDistrict}`);
+          lines.push(`🏠 *Dirección:* ${address.trim()}`);
+          if (reference.trim()) lines.push(`📌 *Referencia:* ${reference.trim()}`);
+          lines.push(`⚠️ _*Nota: El monto final de delivery se confirma según la distancia exacta._`);
+        } else {
+          lines.push(`🏬 *Punto de Retiro:* En local (${storeConfig.address || "Dirección principal"})`);
+        }
+
+        if (orderNotes.trim()) {
+          lines.push(``);
+          lines.push(`📝 *INDICACIONES ESPECIALES:*`);
+          lines.push(`"${orderNotes.trim()}"`);
+        }
+
+        lines.push(``);
+        lines.push(`─────────────────────────────`);
+        lines.push(`⚡ _Pedido generado automáticamente desde la Carta Digital de ${storeConfig.name}_`);
+
+        messageText = lines.join("\n");
       }
 
-      lines.push(``);
-      lines.push(`_⚡ Enviado desde Komi Tienda Digital_`);
-
-      const messageText = lines.join("\n");
-      const cleanPhone = storeConfig.whatsapp.replace(/\D/g, "");
-      const finalPhone = cleanPhone.startsWith("51") ? cleanPhone : `51${cleanPhone}`;
-      const waUrl = `https://wa.me/${finalPhone}?text=${encodeURIComponent(messageText)}`;
+      const waUrl = `https://wa.me/${targetWhatsAppPhone}?text=${encodeURIComponent(messageText)}`;
 
       // 3. Abrir WhatsApp
       window.open(waUrl, "_blank");
@@ -1064,6 +1156,19 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         </div>
       </header>
 
+      {/* Banner de Tienda de Demostración (Modo Prueba) */}
+      {isTestMode && (
+        <div className="bg-gradient-to-r from-purple-950 via-purple-900/60 to-purple-950 border-b border-purple-500/40 px-4 py-2.5 text-center text-xs text-purple-200 flex items-center justify-center gap-2 shadow-sm flex-wrap">
+          <FlaskConical size={15} className="text-purple-400 shrink-0 animate-bounce" />
+          <span>
+            <strong className="text-white uppercase tracking-wide bg-purple-500/30 px-2 py-0.5 rounded text-[10px] mr-1.5 border border-purple-500/40 font-black">
+              TIENDA DEMO
+            </strong>
+            Estás explorando una carta digital de demostración. Puedes probar el flujo de compra y tus pedidos de muestra se enviarán a nuestro WhatsApp de soporte para brindarte asesoría.
+          </span>
+        </div>
+      )}
+
       {/* Banner de Aviso de Cobertura de Delivery */}
       <div className="bg-gradient-to-r from-amber-950/40 via-amber-900/20 to-amber-950/40 border-b border-amber-500/30 px-4 py-2 text-center text-xs text-amber-300 flex items-center justify-center gap-2 flex-wrap shadow-xs">
         <MapPin size={15} className="text-amber-400 shrink-0" />
@@ -1134,10 +1239,17 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-white tracking-tight">
                   {storeConfig.name}
                 </h1>
-                <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                  <BadgeCheck size={13} />
-                  Verificado
-                </span>
+                {isTestMode ? (
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold px-3 py-1 rounded-full bg-purple-500/25 text-purple-300 border border-purple-500/40 shadow-xs">
+                    <FlaskConical size={13} className="text-purple-400 animate-pulse" />
+                    Tienda de Prueba / Demo
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    <BadgeCheck size={13} />
+                    Verificado
+                  </span>
+                )}
               </div>
 
               <p className="text-xs sm:text-sm text-stone-400 mt-1 max-w-2xl line-clamp-2">
@@ -1637,7 +1749,9 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             {/* Header del Carrito */}
             <div className="px-4 sm:px-6 py-3.5 border-b border-stone-800 flex items-center justify-between bg-stone-950/90 flex-shrink-0">
               <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0 p-1">
+                <div className={`w-8 h-8 rounded-xl flex items-center justify-center shrink-0 p-1 border ${
+                  isTestMode ? "bg-purple-500/15 border-purple-500/30" : "bg-emerald-500/15 border-emerald-500/30"
+                }`}>
                   <Image
                     src="/Wspicono.png"
                     alt="WhatsApp"
@@ -1648,12 +1762,20 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                    <span>Completar Pedido por WhatsApp</span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 hidden sm:inline">
-                      Directo
+                    <span>{isTestMode ? "Simular Pedido por WhatsApp" : "Completar Pedido por WhatsApp"}</span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border hidden sm:inline ${
+                      isTestMode
+                        ? "bg-purple-500/20 text-purple-300 border-purple-500/40"
+                        : "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                    }`}>
+                      {isTestMode ? "Modo Demo" : "Directo"}
                     </span>
                   </h3>
-                  <p className="text-[11px] text-stone-400">Sin pasarelas ni tarjetas obligatorias • Despacho directo</p>
+                  <p className="text-[11px] text-stone-400">
+                    {isTestMode
+                      ? "Simulación de compra • Se enviará al WhatsApp de soporte de Komi"
+                      : "Sin pasarelas ni tarjetas obligatorias • Despacho directo"}
+                  </p>
                 </div>
               </div>
 
@@ -1665,6 +1787,16 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 <X size={16} />
               </button>
             </div>
+
+            {/* Banner de Aviso si es Modo Prueba */}
+            {isTestMode && (
+              <div className="bg-purple-950/70 border-b border-purple-500/30 px-4 sm:px-6 py-2.5 flex items-center gap-2.5 text-xs text-purple-200">
+                <FlaskConical size={16} className="text-purple-400 shrink-0 animate-pulse" />
+                <span className="leading-relaxed">
+                  <strong>Simulación en Tienda de Prueba:</strong> Al pulsar el botón, serás redirigido al WhatsApp oficial de Soporte Komi para contarnos cómo fue tu experiencia y ayudarte con la activación de tu restaurante.
+                </span>
+              </div>
+            )}
 
             {/* Formulario de Checkout (2 Columnas en Pantallas Anchas: Laptop/Desktop/Tablet Horizontal) */}
             <form onSubmit={handleSendWhatsAppOrder} className="flex-1 flex flex-col min-h-0 overflow-hidden">
@@ -2294,7 +2426,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                     <button
                       type="submit"
                       disabled={isSubmitting}
-                      className="w-full py-3 sm:py-3 px-5 rounded-2xl bg-gradient-to-r from-emerald-600 via-emerald-500 to-emerald-600 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.99] text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xl shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-50"
+                      className={`w-full py-3 sm:py-3 px-5 rounded-2xl active:scale-[0.99] text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2.5 shadow-xl transition-all cursor-pointer disabled:opacity-50 ${
+                        isTestMode
+                          ? "bg-gradient-to-r from-purple-600 via-emerald-600 to-purple-600 hover:from-purple-500 hover:to-emerald-500 shadow-purple-600/30"
+                          : "bg-gradient-to-r from-emerald-600 via-emerald-500 to-emerald-600 hover:from-emerald-500 hover:to-emerald-400 shadow-emerald-600/30"
+                      }`}
                     >
                       <Image
                         src="/Wspicono.png"
@@ -2306,6 +2442,8 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                       <span>
                         {isSubmitting
                           ? "Abriendo WhatsApp..."
+                          : isTestMode
+                          ? `Enviar Pedido Demo a Soporte • S/ ${finalTotal.toFixed(2)}`
                           : `Pedir por WhatsApp • S/ ${finalTotal.toFixed(2)}`}
                       </span>
                     </button>
@@ -2342,24 +2480,31 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             </div>
 
             <div className="relative z-10">
-              <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/25 inline-block mb-1">
-                PEDIDO REGISTRADO
+              <span className={`text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full border inline-block mb-1 ${
+                isTestMode
+                  ? "bg-purple-500/20 text-purple-300 border-purple-500/35"
+                  : "bg-emerald-500/10 text-emerald-400 border-emerald-500/25"
+              }`}>
+                {isTestMode ? "SIMULACIÓN COMPLETADA" : "PEDIDO REGISTRADO"}
               </span>
-              <h3 className="text-xl font-black text-white tracking-tight">¡Pedido enviado a WhatsApp!</h3>
+              <h3 className="text-xl font-black text-white tracking-tight">
+                {isTestMode ? "¡Mensaje enviado a Soporte Komi!" : "¡Pedido enviado a WhatsApp!"}
+              </h3>
               <p className="text-xs text-stone-400 mt-1">
-                Orden registrada exitosamente con el código{" "}
-                <span className="font-bold text-amber-400 font-mono">#{completedOrder.id}</span>
+                {isTestMode
+                  ? "Se abrió WhatsApp con tu simulación y consulta para el equipo de Komi"
+                  : <>Orden registrada exitosamente con el código <span className="font-bold text-amber-400 font-mono">#{completedOrder.id}</span></>}
               </p>
             </div>
 
             <div className="p-3.5 bg-stone-950/80 rounded-2xl border border-stone-800 text-xs text-stone-300 text-left space-y-1.5 leading-relaxed">
               <p className="flex items-start gap-2">
                 <span className="text-amber-400 font-bold">•</span>
-                <span>Se abrió WhatsApp con el detalle de tu orden generado automáticamente.</span>
+                <span>{isTestMode ? "Se generó el mensaje de prueba y consulta comercial con el detalle de los platos." : "Se abrió WhatsApp con el detalle de tu orden generado automáticamente."}</span>
               </p>
               <p className="flex items-start gap-2">
                 <span className="text-emerald-400 font-bold">•</span>
-                <span>Presiona <strong>&quot;Enviar&quot;</strong> en el chat para que el local empiece a preparar tu comida.</span>
+                <span>{isTestMode ? "Presiona \"Enviar\" en WhatsApp para que un asesor te responda de inmediato." : "Presiona \"Enviar\" en el chat para que el local empiece a preparar tu comida."}</span>
               </p>
             </div>
 

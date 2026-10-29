@@ -1,9 +1,35 @@
 "use client";
 
-import React from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Smartphone, QrCode, ShieldCheck, TrendingUp, Zap } from 'lucide-react';
 
 export default function SaasFeatures() {
+  const [isVisible, setIsVisible] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    if (typeof IntersectionObserver === 'undefined') {
+      setIsVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setIsVisible(true);
+          observer.unobserve(entry.target);
+        }
+      },
+      { threshold: 0.1, rootMargin: '0px 0px -40px 0px' }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <section id="modulos" className="py-24 bg-neutral-950 relative overflow-hidden">
       {/* Halo de luz sutil en el fondo */}
@@ -26,13 +52,21 @@ export default function SaasFeatures() {
           </p>
         </div>
 
-        {/* Bento Grid Asimétrico */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-6">
+        {/* Bento Grid Asimétrico con Scroll Reveal Stagger y Hover Spotlight */}
+        <div
+          ref={containerRef}
+          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-6"
+        >
           
           {/* Tarjeta 1 (Protagónica - Doble ancho / 7 columnas): Comandero + KDS */}
-          <div className="md:col-span-2 lg:col-span-7 bg-neutral-900/40 border border-white/10 hover:border-orange-500/30 rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all flex flex-col justify-between">
+          <div
+            style={{ transitionDelay: isVisible ? '0ms' : '0ms' }}
+            className={`group md:col-span-2 lg:col-span-7 bg-neutral-900/40 border border-white/10 hover:border-orange-500/40 hover:shadow-[0_0_30px_rgba(234,88,12,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 flex flex-col justify-between ${
+              isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+            }`}
+          >
             <div>
-              <div className="w-12 h-12 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 mb-6">
+              <div className="w-12 h-12 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 mb-6 group-hover:scale-105 transition-transform duration-300">
                 <Smartphone className="w-6 h-6" />
               </div>
               <h3 className="text-xl sm:text-2xl font-bold text-white mb-2">
@@ -56,9 +90,14 @@ export default function SaasFeatures() {
           </div>
 
           {/* Tarjeta 2 (5 columnas): Menú QR & Delivery 0% */}
-          <div className="md:col-span-2 lg:col-span-5 bg-neutral-900/40 border border-white/10 hover:border-orange-500/30 rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all flex flex-col justify-between">
+          <div
+            style={{ transitionDelay: isVisible ? '80ms' : '0ms' }}
+            className={`group md:col-span-2 lg:col-span-5 bg-neutral-900/40 border border-white/10 hover:border-orange-500/40 hover:shadow-[0_0_30px_rgba(234,88,12,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 flex flex-col justify-between ${
+              isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+            }`}
+          >
             <div>
-              <div className="w-12 h-12 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 mb-6">
+              <div className="w-12 h-12 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 mb-6 group-hover:scale-105 transition-transform duration-300">
                 <QrCode className="w-6 h-6" />
               </div>
               <h3 className="text-xl font-bold text-white mb-2">
@@ -75,8 +114,13 @@ export default function SaasFeatures() {
           </div>
 
           {/* Tarjeta 3 (4 columnas): Caja & Arqueo Ciego */}
-          <div className="md:col-span-1 lg:col-span-4 bg-neutral-900/40 border border-white/10 hover:border-orange-500/30 rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all">
-            <div className="w-12 h-12 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 mb-6">
+          <div
+            style={{ transitionDelay: isVisible ? '160ms' : '0ms' }}
+            className={`group md:col-span-1 lg:col-span-4 bg-neutral-900/40 border border-white/10 hover:border-orange-500/40 hover:shadow-[0_0_30px_rgba(234,88,12,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 ${
+              isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+            }`}
+          >
+            <div className="w-12 h-12 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 mb-6 group-hover:scale-105 transition-transform duration-300">
               <ShieldCheck className="w-6 h-6" />
             </div>
             <h3 className="text-lg font-bold text-white mb-2">
@@ -88,8 +132,13 @@ export default function SaasFeatures() {
           </div>
 
           {/* Tarjeta 4 (4 columnas): Control de Stock & Merma */}
-          <div className="md:col-span-1 lg:col-span-4 bg-neutral-900/40 border border-white/10 hover:border-orange-500/30 rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all">
-            <div className="w-12 h-12 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 mb-6">
+          <div
+            style={{ transitionDelay: isVisible ? '240ms' : '0ms' }}
+            className={`group md:col-span-1 lg:col-span-4 bg-neutral-900/40 border border-white/10 hover:border-orange-500/40 hover:shadow-[0_0_30px_rgba(234,88,12,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 ${
+              isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+            }`}
+          >
+            <div className="w-12 h-12 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 mb-6 group-hover:scale-105 transition-transform duration-300">
               <Zap className="w-6 h-6" />
             </div>
             <h3 className="text-lg font-bold text-white mb-2">
@@ -101,8 +150,13 @@ export default function SaasFeatures() {
           </div>
 
           {/* Tarjeta 5 (4 columnas): Reportes & Métricas */}
-          <div className="md:col-span-2 lg:col-span-4 bg-neutral-900/40 border border-white/10 hover:border-orange-500/30 rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all">
-            <div className="w-12 h-12 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 mb-6">
+          <div
+            style={{ transitionDelay: isVisible ? '320ms' : '0ms' }}
+            className={`group md:col-span-2 lg:col-span-4 bg-neutral-900/40 border border-white/10 hover:border-orange-500/40 hover:shadow-[0_0_30px_rgba(234,88,12,0.1)] rounded-2xl p-6 sm:p-8 backdrop-blur-sm transition-all duration-500 ease-out hover:-translate-y-0.5 ${
+              isVisible ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-4'
+            }`}
+          >
+            <div className="w-12 h-12 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-center text-orange-400 mb-6 group-hover:scale-105 transition-transform duration-300">
               <TrendingUp className="w-6 h-6" />
             </div>
             <h3 className="text-lg font-bold text-white mb-2">
