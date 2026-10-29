@@ -12,6 +12,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { SaaSPlan, DEFAULT_PLANS } from '@/lib/services/superadmin.service';
+import { pushEvent } from '@/lib/analytics';
 
 export default function SaasPricing() {
   const [plans, setPlans] = useState<SaaSPlan[]>(DEFAULT_PLANS);
@@ -48,11 +49,17 @@ export default function SaasPricing() {
   const toggleAddon = (planId: string, addon: 'sunat' | 'store') => {
     setSelectedAddons((prev) => {
       const current = prev[planId] || {};
+      const nextActive = !current[addon];
+      pushEvent('toggle_addon', {
+        plan_id: planId,
+        addon,
+        active: nextActive,
+      });
       return {
         ...prev,
         [planId]: {
           ...current,
-          [addon]: !current[addon],
+          [addon]: nextActive,
         },
       };
     });
@@ -104,7 +111,10 @@ export default function SaasPricing() {
           <div className="mt-8 inline-flex items-center gap-3 p-1 rounded-full bg-neutral-900 border border-neutral-800 shadow-inner">
             <button
               type="button"
-              onClick={() => setAnnualBilling(false)}
+              onClick={() => {
+                setAnnualBilling(false);
+                pushEvent('billing_frequency_change', { frequency: 'monthly' });
+              }}
               className={`px-4 py-1.5 text-xs sm:text-sm font-medium rounded-full transition-all cursor-pointer ${
                 !annualBilling ? 'bg-orange-600 text-white shadow-sm' : 'text-neutral-400 hover:text-white'
               }`}
@@ -113,7 +123,10 @@ export default function SaasPricing() {
             </button>
             <button
               type="button"
-              onClick={() => setAnnualBilling(true)}
+              onClick={() => {
+                setAnnualBilling(true);
+                pushEvent('billing_frequency_change', { frequency: 'annual' });
+              }}
               className={`px-4 py-1.5 text-xs sm:text-sm font-medium rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
                 annualBilling ? 'bg-orange-600 text-white shadow-sm' : 'text-neutral-400 hover:text-white'
               }`}
@@ -392,6 +405,17 @@ export default function SaasPricing() {
                   <Link
                     href={href}
                     {...(isEnterprise ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                    onClick={() => {
+                      pushEvent('select_plan', {
+                        plan_id: plan.id,
+                        plan_name: plan.name,
+                        billing: annualBilling ? 'annual' : 'monthly',
+                        price: displayPrice,
+                        addon_sunat: addSunat,
+                        addon_store: addStore,
+                        location: 'pricing_table',
+                      });
+                    }}
                     className={`relative overflow-hidden group w-full py-3.5 px-6 rounded-xl font-medium text-sm transition-all text-center flex items-center justify-center gap-2 ${
                       isHighlighted
                         ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white hover:brightness-110 shadow-lg shadow-orange-500/25 active:scale-[0.99]'

@@ -25,6 +25,7 @@ import {
   StorefrontDemoView,
   BusinessType,
 } from "@/components/demos/DemoRoleViews";
+import { pushEvent } from "@/lib/analytics";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -171,10 +172,9 @@ function ScaledScreen({
 // Window width hook for responsive frame sizing
 // ---------------------------------------------------------------------------
 function useWindowWidth() {
-  const [width, setWidth] = useState<number>(1200);
+  const [width, setWidth] = useState<number>(() => (typeof window !== "undefined" ? window.innerWidth : 1200));
   useEffect(() => {
     const handleResize = () => setWidth(window.innerWidth);
-    setWidth(window.innerWidth);
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
@@ -495,29 +495,19 @@ function DemosPageContent() {
   const searchParams = useSearchParams();
   const roleParam = searchParams.get("role") as RoleKey | null;
 
-  const [activeRole, setActiveRole] = useState<RoleKey>(
-    roleParam && ["admin","waiter","cashier","chef","store"].includes(roleParam)
-      ? roleParam
-      : "admin"
+  const [userRole, setUserRole] = useState<RoleKey | null>(null);
+  const activeRole: RoleKey = (
+    roleParam && ["admin", "waiter", "cashier", "chef", "store"].includes(roleParam)
+      ? (roleParam as RoleKey)
+      : userRole || "admin"
   );
-  const [activeDevice, setActiveDevice] = useState<DeviceKey>("laptop");
+  const setActiveRole = (r: RoleKey) => setUserRole(r);
+
+  const [activeDevice, setActiveDevice] = useState<DeviceKey>(() => (
+    typeof window !== "undefined" && window.innerWidth < 768 ? "mobile" : "laptop"
+  ));
   const [businessType, setBusinessType] = useState<BusinessType>("sangucheria");
   const [modalOpen, setModalOpen] = useState(false);
-  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-
-  // Sync if the query param changes (e.g. browser back/forward)
-  useEffect(() => {
-    if (roleParam && ["admin","waiter","cashier","chef","store"].includes(roleParam)) {
-      setActiveRole(roleParam);
-    }
-  }, [roleParam]);
-
-  // Default to mobile view on small screens for ideal mobile experience
-  useEffect(() => {
-    if (typeof window !== "undefined" && window.innerWidth < 768) {
-      setActiveDevice("mobile");
-    }
-  }, []);
 
   const openModal = useCallback(() => setModalOpen(true), []);
   const closeModal = useCallback(() => setModalOpen(false), []);
@@ -579,7 +569,10 @@ function DemosPageContent() {
             return (
               <button
                 key={role.key}
-                onClick={() => setActiveRole(role.key)}
+                onClick={() => {
+                  setActiveRole(role.key);
+                  pushEvent('demo_role_change', { role: role.key, role_label: role.label, location: 'demos_sidebar' });
+                }}
                 className={`w-full flex items-center gap-3 px-3 py-3 rounded-xl border text-left transition-all ${
                   isActive
                     ? `${role.bgColor} ${role.borderColor} ${role.color}`
@@ -606,6 +599,7 @@ function DemosPageContent() {
           <div className="mt-auto pt-4 border-t border-stone-800">
             <Link
               href="/register"
+              onClick={() => pushEvent('cta_click', { target: 'register', location: 'demos_sidebar' })}
               className="flex items-center justify-center gap-2 w-full bg-orange-500 hover:bg-orange-400 text-white text-sm font-semibold py-2.5 rounded-xl transition-colors"
             >
               <UtensilsCrossed className="w-4 h-4" />
@@ -627,7 +621,10 @@ function DemosPageContent() {
               return (
                 <button
                   key={role.key}
-                  onClick={() => setActiveRole(role.key)}
+                  onClick={() => {
+                    setActiveRole(role.key);
+                    pushEvent('demo_role_change', { role: role.key, role_label: role.label, location: 'demos_mobile_picker' });
+                  }}
                   className={`flex items-center gap-2 px-3 py-2 rounded-xl border shrink-0 text-sm font-medium transition-all ${
                     isActive
                       ? `${role.bgColor} ${role.borderColor} ${role.color}`
@@ -656,7 +653,10 @@ function DemosPageContent() {
                 return (
                   <button
                     key={b.key}
-                    onClick={() => setBusinessType(b.key)}
+                    onClick={() => {
+                      setBusinessType(b.key);
+                      pushEvent('demo_archetype_change', { archetype: b.key, label: b.label });
+                    }}
                     className={`flex items-center gap-2 p-2 rounded-xl text-left border transition-all text-xs ${
                       isSelected
                         ? "bg-orange-500/15 border-orange-500/60 text-white font-medium shadow-sm shadow-orange-500/10"
@@ -752,6 +752,7 @@ function DemosPageContent() {
                 </p>
                 <Link
                   href="/register"
+                  onClick={() => pushEvent('cta_click', { target: 'register', location: 'demos_side_panel' })}
                   className="flex items-center justify-center gap-2 bg-orange-500 hover:bg-orange-400 text-white font-semibold px-4 py-2.5 rounded-xl transition-colors text-sm w-full"
                 >
                   <UtensilsCrossed className="w-4 h-4 shrink-0" />

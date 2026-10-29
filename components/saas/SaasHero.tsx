@@ -3,16 +3,15 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import LazyVideo from "@/components/shared/LazyVideo";
+import { pushEvent } from "@/lib/analytics";
 import { 
   Smartphone, 
   ChefHat, 
   Store, 
   BarChart3, 
   ArrowRight, 
-  Play, 
   Volume2, 
   VolumeX, 
-  UtensilsCrossed, 
   CheckCircle2, 
   Check,
   Clock, 
@@ -150,6 +149,7 @@ export default function SaasHero() {
                 href="https://wa.me/51983495868?text=Hola,%20deseo%20pedir%20una%20demo%20por%20WhatsApp%20de%20Komi%20para%20mi%20restaurante"
                 target="_blank"
                 rel="noopener noreferrer"
+                onClick={() => pushEvent('contact_click', { channel: 'whatsapp', location: 'hero' })}
                 className="relative overflow-hidden group flex items-center justify-center gap-3 bg-gradient-to-r from-orange-500 to-amber-600 hover:brightness-110 shadow-lg shadow-orange-500/25 rounded-xl px-6 py-3.5 font-medium text-white transition-all hover:scale-[1.01] active:scale-[0.99]"
               >
                 {/* Shimmer diagonal sweep en hover */}
@@ -161,6 +161,7 @@ export default function SaasHero() {
 
               <a
                 href="#precios"
+                onClick={() => pushEvent('navigation_click', { destination: 'precios', location: 'hero' })}
                 className="flex items-center justify-center gap-2.5 bg-neutral-900/80 hover:bg-neutral-800 border border-neutral-800 text-neutral-300 rounded-xl px-6 py-3.5 font-medium transition-all"
               >
                 <span>Ver Precios</span>

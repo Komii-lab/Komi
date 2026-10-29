@@ -20,7 +20,9 @@ import {
   ArrowUp,
   Store,
   Wallet,
-  Receipt
+  Receipt,
+  Smartphone,
+  ArrowDownToLine,
 } from "lucide-react";
 
 interface OverviewData {
@@ -276,6 +278,42 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
               <span>{data.kpis.pendingApprovalsCount} Pagos por Validar</span>
             </button>
           ) : null}
+        </div>
+      </div>
+
+      {/* ================= BANNER DE ACCESO DIRECTO A APK ================= */}
+      <div className="bg-gradient-to-r from-emerald-950/30 via-stone-900/80 to-stone-900/50 border border-emerald-500/30 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center shrink-0">
+            <Smartphone size={20} />
+          </div>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs sm:text-sm font-bold text-white">App Android (APK) Disponible</span>
+              <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                v1.0 Staff
+              </span>
+            </div>
+            <p className="text-xs text-stone-400 mt-0.5 truncate">
+              Descarga directa del APK para smartphones del personal (mozos, cocina y barra) o escanea el QR.
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+          <a
+            href="/downloads/komi-staff-debug.apk"
+            download="komi-staff-debug.apk"
+            className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs font-black flex items-center gap-1.5 transition-all shadow-md shadow-emerald-500/20 cursor-pointer"
+          >
+            <ArrowDownToLine size={14} strokeWidth={2.5} />
+            <span>Descargar APK (3.2 MB)</span>
+          </a>
+          <button
+            onClick={() => onNavigateTab("apk")}
+            className="px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-750 text-stone-300 hover:text-white text-xs font-semibold border border-stone-700 transition-colors cursor-pointer"
+          >
+            Ver QR y Detalles
+          </button>
         </div>
       </div>
 

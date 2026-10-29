@@ -3,7 +3,8 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Cookie, ShieldCheck, X } from 'lucide-react';
+import { Cookie, X } from 'lucide-react';
+import { pushEvent } from '@/lib/analytics';
 
 export default function CookieConsentBanner() {
   const [visible, setVisible] = useState(false);
@@ -20,11 +21,13 @@ export default function CookieConsentBanner() {
 
   const handleAcceptAll = () => {
     localStorage.setItem('komi_cookie_consent', 'accepted');
+    pushEvent('cookie_consent', { consent: 'accepted' });
     setVisible(false);
   };
 
   const handleAcceptEssential = () => {
     localStorage.setItem('komi_cookie_consent', 'essential');
+    pushEvent('cookie_consent', { consent: 'essential' });
     setVisible(false);
   };
 

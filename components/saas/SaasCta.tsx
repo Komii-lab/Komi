@@ -3,6 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, MessageCircle, ShieldCheck } from 'lucide-react';
+import { pushEvent } from '@/lib/analytics';
 
 export default function SaasCta() {
   return (
@@ -36,6 +37,7 @@ export default function SaasCta() {
           <div className="mt-8 flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link
               href="/register"
+              onClick={() => pushEvent('cta_click', { target: 'register', location: 'footer_cta' })}
               className="relative overflow-hidden w-full sm:w-auto inline-flex items-center justify-center gap-2 py-3.5 px-8 rounded-xl font-bold text-sm text-neutral-950 bg-gradient-to-r from-orange-400 via-amber-400 to-orange-500 hover:brightness-110 shadow-lg shadow-orange-500/25 transition-all group active:scale-[0.99]"
             >
               {/* Shimmer diagonal sweep en hover */}
@@ -48,6 +50,7 @@ export default function SaasCta() {
               href="https://wa.me/51983495868?text=Hola,%20quiero%20hablar%20con%20un%20asesor%20sobre%20Komi"
               target="_blank"
               rel="noopener noreferrer"
+              onClick={() => pushEvent('contact_click', { channel: 'whatsapp', location: 'footer_cta' })}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 py-3.5 px-6 rounded-xl font-semibold text-sm text-white bg-neutral-800/80 hover:bg-neutral-800 border border-white/10 transition-all active:scale-[0.99]"
             >
               <MessageCircle className="w-4 h-4 text-emerald-400" />

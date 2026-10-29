@@ -15,6 +15,7 @@ import PaymentsHistorySection from "@/components/superadmin/PaymentsHistorySecti
 import AnalyticsSection from "@/components/superadmin/AnalyticsSection";
 import SunatBillingSection from "@/components/superadmin/SunatBillingSection";
 import PresetBannersSection from "@/components/superadmin/PresetBannersSection";
+import ApkDownloadSection from "@/components/superadmin/ApkDownloadSection";
 
 function SuperAdminPageContent() {
   const searchParams = useSearchParams();
@@ -79,6 +80,8 @@ function SuperAdminPageContent() {
       return <SunatBillingSection />;
     case "banners":
       return <PresetBannersSection />;
+    case "apk":
+      return <ApkDownloadSection />;
     case "analytics":
       return <AnalyticsSection />;
     case "overview":

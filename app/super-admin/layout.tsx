@@ -28,6 +28,7 @@ import {
   Gauge,
   Zap,
   Image as ImageIcon,
+  Smartphone,
 } from "lucide-react";
 
 function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
@@ -129,6 +130,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
       items: [
         { id: "sunat", label: "Facturación SUNAT", icon: Receipt, tag: "PSE" },
         { id: "banners", label: "Banners y Portadas", icon: ImageIcon, tag: "Tienda" },
+        { id: "apk", label: "App Android (APK)", icon: Smartphone, tag: "APK" },
       ],
     },
   ];

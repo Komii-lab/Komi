@@ -18,6 +18,7 @@ import {
   Download,
 } from "lucide-react";
 import DownloadAppModal from "./DownloadAppModal";
+import { pushEvent } from "@/lib/analytics";
 
 export default function SaasHeader() {
   const [isScrolled, setIsScrolled] = useState(false);
@@ -137,6 +138,7 @@ export default function SaasHeader() {
                       <Link
                         key={role.href}
                         href={role.href}
+                        onClick={() => pushEvent('demo_click', { role: role.label, location: 'header_dropdown' })}
                         className="flex items-center gap-3 p-2 rounded-lg hover:bg-neutral-800/80 transition-colors text-neutral-300 hover:text-white"
                       >
                         <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${role.color}`}>
@@ -152,6 +154,7 @@ export default function SaasHeader() {
                   <div className="border-t border-neutral-800 pt-2 mt-1">
                     <Link
                       href="/demos"
+                      onClick={() => pushEvent('demo_click', { role: 'all', location: 'header_dropdown' })}
                       className="flex items-center justify-center gap-1.5 w-full py-1.5 rounded-lg text-xs font-semibold text-orange-400 hover:bg-orange-500/10 transition-colors"
                     >
                       Ver todas las demos →
@@ -195,6 +198,7 @@ export default function SaasHeader() {
 
             <Link
               href="/register"
+              onClick={() => pushEvent('cta_click', { target: 'register', location: 'header' })}
               className="relative overflow-hidden group flex items-center gap-1.5 px-3.5 lg:px-5 py-2 text-xs lg:text-sm font-semibold text-white bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 rounded-lg shadow-lg shadow-orange-600/30 hover:shadow-orange-600/50 transition-all hover:scale-[1.02] active:scale-[0.98]"
             >
               {/* Shimmer diagonal sweep en hover */}
@@ -310,7 +314,10 @@ export default function SaasHeader() {
                   <Link
                     key={role.href}
                     href={role.href}
-                    onClick={() => setMobileMenuOpen(false)}
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      pushEvent('demo_click', { role: role.label, location: 'mobile_menu' });
+                    }}
                     className="flex items-center gap-2 p-2 rounded-lg bg-neutral-900 border border-neutral-800"
                   >
                     <Icon className="w-4 h-4 text-neutral-400 shrink-0" />
@@ -326,6 +333,7 @@ export default function SaasHeader() {
                 onClick={() => {
                   setMobileMenuOpen(false);
                   setShowDownloadModal(true);
+                  pushEvent('download_modal_open', { location: 'mobile_menu' });
                 }}
                 className="flex items-center justify-center gap-2 py-2.5 px-3 min-h-[48px] rounded-lg bg-neutral-900 border border-orange-500/40 text-sm font-semibold text-neutral-200 hover:text-white cursor-pointer"
               >
@@ -334,7 +342,10 @@ export default function SaasHeader() {
               </button>
               <Link
                 href="/register"
-                onClick={() => setMobileMenuOpen(false)}
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  pushEvent('cta_click', { target: 'register', location: 'mobile_menu' });
+                }}
                 className="relative overflow-hidden group flex items-center justify-center gap-2 py-2.5 px-3 min-h-[48px] rounded-lg bg-gradient-to-r from-orange-600 to-amber-600 text-sm font-semibold text-white shadow-lg active:scale-[0.98] transition-all"
               >
                 {/* Shimmer diagonal sweep en hover */}
