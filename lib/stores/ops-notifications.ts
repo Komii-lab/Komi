@@ -113,6 +113,21 @@ export const useOpsNotificationStore = create<OpsNotificationState>((set, get) =
       playChimeSound(type);
     }
 
+    // Puente a Android Nativo (Komi Staff APK) para emitir notificación en barra de estado y vibrar
+    if (typeof window !== 'undefined' && (window as any).KomiNative) {
+      try {
+        (window as any).KomiNative.showLocalNotification(
+          title,
+          subtitle || '',
+          type,
+          tableNumber ? String(tableNumber) : ''
+        );
+        (window as any).KomiNative.vibrate(350);
+      } catch (e) {
+        console.warn('[KomiNative] Error invocando notificación nativa:', e);
+      }
+    }
+
     set((state) => ({
       // Mantener máximo 2 notificaciones simultáneas para no abarrotar la vista móvil
       notifications: [newNotif, ...state.notifications.slice(0, 1)],

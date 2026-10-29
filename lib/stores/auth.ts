@@ -55,10 +55,18 @@ export const useAuthStore = create<AuthState>()(
       isHydrated: false,
       
       // Setters
-      setUser: (user) => set({ user, isLoggedIn: !!user }),
+      setUser: (user) => {
+        set({ user, isLoggedIn: !!user });
+        syncKomiNativeSession(user);
+      },
       setFirebaseUser: (firebaseUser) => set({ firebaseUser }),
       setLoading: (isLoading) => set({ isLoading }),
-      setHydrated: (isHydrated) => set({ isHydrated }),
+      setHydrated: (isHydrated) => {
+        set({ isHydrated });
+        if (isHydrated) {
+          syncKomiNativeSession(get().user);
+        }
+      },
       
       // Login
       login: (user) => {
@@ -67,10 +75,12 @@ export const useAuthStore = create<AuthState>()(
           isLoggedIn: true,
           isLoading: false 
         });
+        syncKomiNativeSession(user);
       },
       
       // Logout - limpia estado local y cookie del servidor
       logout: () => {
+        syncKomiNativeSession(null);
         if (typeof window !== 'undefined') {
           try {
             localStorage.removeItem('active_account_id');
@@ -159,3 +169,31 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 );
+
+export function syncKomiNativeSession(user: UserProfile | null) {
+  if (typeof window === 'undefined') return;
+  try {
+    const native = (window as any).KomiNative;
+    if (!native) return;
+
+    if (user) {
+      const restId = user.restaurantId || user.storeSlug || user.tenantId || user.accountId || '';
+      const role = user.role || 'staff';
+      const name = user.name || '';
+      const uid = user.uid || '';
+      const sessionCookie = typeof document !== 'undefined' ? document.cookie : '';
+
+      if (typeof native.setStaffSessionWithCookie === 'function') {
+        native.setStaffSessionWithCookie(restId, role, name, uid, sessionCookie);
+      } else if (typeof native.setStaffSession === 'function') {
+        native.setStaffSession(restId, role, name, uid);
+      }
+    } else {
+      if (typeof native.stopBackgroundService === 'function') {
+        native.stopBackgroundService();
+      }
+    }
+  } catch (err) {
+    console.warn('[KomiNative] Error sincronizando sesión nativa:', err);
+  }
+}

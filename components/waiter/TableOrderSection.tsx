@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
-import { useAuthStore } from "@/lib/stores/auth";
+import { useAuthStore, syncKomiNativeSession } from "@/lib/stores/auth";
 import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 import { useProductStore } from "@/lib/stores/products";
 import { useOpsNotificationStore } from "@/lib/stores/ops-notifications";
@@ -300,6 +300,13 @@ export default function TableOrderSection() {
       window.removeEventListener("komi_cash_shift_updated", handleShiftUpdated);
     };
   }, [tenantTarget, fetchShiftStatus]);
+
+  // Sincronizar sesión con el servicio nativo de Android (Komi Staff APK)
+  useEffect(() => {
+    if (user) {
+      syncKomiNativeSession(user);
+    }
+  }, [user]);
 
   // Selected Target
   const [orderType, setOrderType] = useState<"mesa" | "llevar" | "delivery">("mesa");

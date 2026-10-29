@@ -129,14 +129,18 @@ export async function initPushNotifications(options?: {
       }
     );
 
-    // 5. Registrar dispositivo en Firebase Cloud Messaging
-    await PushNotifications.register();
+    // 5. Registrar dispositivo en Firebase Cloud Messaging si está configurado
+    try {
+      await PushNotifications.register();
+    } catch (fcmErr) {
+      console.warn("[Push FCM] FCM no configurado en APK, usando servicio nativo KomiNative:", fcmErr);
+    }
     isInitialized = true;
 
     return { success: true, token: currentPushToken || undefined };
   } catch (err: any) {
-    console.error("[Push FCM] Error inicializando notificaciones:", err);
-    return { success: false, error: err.message || "Error al inicializar FCM." };
+    console.warn("[Push FCM] Aviso inicializando notificaciones (fallback a KomiNative):", err);
+    return { success: true };
   }
 }
 

@@ -19,11 +19,14 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         requestNativeAppPermissions();
+        setupKomiNativeBridge();
+        checkAutoStartService();
     }
 
     @Override
     public void onStart() {
         super.onStart();
+        setupKomiNativeBridge();
         // Redirigir al portal de staff / mozos / cocina si la app carga en la raíz
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
@@ -31,6 +34,29 @@ public class MainActivity extends BridgeActivity {
             if (url == null || url.isEmpty() || url.equals("https://komi-com.vercel.app") || url.equals("https://komi-com.vercel.app/")) {
                 webView.loadUrl("https://komi-com.vercel.app/login");
             }
+        }
+    }
+
+    private void setupKomiNativeBridge() {
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            WebView webView = getBridge().getWebView();
+            webView.addJavascriptInterface(new KomiNativeBridge(this), "KomiNative");
+        }
+    }
+
+    private void checkAutoStartService() {
+        android.content.SharedPreferences prefs = getSharedPreferences(KomiNotificationService.PREFS_NAME, MODE_PRIVATE);
+        String restId = prefs.getString("restaurant_id", "");
+        if (restId != null && !restId.trim().isEmpty()) {
+            android.content.Intent serviceIntent = new android.content.Intent(this, KomiNotificationService.class);
+            serviceIntent.setAction(KomiNotificationService.ACTION_SYNC_SESSION);
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(serviceIntent);
+                } else {
+                    startService(serviceIntent);
+                }
+            } catch (Exception ignored) {}
         }
     }
 
