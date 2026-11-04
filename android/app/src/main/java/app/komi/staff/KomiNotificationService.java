@@ -291,6 +291,7 @@ public class KomiNotificationService extends Service {
 
     private boolean registerDevice(SharedPreferences prefs) {
         String uid = prefs.getString("waiter_id", "");
+        String email = prefs.getString("waiter_email", "");
         String restaurantId = prefs.getString("restaurant_id", "");
         String slug = prefs.getString("restaurant_slug", "");
         String role = prefs.getString("role", "staff");
@@ -300,6 +301,7 @@ public class KomiNotificationService extends Service {
         try {
             JSONObject payload = new JSONObject();
             payload.put("uid", uid);
+            payload.put("email", email);
             payload.put("restaurantId", restaurantId);
             payload.put("slug", slug);
             payload.put("role", role);

@@ -184,7 +184,9 @@ export function syncKomiNativeSession(user: UserProfile | null) {
       const name = user.name || '';
       const uid = user.uid || '';
 
-      if (typeof native.setSessionData === 'function') {
+      if (typeof native.setSessionDataWithEmail === 'function') {
+        native.setSessionDataWithEmail(restId, restSlug, restName, role, name, uid, user.email || '');
+      } else if (typeof native.setSessionData === 'function') {
         native.setSessionData(restId, restSlug, restName, role, name, uid);
       } else if (typeof native.setStaffSessionWithCookie === 'function') {
         native.setStaffSessionWithCookie(restId, role, name, uid, '');

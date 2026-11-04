@@ -26,6 +26,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json().catch(() => ({} as Record<string, unknown>));
     const uid = String(body.uid ?? "").trim();
+    const email = String(body.email ?? "").trim().toLowerCase();
     const rawRestaurantId = String(body.restaurantId ?? "").trim();
     const rawSlug = String(body.slug ?? "").trim();
     const requestedRole = normalizeRole(body.role);
@@ -60,6 +61,22 @@ export async function POST(req: NextRequest) {
         verified = true;
         role = normalizeRole(user.role);
         if (!restaurantId && user.restaurant_id) restaurantId = String(user.restaurant_id);
+      }
+    }
+
+    // El uid de Firebase no coincide con admin_users.id: el email sí.
+    if (!verified && email.includes("@")) {
+      const { data: userByEmail } = await admin
+        .from("admin_users")
+        .select("id, role, restaurant_id, name")
+        .ilike("email", email)
+        .limit(1)
+        .maybeSingle();
+
+      if (userByEmail) {
+        verified = true;
+        role = normalizeRole(userByEmail.role);
+        if (!restaurantId && userByEmail.restaurant_id) restaurantId = String(userByEmail.restaurant_id);
       }
     }
 

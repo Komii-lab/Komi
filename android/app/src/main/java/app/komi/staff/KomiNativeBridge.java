@@ -23,6 +23,19 @@ public class KomiNativeBridge {
      */
     @JavascriptInterface
     public void setSessionData(String restaurantId, String restaurantSlug, String restaurantName, String role, String userName, String userId) {
+        saveSession(restaurantId, restaurantSlug, restaurantName, role, userName, userId, "");
+    }
+
+    /**
+     * Igual que setSessionData pero incluye el email: el servidor lo usa para
+     * verificar el rol real del usuario contra admin_users.
+     */
+    @JavascriptInterface
+    public void setSessionDataWithEmail(String restaurantId, String restaurantSlug, String restaurantName, String role, String userName, String userId, String userEmail) {
+        saveSession(restaurantId, restaurantSlug, restaurantName, role, userName, userId, userEmail);
+    }
+
+    private void saveSession(String restaurantId, String restaurantSlug, String restaurantName, String role, String userName, String userId, String userEmail) {
         Log.i(TAG, "setSessionData -> restId=" + restaurantId + ", slug=" + restaurantSlug + ", role=" + role + ", user=" + userName);
 
         SharedPreferences prefs = context.getSharedPreferences(KomiNotificationService.PREFS_NAME, Context.MODE_PRIVATE);
@@ -35,6 +48,7 @@ public class KomiNativeBridge {
         editor.putString("role", role != null ? role.trim().toLowerCase() : "");
         editor.putString("waiter_name", userName != null ? userName.trim() : "");
         editor.putString("waiter_id", userId != null ? userId.trim() : "");
+        editor.putString("waiter_email", userEmail != null ? userEmail.trim().toLowerCase() : "");
         editor.apply();
 
         // Notificar al servicio que se actualizó la sesión para refrescar el monitoreo
