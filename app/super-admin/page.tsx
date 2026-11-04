@@ -5,6 +5,7 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/stores/auth";
 import AccessDenied from "@/components/superadmin/AccessDenied";
 import OverviewSection from "@/components/superadmin/OverviewSection";
+import NotificationsSection from "@/components/superadmin/NotificationsSection";
 import AccountsSection from "@/components/superadmin/AccountsSection";
 import UsersSection from "@/components/superadmin/UsersSection";
 import UserProfitsSection from "@/components/superadmin/UserProfitsSection";
@@ -62,6 +63,8 @@ function SuperAdminPageContent() {
 
   // Renderizar la sección correspondiente
   switch (currentTab) {
+    case "notifications":
+      return <NotificationsSection />;
     case "accounts":
       return <AccountsSection />;
     case "users":

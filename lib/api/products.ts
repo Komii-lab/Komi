@@ -53,6 +53,11 @@ async function getTenantHeadersAndQs(slugOrId?: string): Promise<{ headers: Reco
       target = urlParams.get('slug') || urlParams.get('storeSlug') || undefined;
 
       if (!target) {
+        const localSlug = localStorage.getItem('active_store_slug');
+        if (localSlug) target = localSlug.trim();
+      }
+
+      if (!target) {
         const cookieSlug = document.cookie.match(/active_store_slug=([^;]+)/)?.[1];
         if (cookieSlug) target = decodeURIComponent(cookieSlug).trim();
       }
@@ -64,9 +69,17 @@ async function getTenantHeadersAndQs(slugOrId?: string): Promise<{ headers: Reco
       }
     } catch {}
   }
+  if (target === 'acc_que_bravazo') {
+    target = '383d5fba-ff21-49f7-9736-0c86a383bdab';
+  }
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   if (target) headers['x-restaurant-id'] = target;
-  const qs = target ? `?slug=${encodeURIComponent(target)}` : '';
+  const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(target || '');
+  const qs = target
+    ? (isUUID
+        ? `?restaurantId=${encodeURIComponent(target)}&slug=${encodeURIComponent(target)}`
+        : `?slug=${encodeURIComponent(target)}`)
+    : '';
   return { headers, qs };
 }
 
@@ -79,6 +92,7 @@ export const createProduct = async (
     method: 'POST',
     headers,
     body: JSON.stringify(productData),
+    cache: 'no-store',
   });
 
   if (!response.ok) {
@@ -95,6 +109,7 @@ export const updateProduct = async (id: string, productData: Record<string, any>
     method: 'PUT',
     headers,
     body: JSON.stringify(productData),
+    cache: 'no-store',
   });
 
   if (!response.ok) {
@@ -110,6 +125,7 @@ export const deleteProduct = async (id: string, tenantSlugOrId?: string) => {
   const response = await fetch(`/api/admin/product-mappings/${id}${qs}`, {
     method: 'DELETE',
     headers,
+    cache: 'no-store',
   });
 
   if (!response.ok) {

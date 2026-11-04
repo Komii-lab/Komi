@@ -2,7 +2,7 @@
 import { RestaurantTenant } from '@/types';
 
 export const DEFAULT_TENANT: RestaurantTenant = {
-  id: 'acc_que_bravazo',
+  id: '383d5fba-ff21-49f7-9736-0c86a383bdab',
   name: '¡Qué Bravazo! Restobar & Grill',
   slug: 'quebravazo',
   phone: '51946826535',

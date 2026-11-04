@@ -291,7 +291,7 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs sm:text-sm font-bold text-white">App Android (APK) Disponible</span>
               <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                v1.0 Staff
+                v1.2 Staff
               </span>
             </div>
             <p className="text-xs text-stone-400 mt-0.5 truncate">
@@ -301,7 +301,7 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
           <a
-            href="/downloads/komi-staff-debug.apk"
+            href="/downloads/komi-staff-debug.apk?v=3"
             download="komi-staff-debug.apk"
             className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs font-black flex items-center gap-1.5 transition-all shadow-md shadow-emerald-500/20 cursor-pointer"
           >

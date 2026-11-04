@@ -448,13 +448,17 @@ async function deductStockFromItems(
           }
 
           if (matchedProd) {
-            const currentStock =
-              matchedProd.stock !== null && matchedProd.stock !== undefined
-                ? Number(matchedProd.stock)
-                : matchedProd.extra_data?.stock !== undefined
-                ? Number(matchedProd.extra_data.stock)
-                : 50;
+            // Si el producto no controla stock (ej. comidas / platos preparados de cocina)
+            // o tiene stock null o track_stock === false, NO descontar stock
+            const track_stock = matchedProd.extra_data?.track_stock !== undefined
+              ? Boolean(matchedProd.extra_data.track_stock)
+              : (matchedProd.stock !== null);
 
+            if (!track_stock || matchedProd.stock === null) {
+              return; // Es plato preparado o sin control de inventario
+            }
+
+            const currentStock = Number(matchedProd.stock || 0);
             const newStock = Math.max(0, currentStock - qty);
             const extraData = matchedProd.extra_data || {};
 

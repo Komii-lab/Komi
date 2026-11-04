@@ -90,7 +90,8 @@ interface ProductItem {
   price: number;
   cost_price?: number;
   suggested_price?: number;
-  stock?: number;
+  stock?: number | null;
+  track_stock?: boolean;
   barcode?: string;
   barcode_extras?: string[];
   supplier?: string;
@@ -191,6 +192,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     suggested_price: "",
     cost_price: "",
     price: "",
+    track_stock: false,
     stock: "25",
     category_id: "",
     supplier: "General",
@@ -213,10 +215,23 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { user } = useAuthStore();
-  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || '';
+  const resolvedTenantTarget = useMemo(() => {
+    if (typeof window !== 'undefined') {
+      const sp = new URLSearchParams(window.location.search);
+      const urlSlug = sp.get('slug') || sp.get('restaurantId');
+      if (urlSlug) return urlSlug;
+      const ls = localStorage.getItem('active_store_slug');
+      if (ls) return ls;
+    }
+    return user?.storeSlug || (user as any)?.restaurantId || '';
+  }, [user]);
+  const tenantTarget = resolvedTenantTarget;
+  const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantTarget || '');
   const tenantHeaders: Record<string, string> = {};
   if (tenantTarget) tenantHeaders['x-restaurant-id'] = tenantTarget;
-  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+  const tenantQs = tenantTarget
+    ? (isUUID ? `?restaurantId=${encodeURIComponent(tenantTarget)}&slug=${encodeURIComponent(tenantTarget)}` : `?slug=${encodeURIComponent(tenantTarget)}`)
+    : '';
 
   const [planInfo, setPlanInfo] = useState<TenantPlanInfo | null>(null);
 
@@ -291,11 +306,9 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     if (isFetchingRef.current) return;
     isFetchingRef.current = true;
     try {
-      const headers: Record<string, string> = tenantTarget ? { 'x-restaurant-id': tenantTarget } : {};
-      const qs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
       const [res, schedRes] = await Promise.all([
-        fetch(`/api/admin/product-mappings${qs}`, { headers }),
-        fetch(`/api/admin/schedules${qs}`, { headers }).catch(() => null),
+        fetch(`/api/admin/product-mappings${tenantQs}`, { headers: tenantHeaders, cache: 'no-store' }),
+        fetch(`/api/admin/schedules${tenantQs}`, { headers: tenantHeaders, cache: 'no-store' }).catch(() => null),
       ]);
       const json = await res.json();
       setProducts(json.products || []);
@@ -372,6 +385,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       suggested_price: "",
       cost_price: "",
       price: "",
+      track_stock: false,
       stock: "25",
       category_id: categories.length > 0 ? categories[0].id : "",
       supplier: "General",
@@ -409,6 +423,10 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       ? Boolean(product.send_to_kitchen)
       : !isBeverageOrSnack;
 
+    const resolvedTrackStock = product.track_stock !== undefined
+      ? Boolean(product.track_stock)
+      : (product.stock !== null && product.stock !== undefined && isBeverageOrSnack);
+
     const resolvedIsAddon = product.is_addon !== undefined
       ? Boolean(product.is_addon)
       : Boolean(
@@ -432,7 +450,8 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       suggested_price: product.suggested_price ? product.suggested_price.toString() : "",
       cost_price: product.cost_price ? product.cost_price.toString() : "",
       price: product.price ? product.price.toString() : "0.00",
-      stock: (product.stock !== undefined ? product.stock : 25).toString(),
+      track_stock: resolvedTrackStock,
+      stock: (product.stock !== undefined && product.stock !== null ? product.stock : 25).toString(),
       category_id: product.category_id || "",
       supplier: product.supplier || "General",
       image: product.image || "",
@@ -572,7 +591,8 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
         price: numPrice,
         cost_price: numCost,
         suggested_price: numSuggested,
-        stock: isNaN(numStock) ? 0 : numStock,
+        track_stock: formData.track_stock,
+        stock: formData.track_stock ? (isNaN(numStock) ? 0 : numStock) : null,
         category_id: formData.category_id || null,
         supplier: formData.supplier,
         image: formData.image.trim(),
@@ -588,9 +608,9 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       };
 
       if (editingProduct) {
-        await updateProduct(editingProduct.ventify_id, payload);
+        await updateProduct(editingProduct.id || editingProduct.ventify_id, payload, tenantTarget);
       } else {
-        await createProduct(payload as any);
+        await createProduct(payload as any, tenantTarget);
       }
 
       setModalOpen(false);
@@ -617,7 +637,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
 
     setSavingId(product.ventify_id);
     try {
-      await deleteProduct(product.ventify_id);
+      await deleteProduct(product.id || product.ventify_id, tenantTarget);
       await fetchData();
       useProductStore.getState().refresh(tenantTarget);
     } catch (err: any) {
@@ -1626,8 +1646,9 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                 {/* Grid Compacto (Caben más productos por fila: 2 en móvil, hasta 5 o 6 en desktop) */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-2.5 sm:gap-3.5">
                   {group.products.map((p) => {
-                    const stockVal = p.stock !== undefined ? p.stock : 25;
-                    const isStockLow = stockVal <= 0;
+                    const isTracked = p.track_stock !== false && p.stock !== null;
+                    const stockVal = p.stock !== undefined && p.stock !== null ? p.stock : 25;
+                    const isStockLow = isTracked && stockVal <= 0;
 
                     return (
                       <div
@@ -1706,15 +1727,21 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                               </p>
                             </div>
 
-                            <span
-                              className={`text-[9px] font-bold px-1.5 py-0.5 rounded font-mono ${
-                                isStockLow
-                                  ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
-                                  : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                              }`}
-                            >
-                              {stockVal} {isStockLow ? "Agotado" : "OK"}
-                            </span>
+                            {isTracked ? (
+                              <span
+                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded font-mono ${
+                                  isStockLow
+                                    ? "bg-rose-500/15 text-rose-400 border border-rose-500/30"
+                                    : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                                }`}
+                              >
+                                {stockVal} {isStockLow ? "Agotado" : "OK"}
+                              </span>
+                            ) : (
+                              <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded font-mono bg-amber-500/10 text-amber-300 border border-amber-500/25">
+                                🍽️ Cocina
+                              </span>
+                            )}
                           </div>
                         </div>
 
@@ -1808,7 +1835,11 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                       S/{p.price.toFixed(2)}
                     </td>
                     <td className="px-4 py-3 text-stone-300 font-semibold font-mono">
-                      {p.stock ?? 25}
+                      {p.track_stock === false || p.stock === null ? (
+                        <span className="text-xs text-amber-300/90 font-medium">🍽️ Cocina (Sin límite)</span>
+                      ) : (
+                        <span>{p.stock ?? 25} unid.</span>
+                      )}
                     </td>
                     <td className="px-4 py-3 text-stone-400 text-xs">
                       <div>{p.category_name || "Sin categoría"}</div>
@@ -1892,7 +1923,9 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                     <div className="flex items-center gap-2 text-xs text-stone-400 mt-0.5">
                       <span className="font-mono text-[11px] text-stone-500">SKU: {p.sku}</span>
                       <span>•</span>
-                      <span className="text-[11px] font-mono text-stone-300">Stock: {p.stock ?? 25}</span>
+                      <span className="text-[11px] font-mono text-stone-300">
+                        {p.track_stock === false || p.stock === null ? "🍽️ Cocina" : `Stock: ${p.stock ?? 25}`}
+                      </span>
                     </div>
                   </div>
                 </div>
@@ -2450,8 +2483,8 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                     </div>
                   </div>
 
-                  {/* Precios y Stock directo (sin enredos de sucursales) */}
-                  <div className="grid grid-cols-3 gap-2.5 sm:gap-3 bg-stone-950/70 border border-stone-800 rounded-2xl p-3">
+                  {/* Precios de Venta y Costo */}
+                  <div className="grid grid-cols-2 gap-3 bg-stone-950/70 border border-stone-800 rounded-2xl p-3">
                     <div>
                       <label className="text-[11px] font-bold text-amber-400 block mb-1">
                         Precio Venta *
@@ -2490,19 +2523,68 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                         />
                       </div>
                     </div>
+                  </div>
 
-                    <div>
-                      <label className="text-[11px] font-bold text-stone-400 block mb-1">
-                        Stock
+                  {/* Control de Stock e Inventario */}
+                  <div className="bg-stone-950/70 border border-stone-800 rounded-2xl p-3 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <label className="text-xs font-bold text-stone-200 flex items-center gap-1.5">
+                        <Package size={14} className="text-amber-400" />
+                        <span>Tipo de Inventario / Stock</span>
                       </label>
-                      <input
-                        type="number"
-                        placeholder="50"
-                        value={formData.stock}
-                        onChange={(e) => setFormData({ ...formData, stock: e.target.value })}
-                        className="w-full px-2.5 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white font-mono text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/40 h-10 text-center"
-                      />
+                      <span className="text-[10px] text-stone-400">
+                        {formData.track_stock ? "Controla unidades físicas" : "Plato de cocina (disponibilidad ilimitada)"}
+                      </span>
                     </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, track_stock: false })}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                          !formData.track_stock
+                            ? "bg-amber-500/20 border-amber-500/50 text-amber-300 shadow-sm"
+                            : "bg-stone-900/60 border-stone-800 text-stone-400 hover:text-stone-300"
+                        }`}
+                      >
+                        <Utensils size={13} className={!formData.track_stock ? "text-amber-400" : "text-stone-500"} />
+                        <span>Comida / Cocina (Sin límite)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setFormData({ ...formData, track_stock: true, stock: formData.stock || "25" })}
+                        className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                          formData.track_stock
+                            ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-300 shadow-sm"
+                            : "bg-stone-900/60 border-stone-800 text-stone-400 hover:text-stone-300"
+                        }`}
+                      >
+                        <Package size={13} className={formData.track_stock ? "text-emerald-400" : "text-stone-500"} />
+                        <span>Bebida / Envasado (Con stock)</span>
+                      </button>
+                    </div>
+
+                    {formData.track_stock ? (
+                      <div className="pt-2 border-t border-stone-800/80 flex items-center gap-2.5">
+                        <label className="text-[11px] font-semibold text-stone-300 shrink-0">
+                          Stock en vitrina / almacén:
+                        </label>
+                        <input
+                          type="number"
+                          placeholder="25"
+                          value={formData.stock}
+                          onChange={(e) => setFormData({ ...formData, stock: e.target.value })}
+                          className="w-24 px-2.5 py-1.5 bg-stone-900 border border-emerald-500/40 rounded-xl text-emerald-400 font-mono font-bold text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/40 text-center"
+                        />
+                        <span className="text-[11px] text-stone-400">unid. disponibles</span>
+                      </div>
+                    ) : (
+                      <div className="pt-1.5 border-t border-stone-800/60 flex items-center gap-1.5 text-[11px] text-stone-400">
+                        <span className="text-amber-400">🍽️</span>
+                        <span>Plato preparado en cocina: nunca se marcará como &quot;Agotado&quot; y no descuenta inventario por unidad.</span>
+                      </div>
+                    )}
                   </div>
 
                   {/* SKU y Código de Barras en la misma fila */}

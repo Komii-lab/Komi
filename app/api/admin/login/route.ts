@@ -79,15 +79,16 @@ export async function POST(req: Request) {
                     data.email?.toLowerCase() === 'marlonpecho264@gmail.com';
 
     const userRole = isSuper ? 'superadmin' : data.role;
-    const targetAccountId = (data as any).restaurant_id || 'acc_que_bravazo';
+    const targetAccountId = (data as any).restaurant_id || '383d5fba-ff21-49f7-9736-0c86a383bdab';
 
     let restName = '';
     let restSlug = '';
-    if (data.restaurant_id) {
+    const lookupId = data.restaurant_id || (isSuper ? '383d5fba-ff21-49f7-9736-0c86a383bdab' : null);
+    if (lookupId) {
       const { data: restData } = await supabase
         .from('restaurants')
         .select('name, slug')
-        .eq('id', data.restaurant_id)
+        .eq('id', lookupId)
         .maybeSingle();
       if (restData) {
         restName = restData.name || '';

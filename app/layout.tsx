@@ -4,6 +4,7 @@ import "./globals.css";
 import { LayoutWrapper } from "@/components/shared/LayoutWrapper";
 import CookieConsentBanner from "@/components/legal/CookieConsentBanner";
 import { PwaRegistration } from "@/components/shared/PwaRegistration";
+import { WhatsAppClickTracker } from "@/components/shared/WhatsAppClickTracker";
 
 const fontSans = Inter({
   variable: "--font-sans",
@@ -116,6 +117,7 @@ export default function RootLayout({
         <LayoutWrapper>{children}</LayoutWrapper>
         <CookieConsentBanner />
         <PwaRegistration />
+        <WhatsAppClickTracker />
       </body>
     </html>
   );

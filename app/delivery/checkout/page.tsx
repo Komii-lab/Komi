@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation';
 import { useCartStore } from '@/lib/stores/cart';
 import { useToastStore } from '@/lib/stores/toast';
 import { shouldOptimizeImage } from '@/lib/image-utils';
+import { trackWhatsAppClick } from '@/lib/analytics/whatsapp';
 
 // Configuración de pagos - PERSONALIZA ESTOS DATOS
 const PAYMENT_CONFIG = {
@@ -225,6 +226,13 @@ export default function CheckoutPage() {
     // Codificar mensaje para URL
     const encodedMessage = encodeURIComponent(message);
     const whatsappUrl = `https://wa.me/51946826535?text=${encodedMessage}`;
+
+    // Notificar al Super Admin (el APK lo consulta desde Supabase)
+    trackWhatsAppClick('delivery_checkout', {
+      href: 'https://wa.me/51946826535',
+      items: items.length,
+      total: Number(total.toFixed(2)),
+    });
 
     // Limpiar carrito y redirigir a WhatsApp
     clearCart();

@@ -15,15 +15,15 @@ interface ProductsState {
 let inFlightFetch: Promise<Product[]> | null = null;
 let inFlightTarget: string | null = null;
 
-async function doFetch(set: any, slugOrId?: string) {
+async function doFetch(set: any, slugOrId?: string, forceRefresh = false) {
   const target = slugOrId || null;
-  if (inFlightFetch && inFlightTarget === target) {
+  if (!forceRefresh && inFlightFetch && inFlightTarget === target) {
     return inFlightFetch;
   }
 
   set({ loading: true });
   inFlightTarget = target;
-  inFlightFetch = fetchProducts(slugOrId);
+  inFlightFetch = fetchProducts(slugOrId, forceRefresh);
 
   try {
     const data = await inFlightFetch;
@@ -47,10 +47,10 @@ export const useProductStore = create<ProductsState>((set, get) => ({
     if (get().loaded && !get().loading && get().currentSlug === (slugOrId || null)) {
       return;
     }
-    doFetch(set, slugOrId);
+    doFetch(set, slugOrId, false);
   },
   refresh: (slugOrId?: string) => {
-    doFetch(set, slugOrId);
+    doFetch(set, slugOrId, true);
   },
   decreaseStock: (items: Array<{ id?: string; title?: string; quantity: number }>) => {
     set((state) => ({
@@ -60,7 +60,11 @@ export const useProductStore = create<ProductsState>((set, get) => ({
                   (it.title && it.title.trim().toLowerCase() === p.title.trim().toLowerCase())
         );
         if (!soldItem) return p;
-        const currentStock = p.stock !== undefined ? p.stock : 50;
+        // Si el producto no controla stock (track_stock === false o stock === null), nunca decrementar
+        if (p.track_stock === false || p.stock === null || p.stock === undefined) {
+          return p;
+        }
+        const currentStock = Number(p.stock);
         return {
           ...p,
           stock: Math.max(0, currentStock - (soldItem.quantity || 1)),

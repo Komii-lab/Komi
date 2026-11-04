@@ -210,6 +210,17 @@ export async function GET(req: Request) {
         ? Boolean(cat.send_to_kitchen)
         : !isBeverageOrSnack;
 
+    const explicitTrackStock = extra.track_stock !== undefined
+      ? Boolean(extra.track_stock)
+      : (p.track_stock !== undefined ? Boolean(p.track_stock) : undefined);
+    const track_stock = explicitTrackStock !== undefined
+      ? explicitTrackStock
+      : (p.stock === null ? false : isBeverageOrSnack);
+
+    const stock = track_stock
+      ? (p.stock !== null && p.stock !== undefined ? Number(p.stock) : Number(extra.stock ?? 25))
+      : null;
+
     return {
       id: p.id,
       ventify_id: p.ventify_id || p.id,
@@ -218,7 +229,8 @@ export async function GET(req: Request) {
       price: Number(p.price || 0),
       cost_price: Number(p.cost_price ?? extra.cost_price ?? 0),
       suggested_price: Number(p.suggested_price ?? extra.suggested_price ?? 0),
-      stock: Number(p.stock ?? extra.stock ?? 25),
+      stock,
+      track_stock,
       barcode: p.barcode || extra.barcode || '',
       barcode_extras: extra.barcode_extras || [],
       supplier: extra.supplier || 'General',
@@ -262,6 +274,10 @@ export async function GET(req: Request) {
     total: products.length,
     categories,
     plan: planInfo,
+  }, {
+    headers: {
+      'Cache-Control': 'no-store, no-cache, must-revalidate',
+    },
   });
 }
 
@@ -277,11 +293,15 @@ export async function POST(req: Request) {
     const items = Array.isArray(body) ? body : [body];
 
     const tenant = await resolveTenantFromRequest(req);
-    const targetRestId = auth.user?.restaurantId || tenant.id;
+    const isSuperAdmin = (auth.user as any)?.role === 'superadmin' || Boolean(auth.user?.isSuperAdmin);
+    let targetRestId = isSuperAdmin ? (tenant.id || auth.user?.restaurantId) : (auth.user?.restaurantId || tenant.id);
+    if (!targetRestId || targetRestId === 'acc_que_bravazo') {
+      targetRestId = '383d5fba-ff21-49f7-9736-0c86a383bdab';
+    }
 
     // Validar estado de la suscripción (bloqueo si cancelada, pausada o vencida)
     const planInfo = await getTenantPlanLimits(tenant);
-    if (planInfo.subscription?.isBlocked && !auth.user?.isSuperAdmin) {
+    if (planInfo.subscription?.isBlocked && !isSuperAdmin) {
       return NextResponse.json(
         {
           error: planInfo.subscription.message || 'La suscripción del restaurante no está activa. Regulariza tu membresía para continuar realizando cambios.',
@@ -291,8 +311,8 @@ export async function POST(req: Request) {
       );
     }
 
-    // Validar límite de productos según el Plan SaaS
-    if (planInfo.limits.productsLimitType === 'hard' && planInfo.limits.maxProducts > 0) {
+    // Validar límite de productos según el Plan SaaS (SuperAdmin exento)
+    if (!isSuperAdmin && planInfo.limits.productsLimitType === 'hard' && planInfo.limits.maxProducts > 0) {
       const { count } = await supabase
         .from('product_mappings')
         .select('*', { count: 'exact', head: true })
@@ -342,7 +362,6 @@ export async function POST(req: Request) {
     }
 
     // Validar que las categorías asignadas pertenezcan al mismo restaurante
-    const isSuperAdmin = (auth.user as any)?.role === 'superadmin';
     if (!isSuperAdmin && targetRestId) {
       const categoryIds = items.map((i: any) => i.category_id).filter(Boolean);
       if (categoryIds.length > 0) {
@@ -369,7 +388,6 @@ export async function POST(req: Request) {
       const price = item.price !== undefined ? Number(item.price) : 0;
       const cost_price = item.cost_price !== undefined ? Number(item.cost_price) : 0;
       const suggested_price = item.suggested_price !== undefined ? Number(item.suggested_price) : 0;
-      const stock = item.stock !== undefined ? Number(item.stock) : 25;
       const barcode = item.barcode?.trim() || '';
 
       const isBeverageOrSnack = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina/i.test(
@@ -380,10 +398,21 @@ export async function POST(req: Request) {
           ? Boolean(item.send_to_kitchen)
           : !isBeverageOrSnack;
 
+      // track_stock explícito o inferido: bebidas/gaseosas true, comidas preparadas false
+      const track_stock = item.track_stock !== undefined
+        ? Boolean(item.track_stock)
+        : (item.stock !== undefined && item.stock !== null ? Boolean(isBeverageOrSnack) : isBeverageOrSnack);
+
+      // Si no controla stock (comidas), el stock es null en base de datos
+      const stock = track_stock
+        ? (item.stock !== undefined && item.stock !== null ? Math.max(0, Number(item.stock)) : 25)
+        : null;
+
       const extra_data = {
         cost_price,
         suggested_price,
         stock,
+        track_stock,
         barcode,
         barcode_extras: item.barcode_extras || [],
         supplier: item.supplier || 'General',
@@ -394,6 +423,9 @@ export async function POST(req: Request) {
         available_for_delivery: item.available_for_delivery !== undefined ? Boolean(item.available_for_delivery) : true,
       };
 
+      const isUUIDCategory = item.category_id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(item.category_id));
+      const category_id = isUUIDCategory ? item.category_id : null;
+
       return {
         ventify_id: item.ventify_id || generatedId,
         sku,
@@ -401,7 +433,7 @@ export async function POST(req: Request) {
         price,
         image: item.image?.trim() || 'https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600&auto=format&fit=crop&q=80',
         description: item.description?.trim() || '',
-        category_id: item.category_id || null,
+        category_id,
         restaurant_id: targetRestId,
         display_order: item.display_order !== undefined ? Number(item.display_order) : index,
         menu_types: item.menu_types && item.menu_types.length > 0 ? item.menu_types : ['criollo', 'rapida'],

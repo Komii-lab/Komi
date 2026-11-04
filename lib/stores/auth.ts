@@ -180,7 +180,7 @@ export function syncKomiNativeSession(user: UserProfile | null) {
       const restId = user.restaurantId || user.tenantId || user.accountId || '';
       const restSlug = user.storeSlug || '';
       const restName = user.restaurantName || '';
-      const role = user.role || 'staff';
+      const role = user.isSuperAdmin ? 'superadmin' : (user.role || 'staff');
       const name = user.name || '';
       const uid = user.uid || '';
 

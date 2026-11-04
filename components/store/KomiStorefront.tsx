@@ -2613,8 +2613,10 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
   // Helper para renderizar cada tarjeta de producto
   function renderProductCard(product: Product) {
     const qtyInCart = getProductCartQty(product.id);
-    const isOutOfStock = product.stock <= 0;
-    const isLowStock = product.stock > 0 && product.stock <= 3;
+    const hasStockVal = typeof product.stock === 'number';
+    const isTracked = product.track_stock !== false && hasStockVal;
+    const isOutOfStock = isTracked && (product.stock as number) <= 0;
+    const isLowStock = isTracked && (product.stock as number) > 0 && (product.stock as number) <= 3;
 
     return (
       <div

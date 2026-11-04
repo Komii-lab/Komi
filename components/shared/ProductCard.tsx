@@ -16,8 +16,8 @@ interface ProductCardProps {
 export const ProductCard = ({ product, mode, onQuickView }: ProductCardProps) => {
   const { handleAddToCart } = useProductActions();
   const [imgError, setImgError] = useState(false);
-  // Solo mostrar "agotado" en modo waiter, nunca al cliente final
-  const isOutOfStock = mode === 'waiter' && product.stock !== undefined && product.stock <= 0;
+  // Solo mostrar "agotado" en modo waiter si el producto controla inventario (bebidas/envasados)
+  const isOutOfStock = mode === 'waiter' && product.track_stock !== false && product.stock !== null && product.stock !== undefined && product.stock <= 0;
 
   return (
     <div className="bg-white rounded-2xl overflow-hidden flex flex-col shadow-sm border border-stone-100 hover:shadow-lg hover:-translate-y-0.5 transition-all duration-200 group">

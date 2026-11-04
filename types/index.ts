@@ -17,7 +17,8 @@ export interface Product {
   is_addon?: boolean; // Si este producto es un adicional / salsa / extra para completar pedidos
   available_for_delivery?: boolean; // Si este producto está disponible para delivery (false = Solo consumo en local/salón)
   description?: string;
-  stock: number;
+  stock?: number | null; // null si es comida/plato de cocina sin control de inventario
+  track_stock?: boolean; // true para gaseosas/bebidas con control de unidades, false para comidas
   featured?: boolean;  // Producto destacado
   isMenuDelDia?: boolean; // Si es parte del menú del día
   minPrice?: number;   // Precio mínimo permitido para descuentos

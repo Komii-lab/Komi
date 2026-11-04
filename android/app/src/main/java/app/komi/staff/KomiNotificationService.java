@@ -27,10 +27,19 @@ import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Calendar;
+import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -40,6 +49,9 @@ public class KomiNotificationService extends Service {
 
     public static final String TAG = "KomiNotificationServ";
     public static final String PREFS_NAME = "komi_staff_prefs";
+    // Preferencias exclusivas del Super Admin. No se borran al cerrar sesión,
+    // para no repetir la notificación diaria ni perder el punto de control de eventos.
+    public static final String SAAS_PREFS_NAME = "komi_saas_prefs";
 
     public static final String ACTION_SYNC_SESSION = "app.komi.staff.SYNC_SESSION";
     public static final String ACTION_SHOW_NOTIFICATION = "app.komi.staff.SHOW_NOTIFICATION";
@@ -53,7 +65,16 @@ public class KomiNotificationService extends Service {
     // Conexión directa a Supabase REST API (máxima velocidad e independencia)
     private static final String SUPABASE_REST_URL = "https://bnwgpttpzepolncjnvaz.supabase.co/rest/v1/waiter_orders";
     private static final String SUPABASE_RESTAURANTS_URL = "https://bnwgpttpzepolncjnvaz.supabase.co/rest/v1/restaurants";
+    private static final String SUPABASE_ADMIN_USERS_URL = "https://bnwgpttpzepolncjnvaz.supabase.co/rest/v1/admin_users";
+    private static final String SUPABASE_SAAS_EVENTS_URL = "https://bnwgpttpzepolncjnvaz.supabase.co/rest/v1/saas_activity_events";
     private static final String SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJud2dwdHRwemVwb2xuY2pudmF6Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4NTEwMzAyMSwiZXhwIjoyMTAwNjc5MDIxfQ.n4WA0RD_GJE6T9uFejS54WMVT_3PHRmvMw80qIyAW10";
+    private static final String LIMA_TIMEZONE = "America/Lima";
+
+    // El Super Admin no necesita alertas por cada pedido.
+    // Ventas del día: 60s (solo hasta detectar la primera venta del día).
+    // Usuarios nuevos y clics de WhatsApp: 5 min, suficiente y mucho más liviano.
+    private static final long SUPERADMIN_SALES_POLL_INTERVAL_MS = 60000L;
+    private static final long SUPERADMIN_EVENT_POLL_INTERVAL_MS = 300000L;
 
     private ScheduledExecutorService executorService;
     private final Map<String, String> knownOrderStatuses = new HashMap<>();
@@ -63,7 +84,15 @@ public class KomiNotificationService extends Service {
     private boolean isInitialPoll = true;
     private String lastPolledRestaurantUuid = "";
     private String lastPolledRole = "";
+    private long lastSuperAdminSalesPollAt = 0L;
+    private long lastSuperAdminUsersPollAt = 0L;
+    private long lastSuperAdminWhatsAppPollAt = 0L;
     private PowerManager.WakeLock wakeLock;
+
+    private static class RestaurantInfo {
+        String name = "";
+        String phone = "";
+    }
 
     @Override
     public void onCreate() {
@@ -219,6 +248,16 @@ public class KomiNotificationService extends Service {
             return;
         }
 
+        // El Super Admin monitorea TODA la plataforma, sin filtrar por restaurante.
+        if (isSuperAdminRole(role)) {
+            if (!role.equals(lastPolledRole)) {
+                lastPolledRole = role;
+                startForegroundWithStatusNotification();
+            }
+            pollSuperAdminActivity();
+            return;
+        }
+
         String restaurantUuid = getOrResolveRestaurantUuid(rawRestId, rawSlug);
         // Si no se puede validar el UUID del restaurante, NO consultar para jamás mezclar órdenes de otros locales
         if (restaurantUuid == null || restaurantUuid.isEmpty()) {
@@ -281,6 +320,543 @@ public class KomiNotificationService extends Service {
                 conn.disconnect();
             }
         }
+    }
+
+    // =========================================================================
+    // NOTIFICACIONES GLOBALES PARA EL SUPER ADMIN
+    // =========================================================================
+
+    private boolean isSuperAdminRole(String role) {
+        if (role == null) return false;
+        String clean = role.toLowerCase().trim();
+        return clean.equals("superadmin") || clean.equals("super_admin") ||
+                clean.equals("super-admin") || clean.contains("super admin") ||
+                clean.contains("superadmin");
+    }
+
+    private void pollSuperAdminActivity() {
+        long now = System.currentTimeMillis();
+        SharedPreferences saasPrefs = getSharedPreferences(SAAS_PREFS_NAME, Context.MODE_PRIVATE);
+
+        if (now - lastSuperAdminSalesPollAt >= SUPERADMIN_SALES_POLL_INTERVAL_MS) {
+            lastSuperAdminSalesPollAt = now;
+            try {
+                pollDailySalesActivity(saasPrefs);
+            } catch (Throwable t) {
+                Log.d(TAG, "Error consultando actividad diaria: " + t.getMessage());
+            }
+        }
+
+        if (now - lastSuperAdminUsersPollAt >= SUPERADMIN_EVENT_POLL_INTERVAL_MS) {
+            lastSuperAdminUsersPollAt = now;
+            try {
+                pollNewRegisteredUsers(saasPrefs);
+            } catch (Throwable t) {
+                Log.d(TAG, "Error consultando usuarios nuevos: " + t.getMessage());
+            }
+        }
+
+        if (now - lastSuperAdminWhatsAppPollAt >= SUPERADMIN_EVENT_POLL_INTERVAL_MS) {
+            lastSuperAdminWhatsAppPollAt = now;
+            try {
+                pollWhatsAppClicks(saasPrefs);
+            } catch (Throwable t) {
+                Log.d(TAG, "Error consultando clics de WhatsApp: " + t.getMessage());
+            }
+        }
+    }
+
+    private JSONArray fetchJsonArray(String urlString) {
+        HttpURLConnection conn = null;
+        try {
+            URL url = new URL(urlString);
+            conn = (HttpURLConnection) url.openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(5000);
+            conn.setRequestProperty("apikey", SUPABASE_KEY);
+            conn.setRequestProperty("Authorization", "Bearer " + SUPABASE_KEY);
+            conn.setRequestProperty("Accept", "application/json");
+            conn.setRequestProperty("User-Agent", "KomiSuperAdmin/1.0 (Android)");
+
+            int code = conn.getResponseCode();
+            if (code != 200) {
+                Log.d(TAG, "Supabase superadmin poll status: " + code);
+                return null;
+            }
+
+            BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line);
+            }
+            reader.close();
+            return new JSONArray(sb.toString());
+        } catch (Throwable t) {
+            Log.d(TAG, "Supabase superadmin poll failed: " + t.getMessage());
+            return null;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
+    private String getLimaDateKey() {
+        SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+        sdf.setTimeZone(TimeZone.getTimeZone(LIMA_TIMEZONE));
+        return sdf.format(new Date());
+    }
+
+    private String getLimaStartOfDayIso() {
+        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone(LIMA_TIMEZONE), Locale.US);
+        cal.set(Calendar.HOUR_OF_DAY, 0);
+        cal.set(Calendar.MINUTE, 0);
+        cal.set(Calendar.SECOND, 0);
+        cal.set(Calendar.MILLISECOND, 0);
+
+        SimpleDateFormat utc = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", Locale.US);
+        utc.setTimeZone(TimeZone.getTimeZone("UTC"));
+        return utc.format(new Date(cal.getTimeInMillis()));
+    }
+
+    private String trimTo(String value, int maxLength) {
+        if (value == null) return "";
+        String clean = value.trim();
+        return clean.length() > maxLength ? clean.substring(0, maxLength) : clean;
+    }
+
+    /**
+     * UNA sola notificación al día cuando al menos una cuenta ya generó ventas.
+     * No se envía nada si aún no hay pedidos hoy.
+     */
+    private void pollDailySalesActivity(SharedPreferences saasPrefs) {
+        String todayKey = getLimaDateKey();
+        String lastNotifiedDate = saasPrefs.getString("last_daily_activity_date", "");
+        if (todayKey.equals(lastNotifiedDate)) {
+            return;
+        }
+
+        String startIso = getLimaStartOfDayIso();
+        String url;
+        try {
+            url = SUPABASE_REST_URL
+                    + "?select=restaurant_id,total,status,created_at"
+                    + "&created_at=gte." + URLEncoder.encode(startIso, "UTF-8")
+                    + "&order=created_at.desc&limit=1000";
+        } catch (Exception e) {
+            return;
+        }
+
+        JSONArray orders = fetchJsonArray(url);
+        if (orders == null || orders.length() == 0) {
+            return;
+        }
+
+        Set<String> accountIds = new HashSet<>();
+        Map<String, Integer> orderCounts = new LinkedHashMap<>();
+        Map<String, Double> accountTotals = new LinkedHashMap<>();
+        Map<String, Long> firstSaleByAccount = new HashMap<>();
+        int orderCount = 0;
+        double total = 0.0;
+        long firstSaleMillis = Long.MAX_VALUE;
+
+        for (int i = 0; i < orders.length(); i++) {
+            JSONObject order = orders.optJSONObject(i);
+            if (order == null) continue;
+
+            String status = order.optString("status", "");
+            if ("cancelled".equalsIgnoreCase(status)) continue;
+
+            String restaurantId = order.optString("restaurant_id", "").trim();
+            if (restaurantId.isEmpty()) restaurantId = "sin_cuenta";
+            accountIds.add(restaurantId);
+
+            Integer previousCount = orderCounts.get(restaurantId);
+            orderCounts.put(restaurantId, previousCount == null ? 1 : previousCount + 1);
+
+            double orderTotal = order.optDouble("total", 0.0);
+            Double previousTotal = accountTotals.get(restaurantId);
+            accountTotals.put(restaurantId, (previousTotal == null ? 0.0 : previousTotal) + orderTotal);
+
+            long createdMillis = parseIsoDate(order.optString("created_at", ""));
+            if (createdMillis > 0) {
+                Long previousFirstSale = firstSaleByAccount.get(restaurantId);
+                if (previousFirstSale == null || createdMillis < previousFirstSale) {
+                    firstSaleByAccount.put(restaurantId, createdMillis);
+                }
+                if (createdMillis < firstSaleMillis) {
+                    firstSaleMillis = createdMillis;
+                }
+            }
+
+            orderCount++;
+            total += orderTotal;
+        }
+
+        if (orderCounts.isEmpty()) {
+            return;
+        }
+
+        Map<String, RestaurantInfo> restaurantInfo = resolveRestaurantInfo(accountIds);
+        Map<String, String> ownerNames = resolveOwnerNames(accountIds);
+
+        // Ranking: solo las 3 cuentas con mayor monto vendido hoy.
+        List<Map.Entry<String, Double>> ranking = new ArrayList<>(accountTotals.entrySet());
+        Collections.sort(ranking, (a, b) -> Double.compare(b.getValue(), a.getValue()));
+
+        int accountCount = ranking.size();
+        String accountsLabel = accountCount == 1 ? "1 cuenta activa" : accountCount + " cuentas activas";
+        String ordersLabel = orderCount == 1 ? "1 pedido" : orderCount + " pedidos";
+
+        StringBuilder body = new StringBuilder();
+        body.append(accountsLabel).append(" • ").append(ordersLabel)
+                .append(" • S/ ").append(String.format(Locale.US, "%.2f", total));
+        if (firstSaleMillis != Long.MAX_VALUE) {
+            body.append("\nPrimera venta del día: ").append(formatLimaTime(firstSaleMillis));
+        }
+
+        int shown = 0;
+        for (Map.Entry<String, Double> entry : ranking) {
+            if (shown >= 3) break;
+
+            String accountId = entry.getKey();
+            double accountTotal = entry.getValue();
+            int accountOrders = orderCounts.getOrDefault(accountId, 0);
+            RestaurantInfo info = restaurantInfo.get(accountId);
+            String accountName = info != null ? info.name : "";
+            if (accountName.isEmpty()) {
+                accountName = "sin_cuenta".equals(accountId)
+                        ? "Cuenta sin identificar"
+                        : "Cuenta " + (accountId.length() > 8 ? accountId.substring(0, 8) : accountId);
+            }
+
+            body.append("\n• ").append(accountName).append(" — ")
+                    .append(accountOrders).append(accountOrders == 1 ? " pedido" : " pedidos")
+                    .append(" • S/ ").append(String.format(Locale.US, "%.2f", accountTotal));
+
+            StringBuilder detail = new StringBuilder();
+            String ownerName = ownerNames.get(accountId);
+            if (ownerName != null && !ownerName.isEmpty()) {
+                detail.append("Dueño: ").append(ownerName);
+            }
+            if (info != null && !info.phone.isEmpty()) {
+                if (detail.length() > 0) detail.append(" • ");
+                detail.append("Tel: ").append(info.phone);
+            }
+            Long firstSale = firstSaleByAccount.get(accountId);
+            if (firstSale != null) {
+                if (detail.length() > 0) detail.append(" • ");
+                detail.append("1ra venta: ").append(formatLimaTime(firstSale));
+            }
+            if (detail.length() > 0) {
+                body.append("\n   ").append(detail);
+            }
+            shown++;
+        }
+
+        if (accountCount > 3) {
+            body.append("\n• +").append(accountCount - 3).append(" cuentas más");
+        }
+
+        showOrderNotification(900001, "📊 Ventas del día en Komi", body.toString());
+        saasPrefs.edit().putString("last_daily_activity_date", todayKey).apply();
+    }
+
+    private Map<String, RestaurantInfo> resolveRestaurantInfo(Set<String> accountIds) {
+        Map<String, RestaurantInfo> result = new HashMap<>();
+        String filter = buildUuidFilter(accountIds, 10);
+        if (filter.isEmpty()) return result;
+
+        JSONArray restaurants = fetchJsonArray(
+                SUPABASE_RESTAURANTS_URL + "?select=id,name,phone&id=in.(" + filter + ")"
+        );
+        if (restaurants == null) return result;
+
+        for (int i = 0; i < restaurants.length(); i++) {
+            JSONObject restaurant = restaurants.optJSONObject(i);
+            if (restaurant == null) continue;
+            String id = restaurant.optString("id", "").trim();
+            if (id.isEmpty()) continue;
+
+            RestaurantInfo info = new RestaurantInfo();
+            info.name = trimTo(restaurant.optString("name", ""), 45);
+            info.phone = trimTo(restaurant.optString("phone", ""), 25);
+            result.put(id, info);
+        }
+        return result;
+    }
+
+    private Map<String, String> resolveOwnerNames(Set<String> accountIds) {
+        Map<String, String> result = new HashMap<>();
+        String filter = buildUuidFilter(accountIds, 10);
+        if (filter.isEmpty()) return result;
+
+        JSONArray owners = fetchJsonArray(
+                SUPABASE_ADMIN_USERS_URL
+                        + "?select=restaurant_id,name,role&role=eq.owner&restaurant_id=in.(" + filter + ")"
+        );
+        if (owners == null) return result;
+
+        for (int i = 0; i < owners.length(); i++) {
+            JSONObject owner = owners.optJSONObject(i);
+            if (owner == null) continue;
+            String restaurantId = owner.optString("restaurant_id", "").trim();
+            String name = trimTo(owner.optString("name", ""), 40);
+            if (!restaurantId.isEmpty() && !name.isEmpty() && !result.containsKey(restaurantId)) {
+                result.put(restaurantId, name);
+            }
+        }
+        return result;
+    }
+
+    private String buildUuidFilter(Set<String> ids, int max) {
+        if (ids == null || ids.isEmpty()) return "";
+        StringBuilder filter = new StringBuilder();
+        int included = 0;
+        for (String id : ids) {
+            if (!looksLikeUuid(id)) continue;
+            if (included >= max) break;
+            if (included > 0) filter.append(",");
+            filter.append(id);
+            included++;
+        }
+        return filter.toString();
+    }
+
+    private boolean looksLikeUuid(String value) {
+        return value != null && value.matches(
+                "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+        );
+    }
+
+    private String formatLimaTime(String iso) {
+        long millis = parseIsoDate(iso);
+        if (millis <= 0) return "";
+        return formatLimaTime(millis);
+    }
+
+    private String formatLimaTime(long millis) {
+        if (millis <= 0) return "";
+        SimpleDateFormat sdf = new SimpleDateFormat("HH:mm", Locale.US);
+        sdf.setTimeZone(TimeZone.getTimeZone(LIMA_TIMEZONE));
+        return sdf.format(new Date(millis));
+    }
+
+    private String roleLabel(String role) {
+        if (role == null) return "";
+        switch (role.toLowerCase().trim()) {
+            case "owner": return "Dueño";
+            case "admin": return "Administrador";
+            case "cashier": return "Cajero";
+            case "chef": return "Cocinero";
+            case "staff": return "Mozo / Staff";
+            case "superadmin": return "Super Admin";
+            default: return role;
+        }
+    }
+
+    /**
+     * Notifica cada lote de usuarios nuevos. En el primer arranque solo guarda
+     * el punto de control para no avisar de todo el historial.
+     */
+    private void pollNewRegisteredUsers(SharedPreferences saasPrefs) {
+        String baseUrl = SUPABASE_ADMIN_USERS_URL
+                + "?select=id,name,email,role,restaurant_id,created_at&order=created_at.desc";
+        String lastTimestamp = saasPrefs.getString("last_new_user_at", "");
+
+        if (lastTimestamp == null || lastTimestamp.isEmpty()) {
+            JSONArray initial = fetchJsonArray(baseUrl + "&limit=1");
+            if (initial != null && initial.length() > 0) {
+                String timestamp = initial.optJSONObject(0).optString("created_at", "");
+                if (!timestamp.isEmpty()) {
+                    saasPrefs.edit().putString("last_new_user_at", timestamp).apply();
+                }
+            }
+            return;
+        }
+
+        String url;
+        try {
+            url = baseUrl + "&limit=20&created_at=gt." + URLEncoder.encode(lastTimestamp, "UTF-8");
+        } catch (Exception e) {
+            return;
+        }
+
+        JSONArray users = fetchJsonArray(url);
+        if (users == null || users.length() == 0) {
+            return;
+        }
+
+        long lastMillis = parseIsoDate(lastTimestamp);
+        List<JSONObject> newUsers = new ArrayList<>();
+        Set<String> restaurantIds = new HashSet<>();
+
+        for (int i = 0; i < users.length(); i++) {
+            JSONObject user = users.optJSONObject(i);
+            if (user == null) continue;
+
+            String userRole = user.optString("role", "").toLowerCase().trim();
+            if (isSuperAdminRole(userRole)) continue;
+
+            String createdAt = user.optString("created_at", "");
+            if (!createdAt.isEmpty() && parseIsoDate(createdAt) < lastMillis) continue;
+
+            newUsers.add(user);
+            String restaurantId = user.optString("restaurant_id", "").trim();
+            if (!restaurantId.isEmpty()) restaurantIds.add(restaurantId);
+        }
+
+        Map<String, RestaurantInfo> restaurantInfo = resolveRestaurantInfo(restaurantIds);
+        List<String> details = new ArrayList<>();
+
+        for (JSONObject user : newUsers) {
+            String name = user.optString("name", "").trim();
+            String email = trimTo(user.optString("email", ""), 45);
+            String userRole = roleLabel(user.optString("role", ""));
+            String restaurantId = user.optString("restaurant_id", "").trim();
+            RestaurantInfo info = restaurantInfo.get(restaurantId);
+            String restaurantName = info != null ? info.name : "";
+
+            if (name.isEmpty()) name = email;
+            if (name.isEmpty()) name = "Usuario sin nombre";
+
+            StringBuilder detail = new StringBuilder();
+            detail.append(name);
+            if (!email.isEmpty() && !email.equalsIgnoreCase(name)) {
+                detail.append(" (").append(email).append(")");
+            }
+            if (!userRole.isEmpty()) {
+                detail.append(" — ").append(userRole);
+            }
+            if (restaurantName != null && !restaurantName.isEmpty()) {
+                detail.append(" de ").append(restaurantName);
+            }
+            details.add(detail.toString());
+        }
+
+        String newestTimestamp = lastTimestamp;
+        JSONObject newest = users.optJSONObject(0);
+        if (newest != null) {
+            String timestamp = newest.optString("created_at", "");
+            if (!timestamp.isEmpty()) newestTimestamp = timestamp;
+        }
+
+        int count = details.size();
+        if (count > 0) {
+            String title = count == 1
+                    ? "👤 Nuevo usuario registrado"
+                    : "👤 " + count + " nuevos usuarios registrados";
+
+            StringBuilder body = new StringBuilder();
+            for (int i = 0; i < Math.min(3, count); i++) {
+                if (i > 0) body.append("\n");
+                body.append(count > 1 ? "• " : "").append(details.get(i));
+            }
+            if (count > 3) {
+                body.append("\n• +").append(count - 3).append(" más");
+            }
+
+            showOrderNotification(900002, title, body.toString());
+        }
+
+        saasPrefs.edit().putString("last_new_user_at", newestTimestamp).apply();
+    }
+
+    /**
+     * Notifica cuando alguien pulsa un botón de WhatsApp en cualquier página web.
+     * Los eventos se registran desde el navegador en la tabla saas_activity_events.
+     */
+    private void pollWhatsAppClicks(SharedPreferences saasPrefs) {
+        String baseUrl = SUPABASE_SAAS_EVENTS_URL
+                + "?select=id,event_type,page_path,source,metadata,created_at"
+                + "&event_type=eq.whatsapp_click&order=created_at.desc";
+        String lastTimestamp = saasPrefs.getString("last_whatsapp_click_at", "");
+
+        if (lastTimestamp == null || lastTimestamp.isEmpty()) {
+            JSONArray initial = fetchJsonArray(baseUrl + "&limit=1");
+            if (initial != null && initial.length() > 0) {
+                String timestamp = initial.optJSONObject(0).optString("created_at", "");
+                if (!timestamp.isEmpty()) {
+                    saasPrefs.edit().putString("last_whatsapp_click_at", timestamp).apply();
+                }
+            }
+            return;
+        }
+
+        String url;
+        try {
+            url = baseUrl + "&limit=20&created_at=gt." + URLEncoder.encode(lastTimestamp, "UTF-8");
+        } catch (Exception e) {
+            return;
+        }
+
+        JSONArray events = fetchJsonArray(url);
+        if (events == null || events.length() == 0) {
+            return;
+        }
+
+        List<String> details = new ArrayList<>();
+
+        for (int i = 0; i < events.length(); i++) {
+            JSONObject event = events.optJSONObject(i);
+            if (event == null) continue;
+
+            String pagePath = trimTo(event.optString("page_path", ""), 80);
+            String source = trimTo(event.optString("source", ""), 40);
+            String time = formatLimaTime(event.optString("created_at", ""));
+            if (pagePath.isEmpty()) pagePath = "/";
+
+            StringBuilder detail = new StringBuilder();
+            detail.append(pagePath);
+            if (!source.isEmpty()) {
+                detail.append(" (").append(source).append(")");
+            }
+            if (!time.isEmpty()) {
+                detail.append(" — ").append(time);
+            }
+
+            JSONObject metadata = event.optJSONObject("metadata");
+            if (metadata != null) {
+                int items = metadata.optInt("items", 0);
+                double eventTotal = metadata.optDouble("total", 0.0);
+                if (items > 0 || eventTotal > 0) {
+                    detail.append("\n   Pedido: ").append(items)
+                            .append(items == 1 ? " producto" : " productos")
+                            .append(" • S/ ").append(String.format(Locale.US, "%.2f", eventTotal));
+                }
+            }
+
+            details.add(detail.toString());
+        }
+
+        String newestTimestamp = lastTimestamp;
+        JSONObject newest = events.optJSONObject(0);
+        if (newest != null) {
+            String timestamp = newest.optString("created_at", "");
+            if (!timestamp.isEmpty()) newestTimestamp = timestamp;
+        }
+
+        int count = details.size();
+        if (count > 0) {
+            String title = count == 1
+                    ? "📱 Botón WhatsApp presionado"
+                    : "📱 " + count + " clics de WhatsApp";
+
+            StringBuilder body = new StringBuilder();
+            for (int i = 0; i < Math.min(3, count); i++) {
+                if (i > 0) body.append("\n");
+                body.append(count > 1 ? "• " : "").append(details.get(i));
+            }
+            if (count > 3) {
+                body.append("\n• +").append(count - 3).append(" más");
+            }
+
+            showOrderNotification(900003, title, body.toString());
+        }
+
+        saasPrefs.edit().putString("last_whatsapp_click_at", newestTimestamp).apply();
     }
 
     private long parseIsoDate(String iso) {
@@ -592,6 +1168,9 @@ public class KomiNotificationService extends Service {
         } else if (role.equals("cashier") || role.contains("caj")) {
             roleDisplay = "Caja";
             actionSub = (!restName.isEmpty() ? (restName + " • ") : "") + "Alertas de pedidos y cobros";
+        } else if (isSuperAdminRole(role)) {
+            roleDisplay = "Super Admin";
+            actionSub = "Monitoreo global: ventas, usuarios y WhatsApp";
         } else if (role.equals("owner") || role.contains("dueñ") || role.contains("duen")) {
             roleDisplay = "Dueño";
             actionSub = (!restName.isEmpty() ? (restName + " • ") : "") + "Supervisión en tiempo real";

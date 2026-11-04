@@ -55,10 +55,16 @@ export default function ApkDownloadSection() {
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>("");
 
+  // El ?v= fuerza al navegador a bajar el APK nuevo en vez de reutilizar
+  // el archivo cacheado de una versión anterior.
+  const apkVersionCode = apkData?.versionCode || 3;
+  const debugDownloadPath = `/downloads/komi-staff-debug.apk?v=${apkVersionCode}`;
+  const releaseDownloadPath = `/downloads/komi-staff-release.apk?v=${apkVersionCode}`;
+
   const fetchApkData = async () => {
     try {
       setRefreshing(true);
-      const res = await fetch("/api/superadmin/apk");
+      const res = await fetch(`/api/superadmin/apk?t=${Date.now()}`, { cache: "no-store" });
       const json = await res.json();
       if (json.ok && json.data) {
         setApkData(json.data);
@@ -78,7 +84,7 @@ export default function ApkDownloadSection() {
   // Generar Código QR con la URL absoluta del APK
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const fullDownloadUrl = `${window.location.origin}/downloads/komi-staff-debug.apk`;
+      const fullDownloadUrl = `${window.location.origin}${debugDownloadPath}`;
       QRCode.toDataURL(fullDownloadUrl, {
         width: 240,
         margin: 2,
@@ -90,7 +96,7 @@ export default function ApkDownloadSection() {
         .then((url) => setQrCodeDataUrl(url))
         .catch((err) => console.error("Error generando QR:", err));
     }
-  }, [apkData]);
+  }, [debugDownloadPath]);
 
   const handleCopyLink = (urlPath: string) => {
     if (typeof window === "undefined") return;
@@ -114,7 +120,7 @@ export default function ApkDownloadSection() {
                 App Móvil Android (APK)
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                v1.0 Staff
+                v{apkData?.version || "1.2"} Staff
               </span>
             </div>
             <p className="text-xs sm:text-sm text-stone-400 mt-0.5">
@@ -145,9 +151,23 @@ export default function ApkDownloadSection() {
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
                 <CheckCircle2 size={13} /> LISTO PARA INSTALAR (DEBUG)
               </span>
-              <span className="text-xs font-mono text-stone-400">
-                {apkData?.apks.debug.sizeMb || "3.2 MB"}
-              </span>
+              <div className="text-right">
+                <span className="block text-xs font-mono text-stone-400">
+                  {apkData?.apks.debug.sizeMb || "18 MB"}
+                </span>
+                {apkData?.apks.debug.updatedAt && (
+                  <span className="block text-[10px] text-stone-500">
+                    Actualizado:{" "}
+                    {new Date(apkData.apks.debug.updatedAt).toLocaleString("es-PE", {
+                      day: "2-digit",
+                      month: "2-digit",
+                      year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </span>
+                )}
+              </div>
             </div>
 
             <div>
@@ -170,7 +190,7 @@ export default function ApkDownloadSection() {
               <div className="bg-stone-950/70 border border-stone-800/80 rounded-2xl p-3">
                 <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">Versión</span>
                 <span className="text-xs font-mono font-bold text-amber-400 block mt-0.5">
-                  1.0 (Build 1)
+                  {apkData ? `${apkData.version} (Build ${apkData.versionCode})` : "1.2 (Build 3)"}
                 </span>
               </div>
               <div className="bg-stone-950/70 border border-stone-800/80 rounded-2xl p-3">
@@ -191,7 +211,7 @@ export default function ApkDownloadSection() {
           {/* Botones de Acción */}
           <div className="relative z-10 pt-6 mt-6 border-t border-stone-800/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <a
-              href="/downloads/komi-staff-debug.apk"
+              href={debugDownloadPath}
               download="komi-staff-debug.apk"
               className="flex-1 inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black text-sm transition-all shadow-lg shadow-emerald-500/25 active:scale-[0.98] cursor-pointer"
             >
@@ -200,11 +220,11 @@ export default function ApkDownloadSection() {
             </a>
 
             <button
-              onClick={() => handleCopyLink("/downloads/komi-staff-debug.apk")}
+              onClick={() => handleCopyLink(debugDownloadPath)}
               className="inline-flex items-center justify-center gap-2 px-4 py-3.5 rounded-2xl bg-stone-800 hover:bg-stone-700 text-stone-200 font-bold text-xs border border-stone-700 transition-colors cursor-pointer"
               title="Copiar enlace directo para enviar por WhatsApp"
             >
-              {copiedUrl === "/downloads/komi-staff-debug.apk" ? (
+              {copiedUrl === debugDownloadPath ? (
                 <>
                   <Check size={16} className="text-emerald-400" />
                   <span className="text-emerald-400">¡Enlace Copiado!</span>
@@ -245,7 +265,7 @@ export default function ApkDownloadSection() {
           </div>
 
           <span className="text-[11px] font-mono text-stone-400 bg-stone-950/80 px-3 py-1.5 rounded-xl border border-stone-800/80 truncate max-w-full">
-            /downloads/komi-staff-debug.apk
+            {debugDownloadPath}
           </span>
         </div>
       </div>
@@ -272,7 +292,7 @@ export default function ApkDownloadSection() {
 
           <div className="flex items-center gap-2">
             <a
-              href="/downloads/komi-staff-release.apk"
+              href={releaseDownloadPath}
               download="komi-staff-release.apk"
               className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold border border-stone-700 transition-colors cursor-pointer"
             >

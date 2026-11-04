@@ -2161,10 +2161,19 @@ export default function POSSection() {
                         </span>
                       </div>
                       <div className="mt-1 flex items-center gap-1.5 text-[10px] font-medium">
-                        <span className={`w-1.5 h-1.5 rounded-full ${(p.stock !== undefined ? p.stock : 50) > 0 ? "bg-emerald-400" : "bg-rose-400"}`} />
-                        <span className={(p.stock !== undefined ? p.stock : 50) > 0 ? "text-emerald-400" : "text-rose-400 font-bold"}>
-                          {(p.stock !== undefined ? p.stock : 50) > 0 ? `Disponible: ${p.stock !== undefined ? p.stock : 50}` : "Agotado (0)"}
-                        </span>
+                        {p.track_stock === false || p.stock === null ? (
+                          <>
+                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+                            <span className="text-amber-400">Cocina (Ilimitado)</span>
+                          </>
+                        ) : (
+                          <>
+                            <span className={`w-1.5 h-1.5 rounded-full ${(p.stock !== undefined ? p.stock : 50) > 0 ? "bg-emerald-400" : "bg-rose-400"}`} />
+                            <span className={(p.stock !== undefined ? p.stock : 50) > 0 ? "text-emerald-400" : "text-rose-400 font-bold"}>
+                              {(p.stock !== undefined ? p.stock : 50) > 0 ? `Disponible: ${p.stock}` : "Agotado (0)"}
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   </div>

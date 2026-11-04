@@ -39,8 +39,8 @@ export async function GET(req: NextRequest) {
       ok: true,
       data: {
         packageName: "app.komi.staff",
-        version: "1.1",
-        versionCode: 2,
+        version: "1.2",
+        versionCode: 3,
         targetSdk: 34,
         minSdk: 24,
         apks: {

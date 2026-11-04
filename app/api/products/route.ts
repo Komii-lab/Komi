@@ -159,6 +159,24 @@ export async function GET(req: Request) {
               ? Boolean(extra.available_for_delivery)
               : true;
 
+          // Lógica diferencial de stock:
+          // Platos preparados de cocina: track_stock = false, stock = null (ilimitado)
+          // Bebidas, envasados y snacks: track_stock = true, stock = número
+          let track_stock: boolean;
+          if (extra.track_stock !== undefined && extra.track_stock !== null) {
+            track_stock = Boolean(extra.track_stock);
+          } else if (item.stock === null) {
+            track_stock = false;
+          } else if (isBarOrSnack) {
+            track_stock = true;
+          } else {
+            track_stock = false;
+          }
+
+          const stock = track_stock
+            ? (item.stock !== undefined && item.stock !== null ? Number(item.stock) : 25)
+            : null;
+
           return {
             id: item.ventify_id || item.id,
             sku: item.sku || item.ventify_id || item.id,
@@ -175,7 +193,8 @@ export async function GET(req: Request) {
             is_addon,
             available_for_delivery,
             description: item.description || '',
-            stock: item.stock !== undefined && item.stock !== null ? Number(item.stock) : 50,
+            track_stock,
+            stock,
             featured: Boolean(item.is_featured),
             isMenuDelDia: Boolean(item.is_featured),
             minPrice: Number(item.price || 0) * 0.5,

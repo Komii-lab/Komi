@@ -4,7 +4,7 @@ import { useEffect, useState, Suspense } from "react";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { useAuthStore } from "@/lib/stores/auth";
+import { useAuthStore, syncKomiNativeSession } from "@/lib/stores/auth";
 import {
   LayoutDashboard,
   Building2,
@@ -29,6 +29,7 @@ import {
   Zap,
   Image as ImageIcon,
   Smartphone,
+  Bell,
 } from "lucide-react";
 
 function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
@@ -44,6 +45,13 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
   const [pinnedRailGroup, setPinnedRailGroup] = useState<string | null>(null);
 
   const currentTab = searchParams?.get("tab") || "overview";
+
+  // Mantiene sincronizada la sesión nativa del APK (rol superadmin) para sus alertas globales.
+  useEffect(() => {
+    if (isHydrated) {
+      syncKomiNativeSession(user);
+    }
+  }, [user, isHydrated]);
 
   // Cerrar flyout anclado al hacer clic fuera
   useEffect(() => {
@@ -99,6 +107,7 @@ function SuperAdminLayoutContent({ children }: { children: React.ReactNode }) {
       icon: Gauge,
       items: [
         { id: "overview", label: "Panel General", icon: LayoutDashboard },
+        { id: "notifications", label: "Notificaciones", icon: Bell, tag: "LIVE" },
         { id: "user-profits", label: "Ganancias & Ranking", icon: TrendingUp, tag: "LIVE" },
         { id: "analytics", label: "Analítica Avanzada", icon: BarChart3 },
       ],

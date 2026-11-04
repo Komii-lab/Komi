@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
         "Content-Type": "application/vnd.android.package-archive",
         "Content-Disposition": `attachment; filename="${fileName}"`,
         "Content-Length": stat.size.toString(),
-        "Cache-Control": "public, max-age=3600, must-revalidate",
+        "Cache-Control": "no-store, no-cache, must-revalidate",
       },
     });
   } catch (err: any) {

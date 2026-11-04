@@ -86,12 +86,13 @@ public class MainActivity extends BridgeActivity {
             "      return; " +
             "    } " +
             "    var path = (window.location && window.location.pathname) || ''; " +
-            "    var role = (u.role || '').toLowerCase().trim(); " +
+            "    var role = (u.isSuperAdmin ? 'superadmin' : (u.role || '')).toLowerCase().trim(); " +
             "    if (!role || role === 'client') { " +
             "      if (path.indexOf('/chef') !== -1) role = 'chef'; " +
             "      else if (path.indexOf('/waiter') !== -1) role = 'staff'; " +
             "      else if (path.indexOf('/cashier') !== -1) role = 'cashier'; " +
-            "      else if (path.indexOf('/admin') !== -1 || path.indexOf('/owner') !== -1 || path.indexOf('/super-admin') !== -1) role = 'admin'; " +
+            "      else if (path.indexOf('/super-admin') !== -1) role = 'superadmin'; " +
+            "      else if (path.indexOf('/admin') !== -1 || path.indexOf('/owner') !== -1) role = 'admin'; " +
             "      else role = 'staff'; " +
             "    } " +
             "    var restId = u.restaurantId || u.tenantId || u.accountId || localStorage.getItem('active_account_id') || ''; " +
