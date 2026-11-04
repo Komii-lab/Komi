@@ -6,7 +6,6 @@ import { Toast } from "@/components/ui/Toast";
 import { KomiDialog } from "@/components/ui/KomiDialog";
 import { GlobalCartDrawer } from "@/components/shared/GlobalCartDrawer";
 import { OpsNotificationBanner } from "@/components/shared/OpsNotificationBanner";
-import { DeviceHardwareButton } from "@/components/shared/DeviceHardwareModal";
 import { useProductStore } from "@/lib/stores/products";
 
 export function LayoutWrapper({ children }: { children: React.ReactNode }) {
@@ -47,11 +46,6 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
       <Toast />
       <KomiDialog />
       {!isHome && !isKomiStore && !isInternalApp && <GlobalCartDrawer />}
-      {isInternalApp && !pathname?.startsWith('/waiter') && (
-        <div className="fixed bottom-4 right-4 z-40">
-          <DeviceHardwareButton />
-        </div>
-      )}
     </>
   );
 }

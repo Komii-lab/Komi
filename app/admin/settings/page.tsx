@@ -51,6 +51,7 @@ import {
   getProvincesForDepartment,
   getDistrictsForProvince,
 } from "@/lib/constants/peru-locations";
+import { DeviceHardwareSettingsCard } from "@/components/shared/DeviceHardwareModal";
 
 export type { PaymentMethodConfig, PaymentGlobalSettings };
 export { DEFAULT_PAYMENT_CONFIG };
@@ -1019,7 +1020,7 @@ export default function BusinessSettingsPage() {
         {[
           { id: "negocio", label: "Negocio", icon: Building2 },
           { id: "apariencia", label: "Apariencia", icon: Palette },
-          { id: "comprobantes", label: "Tickets e Impresión", icon: Receipt },
+          { id: "comprobantes", label: "Tiquetera & Tickets", icon: Printer },
           { id: "pagos", label: "Métodos de Pago & POS", icon: CreditCard },
           ...(hasOnlineStore ? [{ id: "tienda", label: "Tienda Online & Slug", icon: Store }] : []),
         ].map((tab) => {
@@ -1632,6 +1633,9 @@ export default function BusinessSettingsPage() {
       {activeTab === "comprobantes" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in duration-200">
           <div className="lg:col-span-7 space-y-6">
+            {/* SECCIÓN HARDWARE: TIQUETERA BLUETOOTH & ALERTAS */}
+            <DeviceHardwareSettingsCard />
+
             {/* Cabecera */}
             <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-2">
               <div className="flex items-center gap-3">
