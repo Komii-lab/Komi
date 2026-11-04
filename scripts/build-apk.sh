@@ -56,5 +56,5 @@ cp "$DEBUG_APK" "$OUT/komi-staff.apk"   # alias histórico usado como fallback
 "$BUILD_TOOLS/apksigner" verify "$OUT/komi-staff-debug.apk" \
   && echo "✔ debug firmado y verificable (instalable)"
 
-"$BUILD_TOOLS/aapt" dump badging "$OUT/komi-staff-release.apk" | head -1
+{ "$BUILD_TOOLS/aapt" dump badging "$OUT/komi-staff-release.apk" || true; } | head -1
 sha256sum "$OUT"/*.apk

@@ -475,6 +475,10 @@ export default function POSSection() {
 
     setIsSharingReceiptImage(true);
     try {
+      const safeTotal = (lastCompletedOrder.total && Number(lastCompletedOrder.total) > 0)
+        ? Number(lastCompletedOrder.total)
+        : ((lastCompletedOrder.items || []).reduce((acc: number, it: any) => acc + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0) + (Number(lastCompletedOrder.takeaway_charge) || 0));
+
       const res = await shareTicketImageOrWhatsApp(
         {
           orderId: lastCompletedOrder.id,
@@ -488,7 +492,7 @@ export default function POSSection() {
           paymentMethod: lastCompletedOrder.payment_method,
           createdAt: lastCompletedOrder.created_at,
           items: lastCompletedOrder.items,
-          total: lastCompletedOrder.total,
+          total: safeTotal,
           cashReceived: lastCompletedOrder.cash_received,
           vuelto: lastCompletedOrder.vuelto,
         },
@@ -1637,6 +1641,7 @@ export default function POSSection() {
     setCart([]);
     setCashReceived("");
     setOrderNotes("");
+    setIsStaffConsumption(false);
     setOrderType("llevar"); // Restablecer al predeterminado Llevar
     setCustomerName("Cliente sin registrar");
     setAssignedClientDoc(null);
@@ -1832,6 +1837,7 @@ export default function POSSection() {
       subtotal,
       takeaway_charge: takeawayCharge,
       total,
+      is_staff_consumption: isStaffConsumption,
       customer_name: resolvedCustomerName,
       customer_doc: activeCustomerDoc?.number || clientForm.docNumber || undefined,
       customer_phone: clientForm.phone || undefined,
@@ -1906,6 +1912,7 @@ export default function POSSection() {
       setCashReceived("");
       setPaymentMethod("Yape");
       setOrderNotes("");
+      setIsStaffConsumption(false);
       setOrderType("llevar");
       setCustomerName("Cliente sin registrar");
       setAssignedClientDoc(null);
@@ -1948,6 +1955,7 @@ export default function POSSection() {
       setCart([]);
       setCashReceived("");
       setOrderNotes("");
+      setIsStaffConsumption(false);
       setOrderType("llevar");
       setCustomerName("Cliente sin registrar");
       setAssignedClientDoc(null);
@@ -3110,15 +3118,32 @@ export default function POSSection() {
               </div>
 
               {/* Consumo de personal checkbox */}
-              <label className="flex items-center gap-2 cursor-pointer text-[11px] text-stone-400 pt-0.5">
-                <input
-                  type="checkbox"
-                  checked={isStaffConsumption}
-                  onChange={(e) => setIsStaffConsumption(e.target.checked)}
-                  className="rounded bg-stone-900 border-stone-700 text-amber-500 focus:ring-0 cursor-pointer"
-                />
-                <span>Consumo de personal</span>
-              </label>
+              <div className="space-y-1 pt-0.5">
+                <label className="flex items-center gap-2 cursor-pointer text-[11px] text-stone-400">
+                  <input
+                    type="checkbox"
+                    checked={isStaffConsumption}
+                    onChange={(e) => setIsStaffConsumption(e.target.checked)}
+                    className="rounded bg-stone-900 border-stone-700 text-amber-500 focus:ring-0 cursor-pointer"
+                  />
+                  <span className={isStaffConsumption ? "font-bold text-amber-400" : ""}>
+                    Consumo de personal (Descuento 100%)
+                  </span>
+                </label>
+
+                {isStaffConsumption && (
+                  <div className="p-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10.5px] font-bold flex items-center justify-between animate-in fade-in">
+                    <span>⚠️ Cuenta fijada en S/0.00</span>
+                    <button
+                      type="button"
+                      onClick={() => setIsStaffConsumption(false)}
+                      className="text-[10px] text-white hover:text-amber-200 underline cursor-pointer"
+                    >
+                      Cobrar normal
+                    </button>
+                  </div>
+                )}
+              </div>
 
               {/* Botones: Pausar y Enviar KDS / Reserva */}
               <div className="grid grid-cols-2 gap-1.5 pt-1">
@@ -3806,7 +3831,9 @@ export default function POSSection() {
                     paymentMethod: lastCompletedOrder.payment_method,
                     createdAt: lastCompletedOrder.created_at,
                     items: lastCompletedOrder.items,
-                    total: lastCompletedOrder.total,
+                    total: (lastCompletedOrder.total && Number(lastCompletedOrder.total) > 0)
+                      ? Number(lastCompletedOrder.total)
+                      : ((lastCompletedOrder.items || []).reduce((acc: number, it: any) => acc + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0) + (Number(lastCompletedOrder.takeaway_charge) || 0)),
                     cashReceived: lastCompletedOrder.cash_received,
                     vuelto: lastCompletedOrder.vuelto,
                   }}
@@ -3901,7 +3928,7 @@ export default function POSSection() {
                     </div>
 
                     <p className="text-[10.5px] text-stone-400 leading-snug">
-                      💡 Al presionar el botón verde <strong>WhatsApp</strong> de abajo, se enviará la imagen del comprobante a este número.
+                      💡 Al presionar el botón verde <strong>WhatsApp</strong>, se abrirá el chat directamente con este destinatario con el comprobante detallado listo para enviar.
                     </p>
                   </div>
 
@@ -3986,13 +4013,13 @@ export default function POSSection() {
               </button>
               <button
                 type="button"
-                onClick={() => handleShareReceiptImage()}
+                onClick={() => handleShareReceiptImage(receiptWhatsAppPhone)}
                 disabled={isSharingReceiptImage}
                 className="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-emerald-600/25"
                 title="Enviar comprobante a WhatsApp"
               >
                 <Camera size={14} />
-                <span>{isSharingReceiptImage ? "Enviando..." : "WhatsApp"}</span>
+                <span>{isSharingReceiptImage ? "Abriendo..." : "WhatsApp"}</span>
               </button>
             </div>
           </div>

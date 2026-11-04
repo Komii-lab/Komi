@@ -327,14 +327,22 @@ export async function POST(req: Request) {
     const finalOrderType = order_type === 'delivery' ? 'delivery' : order_type === 'mesa' ? 'mesa' : 'llevar';
     const finalTableNumber = finalOrderType === 'mesa' ? (table_number || null) : null;
 
+    const itemsSum = normalizedItems.reduce(
+      (acc: number, it: any) => acc + (Number(it.price) || 0) * (Number(it.quantity) || 1),
+      0
+    );
+    const calculatedTotal = itemsSum + (Number(takeaway_charge) || 0);
+    const isStaff = Boolean((body as any).is_staff_consumption);
+    const safeTotal = isStaff ? 0 : (Number(total) > 0 ? Number(total) : calculatedTotal);
+
     const insertPayload: any = {
       waiter_name: waiter_name || 'Caja Principal',
       table_number: finalTableNumber,
       order_type: finalOrderType,
       items: normalizedItems,
-      subtotal,
+      subtotal: subtotal !== undefined && Number(subtotal) > 0 ? Number(subtotal) : itemsSum,
       takeaway_charge: takeaway_charge || 0,
-      total,
+      total: safeTotal,
       customer_name: customer_name || '',
       customer_phone: customer_phone || '',
       customer_doc: customer_doc || '',

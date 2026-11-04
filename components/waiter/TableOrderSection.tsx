@@ -487,6 +487,7 @@ export default function TableOrderSection() {
 
     setIsSharingReceiptImage(true);
     try {
+      const safeTotal = getOrderSafeTotal(lastCompletedOrder);
       const res = await shareTicketImageOrWhatsApp(
         {
           orderId: lastCompletedOrder.id,
@@ -500,7 +501,7 @@ export default function TableOrderSection() {
           paymentMethod: lastCompletedOrder.payment_method,
           createdAt: lastCompletedOrder.created_at,
           items: lastCompletedOrder.items,
-          total: lastCompletedOrder.total,
+          total: safeTotal,
           cashReceived: lastCompletedOrder.cash_received,
           vuelto: lastCompletedOrder.vuelto,
         },
@@ -989,10 +990,21 @@ export default function TableOrderSection() {
     return cart.reduce((sum, item) => sum + item.product.price * item.quantity, 0);
   }, [cart]);
 
+  const getOrderSafeTotal = useCallback((order: ActiveOrder | any | null) => {
+    if (!order) return 0;
+    if (order.total && Number(order.total) > 0) return Number(order.total);
+    const itemsSum = (order.items || []).reduce(
+      (sum: number, it: any) => sum + (Number(it.price) || 0) * (Number(it.quantity) || 1),
+      0
+    );
+    const taper = Number(order.takeaway_charge) || 0;
+    return itemsSum > 0 ? itemsSum + taper : Number(order.total) || 0;
+  }, []);
+
   const existingOrderSubtotal = useMemo(() => {
     if (!existingOrder) return 0;
-    return existingOrder.total;
-  }, [existingOrder]);
+    return getOrderSafeTotal(existingOrder);
+  }, [existingOrder, getOrderSafeTotal]);
 
   const takeawayCharge = useMemo(() => {
     if (orderType !== "llevar") return 0.0;
@@ -3109,7 +3121,7 @@ export default function TableOrderSection() {
                   <span className="text-[10px] text-stone-500">Monto actual de la cuenta</span>
                 </div>
                 <span className="text-2xl font-black text-amber-400 font-mono">
-                  S/{occupiedModalOrder.total.toFixed(2)}
+                  S/{getOrderSafeTotal(occupiedModalOrder).toFixed(2)}
                 </span>
               </div>
             </div>
@@ -3239,7 +3251,7 @@ export default function TableOrderSection() {
                   <span>
                     {!isCashOpen
                       ? "Caja Cerrada (No se puede cobrar)"
-                      : `Cobrar Cuenta (S/${occupiedModalOrder.total.toFixed(2)})`}
+                      : `Cobrar Cuenta (S/${getOrderSafeTotal(occupiedModalOrder).toFixed(2)})`}
                   </span>
                 </button>
               )}
@@ -3584,7 +3596,7 @@ export default function TableOrderSection() {
                     paymentMethod: lastCompletedOrder.payment_method,
                     createdAt: lastCompletedOrder.created_at,
                     items: lastCompletedOrder.items,
-                    total: lastCompletedOrder.total,
+                    total: getOrderSafeTotal(lastCompletedOrder),
                     cashReceived: lastCompletedOrder.cash_received,
                     vuelto: lastCompletedOrder.vuelto,
                   }}
@@ -3679,7 +3691,7 @@ export default function TableOrderSection() {
                     </div>
 
                     <p className="text-[10.5px] text-stone-400 leading-snug">
-                      Al presionar el boton verde <strong>WhatsApp</strong> de abajo, se enviara la imagen del comprobante a este numero.
+                      💡 Al presionar el botón verde <strong>WhatsApp</strong>, se abrirá el chat directamente con este destinatario con el comprobante detallado listo para enviar.
                     </p>
                   </div>
 
@@ -3764,13 +3776,13 @@ export default function TableOrderSection() {
               </button>
               <button
                 type="button"
-                onClick={() => handleShareReceiptImage()}
+                onClick={() => handleShareReceiptImage(receiptWhatsAppPhone)}
                 disabled={isSharingReceiptImage}
                 className="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-emerald-600/25"
                 title="Enviar comprobante a WhatsApp"
               >
                 <Camera size={14} />
-                <span>{isSharingReceiptImage ? "Enviando..." : "WhatsApp"}</span>
+                <span>{isSharingReceiptImage ? "Abriendo..." : "WhatsApp"}</span>
               </button>
             </div>
           </div>

@@ -672,9 +672,35 @@ export async function downloadTicketImage(
 }
 
 /**
- * Comparte la imagen del comprobante por WhatsApp:
- * 1. En móviles/tablets con Web Share API: Abre el share sheet adjuntando el archivo PNG directamente a WhatsApp.
- * 2. En Desktop/navegadores sin soporte de archivos: Copia la imagen al portapapeles y abre WhatsApp Web para pegar con Ctrl+V.
+ * Abre un enlace de WhatsApp garantizando compatibilidad con Android (Capacitor/WebView) y navegadores móviles
+ * sin ser bloqueado por detectores de ventanas emergentes.
+ */
+export function openWhatsAppDirect(url: string): void {
+  if (typeof window === "undefined") return;
+  try {
+    const link = document.createElement("a");
+    link.href = url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    document.body.appendChild(link);
+    link.click();
+    setTimeout(() => {
+      try {
+        if (link.parentNode) {
+          link.parentNode.removeChild(link);
+        }
+      } catch {}
+    }, 200);
+  } catch {
+    window.location.href = url;
+  }
+}
+
+/**
+ * Comparte el comprobante por WhatsApp directamente al destinatario especificado:
+ * - Abre el chat directo con el número celular del cliente (https://wa.me/51...)
+ * - Pre-redacta el comprobante oficial con todos los platos, montos, fecha y restaurante
+ * - En segundo plano copia la imagen al portapapeles si está disponible
  */
 export async function shareTicketImageOrWhatsApp(
   data: TicketData,
@@ -682,83 +708,41 @@ export async function shareTicketImageOrWhatsApp(
   storeSettingsInput?: Partial<StoreTicketSettings>
 ): Promise<{ success: boolean; mode: "shared" | "copied" | "downloaded"; message: string }> {
   const st = { ...getStoreTicketSettings(), ...storeSettingsInput };
-  const orderIdShort = (data.orderId || "").replace(/^ord_/, "").slice(-8).toUpperCase();
-  const cleanPhone = (phone || data.customerPhone || "").replace(/\D/g, "");
-  const targetPhone = cleanPhone.length === 9 ? `51${cleanPhone}` : cleanPhone;
-
-  try {
-    const blob = await getTicketImageBlob(data, st);
-    const file = new File([blob], `comprobante-${orderIdShort}.png`, { type: "image/png" });
-
-    // Intentar Web Share API con archivo (Nativo en Móvil / Tablet Android & iOS)
-    if (typeof navigator !== "undefined" && navigator.canShare && navigator.canShare({ files: [file] })) {
-      try {
-        await navigator.share({
-          title: `Comprobante ${orderIdShort}`,
-          text: `Comprobante de consumo en ${st.nombreComercial} - #${orderIdShort}`,
-          files: [file],
-        });
-        return {
-          success: true,
-          mode: "shared",
-          message: "Comprobante compartido correctamente.",
-        };
-      } catch (shareErr: any) {
-        if (shareErr.name === "AbortError") {
-          return { success: false, mode: "shared", message: "Compartir cancelado." };
-        }
-        // Si falló por otra razón, continuar al fallback de escritorio
-      }
-    }
-
-    // Fallback Desktop: Copiar imagen al portapapeles y abrir WhatsApp
-    let copiedToClipboard = false;
-    if (typeof navigator !== "undefined" && navigator.clipboard && typeof ClipboardItem !== "undefined") {
-      try {
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            "image/png": blob,
-          }),
-        ]);
-        copiedToClipboard = true;
-      } catch (clipErr) {
-        console.warn("No se pudo copiar la imagen al portapapeles:", clipErr);
-      }
-    }
-
-    // Abrir WhatsApp con texto explicativo
-    const waText = encodeURIComponent(
-      `🧾 *Comprobante de Pago* - ${st.nombreComercial}\n` +
-      `Pedido: #${orderIdShort}\n` +
-      `Total: S/ ${Number(data.total).toFixed(2)}\n\n` +
-      (copiedToClipboard
-        ? `📸 _(Imagen del comprobante copiada al portapapeles. Presiona Ctrl + V para pegarla aquí)_`
-        : `¡Muchas gracias por su preferencia!`)
-    );
-
-    const waUrl = targetPhone
-      ? `https://api.whatsapp.com/send?phone=${targetPhone}&text=${waText}`
-      : `https://api.whatsapp.com/send?text=${waText}`;
-
-    window.open(waUrl, "_blank");
-
-    return {
-      success: true,
-      mode: copiedToClipboard ? "copied" : "downloaded",
-      message: copiedToClipboard
-        ? "¡Imagen copiada al portapapeles! Pégala con Ctrl+V en WhatsApp."
-        : "Abriendo WhatsApp con el detalle del comprobante.",
-    };
-  } catch (error: any) {
-    console.error("Error al compartir comprobante:", error);
-    // Como último recurso, abrir texto normal
-    sendTicketViaWhatsApp(data, phone, st.nombreComercial);
-    return {
-      success: true,
-      mode: "downloaded",
-      message: "Abriendo WhatsApp con el texto del comprobante.",
-    };
+  const rawPhone = (phone || data.customerPhone || "").replace(/\D/g, "");
+  let cleanPhone = rawPhone;
+  if (rawPhone.length === 9) {
+    cleanPhone = `51${rawPhone}`;
   }
+
+  // Generar mensaje detallado del comprobante
+  const waMessage = generateWhatsAppReceiptMessage(data, st.nombreComercial);
+  const waText = encodeURIComponent(waMessage);
+
+  const waUrl = cleanPhone
+    ? `https://wa.me/${cleanPhone}?text=${waText}`
+    : `https://wa.me/?text=${waText}`;
+
+  // 1. Abrir de inmediato WhatsApp para que el navegador móvil o WebView no bloquee la acción por espera asíncrona
+  openWhatsAppDirect(waUrl);
+
+  // 2. En segundo plano (no bloqueante), intentar copiar la imagen PNG al portapapeles para pegar si se desea
+  try {
+    if (typeof navigator !== "undefined" && navigator.clipboard && typeof ClipboardItem !== "undefined") {
+      getTicketImageBlob(data, st).then((blob) => {
+        navigator.clipboard.write([
+          new ClipboardItem({ "image/png": blob }),
+        ]).catch(() => {});
+      }).catch(() => {});
+    }
+  } catch {}
+
+  return {
+    success: true,
+    mode: cleanPhone ? "shared" : "downloaded",
+    message: cleanPhone
+      ? `Abriendo WhatsApp al número +${cleanPhone}...`
+      : "Abriendo WhatsApp con el detalle del comprobante.",
+  };
 }
 
 /**
@@ -1172,8 +1156,8 @@ export function sendTicketViaWhatsApp(
 
   const encodedMsg = encodeURIComponent(message);
   const waUrl = cleanPhone
-    ? `https://api.whatsapp.com/send?phone=${cleanPhone}&text=${encodedMsg}`
-    : `https://api.whatsapp.com/send?text=${encodedMsg}`;
+    ? `https://wa.me/${cleanPhone}?text=${encodedMsg}`
+    : `https://wa.me/?text=${encodedMsg}`;
 
-  window.open(waUrl, "_blank");
+  openWhatsAppDirect(waUrl);
 }
