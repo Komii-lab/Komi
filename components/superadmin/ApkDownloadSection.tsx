@@ -11,10 +11,6 @@ import {
   AlertTriangle,
   Info,
   ShieldCheck,
-  FileCode,
-  ExternalLink,
-  Cpu,
-  Layers,
   ArrowDownToLine,
   CheckCircle2,
 } from "lucide-react";
@@ -32,6 +28,8 @@ interface ApkData {
       downloadUrl: string;
       apiDownloadUrl: string;
       exists: boolean;
+      signed: boolean;
+      hash: string;
       sizeMb: string;
       sizeBytes: number;
       updatedAt: string | null;
@@ -41,6 +39,8 @@ interface ApkData {
       downloadUrl: string;
       apiDownloadUrl: string;
       exists: boolean;
+      signed: boolean;
+      hash: string;
       sizeMb: string;
       sizeBytes: number;
       updatedAt: string | null;
@@ -55,11 +55,17 @@ export default function ApkDownloadSection() {
   const [copiedUrl, setCopiedUrl] = useState<string | null>(null);
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>("");
 
-  // El ?v= fuerza al navegador a bajar el APK nuevo en vez de reutilizar
-  // el archivo cacheado de una versión anterior.
-  const apkVersionCode = apkData?.versionCode || 3;
-  const debugDownloadPath = `/downloads/komi-staff-debug.apk?v=${apkVersionCode}`;
-  const releaseDownloadPath = `/downloads/komi-staff-release.apk?v=${apkVersionCode}`;
+  // El ?v= es el hash real del contenido del APK: si se recompila el binario,
+  // el link cambia y el navegador/CDN descarga la versión nueva en vez de la cacheada.
+  const apkVersionCode = apkData?.versionCode || 4;
+  const debugHash = apkData?.apks.debug.hash || String(apkVersionCode);
+  const releaseHash = apkData?.apks.release.hash || String(apkVersionCode);
+  const debugDownloadPath = `/downloads/komi-staff-debug.apk?v=${debugHash}`;
+  const releaseDownloadPath = `/downloads/komi-staff-release.apk?v=${releaseHash}`;
+
+  // El release sólo se ofrece si existe y está firmado (si no, Android lo rechaza).
+  const releaseReady = Boolean(apkData?.apks.release.exists && apkData?.apks.release.signed);
+  const debugReady = apkData ? apkData.apks.debug.exists : true;
 
   const fetchApkData = async () => {
     try {
@@ -120,7 +126,7 @@ export default function ApkDownloadSection() {
                 App Móvil Android (APK)
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                v{apkData?.version || "1.2"} Staff
+                v{apkData?.version || "1.3"} Staff
               </span>
             </div>
             <p className="text-xs sm:text-sm text-stone-400 mt-0.5">
@@ -183,26 +189,32 @@ export default function ApkDownloadSection() {
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-2">
               <div className="bg-stone-950/70 border border-stone-800/80 rounded-2xl p-3">
                 <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">Paquete</span>
-                <span className="text-xs font-mono font-bold text-stone-300 truncate block mt-0.5" title="com.quebravazo.staff">
-                  com.quebravazo.staff
+                <span className="text-xs font-mono font-bold text-stone-300 truncate block mt-0.5" title="app.komi.staff">
+                  {apkData?.packageName || "app.komi.staff"}
                 </span>
               </div>
               <div className="bg-stone-950/70 border border-stone-800/80 rounded-2xl p-3">
                 <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">Versión</span>
                 <span className="text-xs font-mono font-bold text-amber-400 block mt-0.5">
-                  {apkData ? `${apkData.version} (Build ${apkData.versionCode})` : "1.2 (Build 3)"}
+                  {apkData ? `${apkData.version} (Build ${apkData.versionCode})` : "1.3 (Build 4)"}
                 </span>
               </div>
               <div className="bg-stone-950/70 border border-stone-800/80 rounded-2xl p-3">
                 <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">Android Mínimo</span>
                 <span className="text-xs font-mono font-bold text-stone-300 block mt-0.5">
-                  Android 7.0+ (SDK 24)
+                  Android 7.0+ (SDK {apkData?.minSdk ?? 24})
                 </span>
               </div>
               <div className="bg-stone-950/70 border border-stone-800/80 rounded-2xl p-3">
                 <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">Target SDK</span>
                 <span className="text-xs font-mono font-bold text-emerald-400 block mt-0.5">
-                  Android 14 (SDK 34)
+                  Android 14 (SDK {apkData?.targetSdk ?? 34})
+                </span>
+              </div>
+              <div className="bg-stone-950/70 border border-stone-800/80 rounded-2xl p-3">
+                <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">Target SDK</span>
+                <span className="text-xs font-mono font-bold text-emerald-400 block mt-0.5">
+                  Android 14 (SDK {apkData?.targetSdk ?? 34})
                 </span>
               </div>
             </div>
@@ -211,12 +223,17 @@ export default function ApkDownloadSection() {
           {/* Botones de Acción */}
           <div className="relative z-10 pt-6 mt-6 border-t border-stone-800/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <a
-              href={debugDownloadPath}
+              href={debugReady ? debugDownloadPath : undefined}
               download="komi-staff-debug.apk"
-              className="flex-1 inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-black text-sm transition-all shadow-lg shadow-emerald-500/25 active:scale-[0.98] cursor-pointer"
+              aria-disabled={!debugReady}
+              className={`flex-1 inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl font-black text-sm transition-all shadow-lg active:scale-[0.98] ${
+                debugReady
+                  ? "bg-emerald-500 hover:bg-emerald-400 text-stone-950 shadow-emerald-500/25 cursor-pointer"
+                  : "bg-stone-800 text-stone-500 shadow-none cursor-not-allowed"
+              }`}
             >
               <ArrowDownToLine size={18} strokeWidth={2.5} />
-              <span>Descargar APK Debug (.apk)</span>
+              <span>{debugReady ? "Descargar APK Debug (.apk)" : "APK no disponible"}</span>
             </a>
 
             <button
@@ -270,38 +287,61 @@ export default function ApkDownloadSection() {
         </div>
       </div>
 
-      {/* Tarjeta Secundaria: APK Release & Versiones */}
-      <div className="bg-stone-900/60 border border-stone-800 rounded-3xl p-5 lg:p-6 backdrop-blur-xl">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5">
-            <div className="w-10 h-10 rounded-2xl bg-stone-800 border border-stone-700/80 flex items-center justify-center text-stone-300 shrink-0">
-              <FileCode size={20} />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h4 className="text-sm font-bold text-white">Versión Release (Sin firmar)</h4>
-                <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-stone-800 text-stone-400 border border-stone-700">
-                  {apkData?.apks.release.sizeMb || "761 KB"}
-                </span>
+      {/* Tarjeta Secundaria: APK Release (sólo si está firmado e instalable) */}
+      {releaseReady ? (
+        <div className="bg-stone-900/60 border border-stone-800 rounded-3xl p-5 lg:p-6 backdrop-blur-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              <div className="w-10 h-10 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400 shrink-0">
+                <ShieldCheck size={20} />
               </div>
-              <p className="text-xs text-stone-400 mt-0.5">
-                Binario minificado con ProGuard/R8 para firma con Keystore de producción o subida a distribución empresarial.
-              </p>
+              <div>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h4 className="text-sm font-bold text-white">Versión Release (Firmada)</h4>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    {apkData?.apks.release.sizeMb || "17 MB"}
+                  </span>
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-stone-800 text-stone-400 border border-stone-700">
+                    v{apkData?.version || "1.3"} · Build {apkData?.versionCode || 4}
+                  </span>
+                </div>
+                <p className="text-xs text-stone-400 mt-0.5">
+                  Build optimizada firmada con el keystore de producción. Instalable en cualquier Android 7.0+.
+                </p>
+              </div>
             </div>
-          </div>
 
-          <div className="flex items-center gap-2">
-            <a
-              href={releaseDownloadPath}
-              download="komi-staff-release.apk"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold border border-stone-700 transition-colors cursor-pointer"
-            >
-              <Download size={14} />
-              <span>Descargar Release (.apk)</span>
-            </a>
+            <div className="flex items-center gap-2">
+              <a
+                href={releaseDownloadPath}
+                download="komi-staff-release.apk"
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-semibold border border-stone-700 transition-colors cursor-pointer"
+              >
+                <Download size={14} />
+                <span>Descargar Release (.apk)</span>
+              </a>
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        apkData && (
+          <div className="bg-stone-900/40 border border-amber-500/20 rounded-3xl p-4 lg:p-5 backdrop-blur-xl">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
+                <AlertTriangle size={18} />
+              </div>
+              <div>
+                <h4 className="text-sm font-bold text-white">Versión Release no disponible</h4>
+                <p className="text-xs text-stone-400 mt-0.5 leading-relaxed">
+                  El APK release {apkData.apks.release.exists ? "está sin firmar" : "todavía no fue compilado"}: Android lo rechazaría al instalar.
+                  Usa el APK Debug de arriba, o compílalo con <code className="px-1 rounded bg-stone-800 text-stone-300">./gradlew assembleRelease</code> con
+                  el keystore configurado en <code className="px-1 rounded bg-stone-800 text-stone-300">android/keystore.properties</code>.
+                </p>
+              </div>
+            </div>
+          </div>
+        )
+      )}
 
       {/* Pasos de Instalación en Android */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">

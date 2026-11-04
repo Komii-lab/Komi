@@ -12,7 +12,8 @@
     "media:migrate-inline": "node --env-file=.env scripts/migrate-inline-images.mjs",
     "cap:sync": "cap sync",
     "cap:open": "cap open android",
-    "cap:build": "cap build android"
+    "cap:build": "cap build android",
+    "apk:build": "bash scripts/build-apk.sh"
   },
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^8.3.0",

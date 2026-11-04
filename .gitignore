@@ -39,3 +39,11 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Android: firma de release (clave privada, NO subir al repo)
+android/keystore/
+android/keystore.properties
+
+# Android: copia espejo de los APK dentro de assets (aapt ya los ignora)
+android/app/src/main/assets/public/downloads/
+android/app/src/main/assets/public/uploads/

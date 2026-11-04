@@ -1,30 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
-import path from "path";
+import { resolveApkPath, type ApkVariant } from "@/lib/apk-info";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const variant = searchParams.get("variant") === "release" ? "release" : "debug";
+    const variant: ApkVariant = searchParams.get("variant") === "release" ? "release" : "debug";
     const fileName = variant === "release" ? "komi-staff-release.apk" : "komi-staff-debug.apk";
 
-    // Intentar buscar en public/downloads/ o directamente en android/app/build/...
-    const possiblePaths = [
-      path.join(process.cwd(), "public", "downloads", fileName),
-      path.join(process.cwd(), "public", "downloads", "komi-staff.apk"),
-      path.join("/home/mp/Escritorio", "Komi-Staff.apk"),
-      variant === "release"
-        ? path.join(process.cwd(), "android", "app", "build", "outputs", "apk", "release", "app-release-unsigned.apk")
-        : path.join(process.cwd(), "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk"),
-    ];
-
-    let targetPath = "";
-    for (const p of possiblePaths) {
-      if (fs.existsSync(p)) {
-        targetPath = p;
-        break;
-      }
-    }
+    const targetPath = resolveApkPath(variant);
 
     if (!targetPath) {
       return NextResponse.json(
@@ -36,7 +22,7 @@ export async function GET(req: NextRequest) {
     const stat = fs.statSync(targetPath);
     const fileBuffer = fs.readFileSync(targetPath);
 
-    return new Response(fileBuffer, {
+    return new Response(new Uint8Array(fileBuffer), {
       status: 200,
       headers: {
         "Content-Type": "application/vnd.android.package-archive",
@@ -45,10 +31,10 @@ export async function GET(req: NextRequest) {
         "Cache-Control": "no-store, no-cache, must-revalidate",
       },
     });
-  } catch (err: any) {
+  } catch (err) {
     console.error("Error al descargar APK:", err);
     return NextResponse.json(
-      { ok: false, error: err?.message || "Error al procesar la descarga del APK." },
+      { ok: false, error: err instanceof Error ? err.message : "Error al procesar la descarga del APK." },
       { status: 500 }
     );
   }
