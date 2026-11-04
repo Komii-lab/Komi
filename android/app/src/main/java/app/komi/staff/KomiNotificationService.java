@@ -62,12 +62,18 @@ public class KomiNotificationService extends Service {
     private static final String CHANNEL_ORDERS_ID = "komi_alerts_v2";
     private static final int SERVICE_NOTIFICATION_ID = 2001;
 
-    // Conexión directa a Supabase REST API (máxima velocidad e independencia)
-    private static final String SUPABASE_REST_URL = "https://bnwgpttpzepolncjnvaz.supabase.co/rest/v1/waiter_orders";
-    private static final String SUPABASE_RESTAURANTS_URL = "https://bnwgpttpzepolncjnvaz.supabase.co/rest/v1/restaurants";
-    private static final String SUPABASE_ADMIN_USERS_URL = "https://bnwgpttpzepolncjnvaz.supabase.co/rest/v1/admin_users";
-    private static final String SUPABASE_SAAS_EVENTS_URL = "https://bnwgpttpzepolncjnvaz.supabase.co/rest/v1/saas_activity_events";
-    private static final String SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImJud2dwdHRwemVwb2xuY2pudmF6Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc4NTEwMzAyMSwiZXhwIjoyMTAwNjc5MDIxfQ.n4WA0RD_GJE6T9uFejS54WMVT_3PHRmvMw80qIyAW10";
+    // API propia de Komi: el APK NO lleva ninguna clave de Supabase.
+    // El servidor valida el token del dispositivo y consulta con service_role.
+    private static final String API_BASE_URL = "https://komi-com.vercel.app";
+    private static final String API_SESSION_URL = API_BASE_URL + "/api/staff/live/session";
+    private static final String API_ORDERS_URL = API_BASE_URL + "/api/staff/live/orders";
+    private static final String API_RESTAURANTS_URL = API_BASE_URL + "/api/staff/live/restaurants";
+    private static final String API_OWNERS_URL = API_BASE_URL + "/api/staff/live/owners";
+    private static final String API_DAILY_SALES_URL = API_BASE_URL + "/api/staff/live/daily-sales";
+    private static final String API_NEW_USERS_URL = API_BASE_URL + "/api/staff/live/new-users";
+    private static final String API_WHATSAPP_URL = API_BASE_URL + "/api/staff/live/whatsapp-clicks";
+    private static final String TOKEN_PREFS_KEY = "device_token";
+    private static final String TOKEN_EXP_PREFS_KEY = "device_token_exp";
     private static final String LIMA_TIMEZONE = "America/Lima";
 
     // El Super Admin no necesita alertas por cada pedido.
@@ -196,40 +202,13 @@ public class KomiNotificationService extends Service {
             return "383d5fba-ff21-49f7-9736-0c86a383bdab";
         }
 
-        // 5. Resolución dinámica de slug en la tabla restaurants de Supabase
-        HttpURLConnection conn = null;
-        try {
-            String lookupUrl = SUPABASE_RESTAURANTS_URL + "?slug=eq." + targetSlug + "&select=id&limit=1";
-            URL url = new URL(lookupUrl);
-            conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(4000);
-            conn.setReadTimeout(4000);
-            conn.setRequestProperty("apikey", SUPABASE_KEY);
-            conn.setRequestProperty("Authorization", "Bearer " + SUPABASE_KEY);
-            conn.setRequestProperty("Accept", "application/json");
-
-            if (conn.getResponseCode() == 200) {
-                BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) sb.append(line);
-                reader.close();
-
-                JSONArray arr = new JSONArray(sb.toString());
-                if (arr.length() > 0) {
-                    JSONObject restObj = arr.getJSONObject(0);
-                    String foundId = restObj.optString("id");
-                    if (foundId != null && foundId.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")) {
-                        slugToUuidCache.put(targetSlug, foundId);
-                        return foundId;
-                    }
-                }
-            }
-        } catch (Exception e) {
-            Log.d(TAG, "Error resolviendo slug de restaurante: " + e.getMessage());
-        } finally {
-            if (conn != null) conn.disconnect();
+        // 5. Resolución dinámica: el servidor de Komi traduce el slug a UUID
+        //    al registrar el dispositivo (ver registerDevice).
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String resolved = prefs.getString("resolved_restaurant_id", "");
+        if (resolved != null && resolved.matches("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")) {
+            slugToUuidCache.put(targetSlug, resolved);
+            return resolved;
         }
 
         return null;
@@ -258,6 +237,13 @@ public class KomiNotificationService extends Service {
             return;
         }
 
+        // Registra/renueva el token del dispositivo contra la API de Komi.
+        // Sin token no se consulta nada (el APK no guarda claves de Supabase).
+        if (!ensureDeviceToken(prefs)) {
+            Log.d(TAG, "Sin token de dispositivo; se reintentará en el próximo ciclo.");
+            return;
+        }
+
         String restaurantUuid = getOrResolveRestaurantUuid(rawRestId, rawSlug);
         // Si no se puede validar el UUID del restaurante, NO consultar para jamás mezclar órdenes de otros locales
         if (restaurantUuid == null || restaurantUuid.isEmpty()) {
@@ -280,45 +266,93 @@ public class KomiNotificationService extends Service {
             startForegroundWithStatusNotification();
         }
 
+        // Consulta filtrada por el restaurante del token (el servidor valida el aislamiento).
+        JSONArray orders = fetchJsonArray(
+                API_ORDERS_URL + "?restaurantId=" + restaurantUuid + "&limit=25"
+        );
+        if (orders != null) {
+            evaluateOrders(orders, role);
+        }
+    }
+
+    // =========================================================================
+    // TOKEN DE DISPOSITIVO (sin claves en el APK)
+    // =========================================================================
+
+    private boolean ensureDeviceToken(SharedPreferences prefs) {
+        String token = prefs.getString(TOKEN_PREFS_KEY, "");
+        long expiresAt = prefs.getLong(TOKEN_EXP_PREFS_KEY, 0L);
+        // Renovar 1 día antes de que expire para no quedarnos sin token a mitad de turno.
+        if (token != null && !token.isEmpty() && expiresAt > System.currentTimeMillis() + 86400000L) {
+            return true;
+        }
+        return registerDevice(prefs);
+    }
+
+    private boolean registerDevice(SharedPreferences prefs) {
+        String uid = prefs.getString("waiter_id", "");
+        String restaurantId = prefs.getString("restaurant_id", "");
+        String slug = prefs.getString("restaurant_slug", "");
+        String role = prefs.getString("role", "staff");
+        String name = prefs.getString("waiter_name", "");
+
         HttpURLConnection conn = null;
         try {
-            // Consulta estrictamente filtrada por restaurant_id=eq.<UUID>
-            StringBuilder queryUrl = new StringBuilder(SUPABASE_REST_URL);
-            queryUrl.append("?select=id,status,table_number,order_type,restaurant_id,waiter_name,customer_name,items,total,payment_status,payment_method,created_at,updated_at");
-            queryUrl.append("&restaurant_id=eq.").append(restaurantUuid);
-            queryUrl.append("&order=updated_at.desc&limit=25");
+            JSONObject payload = new JSONObject();
+            payload.put("uid", uid);
+            payload.put("restaurantId", restaurantId);
+            payload.put("slug", slug);
+            payload.put("role", role);
+            payload.put("name", name);
 
-            URL url = new URL(queryUrl.toString());
+            URL url = new URL(API_SESSION_URL);
             conn = (HttpURLConnection) url.openConnection();
-            conn.setRequestMethod("GET");
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(5000);
-            conn.setRequestProperty("apikey", SUPABASE_KEY);
-            conn.setRequestProperty("Authorization", "Bearer " + SUPABASE_KEY);
+            conn.setRequestMethod("POST");
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(8000);
+            conn.setDoOutput(true);
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             conn.setRequestProperty("Accept", "application/json");
-            conn.setRequestProperty("User-Agent", "KomiStaffNative/1.5 (Android)");
+            conn.setRequestProperty("User-Agent", "KomiStaffNative/1.6 (Android)");
+            conn.getOutputStream().write(payload.toString().getBytes("UTF-8"));
 
             int code = conn.getResponseCode();
-            if (code == 200) {
-                BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
-                StringBuilder sb = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    sb.append(line);
-                }
-                reader.close();
+            if (code != 200 && code != 201) {
+                Log.d(TAG, "Registro de dispositivo rechazado: HTTP " + code);
+                return false;
+            }
 
-                JSONArray orders = new JSONArray(sb.toString());
-                evaluateOrders(orders, role);
-            } else {
-                Log.d(TAG, "Supabase REST poll status: " + code);
+            BufferedReader reader = new BufferedReader(new InputStreamReader(conn.getInputStream()));
+            StringBuilder sb = new StringBuilder();
+            String line;
+            while ((line = reader.readLine()) != null) sb.append(line);
+            reader.close();
+
+            JSONObject json = new JSONObject(sb.toString());
+            String token = json.optString("token", "");
+            if (token.isEmpty()) return false;
+
+            String resolvedRestaurantId = json.optString("restaurantId", "");
+            String serverRole = json.optString("role", "");
+
+            SharedPreferences.Editor editor = prefs.edit();
+            editor.putString(TOKEN_PREFS_KEY, token);
+            editor.putLong(TOKEN_EXP_PREFS_KEY, json.optLong("expiresAt", 0L));
+            if (!resolvedRestaurantId.isEmpty()) {
+                editor.putString("resolved_restaurant_id", resolvedRestaurantId);
             }
+            if (!serverRole.isEmpty()) {
+                editor.putString("server_role", serverRole);
+            }
+            editor.apply();
+
+            Log.i(TAG, "Dispositivo registrado. Rol autoritativo: " + serverRole);
+            return true;
         } catch (Exception e) {
-            Log.d(TAG, "Supabase REST poll failed: " + e.getMessage());
+            Log.d(TAG, "No se pudo registrar el dispositivo: " + e.getMessage());
+            return false;
         } finally {
-            if (conn != null) {
-                conn.disconnect();
-            }
+            if (conn != null) conn.disconnect();
         }
     }
 
@@ -366,22 +400,42 @@ public class KomiNotificationService extends Service {
         }
     }
 
+    /**
+     * GET a la API de Komi con el token del dispositivo.
+     * La respuesta tiene la forma { ok: true, data: [...] }.
+     * Si el token expiró (401/403) se re-registra el dispositivo y se reintenta una vez.
+     */
     private JSONArray fetchJsonArray(String urlString) {
+        JSONArray first = execJsonGet(urlString);
+        if (first != null) return first;
+
+        SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        if (registerDevice(prefs)) {
+            return execJsonGet(urlString);
+        }
+        return null;
+    }
+
+    private JSONArray execJsonGet(String urlString) {
         HttpURLConnection conn = null;
         try {
+            SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+            String token = prefs.getString(TOKEN_PREFS_KEY, "");
+
             URL url = new URL(urlString);
             conn = (HttpURLConnection) url.openConnection();
             conn.setRequestMethod("GET");
             conn.setConnectTimeout(5000);
             conn.setReadTimeout(5000);
-            conn.setRequestProperty("apikey", SUPABASE_KEY);
-            conn.setRequestProperty("Authorization", "Bearer " + SUPABASE_KEY);
             conn.setRequestProperty("Accept", "application/json");
-            conn.setRequestProperty("User-Agent", "KomiSuperAdmin/1.0 (Android)");
+            conn.setRequestProperty("User-Agent", "KomiStaffNative/1.6 (Android)");
+            if (token != null && !token.isEmpty()) {
+                conn.setRequestProperty("x-komi-token", token);
+            }
 
             int code = conn.getResponseCode();
             if (code != 200) {
-                Log.d(TAG, "Supabase superadmin poll status: " + code);
+                Log.d(TAG, "API Komi status " + code + " en " + urlString);
                 return null;
             }
 
@@ -392,9 +446,12 @@ public class KomiNotificationService extends Service {
                 sb.append(line);
             }
             reader.close();
-            return new JSONArray(sb.toString());
+
+            JSONObject json = new JSONObject(sb.toString());
+            JSONArray data = json.optJSONArray("data");
+            return data != null ? data : new JSONArray();
         } catch (Throwable t) {
-            Log.d(TAG, "Supabase superadmin poll failed: " + t.getMessage());
+            Log.d(TAG, "API Komi GET falló: " + t.getMessage());
             return null;
         } finally {
             if (conn != null) {
@@ -441,10 +498,9 @@ public class KomiNotificationService extends Service {
         String startIso = getLimaStartOfDayIso();
         String url;
         try {
-            url = SUPABASE_REST_URL
-                    + "?select=restaurant_id,total,status,created_at"
-                    + "&created_at=gte." + URLEncoder.encode(startIso, "UTF-8")
-                    + "&order=created_at.desc&limit=1000";
+            url = API_DAILY_SALES_URL
+                    + "?since=" + URLEncoder.encode(startIso, "UTF-8")
+                    + "&limit=1000";
         } catch (Exception e) {
             return;
         }
@@ -570,7 +626,7 @@ public class KomiNotificationService extends Service {
         if (filter.isEmpty()) return result;
 
         JSONArray restaurants = fetchJsonArray(
-                SUPABASE_RESTAURANTS_URL + "?select=id,name,phone&id=in.(" + filter + ")"
+                API_RESTAURANTS_URL + "?ids=" + filter
         );
         if (restaurants == null) return result;
 
@@ -594,8 +650,7 @@ public class KomiNotificationService extends Service {
         if (filter.isEmpty()) return result;
 
         JSONArray owners = fetchJsonArray(
-                SUPABASE_ADMIN_USERS_URL
-                        + "?select=restaurant_id,name,role&role=eq.owner&restaurant_id=in.(" + filter + ")"
+                API_OWNERS_URL + "?ids=" + filter
         );
         if (owners == null) return result;
 
@@ -662,8 +717,7 @@ public class KomiNotificationService extends Service {
      * el punto de control para no avisar de todo el historial.
      */
     private void pollNewRegisteredUsers(SharedPreferences saasPrefs) {
-        String baseUrl = SUPABASE_ADMIN_USERS_URL
-                + "?select=id,name,email,role,restaurant_id,created_at&order=created_at.desc";
+        String baseUrl = API_NEW_USERS_URL;
         String lastTimestamp = saasPrefs.getString("last_new_user_at", "");
 
         if (lastTimestamp == null || lastTimestamp.isEmpty()) {
@@ -769,9 +823,7 @@ public class KomiNotificationService extends Service {
      * Los eventos se registran desde el navegador en la tabla saas_activity_events.
      */
     private void pollWhatsAppClicks(SharedPreferences saasPrefs) {
-        String baseUrl = SUPABASE_SAAS_EVENTS_URL
-                + "?select=id,event_type,page_path,source,metadata,created_at"
-                + "&event_type=eq.whatsapp_click&order=created_at.desc";
+        String baseUrl = API_WHATSAPP_URL;
         String lastTimestamp = saasPrefs.getString("last_whatsapp_click_at", "");
 
         if (lastTimestamp == null || lastTimestamp.isEmpty()) {
