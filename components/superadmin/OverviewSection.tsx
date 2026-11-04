@@ -175,8 +175,8 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
       .catch((err) => console.error(err));
   }, []);
 
-  const apkVersion = apk?.version || "1.4";
-  const apkVersionCode = apk?.versionCode || 5;
+  const apkVersion = apk?.version || "1.5";
+  const apkVersionCode = apk?.versionCode || 6;
   const apkSize = apk?.apks?.debug?.sizeMb || "17.5 MB";
 
   useEffect(() => {

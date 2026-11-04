@@ -50,8 +50,8 @@ const FILE_NAMES: Record<ApkVariant, string> = {
 
 const DEFAULTS = {
   packageName: "app.komi.staff",
-  version: "1.4",
-  versionCode: 5,
+  version: "1.5",
+  versionCode: 6,
   minSdk: 24,
   targetSdk: 34,
 };

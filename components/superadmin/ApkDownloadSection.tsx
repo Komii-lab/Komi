@@ -57,7 +57,7 @@ export default function ApkDownloadSection() {
 
   // El ?v= es el hash real del contenido del APK: si se recompila el binario,
   // el link cambia y el navegador/CDN descarga la versión nueva en vez de la cacheada.
-  const apkVersionCode = apkData?.versionCode || 5;
+  const apkVersionCode = apkData?.versionCode || 6;
   const debugHash = apkData?.apks.debug.hash || String(apkVersionCode);
   const releaseHash = apkData?.apks.release.hash || String(apkVersionCode);
   const debugDownloadPath = `/downloads/komi-staff-debug.apk?v=${debugHash}`;
@@ -126,7 +126,7 @@ export default function ApkDownloadSection() {
                 App Móvil Android (APK)
               </h1>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                v{apkData?.version || "1.4"} Staff
+                v{apkData?.version || "1.5"} Staff
               </span>
             </div>
             <p className="text-xs sm:text-sm text-stone-400 mt-0.5">
@@ -196,7 +196,7 @@ export default function ApkDownloadSection() {
               <div className="bg-stone-950/70 border border-stone-800/80 rounded-2xl p-3">
                 <span className="text-[10px] text-stone-500 font-bold uppercase tracking-wider block">Versión</span>
                 <span className="text-xs font-mono font-bold text-amber-400 block mt-0.5">
-                  {apkData ? `${apkData.version} (Build ${apkData.versionCode})` : "1.4 (Build 5)"}
+                  {apkData ? `${apkData.version} (Build ${apkData.versionCode})` : "1.5 (Build 6)"}
                 </span>
               </div>
               <div className="bg-stone-950/70 border border-stone-800/80 rounded-2xl p-3">
@@ -302,7 +302,7 @@ export default function ApkDownloadSection() {
                     {apkData?.apks.release.sizeMb || "17 MB"}
                   </span>
                   <span className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-stone-800 text-stone-400 border border-stone-700">
-                    v{apkData?.version || "1.4"} · Build {apkData?.versionCode || 5}
+                    v{apkData?.version || "1.5"} · Build {apkData?.versionCode || 6}
                   </span>
                 </div>
                 <p className="text-xs text-stone-400 mt-0.5">

@@ -63,10 +63,8 @@ export function DeviceHardwareButton() {
       setPushStatus("unsupported");
     }
 
-    // Inicializar Push en segundo plano si está en plataforma nativa
-    if (native) {
-      initPushNotifications().catch(() => {});
-    }
+    // En la app nativa, KomiNotificationService gestiona las notificaciones en segundo plano
+    // sin requerir registro FCM en cada montaje de pantalla.
   }, []);
 
   const refreshStatus = () => {

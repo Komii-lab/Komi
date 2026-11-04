@@ -129,9 +129,11 @@ export async function initPushNotifications(options?: {
       }
     );
 
-    // 5. Registrar dispositivo en Firebase Cloud Messaging si está configurado
+    // 5. Registrar dispositivo en Firebase Cloud Messaging si está configurado explícitamente
     try {
-      await PushNotifications.register();
+      if (typeof window !== "undefined" && window.localStorage?.getItem("enable_fcm_push") === "true") {
+        await PushNotifications.register();
+      }
     } catch (fcmErr) {
       console.warn("[Push FCM] FCM no configurado en APK, usando servicio nativo KomiNative:", fcmErr);
     }

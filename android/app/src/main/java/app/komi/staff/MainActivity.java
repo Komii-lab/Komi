@@ -4,6 +4,7 @@ import android.Manifest;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.webkit.WebView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
@@ -19,9 +20,38 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        initFirebaseSafely();
         requestNativeAppPermissions();
         setupKomiNativeBridge();
         checkAutoStartService();
+    }
+
+    /**
+     * Previene el cierre forzoso (crash) si Capacitor PushNotifications invoca FirebaseMessaging
+     * sin que exista un archivo google-services.json configurado.
+     */
+    private void initFirebaseSafely() {
+        try {
+            Class<?> firebaseAppClass = Class.forName("com.google.firebase.FirebaseApp");
+            java.lang.reflect.Method getAppsMethod = firebaseAppClass.getMethod("getApps", android.content.Context.class);
+            List<?> apps = (List<?>) getAppsMethod.invoke(null, this);
+            if (apps == null || apps.isEmpty()) {
+                Class<?> optionsBuilderClass = Class.forName("com.google.firebase.FirebaseOptions$Builder");
+                Object builder = optionsBuilderClass.getConstructor().newInstance();
+                optionsBuilderClass.getMethod("setApplicationId", String.class).invoke(builder, "app.komi.staff");
+                optionsBuilderClass.getMethod("setApiKey", String.class).invoke(builder, "AIzaSyDummyKeyForSafeInitializationKomi");
+                optionsBuilderClass.getMethod("setProjectId", String.class).invoke(builder, "komi-staff");
+                optionsBuilderClass.getMethod("setGcmSenderId", String.class).invoke(builder, "123456789012");
+                Object options = optionsBuilderClass.getMethod("build").invoke(builder);
+
+                Class<?> firebaseOptionsClass = Class.forName("com.google.firebase.FirebaseOptions");
+                java.lang.reflect.Method initializeAppMethod = firebaseAppClass.getMethod("initializeApp", android.content.Context.class, firebaseOptionsClass);
+                initializeAppMethod.invoke(null, this, options);
+                Log.i("MainActivity", "FirebaseApp inicializado de forma segura con opciones fallback.");
+            }
+        } catch (Throwable t) {
+            Log.w("MainActivity", "FirebaseApp safe init note: " + t.getMessage());
+        }
     }
 
     @Override
