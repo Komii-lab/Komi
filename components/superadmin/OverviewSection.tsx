@@ -25,6 +25,15 @@ import {
   ArrowDownToLine,
 } from "lucide-react";
 
+interface ApkOverviewMeta {
+  version: string;
+  versionCode: number;
+  apks: {
+    debug: { sizeMb: string; exists: boolean; signed: boolean };
+    release: { sizeMb: string; exists: boolean; signed: boolean };
+  };
+}
+
 interface OverviewData {
   kpis: {
     totalAccounts: number;
@@ -140,6 +149,7 @@ function getSvgPath(points: { x: number; y: number }[], closeBottom = false, hei
 
 export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab: string) => void }) {
   const [data, setData] = useState<OverviewData | null>(null);
+  const [apk, setApk] = useState<ApkOverviewMeta | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeChartMetric, setActiveChartMetric] = useState<"all" | "gmv" | "mrr">("all");
   const [hoveredPoint, setHoveredPoint] = useState<number | null>(null);
@@ -154,6 +164,20 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
       .catch((err) => console.error(err))
       .finally(() => setLoading(false));
   };
+
+  // La versión del APK se lee del build real para que este banner no quede desfasado.
+  useEffect(() => {
+    fetch("/api/superadmin/apk", { credentials: "same-origin" })
+      .then((r) => r.json())
+      .then((res) => {
+        if (res.ok) setApk(res.data);
+      })
+      .catch((err) => console.error(err));
+  }, []);
+
+  const apkVersion = apk?.version || "1.4";
+  const apkVersionCode = apk?.versionCode || 5;
+  const apkSize = apk?.apks?.debug?.sizeMb || "17.5 MB";
 
   useEffect(() => {
     fetchOverview();
@@ -291,7 +315,7 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs sm:text-sm font-bold text-white">App Android (APK) Disponible</span>
               <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                v1.2 Staff
+                v{apkVersion} Staff
               </span>
             </div>
             <p className="text-xs text-stone-400 mt-0.5 truncate">
@@ -301,12 +325,12 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
           <a
-            href="/downloads/komi-staff-debug.apk?v=3"
+            href={`/downloads/komi-staff-debug.apk?v=${apkVersionCode}`}
             download="komi-staff-debug.apk"
             className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs font-black flex items-center gap-1.5 transition-all shadow-md shadow-emerald-500/20 cursor-pointer"
           >
             <ArrowDownToLine size={14} strokeWidth={2.5} />
-            <span>Descargar APK (3.2 MB)</span>
+            <span>Descargar APK ({apkSize})</span>
           </a>
           <button
             onClick={() => onNavigateTab("apk")}
