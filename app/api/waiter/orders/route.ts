@@ -366,6 +366,26 @@ export async function POST(req: Request) {
       insertPayload.payment_method = (pm.includes('efectivo') || pm === 'cash') ? 'efectivo' : 'yape';
     }
 
+    // 1. INTENTO TRANSACCIONAL ATÓMICO (RPC PostgreSQL con FOR UPDATE)
+    try {
+      const { data: rpcData, error: rpcError } = await supabase.rpc('process_order_sale', {
+        p_order: insertPayload,
+      });
+
+      if (!rpcError && rpcData) {
+        memoryCache.invalidate(`products:catalog:${tenant?.slug || tenantId}`);
+        memoryCache.invalidate('products:*');
+        return NextResponse.json({ data: rpcData }, { status: 201 });
+      }
+
+      if (rpcError && rpcError.message && rpcError.message.includes('Stock insuficiente')) {
+        return NextResponse.json({ error: rpcError.message }, { status: 409 });
+      }
+    } catch (rpcEx) {
+      console.warn('RPC process_order_sale no disponible, usando fallback secuencial:', rpcEx);
+    }
+
+    // 2. FALLBACK SECUENCIAL (En caso de que la migración RPC aún no esté aplicada en la BD)
     let insertRes = await supabase
       .from('waiter_orders')
       .insert(insertPayload)

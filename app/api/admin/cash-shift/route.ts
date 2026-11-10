@@ -50,10 +50,35 @@ export async function GET(req: Request) {
 
     const supabase = createAdminClient();
 
-    // 1. Obtener historial de turnos cerrados (con cache de 30s)
+    // 1. Obtener historial de turnos cerrados (de tabla normalizada con fallback a site_settings)
     const closedShifts = await memoryCache.getOrSet(
       `cash_shift:closed:${closedShiftsKey}`,
       async () => {
+        try {
+          const { data: shiftsData, error: shiftsErr } = await supabase
+            .from('cash_shifts')
+            .select('*')
+            .eq('restaurant_id', tenantId)
+            .eq('status', 'closed')
+            .order('closed_at', { ascending: false })
+            .limit(50);
+          if (!shiftsErr && shiftsData && shiftsData.length > 0) {
+            return shiftsData.map((s: any) => ({
+              ...(s.metadata || {}),
+              id: s.id,
+              status: s.status,
+              opened_at: s.opened_at,
+              closed_at: s.closed_at,
+              initial_amount: Number(s.initial_amount) || 0,
+              initial_yape_amount: Number(s.initial_yape_amount) || 0,
+              expected_cash: Number(s.final_cash_expected) || 0,
+              counted_cash: Number(s.final_cash_real) || 0,
+              difference: Number(s.cash_difference) || 0,
+              cashier_name: s.cashier_name || 'Cajero',
+            }));
+          }
+        } catch {}
+
         const { data } = await supabase
           .from('site_settings')
           .select('value')
@@ -65,10 +90,33 @@ export async function GET(req: Request) {
     );
     const lastClosedShift = closedShifts[0];
 
-    // 2. Obtener turno activo (con cache de 20s)
+    // 2. Obtener turno activo (de tabla normalizada con fallback a site_settings)
     const shiftSetting = await memoryCache.getOrSet(
       `cash_shift:active:${activeShiftKey}`,
       async () => {
+        try {
+          const { data: activeData, error: activeErr } = await supabase
+            .from('cash_shifts')
+            .select('*')
+            .eq('restaurant_id', tenantId)
+            .eq('status', 'open')
+            .order('opened_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (!activeErr && activeData) {
+            return {
+              id: activeData.id,
+              status: 'open',
+              opened_at: activeData.opened_at,
+              initial_amount: Number(activeData.initial_amount) || 0,
+              initial_yape_amount: Number(activeData.initial_yape_amount) || 0,
+              cashier_name: activeData.cashier_name,
+              cashier_id: activeData.cashier_id,
+              notes: activeData.notes,
+            };
+          }
+        } catch {}
+
         const { data } = await supabase
           .from('site_settings')
           .select('value')
@@ -84,10 +132,33 @@ export async function GET(req: Request) {
       activeShift = null;
     }
 
-    // 3. Obtener movimientos manuales (egresos, ingresos, adelantos) (con cache de 20s)
+    // 3. Obtener movimientos manuales (de tabla normalizada con fallback a site_settings)
     const allMovements: CashMovement[] = await memoryCache.getOrSet(
       `cash_shift:movements:${movementsKey}`,
       async () => {
+        try {
+          const { data: movData, error: movErr } = await supabase
+            .from('cash_movements')
+            .select('*')
+            .eq('restaurant_id', tenantId)
+            .order('created_at', { ascending: false })
+            .limit(200);
+          if (!movErr && movData && movData.length > 0) {
+            return movData.map((m: any) => ({
+              id: m.id,
+              shift_id: m.shift_id,
+              type: m.type as any,
+              amount: Number(m.amount) || 0,
+              reason: m.description,
+              category: m.category,
+              receipt_type: m.receipt_type,
+              receipt_number: m.receipt_number,
+              responsible: m.responsible,
+              created_at: m.created_at,
+            }));
+          }
+        } catch {}
+
         const { data } = await supabase
           .from('site_settings')
           .select('value')
@@ -427,9 +498,10 @@ export async function POST(req: Request) {
 
     if (action === 'open_shift') {
       const { initial_amount = 0, initial_yape_amount = 0, cashier_name = 'Cajero', cashier_id = '', notes = '' } = body;
+      const shiftUuid = crypto.randomUUID();
 
       const newShift: CashShift = {
-        id: `shift_${Date.now()}`,
+        id: shiftUuid,
         status: 'open',
         opened_at: new Date().toISOString(),
         initial_amount: Number(initial_amount) || 0,
@@ -439,6 +511,24 @@ export async function POST(req: Request) {
         notes,
       };
 
+      // 1. Guardar en tabla normalizada cash_shifts
+      try {
+        await supabase.from('cash_shifts').insert({
+          id: shiftUuid,
+          restaurant_id: tenantId,
+          cashier_id: cashier_id && /^[0-9a-f-]{36}$/i.test(cashier_id) ? cashier_id : null,
+          cashier_name: cashier_name || 'Cajero',
+          status: 'open',
+          opened_at: newShift.opened_at,
+          initial_amount: newShift.initial_amount,
+          initial_yape_amount: newShift.initial_yape_amount,
+          notes: notes || '',
+        });
+      } catch (errDb) {
+        console.warn('Fallback: no se pudo guardar en tabla cash_shifts:', errDb);
+      }
+
+      // 2. Sincronizar en site_settings para retrocompatibilidad total
       await supabase
         .from('site_settings')
         .upsert({ key: activeShiftKey, value: newShift }, { onConflict: 'key' });
@@ -481,8 +571,9 @@ export async function POST(req: Request) {
 
       const allMovements: CashMovement[] = Array.isArray(movementsSetting?.value) ? movementsSetting.value : [];
 
+      const movementUuid = crypto.randomUUID();
       const newMovement: CashMovement = {
-        id: `mov_${Date.now()}`,
+        id: movementUuid,
         shift_id: activeShiftId,
         type,
         amount: Number(amount),
@@ -494,6 +585,26 @@ export async function POST(req: Request) {
         created_at: new Date().toISOString(),
       };
 
+      // 1. Guardar en tabla normalizada cash_movements
+      try {
+        await supabase.from('cash_movements').insert({
+          id: movementUuid,
+          shift_id: activeShiftId && /^[0-9a-f-]{36}$/i.test(activeShiftId) ? activeShiftId : null,
+          restaurant_id: tenantId,
+          type: type.toLowerCase(),
+          amount: Number(amount),
+          description: newMovement.reason,
+          category,
+          receipt_type,
+          receipt_number,
+          responsible: newMovement.responsible,
+          created_at: newMovement.created_at,
+        });
+      } catch (errDb) {
+        console.warn('Fallback: no se pudo guardar en tabla cash_movements:', errDb);
+      }
+
+      // 2. Sincronizar en site_settings para retrocompatibilidad
       const updatedMovements = [newMovement, ...allMovements];
 
       await supabase
@@ -651,7 +762,33 @@ export async function POST(req: Request) {
         closing_notes: notes,
       };
 
-      // Guardar en histórico de turnos cerrados (evitando duplicados por id)
+      // 1. Actualizar en tabla normalizada cash_shifts
+      try {
+        if (activeShift.id && /^[0-9a-f-]{36}$/i.test(activeShift.id)) {
+          await supabase.from('cash_shifts').update({
+            status: 'closed',
+            closed_at: closedRecord.closed_at,
+            final_cash_expected: expectedCash,
+            final_cash_real: counted,
+            final_yape_expected: expectedYape,
+            final_yape_real: countedYapeVal,
+            cash_difference: difference,
+            yape_difference: yapeDifference,
+            total_sales: totalSales,
+            total_cash_sales: cashSales,
+            total_yape_sales: yapeSales,
+            total_egresos: totalEgresos,
+            total_ingresos: totalIngresos,
+            closing_notes: notes || '',
+            metadata: closedRecord,
+            updated_at: new Date().toISOString(),
+          }).eq('id', activeShift.id);
+        }
+      } catch (errDb) {
+        console.warn('Fallback: no se pudo actualizar en tabla cash_shifts:', errDb);
+      }
+
+      // 2. Guardar en histórico de turnos cerrados de site_settings (evitando duplicados por id)
       const { data: closedShiftsSetting } = await supabase
         .from('site_settings')
         .select('value')
@@ -666,7 +803,7 @@ export async function POST(req: Request) {
         .from('site_settings')
         .upsert({ key: closedShiftsKey, value: updatedClosedShifts }, { onConflict: 'key' });
 
-      // Eliminar el turno activo de la base de datos
+      // Eliminar el turno activo de site_settings
       await supabase
         .from('site_settings')
         .delete()

@@ -100,6 +100,9 @@ public class KomiNotificationService extends Service {
         String phone = "";
     }
 
+    private int consecutiveNoChanges = 0;
+    private long currentPollIntervalMs = 4000L;
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -130,6 +133,8 @@ public class KomiNotificationService extends Service {
                 showOrderNotification(notifId, title != null ? title : "Aviso de Cocina", message != null ? message : "");
             } else if (ACTION_SYNC_SESSION.equals(action)) {
                 Log.i(TAG, "Sesión de staff actualizada en segundo plano.");
+                consecutiveNoChanges = 0;
+                currentPollIntervalMs = 3500L;
                 startForegroundWithStatusNotification();
             }
         }
@@ -144,11 +149,16 @@ public class KomiNotificationService extends Service {
         }
 
         executorService = Executors.newSingleThreadScheduledExecutor();
-        // Consultar cada 3 segundos a Supabase para respuesta instantánea (< 3s)
-        executorService.scheduleWithFixedDelay(this::pollOrdersSafely, 1, 3, TimeUnit.SECONDS);
+        scheduleNextPoll(1000L);
+    }
+
+    private void scheduleNextPoll(long delayMs) {
+        if (executorService == null || executorService.isShutdown()) return;
+        executorService.schedule(this::pollOrdersSafely, delayMs, TimeUnit.MILLISECONDS);
     }
 
     private void pollOrdersSafely() {
+        boolean hadChanges = false;
         try {
             SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
             boolean isLoggedIn = prefs.getBoolean("is_logged_in", false);
@@ -156,15 +166,21 @@ public class KomiNotificationService extends Service {
 
             // Si el usuario no ha iniciado sesión, no consumir batería ni red
             if (!isLoggedIn || role.isEmpty()) {
+                scheduleNextPoll(20000L);
                 return;
             }
 
-            if (wakeLock != null) {
+            // OPTIMIZACIÓN DE BATERÍA:
+            // Solo adquirir WakeLock brevemente si la pantalla está apagada
+            PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+            boolean isScreenOn = (pm != null && pm.isInteractive());
+            if (!isScreenOn && wakeLock != null) {
                 try {
-                    wakeLock.acquire(3000);
+                    wakeLock.acquire(2000L);
                 } catch (Exception ignored) {}
             }
-            pollSupabaseOrders();
+
+            hadChanges = pollSupabaseOrders();
         } catch (Throwable t) {
             Log.d(TAG, "Error en bucle de polling: " + t.getMessage());
         } finally {
@@ -173,6 +189,23 @@ public class KomiNotificationService extends Service {
                     wakeLock.release();
                 } catch (Exception ignored) {}
             }
+
+            // AJUSTE ADAPTATIVO:
+            // Alta frecuencia (3.5s) si hay cambios recientes; baja frecuencia (12s–25s) en inactividad
+            if (hadChanges) {
+                consecutiveNoChanges = 0;
+                currentPollIntervalMs = 3500L;
+            } else {
+                consecutiveNoChanges++;
+                if (consecutiveNoChanges > 25) {
+                    currentPollIntervalMs = 25000L; // 25s en reposo prolongado
+                } else if (consecutiveNoChanges > 8) {
+                    currentPollIntervalMs = 12000L; // 12s sin actividad reciente
+                } else {
+                    currentPollIntervalMs = 4500L;
+                }
+            }
+            scheduleNextPoll(currentPollIntervalMs);
         }
     }
 
@@ -214,7 +247,7 @@ public class KomiNotificationService extends Service {
         return null;
     }
 
-    private void pollSupabaseOrders() {
+    private boolean pollSupabaseOrders() {
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         boolean isLoggedIn = prefs.getBoolean("is_logged_in", false);
         String role = prefs.getString("role", "").toLowerCase().trim();
@@ -224,7 +257,7 @@ public class KomiNotificationService extends Service {
         // AISLAMIENTO MULTI-TENANT OBLIGATORIO:
         // Si no está logueado o no hay rol, NO consultar ninguna orden.
         if (!isLoggedIn || role.isEmpty()) {
-            return;
+            return false;
         }
 
         // El Super Admin monitorea TODA la plataforma, sin filtrar por restaurante.
@@ -234,21 +267,21 @@ public class KomiNotificationService extends Service {
                 startForegroundWithStatusNotification();
             }
             pollSuperAdminActivity();
-            return;
+            return false;
         }
 
         // Registra/renueva el token del dispositivo contra la API de Komi.
         // Sin token no se consulta nada (el APK no guarda claves de Supabase).
         if (!ensureDeviceToken(prefs)) {
             Log.d(TAG, "Sin token de dispositivo; se reintentará en el próximo ciclo.");
-            return;
+            return false;
         }
 
         String restaurantUuid = getOrResolveRestaurantUuid(rawRestId, rawSlug);
         // Si no se puede validar el UUID del restaurante, NO consultar para jamás mezclar órdenes de otros locales
         if (restaurantUuid == null || restaurantUuid.isEmpty()) {
             Log.d(TAG, "No se pudo identificar el UUID del restaurante (" + rawRestId + " / " + rawSlug + "). Omitiendo consulta.");
-            return;
+            return false;
         }
 
         // Si cambió el restaurante logueado, resetear mapa para no heredar órdenes del local anterior
@@ -270,9 +303,10 @@ public class KomiNotificationService extends Service {
         JSONArray orders = fetchJsonArray(
                 API_ORDERS_URL + "?restaurantId=" + restaurantUuid + "&limit=25"
         );
-        if (orders != null) {
-            evaluateOrders(orders, role);
+        if (orders != null && orders.length() > 0) {
+            return evaluateOrders(orders, role);
         }
+        return false;
     }
 
     // =========================================================================
@@ -925,7 +959,7 @@ public class KomiNotificationService extends Service {
         }
     }
 
-    private void evaluateOrders(JSONArray orders, String currentRole) {
+    private boolean evaluateOrders(JSONArray orders, String currentRole) {
         // Clasificación estricta de roles:
         boolean isChef = currentRole.equals("chef") || currentRole.contains("cocin");
         boolean isCashier = currentRole.equals("cashier") || currentRole.contains("caj");
@@ -934,9 +968,10 @@ public class KomiNotificationService extends Service {
 
         // Si el rol no coincide con personal del restaurante, no emitir alertas
         if (!isChef && !isCashier && !isOwnerOrAdmin && !isWaiter) {
-            return;
+            return false;
         }
 
+        boolean hasChanges = false;
         long now = System.currentTimeMillis();
 
         for (int i = 0; i < orders.length(); i++) {
@@ -954,6 +989,10 @@ public class KomiNotificationService extends Service {
             // Actualizar registros conocidos
             knownOrderStatuses.put(orderId, status);
             knownPaymentStatuses.put(orderId, paymentStatus);
+
+            if (!isInitialPoll && (prevStatus == null || !status.equals(prevStatus) || (prevPaymentStatus != null && !paymentStatus.equals(prevPaymentStatus)))) {
+                hasChanges = true;
+            }
 
             // Durante la primera consulta tras iniciar o cambiar de restaurante, solo guardamos estados actuales
             if (isInitialPoll) {
@@ -1145,6 +1184,7 @@ public class KomiNotificationService extends Service {
         if (isInitialPoll) {
             isInitialPoll = false;
         }
+        return hasChanges;
     }
 
     public void showOrderNotification(int notificationId, String title, String body) {

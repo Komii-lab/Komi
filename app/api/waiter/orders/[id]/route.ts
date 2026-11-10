@@ -139,6 +139,34 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
     updates.updated_at = new Date().toISOString();
 
+    // Si se está cobrando o actualizando productos, intentar ejecutar vía RPC atómica
+    const tenant = await resolveTenantFromRequest(req);
+    const tenantId: string = (tenant as any)?.id || found.order.restaurant_id;
+    if (tenantId && (updates.payment_status === 'paid' || Array.isArray(updates.items))) {
+      try {
+        const rpcPayload = {
+          ...updates,
+          order_id: id,
+          restaurant_id: found.order.restaurant_id || tenantId,
+          deduct_stock: Boolean(updates.payment_status === 'paid' && updates.items),
+        };
+        const { data: rpcData, error: rpcError } = await supabase.rpc('process_order_sale', {
+          p_order: rpcPayload,
+        });
+
+        if (!rpcError && rpcData) {
+          memoryCache.invalidate(`products:catalog:*`);
+          return NextResponse.json({ data: rpcData });
+        }
+
+        if (rpcError && rpcError.message && rpcError.message.includes('Stock insuficiente')) {
+          return NextResponse.json({ error: rpcError.message }, { status: 409 });
+        }
+      } catch (e) {
+        console.warn('RPC process_order_sale en PUT fallo o no disponible, usando update directo:', e);
+      }
+    }
+
     let updateRes = await supabase
       .from('waiter_orders')
       .update(updates)

@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+  <title>Sin Conexión — Komi</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    }
+    body {
+      background: #0c0a09;
+      color: #fafaf9;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 24px;
+      text-align: center;
+    }
+    .card {
+      background: #1c1917;
+      border: 1px solid #292524;
+      border-radius: 24px;
+      padding: 32px 24px;
+      max-width: 400px;
+      width: 100%;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.6);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .icon-container {
+      width: 80px;
+      height: 80px;
+      background: rgba(234, 88, 12, 0.12);
+      border: 1px solid rgba(234, 88, 12, 0.3);
+      border-radius: 20px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+      animation: pulse 2s infinite ease-in-out;
+    }
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); opacity: 1; }
+      50% { transform: scale(1.05); opacity: 0.85; }
+    }
+    .icon-container svg {
+      width: 40px;
+      height: 40px;
+      color: #ea580c;
+    }
+    h1 {
+      font-size: 20px;
+      font-weight: 700;
+      color: #fafaf9;
+      margin-bottom: 8px;
+    }
+    p {
+      font-size: 14px;
+      color: #a8a29e;
+      line-height: 1.5;
+      margin-bottom: 24px;
+    }
+    .countdown-box {
+      background: #292524;
+      border-radius: 12px;
+      padding: 10px 16px;
+      font-size: 13px;
+      color: #d6d3d1;
+      margin-bottom: 20px;
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid #78716c;
+      border-top-color: #ea580c;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .btn-retry {
+      background: linear-gradient(135deg, #ea580c, #c2410c);
+      color: #ffffff;
+      border: none;
+      border-radius: 14px;
+      padding: 14px 24px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+      width: 100%;
+      box-shadow: 0 4px 14px rgba(234, 88, 12, 0.4);
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn-retry:active {
+      transform: scale(0.98);
+      opacity: 0.9;
+    }
+    .footer-note {
+      margin-top: 24px;
+      font-size: 11px;
+      color: #78716c;
+      letter-spacing: 0.5px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="icon-container">
+      <svg fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="1" y1="1" x2="23" y2="23"></line>
+        <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55"></path>
+        <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39"></path>
+        <path d="M10.71 5.05A16 16 0 0 1 22.56 9"></path>
+        <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88"></path>
+        <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+        <line x1="12" y1="20" x2="12.01" y2="20"></line>
+      </svg>
+    </div>
+    <h1>Sin conexión con el servidor</h1>
+    <p>El dispositivo no pudo conectar con el servidor de Komi. Verifica si el Wi-Fi del restaurante está activo.</p>
+    
+    <div class="countdown-box">
+      <div class="spinner"></div>
+      <span>Reintentando en <strong id="timer">5</strong>s...</span>
+    </div>
+
+    <button class="btn-retry" id="retryBtn" onclick="retryConnection()">
+      Reintentar ahora
+    </button>
+  </div>
+
+  <div class="footer-note">
+    KOMI STAFF POS • MODO RESILIENTE
+  </div>
+
+  <script>
+    var TARGET_URL = "https://komi-com.vercel.app";
+    var secondsLeft = 5;
+    var timerEl = document.getElementById("timer");
+    var retryBtn = document.getElementById("retryBtn");
+
+    function retryConnection() {
+      if (retryBtn) {
+        retryBtn.disabled = true;
+        retryBtn.innerText = "Conectando...";
+      }
+      // Probar si el endpoint responde antes de redirigir
+      fetch(TARGET_URL + "/api/health/db", { mode: 'no-cors', cache: 'no-store' })
+        .then(function() {
+          window.location.replace(TARGET_URL);
+        })
+        .catch(function() {
+          window.location.replace(TARGET_URL);
+        });
+    }
+
+    var countdownInterval = setInterval(function() {
+      secondsLeft--;
+      if (timerEl) timerEl.innerText = secondsLeft;
+      if (secondsLeft <= 0) {
+        clearInterval(countdownInterval);
+        retryConnection();
+      }
+    }, 1000);
+
+    // Escuchar si el dispositivo recupera señal de red
+    window.addEventListener("online", function() {
+      retryConnection();
+    });
+  </script>
+</body>
+</html>

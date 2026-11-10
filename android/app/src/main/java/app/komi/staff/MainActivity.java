@@ -83,6 +83,22 @@ public class MainActivity extends BridgeActivity {
 
             if (!isSyncLoopStarted) {
                 isSyncLoopStarted = true;
+
+                // Resiliencia móvil: Manejo amigable de pantalla offline cuando se pierde conexión
+                getBridge().addWebViewListener(new com.getcapacitor.WebViewListener() {
+                    @Override
+                    public void onReceivedError(WebView view) {
+                        try {
+                            String currentUrl = view != null ? view.getUrl() : null;
+                            if (currentUrl == null || !currentUrl.contains("offline.html")) {
+                                if (view != null) {
+                                    view.loadUrl("file:///android_asset/public/offline.html");
+                                }
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                });
+
                 // Sincronizar automáticamente cada 2 segundos para detectar cambios de usuario o logout
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
                     @Override
