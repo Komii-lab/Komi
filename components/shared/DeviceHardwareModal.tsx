@@ -731,7 +731,7 @@ export function DeviceHardwareSettingsCard({ className = "" }: { className?: str
         <div className="flex items-center justify-between">
           <span className="text-stone-500">Plataforma detectada:</span>
           <span className="font-semibold text-white">
-            {isNative ? "📱 App Nativa Android (Capacitor)" : "🌐 Navegador Web / PWA"}
+            {isNative ? "App Nativa Android (Capacitor)" : "Navegador Web / PWA"}
           </span>
         </div>
         <div className="flex items-center justify-between">

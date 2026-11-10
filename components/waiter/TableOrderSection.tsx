@@ -803,7 +803,7 @@ export default function TableOrderSection() {
       if (!isFirstWaiterLoadRef.current) {
         current.forEach((o) => {
           const prevStatus = prevOrdersStatusMapRef.current.get(o.id);
-          
+
           // Nuevo pedido entrante
           if (prevStatus === undefined) {
             const isDelivery = o.order_type === "delivery";
@@ -827,8 +827,8 @@ export default function TableOrderSection() {
             const custName = o.customer_name?.trim() || "";
             const tableStr = `Mesa ${o.table_number || "1"}`;
             const title = isTakeaway
-              ? `🥡 ¡Pedido Listo! Para Llevar`
-              : `🍽️ ¡Plato Listo! ${tableStr}`;
+              ? `¡Pedido Listo! Para Llevar`
+              : `¡Plato Listo! ${tableStr}`;
             const subtitle = isTakeaway
               ? `Pedido para: ${custName || "Cliente"} • ¡Listo para empaquetar y entregar!`
               : `${tableStr}${custName ? ` (Cliente: ${custName})` : ""} • ¡Listo para recoger y servir!`;
@@ -1816,7 +1816,7 @@ export default function TableOrderSection() {
                   className="w-full sm:w-auto py-3.5 sm:py-2.5 px-6 sm:px-4 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-black font-black text-base sm:text-xs rounded-2xl sm:rounded-xl flex items-center justify-center gap-2.5 shadow-xl shadow-amber-500/25 active:scale-[0.98] transition-all cursor-pointer"
                 >
                   <ShoppingBag size={20} className="stroke-[2.5] sm:w-4 sm:h-4" />
-                  <span className="tracking-wide"> Para Llevar</span>
+                  <span className="tracking-wide">Para Llevar</span>
                 </button>
               </div>
             </div>
@@ -1825,7 +1825,7 @@ export default function TableOrderSection() {
             {activeTakeaways.length > 0 && (
               <div className="space-y-3">
                 <h2 className="text-xs font-bold text-stone-400 uppercase tracking-wider flex items-center gap-2">
-                  <span> Pedidos Para Llevar Activos ({activeTakeaways.length})</span>
+                  <span>Pedidos Para Llevar Activos ({activeTakeaways.length})</span>
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {activeTakeaways.map((ord) => {
@@ -2280,7 +2280,7 @@ export default function TableOrderSection() {
                   className="w-full py-4 px-4 bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black font-black text-sm rounded-2xl flex items-center justify-center gap-2.5 shadow-xl shadow-amber-500/20 transition-all active:scale-[0.98] cursor-pointer"
                 >
                   <ShoppingBag size={18} className="stroke-[2.5]" />
-                  <span> Para Llevar</span>
+                  <span>Para Llevar</span>
                 </button>
               </div>
 
@@ -3691,7 +3691,7 @@ export default function TableOrderSection() {
                     </div>
 
                     <p className="text-[10.5px] text-stone-400 leading-snug">
-                      💡 Al presionar el botón verde <strong>WhatsApp</strong>, se abrirá el chat directamente con este destinatario con el comprobante detallado listo para enviar.
+                      Al presionar el botón verde <strong>WhatsApp</strong>, se abrirá el chat directamente con este destinatario con el comprobante detallado listo para enviar.
                     </p>
                   </div>
 

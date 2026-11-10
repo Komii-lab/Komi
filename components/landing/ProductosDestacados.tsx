@@ -35,7 +35,7 @@ export default function ProductosDestacados({ products }: ProductosDestacadosPro
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
             <span className="inline-block bg-amber-100/80 text-amber-800 px-4 py-2 rounded-full text-sm font-semibold mb-4 border border-amber-200/50">
-              ⭐ LO MÁS VENDIDO
+             LO MÁS VENDIDO
             </span>
             <h2 className="text-3xl md:text-4xl font-bold text-stone-800 mb-4">
               Nuestros Platos <span className="gradient-text">Estrella</span>
@@ -60,13 +60,13 @@ export default function ProductosDestacados({ products }: ProductosDestacadosPro
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-8">
           <span className="inline-block bg-amber-100/80 text-amber-800 px-4 py-2 rounded-full text-sm font-semibold mb-4 border border-amber-200/50">
-            ⭐ LO MÁS VENDIDO
+            LO MÁS VENDIDO
           </span>
           <h2 className="text-3xl md:text-4xl font-bold text-stone-800 mb-4">
             Nuestros Platos <span className="gradient-text">Estrella</span>
           </h2>
           <p className="text-stone-600 max-w-2xl mx-auto">
-            Los favoritos de nuestros clientes. Preparados al momento con ingredientes frescos. 🔥
+           Los favoritos de nuestros clientes. Preparados al momento con ingredientes frescos.
           </p>
         </div>
 

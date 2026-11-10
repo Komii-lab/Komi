@@ -59,13 +59,13 @@ export default function GaleriaSection() {
         {/* Header */}
         <div className="text-center mb-12">
           <span className="inline-block bg-sky-100/80 text-sky-700 px-4 py-2 rounded-full text-sm font-semibold mb-4 border border-sky-200/50">
-            📸 GALERÍA
+           GALERÍA
           </span>
           <h2 className="text-3xl md:text-4xl font-bold text-stone-800 mb-4">
             Conoce <span className="gradient-text">¡Qué Bravazo!</span>
           </h2>
           <p className="text-stone-600 max-w-2xl mx-auto">
-            Echa un vistazo a nuestro restobar, el ambiente y los platillos que nos hacen únicos 🔥
+           Echa un vistazo a nuestro restobar, el ambiente y los platillos que nos hacen únicos
           </p>
         </div>
 
@@ -88,7 +88,7 @@ export default function GaleriaSection() {
                   className="object-cover group-hover:scale-110 transition-transform duration-500"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-stone-900/60 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300" />
-                
+
                 {/* Overlay con texto */}
                 <div className="absolute inset-0 flex items-end p-4 opacity-0 group-hover:opacity-100 transition-opacity duration-300">
                   <div className="glass-effect px-4 py-2 rounded-xl border border-white/30">

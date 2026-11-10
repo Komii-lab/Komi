@@ -500,7 +500,7 @@ export default function POSSection() {
       );
 
       if (res.mode === "copied") {
-        showToast("success", "📸 ¡Imagen copiada al portapapeles! Pega con Ctrl+V en WhatsApp");
+        showToast("success", "¡Imagen copiada al portapapeles! Pega con Ctrl+V en WhatsApp");
       } else if (res.mode === "shared") {
         showToast("success", "¡Comprobante compartido correctamente!");
       } else {
@@ -3133,7 +3133,7 @@ export default function POSSection() {
 
                 {isStaffConsumption && (
                   <div className="p-2 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[10.5px] font-bold flex items-center justify-between animate-in fade-in">
-                    <span>⚠️ Cuenta fijada en S/0.00</span>
+                    <span>Cuenta fijada en S/0.00</span>
                     <button
                       type="button"
                       onClick={() => setIsStaffConsumption(false)}
@@ -3615,9 +3615,9 @@ export default function POSSection() {
                             <div className="flex flex-wrap items-center gap-2">
                               <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/20 text-amber-400 text-xs font-black border border-amber-500/30">
                                 {order.order_type === "llevar"
-                                  ? "🥡 Para Llevar"
+                                  ? "Para Llevar"
                                   : order.order_type === "delivery"
-                                  ? "🛵 Contraentrega"
+                                  ? "Contraentrega"
                                   : `Mesa ${orderMesa}`}
                               </span>
                               <span className="text-xs font-bold text-white truncate max-w-[200px]">
@@ -3928,7 +3928,7 @@ export default function POSSection() {
                     </div>
 
                     <p className="text-[10.5px] text-stone-400 leading-snug">
-                      💡 Al presionar el botón verde <strong>WhatsApp</strong>, se abrirá el chat directamente con este destinatario con el comprobante detallado listo para enviar.
+                      Al presionar el botón verde <strong>WhatsApp</strong>, se abrirá el chat directamente con este destinatario con el comprobante detallado listo para enviar.
                     </p>
                   </div>
 
@@ -3962,7 +3962,7 @@ export default function POSSection() {
                           onClick={handleConnectBluetooth}
                           className="flex-1 py-2 px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-amber-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700/60"
                         >
-                          <span>📶 Vincular Bluetooth</span>
+                          <span>Vincular Bluetooth</span>
                         </button>
                       )}
                       {isUsbSerialSupported() && (
@@ -3971,7 +3971,7 @@ export default function POSSection() {
                           onClick={handleConnectUsb}
                           className="flex-1 py-2 px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-cyan-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700/60"
                         >
-                          <span>🔌 Vincular Cable USB</span>
+                          <span>Vincular Cable USB</span>
                         </button>
                       )}
                     </div>

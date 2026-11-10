@@ -25,7 +25,7 @@ export const WaiterMenu = ({ products }: WaiterMenuProps) => {
       if (menuFilter === 'carta') return product.isMenuDelDia === false;
       return true;
     })
-    .filter(product => 
+    .filter(product =>
       product.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
       product.description?.toLowerCase().includes(searchTerm.toLowerCase())
     );
@@ -83,7 +83,7 @@ export const WaiterMenu = ({ products }: WaiterMenuProps) => {
                   : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
               }`}
             >
-              📋 Carta
+             Carta
             </button>
           </div>
 
@@ -153,7 +153,7 @@ export const WaiterMenu = ({ products }: WaiterMenuProps) => {
           </div>
         ) : (
           <div className={
-            viewMode === 'grid' 
+            viewMode === 'grid'
               ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4'
               : 'flex flex-col gap-3'
           }>

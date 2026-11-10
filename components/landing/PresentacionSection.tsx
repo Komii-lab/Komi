@@ -1,6 +1,6 @@
 "use client";
 import Image from "next/image";
-import { Utensils, Clock, Truck, Star } from "lucide-react";
+import { Utensils, Clock, Truck, Star, Beer } from "lucide-react";
 
 export default function PresentacionSection() {
   return (
@@ -17,7 +17,7 @@ export default function PresentacionSection() {
             <span className="gradient-text">¡Qué Bravazo!</span>
           </h2>
           <p className="text-stone-600 text-lg max-w-2xl mx-auto">
-            El mejor restobar de comida rápida peruana 🇵🇪 — Broaster crujiente, hamburguesas jugosas,
+           El mejor restobar de comida rápida peruana — Broaster crujiente, hamburguesas jugosas,
             alitas BBQ y cervezas bien heladas.
           </p>
         </div>
@@ -43,7 +43,7 @@ export default function PresentacionSection() {
               </p>
             </div>
             <div className="absolute top-6 right-6 bg-gradient-to-r from-amber-600 to-orange-600 text-white px-5 py-3 rounded-full shadow-lg">
-              <p className="font-bold text-lg">🔥 +50 opciones</p>
+              <p className="font-bold text-lg">+50 opciones</p>
             </div>
           </div>
 
@@ -59,7 +59,7 @@ export default function PresentacionSection() {
             />
             <div className="absolute -top-4 -left-4 md:top-4 md:-left-8 glass-effect rounded-2xl p-4 shadow-soft max-w-[200px] transform -rotate-3 animate-bounce-slow border border-white/50">
               <p className="text-stone-700 font-semibold text-sm">
-                ¡Pídete unas alitas con tu Pilsen! 🍺🍗
+               ¡Pídete unas alitas con tu Pilsen!
               </p>
               <div className="absolute -bottom-2 left-8 w-4 h-4 bg-white/90 transform rotate-45" />
             </div>
@@ -72,13 +72,13 @@ export default function PresentacionSection() {
             <div className="bg-gradient-to-br from-amber-500 to-orange-600 w-14 h-14 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform shadow-warm">
               <Utensils className="w-7 h-7 text-white" />
             </div>
-            <h3 className="font-bold text-xl text-stone-800 mb-2">Comida Peruana 🇵🇪</h3>
+            <h3 className="font-bold text-xl text-stone-800 mb-2">Comida Peruana</h3>
             <p className="text-stone-500">Broaster, mostrito, hamburguesas y alitas BBQ con sazón peruana</p>
           </div>
 
           <div className="group card-elegant p-6">
             <div className="bg-gradient-to-br from-amber-600 to-yellow-600 w-14 h-14 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
-              <span className="text-2xl">🍺</span>
+              <Beer className="w-7 h-7 text-white" />
             </div>
             <h3 className="font-bold text-xl text-stone-800 mb-2">Licorería Completa</h3>
             <p className="text-stone-500">Cervezas, Pilsen (lata/botella), Mike's (fresa, maracuyá, frambuesa) y gaseosas</p>
@@ -88,7 +88,7 @@ export default function PresentacionSection() {
             <div className="bg-gradient-to-br from-sky-500 to-blue-600 w-14 h-14 rounded-2xl flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
               <Truck className="w-7 h-7 text-white" />
             </div>
-            <h3 className="font-bold text-xl text-stone-800 mb-2">Delivery Express 🛵</h3>
+            <h3 className="font-bold text-xl text-stone-800 mb-2">Delivery Express</h3>
             <p className="text-stone-500">Llevamos tu pedido hasta la puerta de tu casa bien rápido</p>
           </div>
         </div>

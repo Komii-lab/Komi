@@ -1316,7 +1316,7 @@ export default function BusinessSettingsPage() {
                       Distritos seleccionados ({allowedDistricts.length} de {availableDistricts.length}):
                     </span>
                     {allowedDistricts.length === 0 ? (
-                      <span className="text-amber-400 font-medium">⚠️ No has marcado distritos (debes elegir al menos uno)</span>
+                      <span className="text-amber-400 font-medium">No has marcado distritos (debes elegir al menos uno)</span>
                     ) : (
                       <span className="text-emerald-400 font-medium">{allowedDistricts.length} activos</span>
                     )}
@@ -1334,7 +1334,7 @@ export default function BusinessSettingsPage() {
                       className="w-full px-3.5 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-white text-xs placeholder-stone-600 focus:outline-none focus:border-amber-500"
                     />
                     <p className="text-[10px] text-stone-500 mt-1">
-                      💡 Puedes personalizar este titular o dejarlo automático. Los clientes siempre podrán ver y elegir entre los {allowedDistricts.length} distritos marcados al hacer su pedido.
+                      Puedes personalizar este titular o dejarlo automático. Los clientes siempre podrán ver y elegir entre los {allowedDistricts.length} distritos marcados al hacer su pedido.
                     </p>
                   </div>
 
@@ -1696,7 +1696,6 @@ export default function BusinessSettingsPage() {
                 </div>
 
                 <div className="p-3.5 rounded-2xl bg-stone-950/50 border border-stone-800/80 text-[11px] text-stone-400 flex items-start gap-2">
-                  <span className="text-emerald-400 font-bold">ℹ️</span>
                   <p>
                     <strong className="text-stone-300">Gestión Centralizada:</strong> Las credenciales PSE, certificados digitales y series oficiales son configuradas exclusivamente por el Super Administrador para asegurar la validez legal ante SUNAT.
                   </p>
@@ -1730,7 +1729,7 @@ export default function BusinessSettingsPage() {
                     rel="noreferrer"
                     className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs flex items-center gap-2 transition cursor-pointer shadow-md shadow-emerald-500/10"
                   >
-                    <span>💬 Solicitar Activación SUNAT con Soporte</span>
+                    <span>Solicitar Activación SUNAT con Soporte</span>
                   </a>
                 </div>
               </div>

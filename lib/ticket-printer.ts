@@ -1121,22 +1121,22 @@ export function generateWhatsAppReceiptMessage(
     })
     .join("\n");
 
-  return `🧾 *COMPROBANTE DE PAGO*
-🏛️ *${restaurantName.toUpperCase()}*
+  return `*COMPROBANTE DE PAGO*
+*${restaurantName.toUpperCase()}*
 ━━━━━━━━━━━━━━━━━━━━━━
-📄 *Documento:* ${docTitle}
-🆔 *N° Pedido:* #${orderIdShort}
-📅 *Fecha:* ${dateStr} - ${timeStr}
-👤 *Cliente:* ${clientName}
-📍 *Ubicación:* ${location}
+*Documento:* ${docTitle}
+*N° Pedido:* #${orderIdShort}
+*Fecha:* ${dateStr} - ${timeStr}
+*Cliente:* ${clientName}
+*Ubicación:* ${location}
 ━━━━━━━━━━━━━━━━━━━━━━
-🛒 *DETALLE DEL CONSUMO:*
+*DETALLE DEL CONSUMO:*
 ${itemsList}
 ━━━━━━━━━━━━━━━━━━━━━━
-💰 *TOTAL PAGADO: S/ ${Number(data.total).toFixed(2)}*
-💳 *Método de Pago:* ${data.paymentMethod || "Efectivo"}
+*TOTAL PAGADO: S/ ${Number(data.total).toFixed(2)}*
+*Método de Pago:* ${data.paymentMethod || "Efectivo"}
 ━━━━━━━━━━━━━━━━━━━━━━
-¡Muchas gracias por su preferencia! 🙏`;
+¡Muchas gracias por su preferencia! `;
 }
 
 /**

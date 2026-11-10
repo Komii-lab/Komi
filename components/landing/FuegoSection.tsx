@@ -1,14 +1,15 @@
 "use client";
 import Image from 'next/image';
+import { Flame } from 'lucide-react';
 import { Product } from '@/types';
 import { useHomepageContent } from '@/lib/hooks/useHomepageContent';
 
 const CARD_IMAGE_KEYS = ['fuego_card_1_image', 'fuego_card_2_image', 'fuego_card_3_image'] as const;
 
 const TOP_PRODUCTS = [
-  { rankName: '#2 Vendido', category: 'HAMBURGUESAS', search: ['que bravazo', 'bravazo'], name: 'QUE BRAVAZO!', price: 18.00, emoji: '🍔' },
-  { rankName: '#3 Vendido', category: 'FRITURAS', search: ['alitas bbq', 'alitas'], name: 'Alitas BBQ con papas fritas', price: 15.00, emoji: '🍗' },
-  { rankName: '#4 Vendido', category: 'FRITURAS', search: ['broaster'], name: 'Broaster Bravazo', price: 15.00, emoji: '🍗' },
+  { rankName: '#2 Vendido', category: 'HAMBURGUESAS', search: ['que bravazo', 'bravazo'], name: 'QUE BRAVAZO!', price: 18.00 },
+  { rankName: '#3 Vendido', category: 'FRITURAS', search: ['alitas bbq', 'alitas'], name: 'Alitas BBQ con papas fritas', price: 15.00 },
+  { rankName: '#4 Vendido', category: 'FRITURAS', search: ['broaster'], name: 'Broaster Bravazo', price: 15.00 },
 ];
 
 function findProductImage(products: Product[], search: string[]): string {
@@ -42,7 +43,7 @@ export default function FuegoSection({ products }: FuegoSectionProps) {
               <div className="flex -space-x-2">
                 {[1,2,3].map(i => (
                   <div key={i} className="w-8 h-8 rounded-full border-2 border-[#ff5722] bg-stone-700 flex items-center justify-center text-[10px] text-white font-bold shadow-md">
-                    {['🔥','🍔','🍗'][i-1]}
+                    <Flame className="w-4 h-4 text-white/90" aria-hidden="true" />
                   </div>
                 ))}
               </div>
@@ -66,7 +67,6 @@ export default function FuegoSection({ products }: FuegoSectionProps) {
                     <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-black/90" />
                   </div>
                   <div className="absolute inset-0 flex flex-col items-center justify-center p-3 text-center">
-                    <span className="text-3xl mb-1.5">{item.emoji}</span>
                     <p className="text-white font-bold text-[11px] leading-tight mb-0.5">{item.name}</p>
                     <p className="text-[#ff5722] font-black text-sm">S/ {item.price.toFixed(2)}</p>
                   </div>

@@ -115,7 +115,7 @@ export const CartDrawer = ({ visible, onClose, bebidas }: CartDrawerProps) => {
           {/* Upselling Section */}
           {localBebidas.length > 0 && (
             <div className="mt-6 border-t pt-4">
-              <h3 className="text-sm font-semibold text-gray-800 mb-3">¿Deseas algo de tomar? 🥤</h3>
+              <h3 className="text-sm font-semibold text-gray-800 mb-3">¿Deseas algo de tomar?</h3>
               <div className="flex gap-3 overflow-x-auto pb-2 snap-x">
                 {localBebidas.map((bebida) => (
                   <div key={bebida.id} className="flex-shrink-0 w-24 snap-start flex flex-col items-center">

@@ -22,13 +22,13 @@ export default function TragosSection({ products }: TragosSectionProps) {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="text-center mb-8">
           <span className="inline-block bg-amber-100/80 text-amber-800 px-4 py-2 rounded-full text-sm font-semibold mb-4 border border-amber-200/50">
-            🍹 NUEVA CATEGORÍA
+           NUEVA CATEGORÍA
           </span>
           <h2 className="text-3xl md:text-4xl font-bold text-stone-800 mb-4">
             Nuestros <span className="gradient-text">Tragos</span>
           </h2>
           <p className="text-stone-600 max-w-2xl mx-auto">
-            Disfruta de nuestros cocteles y bebidas premium. ¡Para celebrar con estilo! 🥂
+           Disfruta de nuestros cocteles y bebidas premium. ¡Para celebrar con estilo!
           </p>
         </div>
 

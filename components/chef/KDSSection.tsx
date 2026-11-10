@@ -257,8 +257,8 @@ export default function KDSSection() {
         const custName = targetOrder.customer_name?.trim() || "";
         const tableStr = `Mesa ${targetOrder.table_number || "1"}`;
         const title = isTakeaway
-          ? `🥡 ¡Pedido Listo! Para Llevar`
-          : `🍽️ ¡Plato Listo! ${tableStr}`;
+          ? `¡Pedido Listo! Para Llevar`
+          : `¡Plato Listo! ${tableStr}`;
         const subtitle = isTakeaway
           ? `Pedido para: ${custName || "Cliente"} • Mozo: ${targetOrder.waiter_name || "Mesero"}`
           : `${tableStr}${custName ? ` (Cliente: ${custName})` : ""} • Mozo: ${targetOrder.waiter_name || "Mesero"}`;

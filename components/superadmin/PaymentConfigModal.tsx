@@ -135,7 +135,7 @@ export default function PaymentConfigModal({
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-2 sm:p-4 overflow-y-auto">
       <div className="max-w-2xl w-full bg-stone-900 border border-stone-800 rounded-3xl p-4 sm:p-6 sm:p-7 shadow-2xl space-y-6 my-auto max-h-[92dvh] overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
-        
+
         {/* Cabecera del Modal */}
         <div className="flex items-start justify-between border-b border-stone-800 pb-4">
           <div className="flex items-center gap-3">
@@ -187,17 +187,17 @@ export default function PaymentConfigModal({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
-            
+
             {/* SECCIÓN 1: YAPE & PLIN */}
             <div className={`p-4 sm:p-5 rounded-2xl border transition-all ${
-              yapeActive 
-                ? "bg-purple-950/20 border-purple-500/40" 
+              yapeActive
+                ? "bg-purple-950/20 border-purple-500/40"
                 : "bg-stone-950/40 border-stone-800 opacity-75"
             }`}>
               <div className="flex items-center justify-between pb-3 border-b border-stone-800/80 mb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-xl bg-purple-500/20 text-purple-300 flex items-center justify-center font-bold text-xs">
-                    📱
+
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-white">Yape & Plin</h3>
@@ -264,14 +264,14 @@ export default function PaymentConfigModal({
 
             {/* SECCIÓN 2: CUENTA BANCARIA / TRANSFERENCIA */}
             <div className={`p-4 sm:p-5 rounded-2xl border transition-all ${
-              bankActive 
-                ? "bg-orange-950/20 border-orange-500/40" 
+              bankActive
+                ? "bg-orange-950/20 border-orange-500/40"
                 : "bg-stone-950/40 border-stone-800"
             }`}>
               <div className="flex items-center justify-between pb-3 border-b border-stone-800/80 mb-4">
                 <div className="flex items-center gap-2.5">
                   <div className="w-8 h-8 rounded-xl bg-orange-500/20 text-orange-300 flex items-center justify-center font-bold text-xs">
-                    🏦
+
                   </div>
                   <div>
                     <h3 className="text-sm font-bold text-white">Cuenta Bancaria (Transferencias / CCI)</h3>

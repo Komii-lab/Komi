@@ -140,7 +140,7 @@ export default function Navbar() {
               <div className="flex flex-col">
                 <span className="text-lg font-extrabold leading-tight">
                   <span className="text-amber-400">¡Qué</span>
-                  <span className="text-white"> Bravazo!</span>
+                  <span className="text-white">Bravazo!</span>
                 </span>
               </div>
             </Link>
@@ -148,7 +148,7 @@ export default function Navbar() {
             {/* Desktop nav */}
             <div className="flex items-center space-x-4">
               <Link href="/t/quebravazo" className="text-stone-300 hover:text-amber-400 font-medium transition-colors text-sm">
-                🍽️ Ver Tienda Digital
+               Ver Tienda Digital
               </Link>
 
               {/* Search trigger */}
@@ -335,7 +335,7 @@ export default function Navbar() {
             {/* Empty state — no query yet */}
             {query.trim().length === 0 && (
               <div className="px-5 py-6 text-center text-stone-400 text-sm">
-                Escribe para buscar en el menú 🍗
+               Escribe para buscar en el menú
               </div>
             )}
           </div>

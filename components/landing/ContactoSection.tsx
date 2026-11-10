@@ -17,12 +17,12 @@ export default function ContactoSection() {
 
     setSending(true);
 
-    let msg = `👋 *Nuevo mensaje - ¡Qué Bravazo!*\n\n`;
-    msg += `👤 *Nombre:* ${formData.name}\n`;
+    let msg = `*Nuevo mensaje - ¡Qué Bravazo!*\n\n`;
+    msg += `*Nombre:* ${formData.name}\n`;
     msg += `*Teléfono:* ${formData.phone}\n`;
-    if (formData.subject) msg += `📌 *Asunto:* ${formData.subject}\n`;
-    msg += `\n💬 *Mensaje:*\n${formData.message}\n`;
-    msg += `\n✅ *Enviado desde la web*`;
+    if (formData.subject) msg += `*Asunto:* ${formData.subject}\n`;
+    msg += `\n*Mensaje:*\n${formData.message}\n`;
+    msg += `\n*Enviado desde la web*`;
 
     const url = `https://wa.me/51983495868?text=${encodeURIComponent(msg)}`;
     window.open(url, "_blank");
@@ -124,7 +124,7 @@ export default function ContactoSection() {
 
             {/* Redes sociales */}
             <div>
-              <h4 className="font-semibold mb-4">Síguenos en redes 📲</h4>
+              <h4 className="font-semibold mb-4">Síguenos en redes</h4>
               <div className="flex gap-4">
                 <a href="https://www.instagram.com/quebravazorestobar?igsh=dGF6Znd3anJjNDk0" target="_blank" rel="noopener noreferrer"
                   className="bg-gradient-to-br from-purple-500 to-pink-500 p-3 rounded-full hover:scale-110 transition-transform shadow-lg" aria-label="Instagram">
@@ -162,7 +162,7 @@ export default function ContactoSection() {
 
           {/* Formulario de contacto */}
           <div className="bg-white/5 backdrop-blur-sm p-8 rounded-3xl border border-amber-500/20">
-            <h3 className="text-2xl font-bold mb-2">Envíanos un mensaje 💬</h3>
+            <h3 className="text-2xl font-bold mb-2">Envíanos un mensaje</h3>
             <p className="text-stone-400 text-sm mb-6">Consultas, pedidos especiales o reservas de mesa</p>
             <form onSubmit={handleSubmit} className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -196,7 +196,7 @@ export default function ContactoSection() {
               </div>
               <button type="submit" disabled={sending}
                 className="w-full bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white py-4 rounded-xl font-bold text-lg transition-all duration-300 hover:shadow-lg hover:shadow-amber-500/30 disabled:opacity-60">
-                {sending ? "✉️ Enviando..." : "🔥 Enviar Mensaje"}
+                {sending ? "Enviando..." : "Enviar Mensaje"}
               </button>
             </form>
           </div>

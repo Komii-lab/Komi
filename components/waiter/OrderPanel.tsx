@@ -44,10 +44,10 @@ export const OrderPanel = ({ tableId }: OrderPanelProps) => {
     try {
       await createOrder(payload);
       clearCart();
-      alert('✅ Comanda enviada a cocina exitosamente');
+      alert('Comanda enviada a cocina exitosamente');
     } catch (error) {
       console.error('Error enviando comanda:', error);
-      alert('❌ Error al enviar comanda. Intenta de nuevo.');
+      alert('Error al enviar comanda. Intenta de nuevo.');
     } finally {
       setIsSending(false);
     }
@@ -89,31 +89,31 @@ export const OrderPanel = ({ tableId }: OrderPanelProps) => {
         ) : (
           <div className="space-y-2 lg:space-y-3">
             {items.map((item, index) => (
-              <div 
-                key={item.id} 
+              <div
+                key={item.id}
                 className="bg-white rounded-lg lg:rounded-xl shadow-sm border border-gray-200 p-2 lg:p-3 hover:shadow-md transition-shadow"
               >
                 <div className="flex items-start gap-2">
                   <div className="w-5 h-5 lg:w-6 lg:h-6 bg-orange-100 text-orange-700 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0">
                     {index + 1}
                   </div>
-                  
+
                   <div className="flex-1 min-w-0">
                     <h3 className="font-semibold text-gray-900 text-xs lg:text-sm mb-1 line-clamp-2 lg:line-clamp-1">
                       {item.title}
                     </h3>
-                    
+
                     {item.notes && (
                       <p className="text-xs text-gray-500 mb-1 line-clamp-1 hidden lg:block">
-                        📝 {item.notes}
+                         {item.notes}
                       </p>
                     )}
-                    
+
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs lg:text-sm font-bold text-orange-600">
                         S/ {item.price.toFixed(2)}
                       </span>
-                      
+
                       {/* Controles de cantidad - Compactos */}
                       <div className="flex items-center gap-1 lg:gap-2">
                         <button
@@ -131,7 +131,7 @@ export const OrderPanel = ({ tableId }: OrderPanelProps) => {
                         </button>
                       </div>
                     </div>
-                    
+
                     {/* Subtotal del item */}
                     <div className="flex items-center justify-between mt-1 lg:mt-2 pt-1 lg:pt-2 border-t border-gray-100">
                       <span className="text-xs text-gray-500">Subtotal:</span>
@@ -140,7 +140,7 @@ export const OrderPanel = ({ tableId }: OrderPanelProps) => {
                       </span>
                     </div>
                   </div>
-                  
+
                   {/* Botón eliminar */}
                   <button
                     onClick={() => removeItem(item.id)}
@@ -193,7 +193,7 @@ export const OrderPanel = ({ tableId }: OrderPanelProps) => {
                 </>
               )}
             </button>
-            
+
             <button
               onClick={() => {
                 if (confirm('¿Seguro que deseas limpiar toda la comanda?')) {

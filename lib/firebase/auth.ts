@@ -1,6 +1,6 @@
 // lib/firebase/auth.ts
-import { 
-  signInWithEmailAndPassword, 
+import {
+  signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
   signOut,
   onAuthStateChanged,
@@ -53,15 +53,15 @@ export const loginWithEmail = async (email: string, password: string): Promise<{
   try {
     const userCredential = await signInWithEmailAndPassword(auth, email, password);
     const role = await determineUserRole(email);
-    
+
     // Actualizar rol en Firestore si existe el documento
     const userRef = doc(db!, 'users', userCredential.user.uid);
     const userSnap = await getDoc(userRef);
-    
+
     if (userSnap.exists()) {
       await setDoc(userRef, { role, lastLogin: new Date() }, { merge: true });
     }
-    
+
     return { user: userCredential.user, role };
   } catch (error: any) {
     console.error('Error en login:', error);
@@ -73,8 +73,8 @@ export const loginWithEmail = async (email: string, password: string): Promise<{
  * Registrar nuevo usuario (solo clientes)
  */
 export const registerClient = async (
-  email: string, 
-  password: string, 
+  email: string,
+  password: string,
   name: string,
   phone?: string,
   dni?: string
@@ -84,7 +84,7 @@ export const registerClient = async (
   try {
     // 1. Crear cuenta en Firebase Auth
     const userCredential = await createUserWithEmailAndPassword(auth, email, password);
-    
+
     // 2. Guardar datos adicionales en Firestore
     const userData: UserData = {
       uid: userCredential.user.uid,
@@ -95,12 +95,12 @@ export const registerClient = async (
       role: 'client',
       createdAt: new Date(),
     };
-    
+
     await setDoc(doc(db!, 'users', userCredential.user.uid), userData);
-    
+
     // 3. Sincronizar con Ventify (opcional, si tienes el endpoint)
     await syncClientWithVentify(userData);
-    
+
     return userCredential.user;
   } catch (error: any) {
     console.error('Error en registro:', error);
@@ -113,12 +113,12 @@ export const registerClient = async (
  */
 const syncClientWithVentify = async (userData: UserData): Promise<void> => {
   const signupUrl = process.env.NEXT_PUBLIC_PUBLIC_SIGNUP_URL;
-  
+
   if (!signupUrl) {
     console.warn('URL de sincronización con Ventify no configurada');
     return;
   }
-  
+
   try {
     const response = await fetch(signupUrl, {
       method: 'POST',
@@ -133,12 +133,12 @@ const syncClientWithVentify = async (userData: UserData): Promise<void> => {
         source: 'web_restaurant',
       }),
     });
-    
+
     if (!response.ok) {
       console.warn('No se pudo sincronizar con Ventify');
     }
   } catch (error) {
-    console.warn('⚠️ Error al sincronizar con Ventify:', error);
+    console.warn('Error al sincronizar con Ventify:', error);
   }
 };
 
@@ -158,7 +158,7 @@ export const getUserData = async (uid: string): Promise<UserData | null> => {
   try {
     const userRef = doc(db!, 'users', uid);
     const userSnap = await getDoc(userRef);
-    
+
     if (userSnap.exists()) {
       return userSnap.data() as UserData;
     }
@@ -192,6 +192,6 @@ const getFirebaseErrorMessage = (code: string): string => {
     'auth/network-request-failed': 'Error de conexión. Verifica tu internet',
     'auth/invalid-credential': 'Credenciales inválidas. Verifica tu email y contraseña',
   };
-  
+
   return errors[code] || 'Ocurrió un error. Intenta de nuevo';
 };

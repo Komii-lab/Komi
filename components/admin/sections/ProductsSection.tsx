@@ -2,27 +2,27 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Image from "next/image";
-import { 
-  Search, 
-  Loader2, 
-  Plus, 
-  Pencil, 
-  Trash2, 
-  Upload, 
-  Star, 
-  Package, 
-  Globe, 
-  Folder, 
-  FileSpreadsheet, 
-  FileDown, 
-  UploadCloud, 
-  X, 
-  AlertCircle, 
-  ChevronRight, 
+import {
+  Search,
+  Loader2,
+  Plus,
+  Pencil,
+  Trash2,
+  Upload,
+  Star,
+  Package,
+  Globe,
+  Folder,
+  FileSpreadsheet,
+  FileDown,
+  UploadCloud,
+  X,
+  AlertCircle,
+  ChevronRight,
   ChevronDown,
   ChevronUp,
-  LayoutGrid, 
-  List, 
+  LayoutGrid,
+  List,
   CheckCircle2,
   Utensils,
   Archive,
@@ -122,7 +122,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
-  
+
   // Filtros y Vista
   const [search, setSearch] = useState("");
   const [filterCategory, setFilterCategory] = useState<string>("all");
@@ -1309,10 +1309,10 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* 1. Header con Título y Botones de Acción */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-        <div>
+        <div className="min-w-0">
           <h1 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight">
             {readOnly ? "Consultar Carta" : "Productos"}
           </h1>
@@ -1323,16 +1323,17 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           </p>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-2.5">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
           {/* Selector Unificado de Exportar / Importar */}
-          <div className="relative" ref={actionsMenuRef}>
+          <div className="relative min-w-0" ref={actionsMenuRef}>
             <button
               type="button"
               onClick={() => setActionsMenuOpen((prev) => !prev)}
-              className="flex items-center gap-1.5 sm:gap-2 px-3 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-850 text-stone-200 border border-stone-800 text-xs sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+              className="w-full flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-850 text-stone-200 border border-stone-800 text-[11px] sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
             >
-              <FileDown size={15} className="text-amber-400" />
-              <span>Exportar / Importar</span>
+              <FileDown size={15} className="text-amber-400 shrink-0" />
+              <span className="sm:hidden">Exportar</span>
+              <span className="hidden sm:inline">Exportar / Importar</span>
               <ChevronDown
                 size={14}
                 className={`text-stone-400 transition-transform duration-200 ${actionsMenuOpen ? "rotate-180" : ""}`}
@@ -1388,16 +1389,17 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
             <button
               type="button"
               onClick={handleOpenCreate}
-              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-lg transition-all cursor-pointer whitespace-nowrap ${
+              className={`w-full flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 rounded-xl text-[11px] sm:text-sm font-bold shadow-lg transition-all cursor-pointer whitespace-nowrap ${
                 isProductLimitReached
                   ? "bg-stone-850 hover:bg-stone-800 text-stone-300 border border-red-500/40 shadow-red-500/10"
                   : "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black shadow-amber-500/20 hover:scale-[1.02] active:scale-[0.98]"
               }`}
             >
-              <Plus size={16} />
-              <span>Agregar Producto</span>
+              <Plus size={16} className="shrink-0" />
+              <span className="sm:hidden">Agregar</span>
+              <span className="hidden sm:inline">Agregar Producto</span>
               {isProductLimitReached && (
-                <span className="text-[10px] bg-red-500/20 text-red-400 border border-red-500/40 px-1.5 py-0.5 rounded-md font-bold ml-1">
+                <span className="hidden sm:inline text-[10px] bg-red-500/20 text-red-400 border border-red-500/40 px-1.5 py-0.5 rounded-md font-bold ml-1">
                   Límite ({stats.total}/{maxProducts})
                 </span>
               )}
@@ -1407,9 +1409,9 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       </div>
 
       {/* 2. Barra Superior de Estadísticas (Estilo Oscuro) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {/* TOTAL */}
-        <div className="bg-stone-900/90 rounded-2xl p-4 sm:p-5 border border-stone-800 shadow-md flex items-center justify-between">
+        <div className="min-w-0 bg-stone-900/90 rounded-2xl p-3 sm:p-5 border border-stone-800 shadow-md flex items-center justify-between gap-2">
           <div>
             <div className="flex items-center gap-2">
               <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">TOTAL</p>
@@ -1419,7 +1421,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                 </span>
               )}
             </div>
-            <p className="text-2xl sm:text-3xl font-extrabold text-white mt-1">
+            <p className="text-xl min-[380px]:text-2xl sm:text-3xl font-extrabold text-white mt-1">
               {stats.total}{" "}
               <span className={`text-xs font-normal ${isProductLimitReached ? 'text-red-400 font-bold' : 'text-stone-500'}`}>
                 / {maxProductsLabel}
@@ -1433,46 +1435,46 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
               </p>
             )}
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center">
+          <div className="hidden sm:flex w-12 h-12 rounded-2xl bg-orange-500/10 border border-orange-500/20 text-orange-400 items-center justify-center">
             <Package size={22} />
           </div>
         </div>
 
         {/* ACTIVOS */}
-        <div className="bg-stone-900/90 rounded-2xl p-4 sm:p-5 border border-stone-800 shadow-md flex items-center justify-between">
+        <div className="min-w-0 bg-stone-900/90 rounded-2xl p-3 sm:p-5 border border-stone-800 shadow-md flex items-center justify-between gap-2">
           <div>
             <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">ACTIVOS</p>
-            <p className="text-2xl sm:text-3xl font-extrabold text-emerald-400 mt-1">
+            <p className="text-xl min-[380px]:text-2xl sm:text-3xl font-extrabold text-emerald-400 mt-1">
               {stats.activos}
             </p>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center">
+          <div className="hidden sm:flex w-12 h-12 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 items-center justify-center">
             <Package size={22} />
           </div>
         </div>
 
         {/* PROMEDIO */}
-        <div className="bg-stone-900/90 rounded-2xl p-4 sm:p-5 border border-stone-800 shadow-md flex items-center justify-between">
+        <div className="min-w-0 bg-stone-900/90 rounded-2xl p-3 sm:p-5 border border-stone-800 shadow-md flex items-center justify-between gap-2">
           <div>
             <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">PROMEDIO</p>
-            <p className="text-2xl sm:text-3xl font-extrabold text-amber-400 mt-1">
+            <p className="text-xl min-[380px]:text-2xl sm:text-3xl font-extrabold text-amber-400 mt-1">
               S/{stats.avg}
             </p>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center font-bold text-sm">
+          <div className="hidden sm:flex w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 items-center justify-center font-bold text-sm">
             S/
           </div>
         </div>
 
         {/* CATEGORÍAS */}
-        <div className="bg-stone-900/90 rounded-2xl p-4 sm:p-5 border border-stone-800 shadow-md flex items-center justify-between">
+        <div className="min-w-0 bg-stone-900/90 rounded-2xl p-3 sm:p-5 border border-stone-800 shadow-md flex items-center justify-between gap-2">
           <div>
             <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">CATEGORÍAS</p>
-            <p className="text-2xl sm:text-3xl font-extrabold text-sky-400 mt-1">
+            <p className="text-xl min-[380px]:text-2xl sm:text-3xl font-extrabold text-sky-400 mt-1">
               {stats.totalCategories}
             </p>
           </div>
-          <div className="w-12 h-12 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center">
+          <div className="hidden sm:flex w-12 h-12 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-400 items-center justify-center">
             <Folder size={22} />
           </div>
         </div>
@@ -1481,7 +1483,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       {/* 3. Buscador y Filtros */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5 sm:gap-3">
         {/* Input Buscador */}
-        <div className="relative flex-1 min-w-[200px]">
+        <div className="relative flex-1 min-w-0">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500" />
           <input
             type="text"
@@ -1493,13 +1495,13 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
         </div>
 
         {/* Fila Única de Filtros: Categorías + Activos + Ordenar + Vista */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 shrink-0">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 py-0.5 w-full md:w-auto">
           {/* Filtro Categorías */}
-          <div className="relative shrink-0" ref={categoryMenuRef}>
+          <div className="relative min-w-0" ref={categoryMenuRef}>
             <button
               type="button"
               onClick={() => setCategoryMenuOpen((prev) => !prev)}
-              className={`flex items-center gap-1.5 sm:gap-2 px-3 py-2.5 bg-stone-900 hover:bg-stone-850 border rounded-xl text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap ${
+              className={`w-full flex items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2.5 bg-stone-900 hover:bg-stone-850 border rounded-xl text-[11px] sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap ${
                 filterCategory !== "all"
                   ? "border-amber-500/50 text-amber-300 bg-amber-500/10"
                   : "border-stone-800 text-stone-300"
@@ -1521,7 +1523,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
 
             {/* Menú Desplegable con Categorías */}
             {categoryMenuOpen && (
-              <div className="absolute left-0 top-full mt-2 z-40 w-[290px] sm:w-[360px] bg-stone-900 border border-stone-700/80 rounded-2xl p-3 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95">
+              <div className="absolute left-0 top-full mt-2 z-40 w-[calc(100vw-1.5rem)] max-w-[360px] bg-stone-900 border border-stone-700/80 rounded-2xl p-3 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95">
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-stone-800">
                   <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
                     Categorías de la Carta
@@ -1597,11 +1599,11 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           </div>
 
           {/* Filtro Estado */}
-          <div className="relative shrink-0">
+          <div className="relative min-w-0">
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value as "active" | "inactive")}
-              className="px-2.5 sm:px-3 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-stone-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 shadow-sm cursor-pointer font-semibold"
+              className="w-full px-2.5 sm:px-3 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-stone-300 text-[11px] sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 shadow-sm cursor-pointer font-semibold"
             >
               <option value="active">Activos</option>
               <option value="inactive">Inactivos</option>
@@ -1612,7 +1614,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           <button
             type="button"
             onClick={() => setReorderMode((prev) => !prev)}
-            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all cursor-pointer text-xs sm:text-sm font-semibold shadow-sm shrink-0 whitespace-nowrap ${
+            className={`w-full flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all cursor-pointer text-[11px] sm:text-sm font-semibold shadow-sm whitespace-nowrap ${
               reorderMode
                 ? "bg-amber-500 text-black border-amber-400 font-bold shadow-md shadow-amber-500/20"
                 : "bg-stone-900 text-stone-300 border-stone-800 hover:bg-stone-850 hover:text-white"
@@ -1624,7 +1626,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           </button>
 
           {/* Toggle Vista Grid / Tabla */}
-          <div className="flex items-center bg-stone-900 border border-stone-800 rounded-xl p-1 shadow-sm shrink-0">
+          <div className="flex items-center justify-center bg-stone-900 border border-stone-800 rounded-xl p-1 shadow-sm w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setViewMode("grid")}
@@ -1781,7 +1783,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                               </span>
                             ) : (
                               <span className="text-[9px] font-semibold px-1.5 py-0.5 rounded font-mono bg-amber-500/10 text-amber-300 border border-amber-500/25">
-                                🍽️ Cocina
+                                Cocina
                               </span>
                             )}
                           </div>
@@ -1878,7 +1880,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                     </td>
                     <td className="px-4 py-3 text-stone-300 font-semibold font-mono">
                       {p.track_stock === false || p.stock === null ? (
-                        <span className="text-xs text-amber-300/90 font-medium">🍽️ Cocina (Sin límite)</span>
+                        <span className="text-xs text-amber-300/90 font-medium">Cocina (Sin límite)</span>
                       ) : (
                         <span>{p.stock ?? 25} unid.</span>
                       )}
@@ -1952,8 +1954,12 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                 className="bg-stone-950/70 border border-stone-800/80 rounded-xl p-3.5 space-y-3 transition-colors hover:border-stone-700"
               >
                 <div className="flex items-start gap-3">
-                  <div className="w-12 h-12 rounded-xl overflow-hidden bg-stone-800 relative shrink-0 border border-stone-800">
-                    <Image src={p.image} alt={p.title} fill className="object-cover" unoptimized />
+                  <div className="w-12 h-12 rounded-xl overflow-hidden bg-stone-800 relative shrink-0 border border-stone-800 flex items-center justify-center">
+                    {p.image ? (
+                      <Image src={p.image} alt={p.title} fill className="object-cover" unoptimized />
+                    ) : (
+                      <Utensils size={16} className="text-amber-500/50" />
+                    )}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-1.5">
@@ -1966,7 +1972,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                       <span className="font-mono text-[11px] text-stone-500">SKU: {p.sku}</span>
                       <span>•</span>
                       <span className="text-[11px] font-mono text-stone-300">
-                        {p.track_stock === false || p.stock === null ? "🍽️ Cocina" : `Stock: ${p.stock ?? 25}`}
+                        {p.track_stock === false || p.stock === null ? "Cocina" : `Stock: ${p.stock ?? 25}`}
                       </span>
                     </div>
                   </div>
@@ -2021,27 +2027,27 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
 
       {/* 5. MODAL AGREGAR / EDITAR PRODUCTO (Diseño Ancho 2 Columnas para Desktop/Laptop/Tablet Horizontal) */}
       {!readOnly && modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-150">
-          <div className="bg-stone-900 rounded-3xl w-full max-w-lg md:max-w-4xl lg:max-w-5xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col max-h-[94vh] border border-stone-800 relative animate-in zoom-in-95 duration-200">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-150">
+          <div className="bg-stone-900 rounded-t-3xl sm:rounded-3xl w-full max-w-lg md:max-w-4xl lg:max-w-5xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col max-h-[94dvh] sm:max-h-[94vh] border border-stone-800 relative animate-in zoom-in-95 duration-200">
             {/* Ambient Radial Top Glow */}
             <div className="absolute -top-28 left-1/2 -translate-x-1/2 w-[32rem] h-44 bg-gradient-to-b from-amber-500/15 via-transparent to-transparent rounded-full blur-3xl pointer-events-none" />
 
             {/* Cabecera del Modal */}
-            <div className="px-5 py-4 sm:px-6 sm:py-5 border-b border-stone-800 flex items-center justify-between bg-stone-950/90 backdrop-blur-md shrink-0 relative z-10">
-              <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shadow-lg shadow-amber-500/10">
+            <div className="px-4 py-3.5 sm:px-6 sm:py-5 border-b border-stone-800 flex items-center justify-between gap-3 bg-stone-950/90 backdrop-blur-md shrink-0 relative z-10">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <div className="hidden sm:flex w-11 h-11 rounded-2xl bg-amber-500/15 border border-amber-500/30 text-amber-400 items-center justify-center shadow-lg shadow-amber-500/10 shrink-0">
                   <Utensils size={22} />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     <span className="text-[10px] font-black uppercase tracking-widest px-2.5 py-0.5 rounded-full bg-amber-500/10 text-amber-400 border border-amber-500/25">
                       {editingProduct ? "EDICIÓN DE CARTA" : "NUEVO REGISTRO"}
                     </span>
                   </div>
-                  <h2 className="text-base sm:text-xl font-black text-white tracking-tight mt-0.5">
+                  <h2 className="text-base sm:text-xl font-black text-white tracking-tight mt-0.5 truncate">
                     {editingProduct ? `Editar "${editingProduct.title}"` : "Nuevo Plato o Producto"}
                   </h2>
-                  <p className="text-xs text-stone-400 mt-0.5">
+                  <p className="text-xs text-stone-400 mt-0.5 line-clamp-2 sm:line-clamp-none">
                     {editingProduct
                       ? "Modifica los datos del producto en la carta digital."
                       : "Completa los datos para publicarlo de inmediato en tu carta."}
@@ -2052,7 +2058,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="w-9 h-9 rounded-full bg-stone-800/80 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center transition-colors border border-stone-700/60 cursor-pointer"
+                className="w-9 h-9 shrink-0 rounded-full bg-stone-800/80 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center transition-colors border border-stone-700/60 cursor-pointer"
               >
                 <X size={17} />
               </button>
@@ -2623,7 +2629,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
                       </div>
                     ) : (
                       <div className="pt-1.5 border-t border-stone-800/60 flex items-center gap-1.5 text-[11px] text-stone-400">
-                        <span className="text-amber-400">🍽️</span>
+                        <span className="text-amber-400"><Utensils size={13} /></span>
                         <span>Plato preparado en cocina: nunca se marcará como &quot;Agotado&quot; y no descuenta inventario por unidad.</span>
                       </div>
                     )}
@@ -2983,18 +2989,18 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
             </div>
 
             {/* Botones del Modal: Cancelar y Guardar Producto (Fijo al pie del modal, sin solaparse) */}
-            <div className="px-5 py-3.5 sm:px-6 sm:py-4 border-t border-stone-800 bg-stone-950/95 shrink-0 flex items-center justify-end gap-3">
+            <div className="px-4 py-3 sm:px-6 sm:py-4 border-t border-stone-800 bg-stone-950/95 shrink-0 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2 sm:gap-3">
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="px-5 py-2.5 rounded-xl border border-stone-700/80 bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white text-xs sm:text-sm font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer"
+                className="w-full sm:w-auto px-5 py-2.5 rounded-xl border border-stone-700/80 bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white text-xs sm:text-sm font-bold uppercase tracking-wider transition-all active:scale-95 cursor-pointer"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-stone-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-lg shadow-amber-500/20 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50 active:scale-95"
+                className="w-full sm:w-auto px-6 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-stone-950 text-xs sm:text-sm font-black uppercase tracking-wider shadow-lg shadow-amber-500/20 transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 active:scale-95"
               >
                 {submitting && <Loader2 size={16} className="animate-spin" />}
                 <span>{editingProduct ? "Guardar Cambios" : "Publicar Producto"}</span>
@@ -3007,8 +3013,8 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
 
       {/* Modal de Opciones de Exportación de Catálogo e Imágenes */}
       {exportModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-lg bg-stone-900 border border-stone-800 rounded-3xl p-6 sm:p-7 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] space-y-4 relative overflow-hidden animate-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="w-full max-w-lg bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-3xl p-4 sm:p-7 max-h-[92dvh] overflow-y-auto shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] space-y-4 relative animate-in zoom-in-95 duration-150">
             {/* Ambient Radial Top Glow */}
             <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-40 bg-gradient-to-b from-amber-500/15 via-transparent to-transparent rounded-full blur-2xl pointer-events-none" />
 
@@ -3251,8 +3257,8 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
 
       {/* Modal de Progreso y Resultado de Importación */}
       {importStatus.open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="w-full max-w-md bg-stone-900 border border-stone-800 rounded-3xl p-6 sm:p-7 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] space-y-4 relative overflow-hidden animate-in zoom-in-95 duration-150">
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-200">
+          <div className="w-full max-w-md bg-stone-900 border border-stone-800 rounded-t-3xl sm:rounded-3xl p-4 sm:p-7 max-h-[92dvh] overflow-y-auto shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] space-y-4 relative animate-in zoom-in-95 duration-150">
             {/* Ambient Radial Top Glow */}
             <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-80 h-40 bg-gradient-to-b from-amber-500/15 via-transparent to-transparent rounded-full blur-2xl pointer-events-none" />
 

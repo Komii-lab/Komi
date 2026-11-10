@@ -1,15 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { 
-  Receipt, 
-  Building2, 
-  FileText, 
-  Search, 
-  Loader2, 
-  Eye, 
-  EyeOff, 
-  CheckCircle2, 
+import {
+  Receipt,
+  Building2,
+  FileText,
+  Search,
+  Loader2,
+  Eye,
+  EyeOff,
+  CheckCircle2,
   AlertCircle,
   X,
   ShieldCheck,
@@ -319,8 +319,8 @@ export default function SunatBillingModal({
 
         {statusMessage && (
           <div className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 ${
-            statusMessage.type === 'success' 
-              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' 
+            statusMessage.type === 'success'
+              ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
               : 'bg-rose-500/15 text-rose-300 border border-rose-500/30'
           }`}>
             {statusMessage.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
@@ -337,8 +337,8 @@ export default function SunatBillingModal({
           <form onSubmit={handleSave} className="space-y-4 text-xs">
             {/* SWITCH HABILITAR FACTURACIÓN ELECTRÓNICA (Barra Horizontal Compacta) */}
             <div className={`px-4 py-2.5 rounded-2xl border transition-all flex items-center justify-between ${
-              electronicBillingEnabled 
-                ? 'bg-emerald-950/20 border-emerald-500/40' 
+              electronicBillingEnabled
+                ? 'bg-emerald-950/20 border-emerald-500/40'
                 : 'bg-stone-950 border-stone-800'
             }`}>
               <div className="flex items-center gap-2.5">
@@ -347,15 +347,15 @@ export default function SunatBillingModal({
                   <div className="flex items-center gap-2">
                     <span className="font-bold text-sm text-white">Habilitar Facturación Electrónica SUNAT</span>
                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                      electronicBillingEnabled 
-                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' 
+                      electronicBillingEnabled
+                        ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                         : 'bg-stone-800 text-stone-400'
                     }`}>
                       {electronicBillingEnabled ? 'Activo' : 'Desactivado'}
                     </span>
                   </div>
                   <p className="text-[11px] text-stone-400">
-                    {electronicBillingEnabled 
+                    {electronicBillingEnabled
                       ? 'Este restaurante puede emitir Boletas y Facturas electrónicas oficiales con validez SUNAT.'
                       : 'Facturación desactivada para este restaurante. Solo podrán emitir notas de venta internas.'}
                   </p>
@@ -748,7 +748,7 @@ export default function SunatBillingModal({
 
                             {certDetails && (
                               <div className="p-2 rounded-xl bg-stone-950 border border-emerald-500/30 text-[10px] text-stone-300 space-y-0.5">
-                                <div className="font-semibold text-emerald-400">✅ {certDetails.fileName || "Certificado válido"}</div>
+                                <div className="font-semibold text-emerald-400">{certDetails.fileName || "Certificado válido"}</div>
                                 {certDetails.subject && <div className="text-stone-400 truncate">Titular: {certDetails.subject}</div>}
                                 {certDetails.validTo && (
                                   <div className="text-stone-400">
@@ -900,8 +900,8 @@ export default function SunatBillingModal({
                         <Info size={15} className="shrink-0 mt-0.5 text-blue-400" />
                         <div>
                           <span className="font-bold block">Modo Proveedor Homologado (PSE):</span>
-                          NubeFact firma con su propio certificado homologado y envía a SUNAT desde sus servidores. 
-                          <strong> No necesitas subir Certificado Digital PFX ni Usuario SOL en Komi.com.</strong>
+                          NubeFact firma con su propio certificado homologado y envía a SUNAT desde sus servidores.
+                          <strong>No necesitas subir Certificado Digital PFX ni Usuario SOL en Komi.com.</strong>
                         </div>
                       </div>
 

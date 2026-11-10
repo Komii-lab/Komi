@@ -48,7 +48,7 @@ export const BUSINESS_DATA: Record<BusinessType, {
   };
   recentOrders: Array<{ id: string; table: string; waiter: string; items: string; total: string; status: string; time: string }>;
   topDishes: Array<{ name: string; sales: number; revenue: string; tag: string }>;
-  menuItems: Array<{ id: string; name: string; price: number; category: string; icon: string; desc?: string; taper?: number }>;
+  menuItems: Array<{ id: string; name: string; price: number; category: string; desc?: string; taper?: number }>;
   categories: Array<{ id: string; label: string }>;
   tables: Array<{ num: number; status: "libre" | "ocupada" | "cuenta" | "activa"; total: string; people: number }>;
   kdsTickets: Array<{ id: string; table: string; time: string; status: "nuevo" | "preparando" | "listo"; items: Array<{ name: string; notes?: string; qty: number }> }>;
@@ -81,15 +81,15 @@ export const BUSINESS_DATA: Record<BusinessType, {
       { name: "Jarra Chicha Morada (1L)", sales: 210, revenue: "S/ 2,520", tag: "Bebida Top" },
     ],
     menuItems: [
-      { id: "s1", name: "La Bajonera Doble Burger", price: 24, category: "burgers", icon: "🍔", desc: "Doble carne 150g, queso cheddar, tocino crocante y papas al hilo.", taper: 1 },
-      { id: "s2", name: "Pan con Chicharrón Criollo", price: 16, category: "sanguches", icon: "🥪", desc: "Panceta dorada, camote frito y abundante sarza criolla casera.", taper: 1 },
-      { id: "s3", name: "Hamburguesa Royal Clásica", price: 18.5, category: "burgers", icon: "🍔", desc: "Carne artesanal, queso edam, huevo frito montado y ensalada.", taper: 1 },
-      { id: "s4", name: "Sánguche de Pavo a la Leña", price: 15, category: "sanguches", icon: "🥪", desc: "Pechuga de pavo horneada, lechuga y salsa tártara casera.", taper: 1 },
-      { id: "s5", name: "Club Sánguche Especial", price: 22, category: "sanguches", icon: "🥪", desc: "3 pisos de pollo deshilachado, jamón inglés, queso, huevo y papas.", taper: 1 },
-      { id: "s6", name: "Tequeños con Guacamole (8u)", price: 14, category: "piqueos", icon: "🥟", desc: "Rellenos de queso andino fundido con crema de palta fresca.", taper: 1 },
-      { id: "s7", name: "Porción Papas Nativas Tumbay", price: 8, category: "piqueos", icon: "🍟", desc: "Papas amarillas crocantes con crema huancaína.", taper: 0.5 },
-      { id: "s8", name: "Jarra Chicha Morada (1L)", price: 12, category: "bebidas", icon: "🥤", desc: "Hervida con piña, membrillo, manzana, canela y clavo.", taper: 0 },
-      { id: "s9", name: "Inca Kola 500ml", price: 4.5, category: "bebidas", icon: "🥤", desc: "Botella no retornable helada.", taper: 0 },
+      { id: "s1", name: "La Bajonera Doble Burger", price: 24, category: "burgers", desc: "Doble carne 150g, queso cheddar, tocino crocante y papas al hilo.", taper: 1 },
+      { id: "s2", name: "Pan con Chicharrón Criollo", price: 16, category: "sanguches", desc: "Panceta dorada, camote frito y abundante sarza criolla casera.", taper: 1 },
+      { id: "s3", name: "Hamburguesa Royal Clásica", price: 18.5, category: "burgers", desc: "Carne artesanal, queso edam, huevo frito montado y ensalada.", taper: 1 },
+      { id: "s4", name: "Sánguche de Pavo a la Leña", price: 15, category: "sanguches", desc: "Pechuga de pavo horneada, lechuga y salsa tártara casera.", taper: 1 },
+      { id: "s5", name: "Club Sánguche Especial", price: 22, category: "sanguches", desc: "3 pisos de pollo deshilachado, jamón inglés, queso, huevo y papas.", taper: 1 },
+      { id: "s6", name: "Tequeños con Guacamole (8u)", price: 14, category: "piqueos", desc: "Rellenos de queso andino fundido con crema de palta fresca.", taper: 1 },
+      { id: "s7", name: "Porción Papas Nativas Tumbay", price: 8, category: "piqueos", desc: "Papas amarillas crocantes con crema huancaína.", taper: 0.5 },
+      { id: "s8", name: "Jarra Chicha Morada (1L)", price: 12, category: "bebidas", desc: "Hervida con piña, membrillo, manzana, canela y clavo.", taper: 0 },
+      { id: "s9", name: "Inca Kola 500ml", price: 4.5, category: "bebidas", desc: "Botella no retornable helada.", taper: 0 },
     ],
     categories: [
       { id: "todos", label: "Todo" },
@@ -141,15 +141,15 @@ export const BUSINESS_DATA: Record<BusinessType, {
       { name: "Chilcano Clásico de Pisco", sales: 194, revenue: "S/ 3,492", tag: "Barra Top" },
     ],
     menuItems: [
-      { id: "c1", name: "Ceviche Mixto con Chicharrón", price: 34, category: "ceviches", icon: "🐟", desc: "Pesca del día, calamar crocante, camote glaseado y canchita.", taper: 1 },
-      { id: "c2", name: "Ceviche Clásico Pesca del Día", price: 28, category: "ceviches", icon: "🐟", desc: "Filete fresco marinado en limón norteño, cebolla roja y ají limo.", taper: 1 },
-      { id: "c3", name: "Arroz con Mariscos a la Chalaca", price: 32, category: "calientes", icon: "🍤", desc: "Flambeado al vino blanco con mixtura marina y queso parmesano.", taper: 1 },
-      { id: "c4", name: "Jalea Mixta Marina Especial", price: 48, category: "calientes", icon: "🦑", desc: "Trozos crocantes de pescado, calamar y langostinos con sarza.", taper: 1.5 },
-      { id: "c5", name: "Chaufa de Mariscos con Wok", price: 30, category: "calientes", icon: "🍚", desc: "Arroz salteado al fuego vivo con mariscos selectos y sillao.", taper: 1 },
-      { id: "c6", name: "Causa con Pulpa de Cangrejo", price: 26, category: "ceviches", icon: "🥔", desc: "Papa amarilla batida con ají amarillo y corona de cangrejo fresco.", taper: 1 },
-      { id: "c7", name: "Chilcano Clásico de Pisco", price: 18, category: "cocteles", icon: "🍸", desc: "Pisco Quebranta puro, ginger ale, zumo de limón y gotas de amargo.", taper: 0 },
-      { id: "c8", name: "Pisco Sour Catedral", price: 24, category: "cocteles", icon: "🍸", desc: "Receta clásica 3-1-1 con pisco aromático y clara batida.", taper: 0 },
-      { id: "c9", name: "Jarra Maracuyá Frozen (1L)", price: 15, category: "bebidas", icon: "🥤", desc: "Pulpa natural frapeada bien helada.", taper: 0 },
+      { id: "c1", name: "Ceviche Mixto con Chicharrón", price: 34, category: "ceviches", desc: "Pesca del día, calamar crocante, camote glaseado y canchita.", taper: 1 },
+      { id: "c2", name: "Ceviche Clásico Pesca del Día", price: 28, category: "ceviches", desc: "Filete fresco marinado en limón norteño, cebolla roja y ají limo.", taper: 1 },
+      { id: "c3", name: "Arroz con Mariscos a la Chalaca", price: 32, category: "calientes", desc: "Flambeado al vino blanco con mixtura marina y queso parmesano.", taper: 1 },
+      { id: "c4", name: "Jalea Mixta Marina Especial", price: 48, category: "calientes", desc: "Trozos crocantes de pescado, calamar y langostinos con sarza.", taper: 1.5 },
+      { id: "c5", name: "Chaufa de Mariscos con Wok", price: 30, category: "calientes", desc: "Arroz salteado al fuego vivo con mariscos selectos y sillao.", taper: 1 },
+      { id: "c6", name: "Causa con Pulpa de Cangrejo", price: 26, category: "ceviches", desc: "Papa amarilla batida con ají amarillo y corona de cangrejo fresco.", taper: 1 },
+      { id: "c7", name: "Chilcano Clásico de Pisco", price: 18, category: "cocteles", desc: "Pisco Quebranta puro, ginger ale, zumo de limón y gotas de amargo.", taper: 0 },
+      { id: "c8", name: "Pisco Sour Catedral", price: 24, category: "cocteles", desc: "Receta clásica 3-1-1 con pisco aromático y clara batida.", taper: 0 },
+      { id: "c9", name: "Jarra Maracuyá Frozen (1L)", price: 15, category: "bebidas", desc: "Pulpa natural frapeada bien helada.", taper: 0 },
     ],
     categories: [
       { id: "todos", label: "Todo" },
@@ -201,16 +201,16 @@ export const BUSINESS_DATA: Record<BusinessType, {
       { name: "Inca Kola Gordita 625ml", sales: 290, revenue: "S/ 1,450", tag: "Bebida Top" },
     ],
     menuItems: [
-      { id: "g1", name: "Caldo de Gallina Especial", price: 17, category: "caldos", icon: "🍲", desc: "Presa pierna o pecho, huevo duro, fideos largos y papa amarilla.", taper: 1 },
-      { id: "g2", name: "Mostrito Broaster con Chaufa", price: 18.5, category: "broaster", icon: "🍗", desc: "1/4 pollo broaster crocante + porción generosa de arroz chaufa + papas.", taper: 1 },
-      { id: "g3", name: "1/4 Pollo Broaster Clásico", price: 15, category: "broaster", icon: "🍗", desc: "Pollo broaster crocante con papas fritas y ensalada fresca con cremas.", taper: 1 },
-      { id: "g4", name: "Tallarín Saltado Criollo Carne", price: 20, category: "criollos", icon: "🍝", desc: "Trozos de carne salteados con cebolla, tomate, ají y fideos gruesos.", taper: 1 },
-      { id: "g5", name: "Arroz Chaufa Pollo y Carne", price: 18, category: "criollos", icon: "🍚", desc: "Al wok con pollo, carne, huevo revuelto y cebolla china con aroma ahumado.", taper: 1 },
-      { id: "g6", name: "Chanfainita con Tallarines y Huancaína", price: 16, category: "criollos", icon: "🍛", desc: "El clásico combinado limeño de chanfainita, tallarín rojo y papa huancaína.", taper: 1 },
-      { id: "g7", name: "Caldo de Gallina Huevo Doble", price: 19, category: "caldos", icon: "🍲", desc: "Caldo concentrado con doble huevo sancochado y canchita extra.", taper: 1 },
-      { id: "g8", name: "Salchipapa Especial Frankfurt", price: 13, category: "broaster", icon: "🍟", desc: "Papas fritas crocantes, hot dog frankfurt y huevo montado.", taper: 0.5 },
-      { id: "g9", name: "Inca Kola Gordita 625ml", price: 5, category: "bebidas", icon: "🥤", desc: "La clásica gordita de vidrio/retornable bien fría.", taper: 0 },
-      { id: "g10", name: "Té o Anís Caliente con Limón", price: 3.5, category: "bebidas", icon: "☕", desc: "Infusión digestiva natural.", taper: 0 },
+      { id: "g1", name: "Caldo de Gallina Especial", price: 17, category: "caldos", desc: "Presa pierna o pecho, huevo duro, fideos largos y papa amarilla.", taper: 1 },
+      { id: "g2", name: "Mostrito Broaster con Chaufa", price: 18.5, category: "broaster", desc: "1/4 pollo broaster crocante + porción generosa de arroz chaufa + papas.", taper: 1 },
+      { id: "g3", name: "1/4 Pollo Broaster Clásico", price: 15, category: "broaster", desc: "Pollo broaster crocante con papas fritas y ensalada fresca con cremas.", taper: 1 },
+      { id: "g4", name: "Tallarín Saltado Criollo Carne", price: 20, category: "criollos", desc: "Trozos de carne salteados con cebolla, tomate, ají y fideos gruesos.", taper: 1 },
+      { id: "g5", name: "Arroz Chaufa Pollo y Carne", price: 18, category: "criollos", desc: "Al wok con pollo, carne, huevo revuelto y cebolla china con aroma ahumado.", taper: 1 },
+      { id: "g6", name: "Chanfainita con Tallarines y Huancaína", price: 16, category: "criollos", desc: "El clásico combinado limeño de chanfainita, tallarín rojo y papa huancaína.", taper: 1 },
+      { id: "g7", name: "Caldo de Gallina Huevo Doble", price: 19, category: "caldos", desc: "Caldo concentrado con doble huevo sancochado y canchita extra.", taper: 1 },
+      { id: "g8", name: "Salchipapa Especial Frankfurt", price: 13, category: "broaster", desc: "Papas fritas crocantes, hot dog frankfurt y huevo montado.", taper: 0.5 },
+      { id: "g9", name: "Inca Kola Gordita 625ml", price: 5, category: "bebidas", desc: "La clásica gordita de vidrio/retornable bien fría.", taper: 0 },
+      { id: "g10", name: "Té o Anís Caliente con Limón", price: 3.5, category: "bebidas", desc: "Infusión digestiva natural.", taper: 0 },
     ],
     categories: [
       { id: "todos", label: "Todo" },
@@ -262,12 +262,12 @@ export const BUSINESS_DATA: Record<BusinessType, {
       { name: "Chilcano Maracuyá Frozen", sales: 165, revenue: "S/ 2,970", tag: "Refrescante" },
     ],
     menuItems: [
-      { id: "r1", name: "Alitas BBQ Artesanales x12", price: 32, category: "piques", icon: "🍗", desc: "Alitas bañadas en salsa BBQ de la casa y papas fritas.", taper: 1 },
-      { id: "r2", name: "Pisco Sour Catedral", price: 24, category: "tragos", icon: "🍸", desc: "Con pisco puro de Pisco, jarabe y clara espumosa.", taper: 0 },
-      { id: "r3", name: "Hamburguesa La Bravaza", price: 26, category: "platos", icon: "🍔", desc: "Doble carne, tocino, queso edam y aros de cebolla crocantes.", taper: 1 },
-      { id: "r4", name: "Tequeños con Guacamole x10", price: 22, category: "piques", icon: "🥟", desc: "Rellenos de queso fresco derretido con abundante palta.", taper: 1 },
-      { id: "r5", name: "Chilcano Maracuyá", price: 18, category: "tragos", icon: "🍹", desc: "Pisco macerado, extracto de maracuyá y ginger ale.", taper: 0 },
-      { id: "r6", name: "Cerveza Cusqueña 310ml", price: 10, category: "bebidas", icon: "🍺", desc: "Trigo o Dorada helada.", taper: 0 },
+      { id: "r1", name: "Alitas BBQ Artesanales x12", price: 32, category: "piques", desc: "Alitas bañadas en salsa BBQ de la casa y papas fritas.", taper: 1 },
+      { id: "r2", name: "Pisco Sour Catedral", price: 24, category: "tragos", desc: "Con pisco puro de Pisco, jarabe y clara espumosa.", taper: 0 },
+      { id: "r3", name: "Hamburguesa La Bravaza", price: 26, category: "platos", desc: "Doble carne, tocino, queso edam y aros de cebolla crocantes.", taper: 1 },
+      { id: "r4", name: "Tequeños con Guacamole x10", price: 22, category: "piques", desc: "Rellenos de queso fresco derretido con abundante palta.", taper: 1 },
+      { id: "r5", name: "Chilcano Maracuyá", price: 18, category: "tragos", desc: "Pisco macerado, extracto de maracuyá y ginger ale.", taper: 0 },
+      { id: "r6", name: "Cerveza Cusqueña 310ml", price: 10, category: "bebidas", desc: "Trigo o Dorada helada.", taper: 0 },
     ],
     categories: [
       { id: "todos", label: "Todo" },
@@ -312,7 +312,7 @@ export function AdminDemoView({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-800 pb-3">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center font-bold text-sm">
-            👑
+            <Store size={16} />
           </div>
           <div>
             <h3 className="font-extrabold text-sm sm:text-base text-white leading-tight">
@@ -511,7 +511,7 @@ export function WaiterDemoView({
       <div className="flex items-center justify-between border-b border-stone-800 pb-3">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-orange-500/20 text-orange-400 border border-orange-500/30 flex items-center justify-center font-bold text-sm">
-            📱
+            <Smartphone size={16} />
           </div>
           <div>
             <h3 className="font-extrabold text-sm sm:text-base text-white leading-tight">
@@ -583,7 +583,6 @@ export function WaiterDemoView({
                 className="p-2.5 rounded-xl bg-stone-900 border border-stone-800 hover:border-amber-500/60 transition-all cursor-pointer flex flex-col justify-between"
               >
                 <div>
-                  <div className="text-xl mb-1">{item.icon}</div>
                   <h5 className="font-bold text-xs text-white line-clamp-1">{item.name}</h5>
                 </div>
                 <div className="flex items-center justify-between mt-2 pt-1 border-t border-stone-800">
@@ -647,7 +646,7 @@ export function WaiterDemoView({
                 onClick={() => setSentOrder(true)}
                 className="w-full py-2.5 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-bold text-xs shadow-lg transition-all cursor-pointer disabled:opacity-50"
               >
-                ⚡ Enviar Comanda a Cocina
+                Enviar Comanda a Cocina
               </button>
             )}
           </div>
@@ -687,7 +686,7 @@ export function CashierDemoView({
       <div className="flex items-center justify-between border-b border-stone-800 pb-3">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 flex items-center justify-center font-bold text-sm">
-            💳
+            <CreditCard size={16} />
           </div>
           <div>
             <h3 className="font-extrabold text-sm sm:text-base text-white leading-tight">
@@ -746,10 +745,10 @@ export function CashierDemoView({
 
             <div className="grid grid-cols-2 gap-2">
               {[
-                { id: "yape", label: "Yape QR", icon: "🟣" },
-                { id: "plin", label: "Plin QR", icon: "🔵" },
-                { id: "efectivo", label: "Efectivo", icon: "💵" },
-                { id: "tarjeta", label: "Tarjeta / POS", icon: "💳" },
+                { id: "yape", label: "Yape QR" },
+                { id: "plin", label: "Plin QR" },
+                { id: "efectivo", label: "Efectivo" },
+                { id: "tarjeta", label: "Tarjeta / POS" },
               ].map((m) => (
                 <button
                   key={m.id}
@@ -760,7 +759,6 @@ export function CashierDemoView({
                       : "bg-stone-950 text-stone-300 border-stone-800 hover:border-stone-700"
                   }`}
                 >
-                  <span>{m.icon}</span>
                   <span>{m.label}</span>
                 </button>
               ))}
@@ -853,7 +851,7 @@ export function ChefDemoView({
       <div className="flex items-center justify-between border-b border-stone-800 pb-3">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center font-bold text-sm">
-            👨‍🍳
+            <ChefHat size={16} />
           </div>
           <div>
             <h3 className="font-extrabold text-sm sm:text-base text-white leading-tight">
@@ -894,7 +892,7 @@ export function ChefDemoView({
                       <div key={idx} className="bg-stone-950/80 p-2 rounded-lg border border-stone-800">
                         <span className="font-bold text-white">{it.qty}x {it.name}</span>
                         {it.notes && (
-                          <p className="text-[10px] text-amber-300 font-medium">⚠️ {it.notes}</p>
+                          <p className="text-[10px] text-amber-300 font-medium">{it.notes}</p>
                         )}
                       </div>
                     ))}
@@ -935,7 +933,7 @@ export function ChefDemoView({
                       <div key={idx} className="bg-stone-950/80 p-2 rounded-lg border border-stone-800">
                         <span className="font-bold text-white">{it.qty}x {it.name}</span>
                         {it.notes && (
-                          <p className="text-[10px] text-amber-300 font-medium">⚠️ {it.notes}</p>
+                          <p className="text-[10px] text-amber-300 font-medium">{it.notes}</p>
                         )}
                       </div>
                     ))}
@@ -1052,7 +1050,6 @@ export function StorefrontDemoView({
             >
               <div className="min-w-0">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-base">{dish.icon}</span>
                   <h5 className="font-bold text-xs text-white truncate">{dish.name}</h5>
                 </div>
                 <p className="text-[10px] text-stone-400 line-clamp-1 mt-0.5">{dish.desc}</p>
@@ -1060,7 +1057,7 @@ export function StorefrontDemoView({
                   <span className="font-extrabold text-amber-400 text-xs">S/ {dish.price.toFixed(2)}</span>
                   {dish.taper && dish.taper > 0 ? (
                     <span className="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/10 text-amber-300 border border-amber-500/20 font-bold">
-                      🥡 Táper +S/ {dish.taper.toFixed(2)}
+                      Táper +S/ {dish.taper.toFixed(2)}
                     </span>
                   ) : (
                     <span className="text-[9px] text-stone-500">Exento de táper</span>

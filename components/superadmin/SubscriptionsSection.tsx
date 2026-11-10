@@ -1,19 +1,19 @@
 "use client";
 
 import { useEffect, useState, useRef } from "react";
-import { 
-  CreditCard, 
-  Plus, 
-  Search, 
-  PauseCircle, 
-  PlayCircle, 
-  XCircle, 
-  RotateCcw, 
-  RefreshCw, 
-  Building2, 
-  Calendar, 
-  DollarSign, 
-  CheckCircle2, 
+import {
+  CreditCard,
+  Plus,
+  Search,
+  PauseCircle,
+  PlayCircle,
+  XCircle,
+  RotateCcw,
+  RefreshCw,
+  Building2,
+  Calendar,
+  DollarSign,
+  CheckCircle2,
   Clock,
   SlidersHorizontal,
   Edit3,
@@ -291,7 +291,7 @@ export default function SubscriptionsSection() {
 
   const handleOpenEditModal = (sub: SaaSSubscription) => {
     setEditingSub(sub);
-    const startDateFormatted = sub.startDate 
+    const startDateFormatted = sub.startDate
       ? toDateInputValue(sub.startDate)
       : toDateInputValue(new Date().toISOString());
 
@@ -897,7 +897,7 @@ export default function SubscriptionsSection() {
       {editingSub && (() => {
         const vigencia = calculateVigencia(editForm.nextBillingDate);
         const selectedPlan = plans.find(p => p.id === editForm.planId);
-        const standardPrice = selectedPlan 
+        const standardPrice = selectedPlan
           ? (editForm.billingCycle === 'annual' ? selectedPlan.priceAnnual : selectedPlan.priceMonthly)
           : 0;
         const isPriceCustomized = editForm.price !== standardPrice && standardPrice > 0;
@@ -939,7 +939,7 @@ export default function SubscriptionsSection() {
               <form onSubmit={handleSaveEditSub} className="space-y-4 text-xs">
                 {/* GRID DE 2 COLUMNAS EN DESKTOP */}
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
-                  
+
                   {/* COLUMNA IZQUIERDA: ESTADO + PLAN + PRECIO */}
                   <div className="md:col-span-6 space-y-3.5">
                     {/* 1. Estado de la suscripción */}
@@ -977,8 +977,8 @@ export default function SubscriptionsSection() {
                       <p className="text-[10.5px] text-stone-400">
                         {editForm.status === 'active' && '✓ El cliente tiene acceso completo a comandera, caja, tienda web y reportes.'}
                         {editForm.status === 'trial' && '✓ Suscripción en modo demo/prueba de cortesía con límites activos.'}
-                        {editForm.status === 'paused' && '⚠ Tienda en pausa temporal; los accesos de venta quedan suspendidos.'}
-                        {editForm.status === 'expired' && '⛔ Suscripción vencida; se requiere renovación o prórroga para habilitar.'}
+                        {editForm.status === 'paused' && 'Tienda en pausa temporal; los accesos de venta quedan suspendidos.'}
+                        {editForm.status === 'expired' && 'Suscripción vencida; se requiere renovación o prórroga para habilitar.'}
                         {editForm.status === 'canceled' && '✕ Suscripción dada de baja definitivamente por administración.'}
                       </p>
                     </div>

@@ -53,14 +53,14 @@ export const ProductCard = ({ product, mode, onQuickView }: ProductCardProps) =>
         {/* Badge destacado */}
         {product.featured && !isOutOfStock && (
           <span className="absolute top-2 right-2 bg-amber-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
-            ⭐ Destacado
+            Destacado
           </span>
         )}
 
         {/* Badge menú del día (waiter) */}
         {product.isMenuDelDia && mode === 'waiter' && (
           <span className="absolute top-2 left-2 bg-orange-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full shadow">
-            🍽️ Menú del día
+            Menú del día
           </span>
         )}
 

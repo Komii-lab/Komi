@@ -35,7 +35,7 @@ export default function HeroBanner() {
         <div className="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 w-full">
           <div className="max-w-xl">
             <p className="text-stone-300 text-lg md:text-xl font-medium mb-2 drop-shadow">
-              👋 ¡Bienvenido a
+             ¡Bienvenido a
             </p>
             <h1 className="text-5xl md:text-6xl lg:text-7xl font-black text-white mb-3 leading-none drop-shadow-xl">
               <span className="text-amber-400">¡Qué</span>{" "}
@@ -45,8 +45,8 @@ export default function HeroBanner() {
               Restobar de comida rápida — Pisco, Ica
             </p>
             <p className="text-stone-300 text-sm md:text-base mb-8 max-w-md drop-shadow leading-relaxed">
-              Pollo Broaster, hamburguesas artesanales, alitas BBQ, papas fritas y la mejor licorería del barrio. 
-              Pide por delivery o ven a disfrutar con tu gente. 🍗🍔🔥
+             Pollo Broaster, hamburguesas artesanales, alitas BBQ, papas fritas y la mejor licorería del barrio.
+             Pide por delivery o ven a disfrutar con tu gente.
             </p>
             <div className="flex flex-col sm:flex-row gap-3">
               <button
@@ -60,7 +60,7 @@ export default function HeroBanner() {
                 href="#contacto"
                 className="inline-flex items-center justify-center px-8 py-4 bg-white/10 backdrop-blur-sm hover:bg-white/20 text-white font-semibold rounded-full border border-white/30 hover:border-amber-400/60 transition-all duration-300 text-sm md:text-base"
               >
-                📍 ¿Cómo llegar?
+               ¿Cómo llegar?
               </Link>
             </div>
           </div>

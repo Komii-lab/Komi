@@ -12,19 +12,19 @@ interface PromocionesSectionProps {
 const comboData = [
   {
     title: "Combo Bravazo",
-    badge: "🔥 El Más Pedido",
+    badge: "El Más Pedido",
     color: "from-amber-600 to-orange-700",
     precioAnterior: "S/ 28.00",
   },
   {
     title: "Combo Chevere",
-    badge: "🍺 Con Cerveza",
+    badge: "Con Cerveza",
     color: "from-emerald-600 to-teal-700",
     precioAnterior: "S/ 36.00",
   },
   {
     title: "Happy Hour",
-    badge: "🍹 2x20",
+    badge: "2x20",
     color: "from-violet-600 to-purple-700",
     precioAnterior: null,
   },
@@ -54,7 +54,7 @@ export default function PromocionesSection({ products }: PromocionesSectionProps
             OFERTAS ESPECIALES
           </span>
           <h2 className="text-3xl md:text-4xl font-bold text-stone-800 mb-4">
-            Combos <span className="text-rose-600">Bien Bravazos</span> 🔥
+           Combos <span className="text-rose-600">Bien Bravazos</span>
           </h2>
           <p className="text-stone-600 max-w-2xl mx-auto">
             Aprovecha nuestros combos y come más por menos. ¡Pide ahora y te lo llevamos volando!

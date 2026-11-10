@@ -16,7 +16,7 @@ const PAYMENT_CONFIG = {
     numero: "999 888 777", // Tu número de Yape
   },
   plin: {
-    nombre: "¡Qué Bravazo! Restobar", 
+    nombre: "¡Qué Bravazo! Restobar",
     numero: "999 888 777", // Tu número de Plin
   },
   deliveryCost: 5, // Costo de delivery
@@ -26,7 +26,7 @@ export default function CheckoutPage() {
   const { items, getTotal, clearCart } = useCartStore();
   const router = useRouter();
   const { addToast } = useToastStore();
-  
+
   // Form state
   const [customerName, setCustomerName] = useState('');
   const [phone, setPhone] = useState('');
@@ -39,7 +39,7 @@ export default function CheckoutPage() {
   const [isJardines, setIsJardines] = useState(false);
   const [jardinesManzana, setJardinesManzana] = useState('');
   const [jardinesLote, setJardinesLote] = useState('');
-  
+
   // UI state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [orderSuccess, setOrderSuccess] = useState(false);
@@ -184,7 +184,7 @@ export default function CheckoutPage() {
       email: !!email && !(/^[^\s@]+@[^\s@]+\.(com|pe)$/i.test(email)),
       paymentMethod: !paymentMethod,
     };
-    
+
     setErrors(newErrors);
 
     if (Object.values(newErrors).some(v => v)) {
@@ -197,31 +197,31 @@ export default function CheckoutPage() {
 
   const processOrder = async () => {
     setIsSubmitting(true);
-    
+
     // Construir mensaje para WhatsApp
-    let message = `🍕 *NUEVO PEDIDO - ¡Qué Bravazo!*\n\n`;
-    message += `👤 *Cliente:* ${customerName}\n`;
+    let message = `*NUEVO PEDIDO - ¡Qué Bravazo!*\n\n`;
+    message += `*Cliente:* ${customerName}\n`;
     message += `*Teléfono:* +51 ${phone}\n`;
-    message += `📧 *Correo:* ${email || 'No proporcionado'}\n`;
-    message += `🏠 *Dirección:* ${isJardines ? jardinesAddress : address}\n`;
-    message += ` *Método de Pago:* ${paymentMethod.toUpperCase()}\n`;
-    message += `\n📋 *PRODUCTOS:*\n`;
+    message += `*Correo:* ${email || 'No proporcionado'}\n`;
+    message += `*Dirección:* ${isJardines ? jardinesAddress : address}\n`;
+    message += `*Método de Pago:* ${paymentMethod.toUpperCase()}\n`;
+    message += `\n*PRODUCTOS:*\n`;
     items.forEach((item, index) => {
       message += `${index + 1}. ${item.title} x${item.quantity} - S/ ${(item.price * item.quantity).toFixed(2)}\n`;
       if (item.notes) {
-        message += `   Nota: ${item.notes}\n`;
+        message += `Nota: ${item.notes}\n`;
       }
     });
-    message += `\n💰 *SUBTOTAL:* S/ ${subtotal.toFixed(2)}\n`;
+    message += `\n*SUBTOTAL:* S/ ${subtotal.toFixed(2)}\n`;
     if (taperCost > 0) {
-      message += `🥡 *ENVASES / TÁPERES:* S/ ${taperCost.toFixed(2)}\n`;
+      message += `*ENVASES / TÁPERES:* S/ ${taperCost.toFixed(2)}\n`;
     }
-    message += `🚚 *DELIVERY:* S/ ${delivery.toFixed(2)}\n`;
-    message += ` *TOTAL:* S/ ${total.toFixed(2)}\n`;
+    message += `*DELIVERY:* S/ ${delivery.toFixed(2)}\n`;
+    message += `*TOTAL:* S/ ${total.toFixed(2)}\n`;
     if (notes) {
-      message += `\n📝 *NOTAS ADICIONALES:* ${notes}\n`;
+      message += `\n*NOTAS ADICIONALES:* ${notes}\n`;
     }
-    message += `\n✅ *PEDIDO CONFIRMADO*`;
+    message += `\n*PEDIDO CONFIRMADO*`;
 
     // Codificar mensaje para URL
     const encodedMessage = encodeURIComponent(message);
@@ -237,7 +237,7 @@ export default function CheckoutPage() {
     // Limpiar carrito y redirigir a WhatsApp
     clearCart();
     setOrderSuccess(true);
-    
+
     // Redirigir a WhatsApp
     window.location.href = whatsappUrl;
   };
@@ -292,7 +292,7 @@ export default function CheckoutPage() {
           <div className="sticky top-[56px] z-10 w-full lg:sticky lg:top-4 lg:col-start-3 lg:col-end-4 lg:row-start-1 lg:self-start">
             <div className="bg-white rounded-2xl shadow-sm p-3 sm:p-5">
               <h3 className="text-base md:text-xl font-bold text-stone-800 mb-3 md:mb-4">Tu Pedido</h3>
-              
+
               <div className="space-y-2 md:space-y-3 mb-4 md:mb-6 max-h-36 md:max-h-48 overflow-y-auto">
                 {items.map((item) => (
                   <div key={item.id} className="flex items-center gap-2 md:gap-3 p-1.5 md:p-2 bg-stone-50 rounded-lg">
@@ -321,7 +321,7 @@ export default function CheckoutPage() {
                   </span>
                 </div>
               </div>
-              
+
               <div className="border-t border-stone-200 pt-3 md:pt-4 space-y-1.5 md:space-y-2">
                 <div className="flex justify-between text-xs md:text-base text-stone-600">
                   <span>Subtotal</span>
@@ -356,7 +356,7 @@ export default function CheckoutPage() {
                   <User className="w-4 h-4 md:w-5 md:h-5 text-amber-600" />
                   Datos de Contacto
                 </h2>
-                
+
                 <div className="grid md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-medium text-stone-700 mb-1">Nombre Completo *</label>
@@ -371,12 +371,11 @@ export default function CheckoutPage() {
                       />
                     {errors.name && <p className="text-red-500 text-xs md:text-sm mt-1">Campo obligatorio</p>}
                   </div>
-                  
+
                   <div>
                     <label className="block text-sm font-medium text-stone-700 mb-1">Teléfono / WhatsApp *</label>
                     <div className="flex">
                       <div className="flex items-center px-2.5 md:px-3 py-2.5 md:py-3 bg-stone-100 border border-r-0 border-stone-200 rounded-l-xl">
-                        <span className="text-base md:text-lg mr-1">🇵🇪</span>
                         <span className="text-stone-600 text-sm md:text-base font-medium">+51</span>
                       </div>
                       <input
@@ -484,7 +483,7 @@ export default function CheckoutPage() {
                     </div>
                     {jardinesManzana && jardinesLote && (
                       <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-3">
-                        <p className="text-xs text-emerald-700 font-medium mb-1">📍 Dirección completa:</p>
+                        <p className="text-xs text-emerald-700 font-medium mb-1">Dirección completa:</p>
                         <p className="text-sm text-emerald-800 font-semibold">{jardinesAddress}</p>
                       </div>
                     )}
@@ -516,7 +515,7 @@ export default function CheckoutPage() {
                       ) : (
                         <>
                           <MapPin className="w-3.5 h-3.5 md:w-4 md:h-4" />
-                          📍 Usar ubicación actual
+                         Usar ubicación actual
                         </>
                       )}
                     </button>
@@ -534,14 +533,14 @@ export default function CheckoutPage() {
                   <CreditCard className="w-4 h-4 md:w-5 md:h-5 text-amber-600" />
                   Método de Pago
                 </h2>
-                
+
                 <div className="grid grid-cols-3 gap-2 md:gap-3">
                   <button
                     type="button"
                     onClick={() => handlePaymentSelect('efectivo')}
                     className={`p-2.5 md:p-4 border rounded-xl md:border-2 flex flex-col items-center gap-1 md:gap-2 transition-all ${
-                      paymentMethod === 'efectivo' 
-                        ? 'border-amber-500 bg-amber-50' 
+                      paymentMethod === 'efectivo'
+                        ? 'border-amber-500 bg-amber-50'
                         : 'border-stone-200 hover:border-stone-300'
                     }`}
                   >
@@ -553,8 +552,8 @@ export default function CheckoutPage() {
                     type="button"
                     onClick={() => handlePaymentSelect('yape')}
                     className={`p-2.5 md:p-4 border rounded-xl md:border-2 flex flex-col items-center gap-1 md:gap-2 transition-all ${
-                      paymentMethod === 'yape' 
-                        ? 'border-purple-500 bg-purple-50' 
+                      paymentMethod === 'yape'
+                        ? 'border-purple-500 bg-purple-50'
                         : 'border-stone-200 hover:border-stone-300'
                     }`}
                   >
@@ -568,8 +567,8 @@ export default function CheckoutPage() {
                     type="button"
                     onClick={() => handlePaymentSelect('plin')}
                     className={`p-2.5 md:p-4 border rounded-xl md:border-2 flex flex-col items-center gap-1 md:gap-2 transition-all ${
-                      paymentMethod === 'plin' 
-                        ? 'border-teal-500 bg-teal-50' 
+                      paymentMethod === 'plin'
+                        ? 'border-teal-500 bg-teal-50'
                         : 'border-stone-200 hover:border-stone-300'
                     }`}
                   >

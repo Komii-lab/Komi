@@ -407,14 +407,14 @@ export default function PendingOrdersSection({
       {/* ============================================================== */}
       {/* 1. CABECERA & CONTROLES SUPERIORES */}
       {/* ============================================================== */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-stone-900 border border-stone-800 rounded-2xl p-4 sm:p-5 shadow-sm">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2.5">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-stone-900 border border-stone-800 rounded-2xl p-4 sm:p-5 shadow-sm">
+        <div className="min-w-0 w-full lg:w-auto">
+          <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
               <Clock size={20} />
             </div>
-            <div>
-              <h1 className="text-lg sm:text-xl font-black text-white flex items-center gap-2">
+            <div className="min-w-0">
+              <h1 className="text-lg sm:text-xl font-black text-white flex flex-wrap items-center gap-2">
                 <span>{title}</span>
                 {counts.total > 0 && (
                   <span className="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30 text-xs font-black">
@@ -428,9 +428,9 @@ export default function PendingOrdersSection({
         </div>
 
         {/* Acciones de cabecera: Sonido, Refrescar y estado en vivo */}
-        <div className="flex items-center gap-2 self-start md:self-auto">
+        <div className="grid grid-cols-3 sm:flex sm:items-center gap-2 w-full lg:w-auto shrink-0">
           {/* Indicador En Vivo */}
-          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-400 font-bold">
+          <span className="inline-flex items-center justify-center gap-1.5 px-2 sm:px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] sm:text-xs text-emerald-400 font-bold whitespace-nowrap">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             <span>En vivo</span>
           </span>
@@ -440,7 +440,7 @@ export default function PendingOrdersSection({
             type="button"
             onClick={() => setSoundEnabled(!soundEnabled)}
             title={soundEnabled ? "Silenciar alertas sonoras" : "Activar sonido de nuevos pedidos"}
-            className={`p-2 sm:px-3 sm:py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`p-2 sm:px-3 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap ${
               soundEnabled
                 ? "bg-stone-800 border-stone-700 text-stone-200 hover:text-white"
                 : "bg-stone-900 border-stone-800 text-stone-500 hover:text-stone-300"
@@ -459,7 +459,7 @@ export default function PendingOrdersSection({
             }}
             disabled={loading}
             title="Actualizar listado de pedidos"
-            className="p-2 sm:px-3 sm:py-1.5 rounded-xl border border-stone-700 bg-stone-800 hover:bg-stone-750 text-stone-200 hover:text-white text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer disabled:opacity-50"
+            className="p-2 sm:px-3 sm:py-1.5 rounded-xl border border-stone-700 bg-stone-800 hover:bg-stone-750 text-stone-200 hover:text-white text-[11px] sm:text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer whitespace-nowrap disabled:opacity-50"
           >
             <RefreshCw size={15} className={loading ? "animate-spin text-amber-400" : ""} />
             <span className="hidden sm:inline">Actualizar</span>
@@ -468,21 +468,22 @@ export default function PendingOrdersSection({
       </div>
 
       {/* ============================================================== */}
-      {/* 2. PESTAÑAS PRINCIPALES POR MODALIDAD (Móvil / Tablet Scroll) */}
+      {/* 2. PESTAÑAS PRINCIPALES POR MODALIDAD (Cuadrícula en móvil / Fila en tablet y desktop) */}
       {/* ============================================================== */}
-      <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar border-b border-stone-800/80">
+      <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 pb-1 border-b border-stone-800/80">
         {/* Tab Todos */}
         <button
           type="button"
           onClick={() => setActiveTab("all")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shrink-0 ${
+          className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 rounded-xl text-[11px] sm:text-sm font-bold transition-all cursor-pointer w-full sm:w-auto min-w-0 ${
             activeTab === "all"
               ? "bg-amber-500 text-black shadow-md font-black"
               : "bg-stone-900/80 text-stone-400 hover:text-white border border-stone-800 hover:border-stone-700"
           }`}
         >
-          <Sparkles size={16} className={activeTab === "all" ? "fill-black" : ""} />
-          <span>Todos los Pedidos</span>
+          <Sparkles size={15} className={`shrink-0 ${activeTab === "all" ? "fill-black" : ""}`} />
+          <span className="truncate sm:hidden">Todos</span>
+          <span className="hidden sm:inline">Todos los Pedidos</span>
           <span
             className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
               activeTab === "all" ? "bg-black/20 text-black" : "bg-stone-800 text-stone-300"
@@ -496,14 +497,14 @@ export default function PendingOrdersSection({
         <button
           type="button"
           onClick={() => setActiveTab("delivery")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shrink-0 ${
+          className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 rounded-xl text-[11px] sm:text-sm font-bold transition-all cursor-pointer w-full sm:w-auto min-w-0 ${
             activeTab === "delivery"
               ? "bg-emerald-500 text-black shadow-md font-black"
               : "bg-stone-900/80 text-stone-400 hover:text-white border border-stone-800 hover:border-stone-700"
           }`}
         >
-          <Bike size={16} />
-          <span>Delivery</span>
+          <Bike size={15} className="shrink-0" />
+          <span className="truncate">Delivery</span>
           <span
             className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
               activeTab === "delivery" ? "bg-black/20 text-black" : "bg-emerald-500/20 text-emerald-400"
@@ -517,14 +518,15 @@ export default function PendingOrdersSection({
         <button
           type="button"
           onClick={() => setActiveTab("llevar")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shrink-0 ${
+          className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 rounded-xl text-[11px] sm:text-sm font-bold transition-all cursor-pointer w-full sm:w-auto min-w-0 ${
             activeTab === "llevar"
               ? "bg-sky-500 text-black shadow-md font-black"
               : "bg-stone-900/80 text-stone-400 hover:text-white border border-stone-800 hover:border-stone-700"
           }`}
         >
-          <ShoppingBag size={16} />
-          <span>Para Llevar / Recojo</span>
+          <ShoppingBag size={15} className="shrink-0" />
+          <span className="truncate sm:hidden">Para Llevar</span>
+          <span className="hidden sm:inline">Para Llevar / Recojo</span>
           <span
             className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
               activeTab === "llevar" ? "bg-black/20 text-black" : "bg-sky-500/20 text-sky-400"
@@ -538,14 +540,14 @@ export default function PendingOrdersSection({
         <button
           type="button"
           onClick={() => setActiveTab("mesa")}
-          className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer shrink-0 ${
+          className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 rounded-xl text-[11px] sm:text-sm font-bold transition-all cursor-pointer w-full sm:w-auto min-w-0 ${
             activeTab === "mesa"
               ? "bg-orange-500 text-black shadow-md font-black"
               : "bg-stone-900/80 text-stone-400 hover:text-white border border-stone-800 hover:border-stone-700"
           }`}
         >
-          <UtensilsCrossed size={16} />
-          <span>Salón / Mesas</span>
+          <UtensilsCrossed size={15} className="shrink-0" />
+          <span className="truncate">Salón / Mesas</span>
           <span
             className={`px-2 py-0.5 rounded-full text-[11px] font-black ${
               activeTab === "mesa" ? "bg-black/20 text-black" : "bg-orange-500/20 text-orange-400"
@@ -581,23 +583,23 @@ export default function PendingOrdersSection({
         </div>
 
         {/* Filtros de Cobro y Operación */}
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 sm:pb-0">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
           {/* Filtro por estado de pago */}
           <select
             value={paymentFilter}
             onChange={(e) => setPaymentFilter(e.target.value as "all" | "unpaid" | "paid")}
-            className="bg-stone-950 border border-stone-800 text-stone-300 text-xs rounded-xl px-3 py-2 font-medium focus:outline-none focus:border-amber-500/70 cursor-pointer"
+            className="w-full sm:w-auto min-w-0 bg-stone-950 border border-stone-800 text-stone-300 text-[11px] sm:text-xs rounded-xl px-2.5 sm:px-3 py-2 font-medium focus:outline-none focus:border-amber-500/70 cursor-pointer"
           >
             <option value="all">Cobro: Todos ({counts.total})</option>
-            <option value="unpaid">⏳ Por Cobrar ({counts.unpaid})</option>
-            <option value="paid">✅ Ya Pagado ({counts.total - counts.unpaid})</option>
+            <option value="unpaid">Por Cobrar ({counts.unpaid})</option>
+            <option value="paid">Ya Pagado ({counts.total - counts.unpaid})</option>
           </select>
 
           {/* Filtro por estado operativo */}
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value as "all" | "pending" | "preparing" | "ready")}
-            className="bg-stone-950 border border-stone-800 text-stone-300 text-xs rounded-xl px-3 py-2 font-medium focus:outline-none focus:border-amber-500/70 cursor-pointer"
+            className="w-full sm:w-auto min-w-0 bg-stone-950 border border-stone-800 text-stone-300 text-[11px] sm:text-xs rounded-xl px-2.5 sm:px-3 py-2 font-medium focus:outline-none focus:border-amber-500/70 cursor-pointer"
           >
             <option value="all">Estado: Todos</option>
             <option value="pending">Nuevos / Pendientes</option>
@@ -642,7 +644,7 @@ export default function PendingOrdersSection({
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
           {filteredOrders.map((order) => {
             const customerInfo = parseCustomerInfo(order);
             const timeInfo = formatTimeElapsed(order.created_at);
@@ -655,12 +657,12 @@ export default function PendingOrdersSection({
             return (
               <div
                 key={order.id}
-                className="bg-stone-900 border border-stone-800/90 hover:border-stone-700 rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 shadow-sm transition-all hover:shadow-md"
+                className="min-w-0 bg-stone-900 border border-stone-800/90 hover:border-stone-700 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between gap-4 shadow-sm transition-all hover:shadow-md"
               >
                 {/* Cabecera de la Tarjeta: Modalidad + ID + Tiempo transcurrido */}
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-wrap">
+                    <div className="flex items-center gap-2 flex-wrap min-w-0">
                       {/* Badge Modalidad */}
                       {isDelivery ? (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-xs font-extrabold">
@@ -776,12 +778,12 @@ export default function PendingOrdersSection({
                 {/* Pie de Tarjeta: Estado de Pago, Total y Botones de Acción */}
                 <div className="space-y-3 pt-3 border-t border-stone-800">
                   {/* Fila Total y Estado de Pago */}
-                  <div className="flex items-center justify-between gap-2">
-                    <div>
+                  <div className="flex items-center justify-between gap-2 min-w-0">
+                    <div className="min-w-0">
                       {isPaid ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold">
+                        <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] sm:text-[11px] font-bold max-w-full">
                           <CheckCircle2 size={12} />
-                          <span>Pagado ({order.payment_method || "Online"})</span>
+                          <span className="truncate">Pagado ({order.payment_method || "Online"})</span>
                         </span>
                       ) : (
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-500/15 text-rose-400 border border-rose-500/30 text-[11px] font-extrabold animate-pulse">
@@ -791,9 +793,9 @@ export default function PendingOrdersSection({
                       )}
                     </div>
 
-                    <div className="text-right">
-                      <span className="text-[10px] text-stone-400 uppercase font-semibold block">Total a pagar</span>
-                      <span className="text-base sm:text-lg font-black text-white font-mono">
+                    <div className="text-right shrink-0">
+                      <span className="text-[9px] sm:text-[10px] text-stone-400 uppercase font-semibold block">Total a pagar</span>
+                      <span className="text-base sm:text-lg font-black text-white font-mono whitespace-nowrap">
                         S/ {Number(order.total).toFixed(2)}
                       </span>
                     </div>
@@ -806,7 +808,7 @@ export default function PendingOrdersSection({
                       <button
                         type="button"
                         onClick={() => setPayingOrder(order)}
-                        className="col-span-2 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all shadow-md active:scale-98 cursor-pointer"
+                        className="col-span-2 py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[11px] sm:text-xs rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition-all shadow-md active:scale-98 cursor-pointer"
                       >
                         <DollarSign size={16} />
                         <span>Cobrar S/ {Number(order.total).toFixed(2)}</span>
@@ -819,7 +821,7 @@ export default function PendingOrdersSection({
                         type="button"
                         disabled={isLoadingAction}
                         onClick={() => handleUpdateStatus(order.id, "preparing")}
-                        className={`py-2 px-3 bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        className={`py-2 px-3 bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-[11px] sm:text-xs rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition cursor-pointer ${
                           !isPaid ? "col-span-1" : "col-span-2"
                         }`}
                       >
@@ -831,7 +833,7 @@ export default function PendingOrdersSection({
                         type="button"
                         disabled={isLoadingAction}
                         onClick={() => handleUpdateStatus(order.id, "served")}
-                        className={`py-2 px-3 bg-sky-500 hover:bg-sky-400 text-black font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        className={`py-2 px-3 bg-sky-500 hover:bg-sky-400 text-black font-extrabold text-[11px] sm:text-xs rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition cursor-pointer ${
                           !isPaid ? "col-span-1" : "col-span-2"
                         }`}
                       >
@@ -843,12 +845,13 @@ export default function PendingOrdersSection({
                         type="button"
                         disabled={isLoadingAction}
                         onClick={() => handleUpdateStatus(order.id, "served", true)}
-                        className={`py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                        className={`py-2 px-3 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-[11px] sm:text-xs rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap transition cursor-pointer ${
                           !isPaid ? "col-span-1" : "col-span-2"
                         }`}
                       >
                         <Check size={14} strokeWidth={2.5} />
-                        <span>Entregar & Finalizar</span>
+                        <span className="sm:hidden">Finalizar</span>
+                        <span className="hidden sm:inline">Entregar & Finalizar</span>
                       </button>
                     )}
 
@@ -857,7 +860,7 @@ export default function PendingOrdersSection({
                       type="button"
                       onClick={() => handlePrintTicket(order)}
                       title="Imprimir comanda de entrega"
-                      className="py-2 px-3 bg-stone-800 hover:bg-stone-750 text-stone-200 hover:text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 border border-stone-700/80 transition cursor-pointer"
+                      className="py-2 px-3 bg-stone-800 hover:bg-stone-750 text-stone-200 hover:text-white font-bold text-[11px] sm:text-xs rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap border border-stone-700/80 transition cursor-pointer"
                     >
                       <Printer size={14} />
                       <span>Ticket</span>
@@ -868,7 +871,7 @@ export default function PendingOrdersSection({
                       type="button"
                       onClick={() => setViewingOrder(order)}
                       title="Ver detalle completo"
-                      className="py-2 px-3 bg-stone-800 hover:bg-stone-750 text-stone-300 hover:text-white font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 border border-stone-700/80 transition cursor-pointer"
+                      className="py-2 px-3 bg-stone-800 hover:bg-stone-750 text-stone-300 hover:text-white font-bold text-[11px] sm:text-xs rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap border border-stone-700/80 transition cursor-pointer"
                     >
                       <Eye size={14} />
                       <span>Detalle</span>
@@ -937,15 +940,15 @@ export default function PendingOrdersSection({
       {/* MODAL 2: DETALLES COMPLETOS DEL PEDIDO */}
       {/* ============================================================== */}
       {viewingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-lg p-5 shadow-2xl space-y-4 max-h-[90vh] flex flex-col">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-stone-900 border border-stone-800 rounded-2xl sm:rounded-3xl w-full max-w-lg p-4 sm:p-5 shadow-2xl space-y-4 max-h-[92dvh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between border-b border-stone-800 pb-3 shrink-0">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
                   <Receipt size={17} />
                 </div>
-                <div>
-                  <h3 className="text-sm font-bold text-white">Comanda #{getOrderNumber(viewingOrder)}</h3>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-bold text-white truncate">Comanda #{getOrderNumber(viewingOrder)}</h3>
                   <p className="text-[11px] text-stone-400">
                     {new Date(viewingOrder.created_at).toLocaleString("es-PE")}
                   </p>
@@ -1023,21 +1026,21 @@ export default function PendingOrdersSection({
             </div>
 
             {/* Acciones del Modal de Detalle */}
-            <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-800 shrink-0">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-800 shrink-0">
               <button
                 type="button"
                 onClick={() => {
                   setCancelingOrder(viewingOrder);
                   setViewingOrder(null);
                 }}
-                className="px-3 py-2 text-rose-400 hover:bg-rose-500/10 rounded-xl font-bold transition text-xs"
+                className="px-3 py-2 text-rose-400 hover:bg-rose-500/10 rounded-xl font-bold transition text-[11px] sm:text-xs"
               >
                 Anular Pedido
               </button>
               <button
                 type="button"
                 onClick={() => handlePrintTicket(viewingOrder)}
-                className="px-4 py-2 bg-stone-800 hover:bg-stone-700 text-white font-bold rounded-xl text-xs flex items-center gap-1.5 transition"
+                className="px-3 sm:px-4 py-2 bg-stone-800 hover:bg-stone-700 text-white font-bold rounded-xl text-[11px] sm:text-xs flex items-center gap-1.5 transition"
               >
                 <Printer size={14} />
                 <span>Imprimir Ticket</span>
@@ -1051,8 +1054,8 @@ export default function PendingOrdersSection({
       {/* MODAL 3: ANULACIÓN DE PEDIDO */}
       {/* ============================================================== */}
       {cancelingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-md p-5 shadow-2xl space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
+          <div className="bg-stone-900 border border-stone-800 rounded-2xl sm:rounded-3xl w-full max-w-md p-4 sm:p-5 shadow-2xl space-y-4 max-h-[92dvh] overflow-y-auto">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-2xl bg-rose-500/20 text-rose-400 flex items-center justify-center shrink-0">
                 <AlertTriangle size={20} />

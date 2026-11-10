@@ -879,32 +879,32 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         targetWhatsAppPhone = cleanSupport.startsWith("51") ? cleanSupport : `51${cleanSupport}`;
 
         const lines: string[] = [];
-        lines.push(`👋 *¡Hola Equipo Komi!*`);
-        lines.push(`Acabo de probar la *Tienda Online Demo* de *"${storeConfig.name}"* y ¡me encantó la experiencia de compra! 🔥✨`);
+        lines.push(`*¡Hola Equipo Komi!*`);
+        lines.push(`Acabo de probar la *Tienda Online Demo* de *"${storeConfig.name}"* y ¡me encantó la experiencia de compra! `);
         lines.push(``);
-        lines.push(`📋 *SIMULACIÓN DE PEDIDO (#KM-${orderId})*`);
+        lines.push(`*SIMULACIÓN DE PEDIDO (#KM-${orderId})*`);
         lines.push(`─────────────────────────────`);
-        lines.push(`🛒 *PLATOS QUE SELECCIONÉ:*`);
+        lines.push(`*PLATOS QUE SELECCIONÉ:*`);
 
         cartItems.forEach((item) => {
           const itemSub = (item.price * item.quantity).toFixed(2);
           const hasTaper = isProductChargingTaper(item);
-          lines.push(`• *${item.quantity}x* ${item.title} — S/ ${itemSub}${hasTaper ? ` _(+S/ 1.00 táper c/u)_` : ""}`);
+          lines.push(`• *${item.quantity}x* ${item.title} — S/ ${itemSub}${hasTaper ? `_(+S/ 1.00 táper c/u)_` : ""}`);
           if (item.notes) {
             lines.push(`   ↳ _Nota: ${item.notes}_`);
           }
         });
 
         lines.push(`─────────────────────────────`);
-        lines.push(`📦 *Subtotal platos:* S/ ${subtotal.toFixed(2)}`);
+        lines.push(`*Subtotal platos:* S/ ${subtotal.toFixed(2)}`);
         if (taperCost > 0) {
-          lines.push(`🥡 *Envases / Táperes (${taperItemCount}):* S/ ${taperCost.toFixed(2)}`);
+          lines.push(`*Envases / Táperes (${taperItemCount}):* S/ ${taperCost.toFixed(2)}`);
         }
-        lines.push(`🛵 *Modalidad simulada:* ${deliveryType === "delivery" ? `Delivery (${chosenDistrict})` : "Retiro en Tienda"}`);
-        lines.push(`💰 *TOTAL SIMULADO: S/ ${finalTotal.toFixed(2)}*`);
+        lines.push(`*Modalidad simulada:* ${deliveryType === "delivery" ? `Delivery (${chosenDistrict})` : "Retiro en Tienda"}`);
+        lines.push(`*TOTAL SIMULADO: S/ ${finalTotal.toFixed(2)}*`);
         lines.push(``);
 
-        lines.push(`👤 *MIS DATOS DE CONTACTO:*`);
+        lines.push(`*MIS DATOS DE CONTACTO:*`);
         lines.push(`• *Nombre:* ${customerName.trim()}`);
         if (customerPhone.trim()) lines.push(`• *Celular:* ${customerPhone.trim()}`);
         if (deliveryType === "delivery") {
@@ -916,10 +916,10 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         }
         lines.push(``);
 
-        lines.push(`💬 *CONSULTA COMERCIAL:*`);
-        lines.push(`Me gustaría que me asesoren para tener una *Tienda Online con Sistema Komi* para mi propio restaurante/negocio. ¿Podrían brindarme información y precios de los planes disponibles? 🙏`);
+        lines.push(`*CONSULTA COMERCIAL:*`);
+        lines.push(`Me gustaría que me asesoren para tener una *Tienda Online con Sistema Komi* para mi propio restaurante/negocio. ¿Podrían brindarme información y precios de los planes disponibles? `);
         lines.push(``);
-        lines.push(`_⚡ Enviado desde la versión demo de Komi (${typeof window !== "undefined" ? window.location.host : "komi.app"}/t/${slug})_`);
+        lines.push(`_Enviado desde la versión demo de Komi (${typeof window !== "undefined" ? window.location.host : "komi.app"}/t/${slug})_`);
 
         messageText = lines.join("\n");
       } else {
@@ -927,7 +927,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         const cleanPhone = (storeConfig.whatsapp || "").replace(/\D/g, "");
         targetWhatsAppPhone = cleanPhone.startsWith("51") ? cleanPhone : `51${cleanPhone}`;
 
-        const paymentTitle = 
+        const paymentTitle =
           paymentMethod === "yape" ? `YAPE (${storeConfig.yapeNumber || cleanPhone})` :
           paymentMethod === "plin" ? "PLIN" :
           paymentMethod === "transferencia" ? "TRANSFERENCIA BANCARIA" : "EFECTIVO (CONTRA ENTREGA)";
@@ -937,25 +937,25 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         const timeStr = now.toLocaleTimeString("es-PE", { hour: "2-digit", minute: "2-digit", hour12: true });
 
         const lines: string[] = [];
-        lines.push(`🍽️ *¡NUEVO PEDIDO RECIBIDO! — ${storeConfig.name.toUpperCase()}*`);
+        lines.push(`*¡NUEVO PEDIDO RECIBIDO! — ${storeConfig.name.toUpperCase()}*`);
         lines.push(`─────────────────────────────`);
-        lines.push(`🏷️ *ORDEN #${orderId}*`);
-        lines.push(`📅 *Fecha:* ${dateStr} • ${timeStr}`);
-        lines.push(`🛵 *Modalidad:* ${deliveryType === "delivery" ? "🛵 ENTREGA A DOMICILIO (Delivery)" : "🏪 RETIRO EN LOCAL / TIENDA"}`);
+        lines.push(`*ORDEN #${orderId}*`);
+        lines.push(`*Fecha:* ${dateStr} • ${timeStr}`);
+        lines.push(`*Modalidad:* ${deliveryType === "delivery" ? "ENTREGA A DOMICILIO (Delivery)" : "RETIRO EN LOCAL / TIENDA"}`);
         lines.push(`─────────────────────────────`);
-        lines.push(`🛒 *DETALLE DEL PEDIDO:*`);
+        lines.push(`*DETALLE DEL PEDIDO:*`);
 
         cartItems.forEach((item) => {
           const itemSub = (item.price * item.quantity).toFixed(2);
           const hasTaper = isProductChargingTaper(item);
-          lines.push(`• *${item.quantity}x* ${item.title} — S/ ${itemSub}${hasTaper ? ` _(+S/ 1.00 táper c/u)_` : ""}`);
+          lines.push(`• *${item.quantity}x* ${item.title} — S/ ${itemSub}${hasTaper ? `_(+S/ 1.00 táper c/u)_` : ""}`);
           if (item.notes) {
             lines.push(`   ↳ _Nota: ${item.notes}_`);
           }
         });
 
         lines.push(`─────────────────────────────`);
-        lines.push(`📊 *RESUMEN DE LA CUENTA:*`);
+        lines.push(`*RESUMEN DE LA CUENTA:*`);
         lines.push(`• Subtotal de platos: S/ ${subtotal.toFixed(2)}`);
         if (taperCost > 0) {
           lines.push(`• Empaques / Táperes (${taperItemCount}): S/ ${taperCost.toFixed(2)}`);
@@ -963,40 +963,40 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         if (deliveryType === "delivery") {
           lines.push(`• Costo de envío: ${deliveryFee > 0 ? `S/ ${deliveryFee.toFixed(2)}` : "A coordinar / Gratis"}`);
         }
-        lines.push(`💰 *TOTAL A PAGAR: S/ ${finalTotal.toFixed(2)}*`);
+        lines.push(`*TOTAL A PAGAR: S/ ${finalTotal.toFixed(2)}*`);
         lines.push(``);
 
-        lines.push(`💳 *MÉTODO DE PAGO:* ${paymentTitle}`);
+        lines.push(`*MÉTODO DE PAGO:* ${paymentTitle}`);
         if (paymentMethod === "efectivo" && cashAmount.trim()) {
           const cashVal = parseFloat(cashAmount) || 0;
           const changeVal = cashVal > finalTotal ? (cashVal - finalTotal).toFixed(2) : "0.00";
-          lines.push(`💵 *Paga con billete de:* S/ ${cashAmount.trim()} _(Llevar vuelto de S/ ${changeVal})_`);
+          lines.push(`*Paga con billete de:* S/ ${cashAmount.trim()} _(Llevar vuelto de S/ ${changeVal})_`);
         }
         lines.push(``);
 
-        lines.push(`📍 *DATOS DE ENTREGA DEL CLIENTE:*`);
-        lines.push(`👤 *Cliente:* ${customerName.trim()}`);
-        if (customerPhone.trim()) lines.push(`📱 *WhatsApp:* ${customerPhone.trim()}`);
+        lines.push(`*DATOS DE ENTREGA DEL CLIENTE:*`);
+        lines.push(`*Cliente:* ${customerName.trim()}`);
+        if (customerPhone.trim()) lines.push(`*WhatsApp:* ${customerPhone.trim()}`);
 
         if (deliveryType === "delivery") {
-          lines.push(`🗺️ *Provincia:* ${chosenProvince}`);
-          lines.push(`🏘️ *Distrito / Sector:* ${chosenDistrict}`);
-          lines.push(`🏠 *Dirección:* ${address.trim()}`);
-          if (reference.trim()) lines.push(`📌 *Referencia:* ${reference.trim()}`);
-          lines.push(`⚠️ _*Nota: El monto final de delivery se confirma según la distancia exacta._`);
+          lines.push(`*Provincia:* ${chosenProvince}`);
+          lines.push(`*Distrito / Sector:* ${chosenDistrict}`);
+          lines.push(`*Dirección:* ${address.trim()}`);
+          if (reference.trim()) lines.push(`*Referencia:* ${reference.trim()}`);
+          lines.push(`_*Nota: El monto final de delivery se confirma según la distancia exacta._`);
         } else {
-          lines.push(`🏬 *Punto de Retiro:* En local (${storeConfig.address || "Dirección principal"})`);
+          lines.push(`*Punto de Retiro:* En local (${storeConfig.address || "Dirección principal"})`);
         }
 
         if (orderNotes.trim()) {
           lines.push(``);
-          lines.push(`📝 *INDICACIONES ESPECIALES:*`);
+          lines.push(`*INDICACIONES ESPECIALES:*`);
           lines.push(`"${orderNotes.trim()}"`);
         }
 
         lines.push(``);
         lines.push(`─────────────────────────────`);
-        lines.push(`⚡ _Pedido generado automáticamente desde la Carta Digital de ${storeConfig.name}_`);
+        lines.push(`_Pedido generado automáticamente desde la Carta Digital de ${storeConfig.name}_`);
 
         messageText = lines.join("\n");
       }
@@ -1547,7 +1547,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 </span>
                 {isProductChargingTaper(selectedProductDetail) ? (
                   <span className="text-[10px] px-2.5 py-1 rounded-full bg-stone-950/80 text-amber-300 font-bold border border-amber-500/30 backdrop-blur-xs">
-                    🥡 Envase +S/ 1.00
+                    Envase +S/ 1.00
                   </span>
                 ) : (
                   <span className="text-[10px] px-2.5 py-1 rounded-full bg-stone-950/80 text-stone-300 font-medium border border-stone-800 backdrop-blur-xs">
@@ -1556,7 +1556,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 )}
                 {selectedProductDetail.available_for_delivery === false && (
                   <span className="text-[10px] px-2.5 py-1 rounded-full bg-orange-600/90 text-white font-bold border border-orange-400/40 shadow-md flex items-center gap-1 backdrop-blur-xs">
-                    <span>🏠</span> Solo en Local
+                    Solo en Local
                   </span>
                 )}
               </div>
@@ -1572,7 +1572,6 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 </p>
                 {selectedProductDetail.available_for_delivery === false && (
                   <div className="mt-3 p-2.5 rounded-xl bg-orange-500/15 border border-orange-500/35 text-orange-200 text-xs flex items-center gap-2">
-                    <span className="text-sm shrink-0">🏠</span>
                     <span className="leading-snug"><strong>Exclusivo para salón / retiro:</strong> Este producto no se despacha por delivery a domicilio.</span>
                   </div>
                 )}
@@ -1802,7 +1801,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             <form onSubmit={handleSendWhatsAppOrder} className="flex-1 flex flex-col min-h-0 overflow-hidden">
               <div className="flex-1 overflow-y-auto p-4 sm:p-5 lg:p-6">
                 <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-                  
+
                   {/* ======================================================== */}
                   {/* COLUMNA IZQUIERDA (5 cols en desktop): RESUMEN Y PAGO */}
                   {/* ======================================================== */}
@@ -2195,7 +2194,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                         </div>
                         {localOnlyItemsInCart.length > 0 && (
                           <span className="absolute top-1.5 right-1.5 text-[9px] font-bold px-1 py-0.2 rounded bg-orange-500/20 text-orange-400 border border-orange-500/40">
-                            ⚠️ Incompatible
+                            Incompatible
                           </span>
                         )}
                       </button>
@@ -2521,7 +2520,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
       {/* 9. MODAL DE CÓDIGO QR DE LA TIENDA */}
       {isQrModalOpen && (
-        <div 
+        <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-150"
           onClick={() => setIsQrModalOpen(false)}
         >
@@ -2651,7 +2650,6 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
           {/* Badge Solo Local (No disponible para delivery) */}
           {product.available_for_delivery === false && (
             <span className="absolute top-2 right-2 bg-stone-950/90 text-orange-400 border border-orange-500/40 text-[9px] font-black px-1.5 py-0.5 rounded-md shadow backdrop-blur-xs flex items-center gap-1 z-10">
-              <span>🏠</span>
               <span>Solo Local</span>
             </span>
           )}

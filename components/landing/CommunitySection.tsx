@@ -1,20 +1,20 @@
 "use client";
 import { useHomepageContent } from '@/lib/hooks/useHomepageContent';
 
-const PLATFORM_CONFIG: Record<string, { label: string; color: string; icon: string; gradient: string; svg: React.ReactNode }> = {
+const PLATFORM_CONFIG: Record<string, { label: string; color: string; gradient: string; svg: React.ReactNode }> = {
   instagram: {
-    label: "Instagram", color: "from-purple-600 to-pink-600", icon: "📸", gradient: "from-purple-600/20 to-pink-600/10",
+    label: "Instagram", color: "from-purple-600 to-pink-600", gradient: "from-purple-600/20 to-pink-600/10",
     svg: <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect width="20" height="20" x="2" y="2" rx="5" ry="5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><line x1="17.5" x2="17.51" y1="6.5" y2="6.5"/></svg>,
   },
   facebook: {
-    label: "Facebook", color: "from-blue-600 to-blue-800", icon: "👍", gradient: "from-blue-600/20 to-blue-800/10",
+    label: "Facebook", color: "from-blue-600 to-blue-800", gradient: "from-blue-600/20 to-blue-800/10",
     svg: <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"/></svg>,
   },
   tiktok: {
-    label: "TikTok", color: "from-cyan-500 to-slate-700", icon: "🎵", gradient: "from-cyan-600/20 to-slate-800/10",
+    label: "TikTok", color: "from-cyan-500 to-slate-700", gradient: "from-cyan-600/20 to-slate-800/10",
     svg: <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 12a4 4 0 1 0 4 4V4a5 5 0 0 0 5 5"/></svg>,
   },
-  other: { label: "Red social", color: "from-stone-500 to-stone-700", icon: "🔗", gradient: "from-stone-600/20 to-stone-800/10", svg: null },
+  other: { label: "Red social", color: "from-stone-500 to-stone-700", gradient: "from-stone-600/20 to-stone-800/10", svg: <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg> },
 };
 
 function getDomain(url: string) {
@@ -34,7 +34,7 @@ export default function CommunitySection() {
           {/* Left: Community info */}
           <div className="lg:sticky lg:top-24">
             <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-white/5 border border-white/10 mb-6">
-              {followPlatform.svg || <span className="text-[#ff5722] text-sm">{followPlatform.icon}</span>}
+              {followPlatform.svg}
               <span className="text-white text-xs font-bold tracking-wider">{content.community_handle}</span>
             </div>
             <h2 className="text-3xl md:text-4xl font-black text-white uppercase tracking-widest leading-[1.1] mb-4">
@@ -48,7 +48,7 @@ export default function CommunitySection() {
               target="_blank"
               className="inline-flex items-center gap-2 px-6 py-3 bg-white/5 hover:bg-white/10 border border-white/10 hover:border-white/20 text-white text-sm font-bold rounded-xl transition-all"
             >
-              {followPlatform.svg || <span>{followPlatform.icon}</span>}
+              {followPlatform.svg}
               Seguir en {followPlatform.label}
             </a>
           </div>
@@ -83,7 +83,7 @@ export default function CommunitySection() {
                     ) : (
                       <div className={`absolute inset-0 bg-gradient-to-br ${platform.gradient}`}>
                         <div className="absolute inset-0 flex items-center justify-center opacity-20">
-                          <span className="text-7xl">{platform.icon}</span>
+                          <div className="[&>svg]:w-24 [&>svg]:h-24">{platform.svg}</div>
                         </div>
                         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-black/20 to-black/90" />
                       </div>
@@ -97,7 +97,7 @@ export default function CommunitySection() {
                         </p>
                       )}
                       <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-gradient-to-r ${platform.color} shadow-lg`}>
-                        <span className="text-[10px]">{platform.icon}</span>
+                        {platform.svg && <span className="[&>svg]:w-3 [&>svg]:h-3">{platform.svg}</span>}
                         <span className="text-white text-[9px] font-bold uppercase tracking-wider">{platform.label}</span>
                       </div>
                     </div>
