@@ -1020,7 +1020,7 @@ export default function BusinessSettingsPage() {
         {[
           { id: "negocio", label: "Negocio", icon: Building2 },
           { id: "apariencia", label: "Apariencia", icon: Palette },
-          { id: "comprobantes", label: "Tiquetera & Tickets", icon: Printer },
+          { id: "comprobantes", label: "Tiquetera & Notificaciones", icon: Printer },
           { id: "pagos", label: "Métodos de Pago & POS", icon: CreditCard },
           ...(hasOnlineStore ? [{ id: "tienda", label: "Tienda Online & Slug", icon: Store }] : []),
         ].map((tab) => {

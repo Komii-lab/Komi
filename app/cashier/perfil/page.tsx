@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/stores/auth";
 import { LogOut, Mail, Shield, Save, Eye, EyeOff, CheckCircle } from "lucide-react";
+import { DeviceHardwareSettingsCard } from "@/components/shared/DeviceHardwareModal";
 
 export default function CashierPerfilPage() {
   const router = useRouter();
@@ -349,6 +350,9 @@ export default function CashierPerfilPage() {
             </p>
           )}
         </div>
+
+        {/* Tiquetera Bluetooth y Notificaciones */}
+        <DeviceHardwareSettingsCard className="border border-stone-800" />
 
         {/* Logout button */}
         <div className="pt-4 border-t border-stone-800 flex justify-end">

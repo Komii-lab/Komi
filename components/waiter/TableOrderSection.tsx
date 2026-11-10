@@ -75,7 +75,6 @@ import {
   isBluetoothSupported,
   isUsbSerialSupported,
 } from "@/lib/escpos-printer";
-import { DeviceHardwareButton } from "@/components/shared/DeviceHardwareModal";
 
 // --- FALLBACK RESTAURANT DISHES ---
 const DEFAULT_RESTAURANT_PRODUCTS: Product[] = [
@@ -1803,8 +1802,6 @@ export default function TableOrderSection() {
                     {tableOrderMap.size} {tableOrderMap.size === 1 ? "Mesa ocupada" : "Mesas ocupadas"}
                   </span>
                 </div>
-
-                <DeviceHardwareButton />
 
                 {/* Botón Para Llevar: En móvil más grande y letras grandes */}
                 <button

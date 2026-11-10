@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useAuthStore } from "@/lib/stores/auth";
 import ImagePicker from "@/components/shared/ImagePicker";
 import { LogOut, Mail, Shield, Save, Eye, EyeOff, CheckCircle } from "lucide-react";
+import { DeviceHardwareSettingsCard } from "@/components/shared/DeviceHardwareModal";
 
 const ROLE_LABELS: Record<string, string> = {
   staff: "Mesero",
@@ -464,6 +465,9 @@ export default function PerfilPage() {
             </div>
           </div>
         )}
+
+        {/* Tiquetera Bluetooth y Notificaciones */}
+        <DeviceHardwareSettingsCard className="border border-stone-800" />
 
         {/* Logout */}
         <button
