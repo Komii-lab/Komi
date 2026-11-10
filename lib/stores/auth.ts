@@ -134,6 +134,7 @@ export const useAuthStore = create<AuthState>()(
         const FUNCTIONAL_TAB_MAP: Record<string, string[]> = {
           'tab.pos': ['pos.orders.checkout', 'pos.orders.create', 'pos.orders.takeaway', 'pos.orders.cancel', 'pos.price.modify'],
           'tab.mesas': ['pos.orders.create', 'pos.orders.takeaway'],
+          'tab.pending_orders': ['pos.orders.checkout', 'pos.orders.create', 'pos.orders.takeaway', 'pos.orders.cancel'],
           'tab.orders': ['pos.orders.create', 'pos.orders.checkout', 'pos.orders.cancel'],
           'tab.kds': ['kds.view', 'kds.update_status'],
           'tab.despachos': ['kds.dispatch.view'],

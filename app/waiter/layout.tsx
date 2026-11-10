@@ -23,6 +23,7 @@ import {
   Coins,
   Flame,
   LayoutDashboard,
+  Clock,
 } from "lucide-react";
 import { DEFAULT_ROLE_PERMISSIONS } from "@/app/admin/staff/page";
 import { useSubscriptionStatus } from "@/lib/hooks/useSubscriptionStatus";
@@ -183,12 +184,14 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
   }
 
   const isPosActive = pathname === "/waiter";
+  const isPendingOrdersActive = pathname.startsWith("/waiter/pedidos-pendientes");
   const isOrdersActive = pathname.startsWith("/waiter/mis-pedidos");
   const isDailyMenuActive = pathname.startsWith("/waiter/menu-dia");
   const isPerfilActive = pathname.startsWith("/waiter/perfil");
 
   const getPageTitle = () => {
     if (isPosActive) return "Ventas / Tomar Pedido (Mesas)";
+    if (isPendingOrdersActive) return "Ventas / Pedidos Pendientes";
     if (isOrdersActive) return "Ventas / Historial de Pedidos";
     if (isDailyMenuActive) return "Carta & Cocina / Menú del Día";
     if (isPerfilActive) return "Mi Perfil";
@@ -205,6 +208,7 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
   const FUNCTIONAL_TAB_MAP: Record<string, string[]> = {
     "tab.pos": ["pos.orders.checkout", "pos.orders.create", "pos.orders.takeaway", "pos.orders.cancel", "pos.price.modify"],
     "tab.mesas": ["pos.orders.create", "pos.orders.takeaway"],
+    "tab.pending_orders": ["pos.orders.checkout", "pos.orders.create", "pos.orders.takeaway", "pos.orders.cancel"],
     "tab.orders": ["pos.orders.create", "pos.orders.checkout", "pos.orders.cancel"],
     "tab.kds": ["kds.view", "kds.update_status"],
     "tab.despachos": ["kds.dispatch.view"],
@@ -348,6 +352,25 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
                 <Utensils size={19} />
               </div>
               {!effectivelyCollapsed && <span>Tomar Pedido (Mesas)</span>}
+            </Link>
+          )}
+
+          {/* Pedidos Pendientes */}
+          {canAccess("tab.pending_orders") && (
+            <Link
+              href="/waiter/pedidos-pendientes"
+              onClick={() => setSidebarOpen(false)}
+              title="Pedidos Pendientes"
+              className={`flex items-center gap-3 rounded-2xl text-sm font-semibold transition-all group ${
+                isPendingOrdersActive
+                  ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/30"
+                  : "text-stone-400 hover:text-white hover:bg-stone-800/50"
+              } ${effectivelyCollapsed ? "w-11 h-11 justify-center p-0" : "px-3.5 py-2.5 w-full"}`}
+            >
+              <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${isPendingOrdersActive ? "bg-amber-500/20 text-amber-400" : "text-stone-400 group-hover:text-amber-400"}`}>
+                <Clock size={19} />
+              </div>
+              {!effectivelyCollapsed && <span>Pedidos Pendientes</span>}
             </Link>
           )}
 

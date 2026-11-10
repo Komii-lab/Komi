@@ -270,38 +270,44 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
     <div className="space-y-5 lg:space-y-6">
       
       {/* ================= CABECERA DE LA SECCIÓN ================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-950/40 text-emerald-400 border border-emerald-500/20">
-              Infraestructura Multi-Tenant Activa
-            </span>
-            <span className="text-xs text-stone-400">Komi SaaS Enterprise</span>
-          </div>
-          <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight mt-1.5">
-            Panel de Control
-          </h1>
+      <div className="space-y-2">
+        <div className="flex items-center gap-2">
+          <span className="text-[10px] uppercase font-bold tracking-wider px-2.5 py-0.5 rounded-full bg-emerald-950/40 text-emerald-400 border border-emerald-500/20">
+            Infraestructura Multi-Tenant Activa
+          </span>
+          <span className="text-xs text-stone-400">Komi SaaS Enterprise</span>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            onClick={fetchOverview}
-            disabled={loading}
-            className="px-3 py-2 rounded-xl bg-stone-900 border border-stone-800 hover:bg-stone-850 text-stone-300 hover:text-white text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer"
-          >
-            <RefreshCw size={14} className={loading ? "animate-spin" : ""} />
-            <span>Actualizar</span>
-          </button>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+            Panel de Control
+          </h1>
 
-          {data?.kpis.pendingApprovalsCount ? (
+          <div className="flex items-center gap-2">
             <button
-              onClick={() => onNavigateTab("subscription-payments")}
-              className="px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 text-xs font-bold flex items-center gap-2 transition-all cursor-pointer animate-pulse"
+              type="button"
+              onClick={fetchOverview}
+              disabled={loading}
+              title="Actualizar datos"
+              aria-label="Actualizar"
+              className="p-2 sm:px-3 sm:py-2 rounded-xl bg-stone-900 border border-stone-800 hover:bg-stone-850 text-stone-300 hover:text-white text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer shrink-0"
             >
-              <FileCheck2 size={15} />
-              <span>{data.kpis.pendingApprovalsCount} Pagos por Validar</span>
+              <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
+              <span className="hidden sm:inline">Actualizar</span>
             </button>
-          ) : null}
+
+            {data?.kpis.pendingApprovalsCount ? (
+              <button
+                type="button"
+                onClick={() => onNavigateTab("subscription-payments")}
+                className="px-2.5 sm:px-3.5 py-2 rounded-xl bg-amber-500/20 border border-amber-500/40 text-amber-300 hover:bg-amber-500/30 text-xs font-bold flex items-center gap-1.5 sm:gap-2 transition-all cursor-pointer animate-pulse shrink-0"
+              >
+                <FileCheck2 size={15} />
+                <span className="hidden sm:inline">{data.kpis.pendingApprovalsCount} Pagos por Validar</span>
+                <span className="sm:hidden">{data.kpis.pendingApprovalsCount}</span>
+              </button>
+            ) : null}
+          </div>
         </div>
       </div>
 
@@ -734,8 +740,57 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
           <span className="text-xs text-stone-400 font-mono">Últimas transacciones</span>
         </div>
 
-        {/* Tabla Feed */}
-        <div className="overflow-x-auto">
+        {/* Vista Móvil: Sin scroll horizontal */}
+        <div className="md:hidden space-y-2.5">
+          {data?.recentActivity && data.recentActivity.length > 0 ? (
+            data.recentActivity.map((act) => {
+              const payment = parsePaymentInfo(act.details, act.action);
+              const timeRelative = formatRelativeTime(act.timestamp);
+
+              return (
+                <div
+                  key={act.id}
+                  className="p-3 rounded-xl bg-stone-950/60 border border-stone-800/80 space-y-2"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <div className="w-6 h-6 rounded-md bg-stone-800 flex items-center justify-center text-orange-400 shrink-0">
+                        <Store size={13} />
+                      </div>
+                      <span className="font-semibold text-white text-xs truncate">
+                        {act.accountName}
+                      </span>
+                    </div>
+                    <span className="text-[10px] text-stone-400 font-mono shrink-0">
+                      {timeRelative}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-2 pt-1 border-t border-stone-800/40 text-xs">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+                      <span className="text-stone-300 truncate text-[11px]">{act.action}</span>
+                      <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider shrink-0 ${payment.badgeClass}`}>
+                        <span className={`w-1 h-1 rounded-full ${payment.dotClass}`} />
+                        {payment.name}
+                      </span>
+                    </div>
+                    <span className="font-mono text-stone-200 font-semibold text-xs shrink-0">
+                      {act.details}
+                    </span>
+                  </div>
+                </div>
+              );
+            })
+          ) : (
+            <div className="py-8 text-center text-stone-500 text-xs">
+              No se registran transacciones recientes en la plataforma.
+            </div>
+          )}
+        </div>
+
+        {/* Vista Desktop: Tabla */}
+        <div className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
               <tr className="border-b border-stone-800 text-[11px] font-bold text-stone-400 uppercase tracking-wider">

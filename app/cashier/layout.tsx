@@ -9,6 +9,7 @@ import {
   ShoppingBag,
   Receipt,
   ClipboardList,
+  Clock,
   Wallet,
   ArrowDownRight,
   FileText,
@@ -133,8 +134,9 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
   }
 
   const isPosActive = pathname === "/cashier";
-  const isOrdersActive = pathname.startsWith("/cashier/pedidos");
-  const isVentasSection = isPosActive || isOrdersActive;
+  const isPendingOrdersActive = pathname.startsWith("/cashier/pedidos-pendientes");
+  const isOrdersActive = pathname.startsWith("/cashier/pedidos") && !isPendingOrdersActive;
+  const isVentasSection = isPosActive || isPendingOrdersActive || isOrdersActive;
 
   const currentTab = searchParams?.get("tab");
   const isCajaMain = pathname.startsWith("/cashier/caja");
@@ -147,6 +149,7 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
 
   const getPageTitle = () => {
     if (isPosActive) return "Ventas / Punto de Venta (POS)";
+    if (isPendingOrdersActive) return "Ventas / Pedidos Pendientes";
     if (isOrdersActive) return "Ventas / Historial de Pedidos";
     if (isEgresosActive) return "Finanzas / Egresos de Caja";
     if (isCierresActive) return "Finanzas / Informes y Cierres";
@@ -308,6 +311,19 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
                 >
                   <Receipt size={14} className={isPosActive ? "text-emerald-400" : "text-stone-500"} />
                   <span>Punto de Venta (POS)</span>
+                </Link>
+
+                <Link
+                  href="/cashier/pedidos-pendientes"
+                  onClick={() => setSidebarOpen(false)}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                    isPendingOrdersActive
+                      ? "bg-emerald-500/15 text-emerald-400 font-bold border border-emerald-500/20"
+                      : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  }`}
+                >
+                  <Clock size={14} className={isPendingOrdersActive ? "text-emerald-400" : "text-stone-500"} />
+                  <span>Pedidos Pendientes</span>
                 </Link>
 
                 <Link

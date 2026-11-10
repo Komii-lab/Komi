@@ -131,6 +131,8 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [reorderMode, setReorderMode] = useState<boolean>(false);
   const categoryMenuRef = useRef<HTMLDivElement>(null);
+  const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
+  const actionsMenuRef = useRef<HTMLDivElement>(null);
 
   // Modal State
   const [modalOpen, setModalOpen] = useState(false);
@@ -340,6 +342,9 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     function handleClickOutside(event: MouseEvent) {
       if (categoryMenuRef.current && !categoryMenuRef.current.contains(event.target as Node)) {
         setCategoryMenuOpen(false);
+      }
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(event.target as Node)) {
+        setActionsMenuOpen(false);
       }
       if (scheduleDropdownRef.current && !scheduleDropdownRef.current.contains(event.target as Node)) {
         setScheduleDropdownOpen(false);
@@ -1306,66 +1311,97 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
   return (
     <div className="space-y-6">
       {/* 1. Header con Título y Botones de Acción */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+          <h1 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight">
             {readOnly ? "Consultar Carta" : "Productos"}
           </h1>
-          <p className="text-stone-400 text-sm mt-0.5">
+          <p className="text-stone-400 text-xs sm:text-sm mt-0.5">
             {readOnly
               ? "Consulta rápida de precios, descripción y disponibilidad de productos"
               : "Gestiona tu catálogo de productos y precios"}
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-wrap">
-          <button
-            type="button"
-            onClick={handleDownloadPDF}
-            className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 border border-stone-800 text-xs sm:text-sm font-medium transition-colors shadow-sm cursor-pointer"
-          >
-            <FileDown size={15} />
-            <span>Descargar PDF</span>
-          </button>
+        <div className="flex items-center gap-2 sm:gap-2.5">
+          {/* Selector Unificado de Exportar / Importar */}
+          <div className="relative" ref={actionsMenuRef}>
+            <button
+              type="button"
+              onClick={() => setActionsMenuOpen((prev) => !prev)}
+              className="flex items-center gap-1.5 sm:gap-2 px-3 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-850 text-stone-200 border border-stone-800 text-xs sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+            >
+              <FileDown size={15} className="text-amber-400" />
+              <span>Exportar / Importar</span>
+              <ChevronDown
+                size={14}
+                className={`text-stone-400 transition-transform duration-200 ${actionsMenuOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+
+            {actionsMenuOpen && (
+              <div className="absolute left-0 sm:left-auto sm:right-0 top-full mt-1.5 z-40 w-56 bg-stone-900 border border-stone-700/80 rounded-2xl p-1.5 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95 space-y-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActionsMenuOpen(false);
+                    handleDownloadPDF();
+                  }}
+                  className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold hover:bg-stone-800 text-stone-300 hover:text-white transition-colors flex items-center gap-2.5 cursor-pointer"
+                >
+                  <FileDown size={15} className="text-amber-400 shrink-0" />
+                  <span>Descargar PDF</span>
+                </button>
+
+                {!readOnly && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsMenuOpen(false);
+                        handleExportExcel();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold hover:bg-stone-800 text-stone-300 hover:text-white transition-colors flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <FileSpreadsheet size={15} className="text-emerald-400 shrink-0" />
+                      <span>Exportar Excel</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsMenuOpen(false);
+                        fileInputRef.current?.click();
+                      }}
+                      className="w-full text-left px-3 py-2 rounded-xl text-xs font-semibold hover:bg-stone-800 text-stone-300 hover:text-white transition-colors flex items-center gap-2.5 cursor-pointer"
+                    >
+                      <UploadCloud size={15} className="text-sky-400 shrink-0" />
+                      <span>Importar Excel / ZIP</span>
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
 
           {!readOnly && (
-            <>
-              <button
-                type="button"
-                onClick={handleExportExcel}
-                className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 border border-stone-800 text-xs sm:text-sm font-medium transition-colors shadow-sm cursor-pointer"
-              >
-                <FileSpreadsheet size={15} />
-                <span>Exportar Excel</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 border border-stone-800 text-xs sm:text-sm font-medium transition-colors shadow-sm cursor-pointer"
-              >
-                <UploadCloud size={15} />
-                <span>Importar Excel / ZIP</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpenCreate}
-                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-lg transition-all cursor-pointer ${
-                  isProductLimitReached
-                    ? "bg-stone-850 hover:bg-stone-800 text-stone-300 border border-red-500/40 shadow-red-500/10"
-                    : "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black shadow-amber-500/20 hover:scale-[1.02] active:scale-[0.98]"
-                }`}
-              >
-                <Plus size={16} />
-                <span>Agregar Producto</span>
-                {isProductLimitReached && (
-                  <span className="text-[10px] bg-red-500/20 text-red-400 border border-red-500/40 px-1.5 py-0.5 rounded-md font-bold ml-1">
-                    Límite ({stats.total}/{maxProducts})
-                  </span>
-                )}
-              </button>
-            </>
+            <button
+              type="button"
+              onClick={handleOpenCreate}
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-lg transition-all cursor-pointer whitespace-nowrap ${
+                isProductLimitReached
+                  ? "bg-stone-850 hover:bg-stone-800 text-stone-300 border border-red-500/40 shadow-red-500/10"
+                  : "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black shadow-amber-500/20 hover:scale-[1.02] active:scale-[0.98]"
+              }`}
+            >
+              <Plus size={16} />
+              <span>Agregar Producto</span>
+              {isProductLimitReached && (
+                <span className="text-[10px] bg-red-500/20 text-red-400 border border-red-500/40 px-1.5 py-0.5 rounded-md font-bold ml-1">
+                  Límite ({stats.total}/{maxProducts})
+                </span>
+              )}
+            </button>
           )}
         </div>
       </div>
@@ -1443,9 +1479,9 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       </div>
 
       {/* 3. Buscador y Filtros */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-        {/* Input Buscador (flex-1 para expandirse parejo y no dejar espacio vacío) */}
-        <div className="relative flex-1 min-w-[220px]">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5 sm:gap-3">
+        {/* Input Buscador */}
+        <div className="relative flex-1 min-w-[200px]">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500" />
           <input
             type="text"
@@ -1456,154 +1492,160 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           />
         </div>
 
-        {/* Filtro Categorías (Mismo ancho cerrado y abierto: w-full sm:w-[480px]) */}
-        <div className="relative w-full sm:w-[480px] shrink-0" ref={categoryMenuRef}>
-          <button
-            type="button"
-            onClick={() => setCategoryMenuOpen((prev) => !prev)}
-            className="flex items-center justify-between gap-2.5 px-3.5 py-2.5 bg-stone-900 hover:bg-stone-800/90 border border-stone-800 rounded-xl text-stone-200 text-xs sm:text-sm font-medium w-full shadow-sm transition-colors cursor-pointer"
-          >
-            <div className="flex items-center gap-2 truncate">
-              <Folder size={15} className="text-amber-400 shrink-0" />
-              <span className="truncate">
-                {filterCategory === "all"
-                  ? "Todas las categorías"
-                  : categories.find((c) => c.id === filterCategory)?.name || "Categoría"}
-              </span>
-            </div>
-            <ChevronDown
-              size={15}
-              className={`text-stone-400 shrink-0 transition-transform duration-200 ${
-                categoryMenuOpen ? "rotate-180" : ""
+        {/* Fila Única de Filtros: Categorías + Activos + Ordenar + Vista */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 shrink-0">
+          {/* Filtro Categorías */}
+          <div className="relative shrink-0" ref={categoryMenuRef}>
+            <button
+              type="button"
+              onClick={() => setCategoryMenuOpen((prev) => !prev)}
+              className={`flex items-center gap-1.5 sm:gap-2 px-3 py-2.5 bg-stone-900 hover:bg-stone-850 border rounded-xl text-xs sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap ${
+                filterCategory !== "all"
+                  ? "border-amber-500/50 text-amber-300 bg-amber-500/10"
+                  : "border-stone-800 text-stone-300"
               }`}
-            />
-          </button>
-
-          {/* Menú Desplegable con Categorías en Filas de 3 (Exactamente el mismo ancho: w-full) */}
-          {categoryMenuOpen && (
-            <div className="absolute left-0 right-0 top-full mt-2 z-40 w-full bg-stone-900 border border-stone-700/80 rounded-2xl p-3 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95">
-              <div className="flex items-center justify-between pb-2 mb-2 border-b border-stone-800">
-                <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
-                  Categorías de la Carta
-                </span>
-                <span className="text-[11px] text-stone-500 font-mono">
-                  {categories.length} categorías
-                </span>
-              </div>
-
-              {/* Botón Todas las Categorías */}
-              <button
-                type="button"
-                onClick={() => {
-                  setFilterCategory("all");
-                  setCategoryMenuOpen(false);
-                }}
-                className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-between mb-2.5 border cursor-pointer ${
-                  filterCategory === "all"
-                    ? "bg-amber-500 text-black border-amber-400 shadow-md shadow-amber-500/20"
-                    : "bg-stone-950/70 hover:bg-stone-800 border-stone-800 text-stone-200"
+            >
+              <Folder size={14} className={filterCategory !== "all" ? "text-amber-400" : "text-amber-400/80"} />
+              <span className="truncate max-w-[110px] sm:max-w-[160px]">
+                {filterCategory === "all"
+                  ? "Categorías"
+                  : categories.find((c) => c.id === filterCategory)?.name || "Categorías"}
+              </span>
+              <ChevronDown
+                size={14}
+                className={`text-stone-400 shrink-0 transition-transform duration-200 ${
+                  categoryMenuOpen ? "rotate-180" : ""
                 }`}
-              >
-                <span className="flex items-center gap-2">
-                  <Folder size={14} />
-                  Todas las categorías
-                </span>
-                <span
-                  className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
+              />
+            </button>
+
+            {/* Menú Desplegable con Categorías */}
+            {categoryMenuOpen && (
+              <div className="absolute left-0 top-full mt-2 z-40 w-[290px] sm:w-[360px] bg-stone-900 border border-stone-700/80 rounded-2xl p-3 shadow-2xl backdrop-blur-xl animate-in fade-in zoom-in-95">
+                <div className="flex items-center justify-between pb-2 mb-2 border-b border-stone-800">
+                  <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
+                    Categorías de la Carta
+                  </span>
+                  <span className="text-[11px] text-stone-500 font-mono">
+                    {categories.length} categorías
+                  </span>
+                </div>
+
+                {/* Botón Todas las Categorías */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFilterCategory("all");
+                    setCategoryMenuOpen(false);
+                  }}
+                  className={`w-full text-left px-3 py-2 rounded-xl text-xs font-bold transition-all flex items-center justify-between mb-2.5 border cursor-pointer ${
                     filterCategory === "all"
-                      ? "bg-black/20 text-black font-black"
-                      : "bg-stone-800 text-stone-400"
+                      ? "bg-amber-500 text-black border-amber-400 shadow-md shadow-amber-500/20"
+                      : "bg-stone-950/70 hover:bg-stone-800 border-stone-800 text-stone-200"
                   }`}
                 >
-                  {products.length} platos
-                </span>
-              </button>
+                  <span className="flex items-center gap-2">
+                    <Folder size={14} />
+                    Todas las categorías
+                  </span>
+                  <span
+                    className={`text-[10px] font-mono px-2 py-0.5 rounded-full ${
+                      filterCategory === "all"
+                        ? "bg-black/20 text-black font-black"
+                        : "bg-stone-800 text-stone-400"
+                    }`}
+                  >
+                    {products.length} platos
+                  </span>
+                </button>
 
-              {/* Cuadrícula de Categorías en Filas de 3 */}
-              <div className="grid grid-cols-3 gap-2 max-h-[300px] overflow-y-auto pr-1">
-                {categories.map((c) => {
-                  const isSelected = filterCategory === c.id;
-                  const count = products.filter((p) => p.category_id === c.id).length;
-                  return (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() => {
-                        setFilterCategory(c.id);
-                        setCategoryMenuOpen(false);
-                      }}
-                      className={`p-2.5 rounded-xl text-left transition-all border flex flex-col justify-between h-[56px] cursor-pointer ${
-                        isSelected
-                          ? "bg-amber-500 text-black border-amber-400 font-bold shadow-md shadow-amber-500/20"
-                          : "bg-stone-950/60 hover:bg-stone-800/90 border-stone-800/80 text-stone-300 hover:text-white"
-                      }`}
-                    >
-                      <span className="text-xs font-semibold truncate w-full block" title={c.name}>
-                        {c.name}
-                      </span>
-                      <span
-                        className={`text-[10px] font-mono ${
-                          isSelected ? "text-black/80 font-bold" : "text-stone-500"
+                {/* Cuadrícula de Categorías */}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-[260px] overflow-y-auto pr-1">
+                  {categories.map((c) => {
+                    const isSelected = filterCategory === c.id;
+                    const count = products.filter((p) => p.category_id === c.id).length;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => {
+                          setFilterCategory(c.id);
+                          setCategoryMenuOpen(false);
+                        }}
+                        className={`p-2 rounded-xl text-left transition-all border flex flex-col justify-between h-[52px] cursor-pointer ${
+                          isSelected
+                            ? "bg-amber-500 text-black border-amber-400 font-bold shadow-md shadow-amber-500/20"
+                            : "bg-stone-950/60 hover:bg-stone-800/90 border-stone-800/80 text-stone-300 hover:text-white"
                         }`}
                       >
-                        {count} {count === 1 ? "plato" : "platos"}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <span className="text-xs font-semibold truncate w-full block" title={c.name}>
+                          {c.name}
+                        </span>
+                        <span
+                          className={`text-[10px] font-mono ${
+                            isSelected ? "text-black/80 font-bold" : "text-stone-500"
+                          }`}
+                        >
+                          {count} {count === 1 ? "plato" : "platos"}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
-        </div>
+            )}
+          </div>
 
-        {/* Filtro Estado (Solo Activos e Inactivos, con Activo por defecto) */}
-        <div className="relative">
-          <select
-            value={filterStatus}
-            onChange={(e) => setFilterStatus(e.target.value as "active" | "inactive")}
-            className="px-3.5 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-stone-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 shadow-sm cursor-pointer font-medium"
-          >
-            <option value="active">Activos</option>
-            <option value="inactive">Inactivos</option>
-          </select>
-        </div>
+          {/* Filtro Estado */}
+          <div className="relative shrink-0">
+            <select
+              value={filterStatus}
+              onChange={(e) => setFilterStatus(e.target.value as "active" | "inactive")}
+              className="px-2.5 sm:px-3 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-stone-300 text-xs sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 shadow-sm cursor-pointer font-semibold"
+            >
+              <option value="active">Activos</option>
+              <option value="inactive">Inactivos</option>
+            </select>
+          </div>
 
-        {/* Toggle Vista Grid / Tabla */}
-        <button
-          type="button"
-          onClick={() => setReorderMode((prev) => !prev)}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border transition-all cursor-pointer text-xs sm:text-sm font-medium shadow-sm ${
-            reorderMode
-              ? "bg-amber-500 text-black border-amber-400 font-bold shadow-md shadow-amber-500/20"
-              : "bg-stone-900 text-stone-300 border-stone-800 hover:bg-stone-800 hover:text-white"
-          }`}
-          title="Ordenar productos por categoría"
-        >
-          <SlidersHorizontal size={14} />
-          <span>{reorderMode ? "Finalizar orden" : "Ordenar"}</span>
-        </button>
-
-        <div className="flex items-center bg-stone-900 border border-stone-800 rounded-xl p-1 shadow-sm shrink-0">
+          {/* Botón Ordenar */}
           <button
             type="button"
-            onClick={() => setViewMode("grid")}
-            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-              viewMode === "grid" ? "bg-amber-500 text-black font-bold" : "text-stone-400 hover:text-white"
+            onClick={() => setReorderMode((prev) => !prev)}
+            className={`flex items-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all cursor-pointer text-xs sm:text-sm font-semibold shadow-sm shrink-0 whitespace-nowrap ${
+              reorderMode
+                ? "bg-amber-500 text-black border-amber-400 font-bold shadow-md shadow-amber-500/20"
+                : "bg-stone-900 text-stone-300 border-stone-800 hover:bg-stone-850 hover:text-white"
             }`}
-            title="Vista de cuadrícula"
+            title="Ordenar productos por categoría"
           >
-            <LayoutGrid size={16} />
+            <SlidersHorizontal size={14} />
+            <span>{reorderMode ? "Listo" : "Ordenar"}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("table")}
-            className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-              viewMode === "table" ? "bg-amber-500 text-black font-bold" : "text-stone-400 hover:text-white"
-            }`}
-            title="Vista de tabla"
-          >
-            <List size={16} />
-          </button>
+
+          {/* Toggle Vista Grid / Tabla */}
+          <div className="flex items-center bg-stone-900 border border-stone-800 rounded-xl p-1 shadow-sm shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode("grid")}
+              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                viewMode === "grid" ? "bg-amber-500 text-black font-bold" : "text-stone-400 hover:text-white"
+              }`}
+              title="Vista de cuadrícula"
+            >
+              <LayoutGrid size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                viewMode === "table" ? "bg-amber-500 text-black font-bold" : "text-stone-400 hover:text-white"
+              }`}
+              title="Vista de tabla"
+            >
+              <List size={15} />
+            </button>
+          </div>
         </div>
       </div>
 

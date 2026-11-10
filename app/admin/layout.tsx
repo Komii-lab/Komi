@@ -22,6 +22,8 @@ import {
   ShoppingBag,
   CookingPot,
   Utensils,
+  Clock,
+  Bike,
   Settings,
   Grid2X2,
   Receipt,
@@ -76,6 +78,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const isVentasSection =
     pathname.startsWith("/admin/mesas") ||
     pathname.startsWith("/admin/pos") ||
+    pathname.startsWith("/admin/pedidos-pendientes") ||
     pathname.startsWith("/admin/orders") ||
     pathname.startsWith("/admin/kds") ||
     pathname.startsWith("/chef");
@@ -100,6 +103,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     if (
       pathname.startsWith("/admin/mesas") ||
       pathname.startsWith("/admin/pos") ||
+      pathname.startsWith("/admin/pedidos-pendientes") ||
       pathname.startsWith("/admin/orders") ||
       pathname.startsWith("/admin/kds") ||
       pathname.startsWith("/chef")
@@ -272,6 +276,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const FUNCTIONAL_TAB_MAP: Record<string, string[]> = {
     "tab.pos": ["pos.orders.checkout", "pos.orders.create", "pos.orders.takeaway", "pos.orders.cancel", "pos.price.modify"],
     "tab.mesas": ["pos.orders.create", "pos.orders.takeaway"],
+    "tab.pending_orders": ["pos.orders.checkout", "pos.orders.create", "pos.orders.takeaway", "pos.orders.cancel"],
     "tab.orders": ["pos.orders.create", "pos.orders.checkout", "pos.orders.cancel"],
     "tab.kds": ["kds.view", "kds.update_status"],
     "tab.despachos": ["kds.dispatch.view"],
@@ -319,6 +324,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
   const hasAnyVentasTab =
     canAccessTab("tab.mesas") ||
     canAccessTab("tab.pos") ||
+    canAccessTab("tab.pending_orders") ||
     canAccessTab("tab.orders") ||
     canAccessTab("tab.kds");
 
@@ -433,6 +439,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
 
   const isDashboardActive = pathname === "/admin";
   const isClientesActive = pathname.startsWith("/admin/clientes");
+  const isPendingOrdersActive = pathname.startsWith("/admin/pedidos-pendientes");
   const isOrdersActive = pathname.startsWith("/admin/orders");
   const isMesasActive = pathname.startsWith("/admin/mesas");
   const isPosActive = pathname.startsWith("/admin/pos");
@@ -457,6 +464,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
     }
     if (isMesasActive) return "Ventas / Tomar Pedido (Mesas)";
     if (isPosActive) return "Ventas / Punto de Venta (POS)";
+    if (isPendingOrdersActive) return "Ventas / Pedidos Pendientes";
     if (isOrdersActive) return "Ventas / Historial de Pedidos";
     if (isKdsActive) return "Ventas / Cocina (KDS)";
     if (isStaffActive) return "Configuración / Personal";
@@ -697,6 +705,20 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                     </Link>
                   )}
 
+                  {canAccessTab("tab.pending_orders") && (
+                    <Link
+                      href="/admin/pedidos-pendientes"
+                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
+                        isPendingOrdersActive
+                          ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                          : "text-stone-400 hover:text-white hover:bg-stone-800/60"
+                      }`}
+                    >
+                      <Clock size={14} className={isPendingOrdersActive ? "text-amber-400" : "text-stone-500"} />
+                      <span>Pedidos Pendientes</span>
+                    </Link>
+                  )}
+
                   {canAccessTab("tab.orders") && (
                     <Link
                       href="/admin/orders"
@@ -772,6 +794,23 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                         >
                           <Receipt size={15} className={isPosActive ? "text-emerald-400" : "text-stone-400"} />
                           <span>Punto de Venta (POS)</span>
+                        </Link>
+                      )}
+                      {canAccessTab("tab.pending_orders") && (
+                        <Link
+                          href="/admin/pedidos-pendientes"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            handleFlyoutNavigate("/admin/pedidos-pendientes");
+                          }}
+                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                            isPendingOrdersActive
+                              ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
+                              : "text-stone-300 hover:text-white hover:bg-stone-800"
+                          }`}
+                        >
+                          <Clock size={15} className={isPendingOrdersActive ? "text-amber-400" : "text-stone-400"} />
+                          <span>Pedidos Pendientes</span>
                         </Link>
                       )}
                       {canAccessTab("tab.orders") && (
