@@ -654,9 +654,76 @@ export default function WaiterLayout({ children }: { children: React.ReactNode }
         </header>
 
         {/* Contenido de la Página */}
-        <main className="flex-1 min-w-0 h-[calc(100vh-3.5rem)] overflow-y-auto bg-stone-950 relative">
+        <main className="flex-1 min-w-0 h-[calc(100vh-3.5rem)] overflow-y-auto bg-stone-950 relative pb-16 md:pb-0">
           {children}
         </main>
+
+        {/* BARRA INFERIOR NATIVA PARA MÓVIL (PULGAR / 1 MANO) */}
+        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-stone-900/95 backdrop-blur-lg border-t border-stone-800/90 px-1 py-1 flex items-center justify-around pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
+          <Link
+            href="/waiter"
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+              pathname === "/waiter"
+                ? "text-amber-400 font-bold bg-amber-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <Utensils size={19} />
+            <span className="text-[10px] font-semibold">Mesas</span>
+          </Link>
+
+          <Link
+            href="/waiter/pedidos-pendientes"
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+              pathname.startsWith("/waiter/pedidos-pendientes")
+                ? "text-amber-400 font-bold bg-amber-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <Clock size={19} />
+            <span className="text-[10px] font-semibold">Comandas</span>
+          </Link>
+
+          {canAccess("tab.kds") && (
+            <Link
+              href="/waiter/kds"
+              className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+                pathname.startsWith("/waiter/kds")
+                  ? "text-amber-400 font-bold bg-amber-500/10"
+                  : "text-stone-400 hover:text-stone-200"
+              }`}
+            >
+              <Flame size={19} />
+              <span className="text-[10px] font-semibold">Cocina</span>
+            </Link>
+          )}
+
+          {canAccess("tab.products") && (
+            <Link
+              href="/admin/menu"
+              className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+                pathname.startsWith("/admin/menu")
+                  ? "text-amber-400 font-bold bg-amber-500/10"
+                  : "text-stone-400 hover:text-stone-200"
+              }`}
+            >
+              <BookOpen size={19} />
+              <span className="text-[10px] font-semibold">Carta</span>
+            </Link>
+          )}
+
+          <Link
+            href="/waiter/perfil"
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+              pathname.startsWith("/waiter/perfil")
+                ? "text-amber-400 font-bold bg-amber-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <User size={19} />
+            <span className="text-[10px] font-semibold">Perfil</span>
+          </Link>
+        </nav>
       </div>
     </div>
   );

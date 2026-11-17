@@ -5,6 +5,19 @@ import { memoryCache } from '@/lib/cache/memory-cache';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'PUT, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-restaurant-id, x-account-id',
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: corsHeaders,
+  });
+}
+
 export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const rl = checkRateLimit(req, { group: 'orders:payment', limit: 120 });
@@ -13,14 +26,19 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const auth = await verifyAdminAuth(req, {
       allowedRoles: ['owner', 'admin', 'superadmin', 'cashier', 'staff'],
     });
-    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+    if (!auth.authorized) {
+      return NextResponse.json(
+        { ok: false, error: auth.error || 'No autorizado' },
+        { status: 401, headers: corsHeaders }
+      );
+    }
 
     const tenant = await resolveTenantFromRequest(req);
     const { id } = await params;
     const body = await req.json();
     const normalizedMethod = body?.payment_method?.toLowerCase();
     if (!normalizedMethod || !['efectivo', 'yape', 'plin', 'tarjeta', 'mixto'].includes(normalizedMethod)) {
-      return NextResponse.json({ error: 'Método de pago inválido' }, { status: 400 });
+      return NextResponse.json({ error: 'Método de pago inválido' }, { status: 400, headers: corsHeaders });
     }
 
     const supabase = createAdminClient();
@@ -34,14 +52,30 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       .eq('key', activeShiftKey)
       .maybeSingle();
 
-    const activeShift = shiftSetting?.value;
+    let activeShift = shiftSetting?.value;
+    if (!activeShift || activeShift.status !== 'open') {
+      try {
+        const { data: dbShift } = await supabase
+          .from('cash_shifts')
+          .select('*')
+          .eq('restaurant_id', tenant.id)
+          .eq('status', 'open')
+          .order('opened_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        if (dbShift) {
+          activeShift = dbShift;
+        }
+      } catch {}
+    }
+
     if (!activeShift || activeShift.status !== 'open') {
       return NextResponse.json(
         {
           error: 'No se pueden procesar cobros ni ventas con la caja cerrada. Por favor apertura un turno de caja en el módulo de Caja.',
           cash_closed: true,
         },
-        { status: 400 }
+        { status: 400, headers: corsHeaders }
       );
     }
     // Si la comanda es para una mesa, archivarla al cobrar para liberar la mesa de inmediato
@@ -53,10 +87,10 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
     // Verificar pertenencia al tenant (service_role ignora RLS)
     if (!existingOrd) {
-      return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
+      return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404, headers: corsHeaders });
     }
     if (!auth.user?.isSuperAdmin && existingOrd.restaurant_id && existingOrd.restaurant_id !== tenant.id) {
-      return NextResponse.json({ error: 'Pedido de otro restaurante.', code: 'TENANT_FORBIDDEN_403' }, { status: 403 });
+      return NextResponse.json({ error: 'Pedido de otro restaurante.', code: 'TENANT_FORBIDDEN_403' }, { status: 403, headers: corsHeaders });
     }
 
     const isTableOrder = existingOrd?.order_type === 'mesa' || (!existingOrd?.order_type && Boolean(existingOrd?.table_number));
@@ -73,14 +107,14 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       .select()
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    if (!data) return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
+    if (error) return NextResponse.json({ error: error.message }, { status: 500, headers: corsHeaders });
+    if (!data) return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404, headers: corsHeaders });
 
     // Invalidar caché de superadmin para reflejar ventas y GMV inmediatamente
     memoryCache.invalidate('superadmin:*');
 
-    return NextResponse.json({ data });
+    return NextResponse.json({ data }, { headers: corsHeaders });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });
+    return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500, headers: corsHeaders });
   }
 }

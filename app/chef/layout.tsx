@@ -618,9 +618,60 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
         </header>
 
         {/* Contenido de la Página */}
-        <main className="flex-1 min-w-0 h-[calc(100vh-3.5rem)] overflow-y-auto bg-stone-950 relative">
+        <main className="flex-1 min-w-0 h-[calc(100vh-3.5rem)] overflow-y-auto bg-stone-950 relative pb-16 md:pb-0">
           {children}
         </main>
+
+        {/* BARRA INFERIOR NATIVA PARA MÓVIL (COCINA / KDS) */}
+        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-stone-900/95 backdrop-blur-lg border-t border-stone-800/90 px-3 py-1 flex items-center justify-around pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
+          <Link
+            href="/chef"
+            className={`flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl transition-all ${
+              pathname === "/chef" || pathname.startsWith("/waiter/kds")
+                ? "text-amber-400 font-bold bg-amber-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <CookingPot size={19} />
+            <span className="text-[10px] font-semibold">Cocina KDS</span>
+          </Link>
+
+          <Link
+            href="/admin/menu"
+            className={`flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl transition-all ${
+              pathname.startsWith("/admin/menu")
+                ? "text-amber-400 font-bold bg-amber-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <BookOpen size={19} />
+            <span className="text-[10px] font-semibold">Carta</span>
+          </Link>
+
+          <Link
+            href="/waiter/perfil"
+            className={`flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl transition-all ${
+              pathname.startsWith("/waiter/perfil")
+                ? "text-amber-400 font-bold bg-amber-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <User size={19} />
+            <span className="text-[10px] font-semibold">Perfil</span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              router.push("/login");
+            }}
+            className="flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-rose-400 hover:text-rose-300 transition-all cursor-pointer"
+          >
+            <LogOut size={19} />
+            <span className="text-[10px] font-semibold">Salir</span>
+          </button>
+        </nav>
       </div>
     </div>
   );

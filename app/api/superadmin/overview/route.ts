@@ -3,6 +3,16 @@ import { superAdminService } from '@/lib/services/superadmin.service';
 import { verifySuperAdminAuth, unauthorizedResponse } from '@/lib/services/superadmin-auth';
 import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-superadmin-key, x-superadmin-token',
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: corsHeaders });
+}
+
 export async function GET(req: Request) {
   try {
     const rl = checkRateLimit(req, { group: 'superadmin:heavy', limit: 60 });
@@ -10,12 +20,14 @@ export async function GET(req: Request) {
 
     const auth = await verifySuperAdminAuth(req);
     if (!auth.authorized) {
-      return unauthorizedResponse(auth.error);
+      const res = unauthorizedResponse(auth.error);
+      Object.entries(corsHeaders).forEach(([k, v]) => res.headers.set(k, v));
+      return res;
     }
 
     const data = await superAdminService.getOverview();
-    return NextResponse.json({ ok: true, data });
+    return NextResponse.json({ ok: true, data }, { headers: corsHeaders });
   } catch (err: any) {
-    return NextResponse.json({ ok: false, error: err?.message || 'Error cargando overview' }, { status: 500 });
+    return NextResponse.json({ ok: false, error: err?.message || 'Error cargando overview' }, { status: 500, headers: corsHeaders });
   }
 }

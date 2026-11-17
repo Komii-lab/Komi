@@ -5,6 +5,19 @@ import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { guardPublicRateLimit } from '@/lib/security/api-guard';
 import { safeImageSrc } from '@/lib/image-utils';
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-restaurant-id',
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: corsHeaders,
+  });
+}
+
 export async function GET(req: Request) {
   try {
     const limited = guardPublicRateLimit(req, 'catalog:products', 300);
@@ -211,6 +224,7 @@ export async function GET(req: Request) {
       {
         status: 200,
         headers: {
+          ...corsHeaders,
           'Cache-Control': forceRefresh
             ? 'no-store, no-cache, must-revalidate, proxy-revalidate'
             : 'public, s-maxage=60, stale-while-revalidate=300',
@@ -219,6 +233,6 @@ export async function GET(req: Request) {
     );
   } catch (error: any) {
     console.error('Error in /api/products:', error);
-    return NextResponse.json({ data: [] }, { status: 200 });
+    return NextResponse.json({ data: [] }, { status: 200, headers: corsHeaders });
   }
 }

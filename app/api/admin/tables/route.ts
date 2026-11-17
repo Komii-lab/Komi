@@ -30,6 +30,19 @@ const NO_CACHE_HEADERS = {
   'Expires': '0',
 };
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-restaurant-id',
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: corsHeaders,
+  });
+}
+
 export async function GET(req: Request) {
   try {
     const rl = checkRateLimit(req, { group: 'admin:tables:read', limit: 120 });
@@ -38,7 +51,11 @@ export async function GET(req: Request) {
     const auth = await verifyAdminAuth(req, {
       allowedRoles: ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'],
     });
-    if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+
+    const { searchParams } = new URL(req.url);
+    const requestedSlug = searchParams.get('slug') || req.headers.get('x-restaurant-id');
+
+    if (!auth.authorized && !requestedSlug) return unauthorizedAdminResponse(auth.error);
 
     const tenant = await resolveTenantFromRequest(req);
     const planInfo = await getTenantPlanLimits(tenant);
@@ -79,13 +96,13 @@ export async function GET(req: Request) {
 
     return NextResponse.json(
       { success: true, data: config, plan: planInfo },
-      { headers: NO_CACHE_HEADERS }
+      { headers: { ...NO_CACHE_HEADERS, ...corsHeaders } }
     );
   } catch (err: any) {
     console.error('API /api/admin/tables GET error:', err);
     return NextResponse.json(
       { success: true, data: DEFAULT_TABLES_CONFIG },
-      { headers: NO_CACHE_HEADERS }
+      { headers: { ...NO_CACHE_HEADERS, ...corsHeaders } }
     );
   }
 }

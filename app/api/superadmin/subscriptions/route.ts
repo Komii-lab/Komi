@@ -10,12 +10,23 @@ const NO_CACHE_HEADERS = {
   'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
   'Pragma': 'no-cache',
   'Expires': '0',
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-superadmin-key, x-superadmin-token',
 };
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: NO_CACHE_HEADERS });
+}
 
 export async function GET(req: Request) {
   try {
     const auth = await verifySuperAdminAuth(req);
-    if (!auth.authorized) return unauthorizedResponse(auth.error);
+    if (!auth.authorized) {
+      const res = unauthorizedResponse(auth.error);
+      Object.entries(NO_CACHE_HEADERS).forEach(([k, v]) => res.headers.set(k, v));
+      return res;
+    }
 
     const subscriptions = await superAdminService.getSubscriptions();
     return NextResponse.json({ ok: true, data: subscriptions }, { headers: NO_CACHE_HEADERS });

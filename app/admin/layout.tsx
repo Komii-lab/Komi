@@ -1536,9 +1536,69 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* ÚNICA ÁREA SCROLLEABLE */}
-        <main className={`flex-1 relative ${isPosActive || isMesasActive ? "overflow-hidden p-0" : "overflow-y-auto p-3 sm:p-5 lg:p-6 xl:p-8 pb-20 md:pb-8"}`}>
+        <main className={`flex-1 relative ${isPosActive || isMesasActive ? "overflow-hidden p-0 pb-16 md:pb-0" : "overflow-y-auto p-3 sm:p-5 lg:p-6 xl:p-8 pb-24 md:pb-8"}`}>
           {children}
         </main>
+
+        {/* BARRA INFERIOR NATIVA PARA MÓVIL (ADMIN / DUEÑO) */}
+        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-stone-900/95 backdrop-blur-lg border-t border-stone-800/90 px-1 py-1 flex items-center justify-around pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
+          <Link
+            href="/admin"
+            className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl transition-all ${
+              pathname === "/admin"
+                ? "text-amber-400 font-bold bg-amber-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <LayoutDashboard size={18} />
+            <span className="text-[10px] font-semibold">Panel</span>
+          </Link>
+
+          <Link
+            href="/admin/menu"
+            className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl transition-all ${
+              pathname.startsWith("/admin/menu")
+                ? "text-amber-400 font-bold bg-amber-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <UtensilsCrossed size={18} />
+            <span className="text-[10px] font-semibold">Productos</span>
+          </Link>
+
+          <Link
+            href="/waiter"
+            className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl transition-all ${
+              pathname === "/waiter" || pathname.startsWith("/admin/mesas")
+                ? "text-amber-400 font-bold bg-amber-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <Utensils size={18} />
+            <span className="text-[10px] font-semibold">Mesas</span>
+          </Link>
+
+          <Link
+            href="/cashier"
+            className={`flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl transition-all ${
+              pathname.startsWith("/cashier") || pathname.startsWith("/admin/caja")
+                ? "text-amber-400 font-bold bg-amber-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <Wallet size={18} />
+            <span className="text-[10px] font-semibold">Caja</span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="flex flex-col items-center gap-0.5 px-2.5 py-1 rounded-xl text-stone-400 hover:text-amber-400 transition-all cursor-pointer"
+          >
+            <Menu size={18} />
+            <span className="text-[10px] font-semibold">Menú</span>
+          </button>
+        </nav>
       </div>
     </div>
   );

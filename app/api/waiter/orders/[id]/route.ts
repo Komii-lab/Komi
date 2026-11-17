@@ -7,7 +7,35 @@ import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
 // Roles operativos que mueven pedidos: dueño/admin + personal de piso, caja y cocina.
 // (Sin esto el KDS, la caja y los meseros no podrían actualizar estados.)
-const ORDER_ROLES = ['owner', 'admin', 'superadmin', 'chef', 'cashier', 'staff'];
+const ORDER_ROLES = [
+  'owner',
+  'admin',
+  'superadmin',
+  'chef',
+  'cashier',
+  'staff',
+  'waiter',
+  'mozo',
+  'mesero',
+  'cocinero',
+  'cocina',
+  'cajero',
+  'dueño',
+  'dueno',
+];
+
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-restaurant-id, x-account-id',
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: corsHeaders,
+  });
+}
 
 interface OrderRow {
   id: string;
@@ -22,7 +50,12 @@ interface OrderRow {
  */
 async function assertOrderAccess(req: Request, order: OrderRow) {
   const auth = await verifyAdminAuth(req, { allowedRoles: ORDER_ROLES });
-  if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+  if (!auth.authorized) {
+    return NextResponse.json(
+      { ok: false, error: auth.error || 'No autorizado' },
+      { status: 401, headers: corsHeaders }
+    );
+  }
   if (auth.user?.isSuperAdmin) return null;
 
   const supabase = createAdminClient();
@@ -38,7 +71,7 @@ async function assertOrderAccess(req: Request, order: OrderRow) {
     }
     return NextResponse.json(
       { error: 'Pedido de otro restaurante.', code: 'TENANT_FORBIDDEN_403' },
-      { status: 403 }
+      { status: 403, headers: corsHeaders }
     );
   }
 
@@ -61,7 +94,7 @@ async function assertOrderAccess(req: Request, order: OrderRow) {
   }
   return NextResponse.json(
     { error: 'Pedido de otro restaurante.', code: 'TENANT_FORBIDDEN_403' },
-    { status: 403 }
+    { status: 403, headers: corsHeaders }
   );
 }
 
@@ -99,11 +132,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       .eq('id', id)
       .single();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    if (!data) return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
-    return NextResponse.json({ data });
+    if (error) return NextResponse.json({ error: error.message }, { status: 500, headers: corsHeaders });
+    if (!data) return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404, headers: corsHeaders });
+    return NextResponse.json({ data }, { headers: corsHeaders });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });
+    return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500, headers: corsHeaders });
   }
 }
 
@@ -114,9 +147,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
     const { id } = await params;
     const found = await getOrderById(id);
-    if (found.error) return NextResponse.json({ error: found.error }, { status: 500 });
+    if (found.error) return NextResponse.json({ error: found.error }, { status: 500, headers: corsHeaders });
     if (found.notFound || !found.order) {
-      return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
+      return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404, headers: corsHeaders });
     }
 
     const denied = await assertOrderAccess(req, found.order);
@@ -156,11 +189,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
         if (!rpcError && rpcData) {
           memoryCache.invalidate(`products:catalog:*`);
-          return NextResponse.json({ data: rpcData });
+          return NextResponse.json({ data: rpcData }, { headers: corsHeaders });
         }
 
         if (rpcError && rpcError.message && rpcError.message.includes('Stock insuficiente')) {
-          return NextResponse.json({ error: rpcError.message }, { status: 409 });
+          return NextResponse.json({ error: rpcError.message }, { status: 409, headers: corsHeaders });
         }
       } catch (e) {
         console.warn('RPC process_order_sale en PUT fallo o no disponible, usando update directo:', e);
@@ -207,11 +240,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
     const { data, error } = updateRes;
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    if (!data) return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
-    return NextResponse.json({ data });
+    if (error) return NextResponse.json({ error: error.message }, { status: 500, headers: corsHeaders });
+    if (!data) return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404, headers: corsHeaders });
+    return NextResponse.json({ data }, { headers: corsHeaders });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });
+    return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500, headers: corsHeaders });
   }
 }
 
@@ -335,8 +368,8 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       })();
     }
 
-    return NextResponse.json({ ok: true, data });
+    return NextResponse.json({ ok: true, data }, { headers: corsHeaders });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });
+    return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500, headers: corsHeaders });
   }
 }

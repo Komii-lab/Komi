@@ -579,9 +579,69 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
         </header>
 
         {/* ÚNICA ÁREA DE CONTENIDO */}
-        <main className={`flex-1 ${isPosActive ? "overflow-hidden p-0" : "overflow-y-auto p-4 sm:p-6 lg:p-8 pb-20 md:pb-8"}`}>
+        <main className={`flex-1 ${isPosActive ? "overflow-hidden p-0 pb-16 md:pb-0" : "overflow-y-auto p-4 sm:p-6 lg:p-8 pb-24 md:pb-8"}`}>
           {children}
         </main>
+
+        {/* BARRA INFERIOR NATIVA PARA MÓVIL (CAJERO) */}
+        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-stone-900/95 backdrop-blur-lg border-t border-stone-800/90 px-2 py-1 flex items-center justify-around pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
+          <Link
+            href="/cashier"
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+              pathname === "/cashier"
+                ? "text-teal-400 font-bold bg-teal-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <Wallet size={19} />
+            <span className="text-[10px] font-semibold">Caja</span>
+          </Link>
+
+          <Link
+            href="/cashier/pedidos-pendientes"
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+              pathname.startsWith("/cashier/pedidos-pendientes")
+                ? "text-teal-400 font-bold bg-teal-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <Clock size={19} />
+            <span className="text-[10px] font-semibold">Por Cobrar</span>
+          </Link>
+
+          <Link
+            href="/cashier/ventas"
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+              pathname.startsWith("/cashier/ventas")
+                ? "text-teal-400 font-bold bg-teal-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <Receipt size={19} />
+            <span className="text-[10px] font-semibold">Ventas</span>
+          </Link>
+
+          <Link
+            href="/cashier/perfil"
+            className={`flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl transition-all ${
+              pathname.startsWith("/cashier/perfil")
+                ? "text-teal-400 font-bold bg-teal-500/10"
+                : "text-stone-400 hover:text-stone-200"
+            }`}
+          >
+            <User size={19} />
+            <span className="text-[10px] font-semibold">Perfil</span>
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setSidebarOpen(true)}
+            className="flex flex-col items-center gap-0.5 px-3 py-1 rounded-xl text-stone-400 hover:text-teal-400 transition-all cursor-pointer"
+          >
+            <Menu size={19} />
+            <span className="text-[10px] font-semibold">Menú</span>
+          </button>
+        </nav>
       </div>
     </div>
   );

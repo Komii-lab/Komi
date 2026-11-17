@@ -4,13 +4,27 @@ import { verifySuperAdminAuth, unauthorizedResponse } from '@/lib/services/super
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-superadmin-key, x-superadmin-token',
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: corsHeaders });
+}
+
 export async function GET(req: Request) {
   try {
     const rl = checkRateLimit(req, { group: 'superadmin:heavy', limit: 60 });
     if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
 
     const auth = await verifySuperAdminAuth(req);
-    if (!auth.authorized) return unauthorizedResponse(auth.error);
+    if (!auth.authorized) {
+      const res = unauthorizedResponse(auth.error);
+      Object.entries(corsHeaders).forEach(([k, v]) => res.headers.set(k, v));
+      return res;
+    }
 
     const { searchParams } = new URL(req.url);
     if (searchParams.get('refresh') === 'true' || searchParams.has('t')) {
@@ -22,9 +36,9 @@ export async function GET(req: Request) {
       ? await superAdminService.getAccountsLight()
       : await superAdminService.getAccounts();
 
-    return NextResponse.json({ ok: true, data: accounts });
+    return NextResponse.json({ ok: true, data: accounts }, { headers: corsHeaders });
   } catch (err: any) {
-    return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
+    return NextResponse.json({ ok: false, error: err?.message }, { status: 500, headers: corsHeaders });
   }
 }
 

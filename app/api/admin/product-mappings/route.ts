@@ -6,12 +6,30 @@ import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { getTenantPlanLimits } from '@/lib/services/plan-limits';
 import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-restaurant-id, x-account-id',
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: corsHeaders,
+  });
+}
+
 export async function GET(req: Request) {
   const rl = checkRateLimit(req, { group: 'admin:products:read', limit: 120 });
   if (rl.limited) return rateLimitedResponse(rl.retryAfterSec);
 
   const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef'] });
-  if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
+  if (!auth.authorized) {
+    return NextResponse.json(
+      { ok: false, error: auth.error || 'No autorizado' },
+      { status: 401, headers: corsHeaders }
+    );
+  }
 
   const tenant = await resolveTenantFromRequest(req);
   const tenantId = tenant.id;
@@ -284,7 +302,10 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef'] });
   if (!auth.authorized) {
-    return unauthorizedAdminResponse(auth.error);
+    return NextResponse.json(
+      { ok: false, error: auth.error || 'No autorizado' },
+      { status: 401, headers: corsHeaders }
+    );
   }
   try {
     const body = await req.json();
@@ -476,18 +497,21 @@ export async function POST(req: Request) {
         .select();
 
       if (fbError) {
-        return NextResponse.json({ error: fbError.message }, { status: 500 });
+        return NextResponse.json({ error: fbError.message }, { status: 500, headers: corsHeaders });
       }
       memoryCache.invalidate('products:*');
-      return NextResponse.json({ success: true, data: Array.isArray(body) ? fbData : fbData[0] }, { status: 201 });
+      return NextResponse.json(
+        { success: true, data: Array.isArray(body) ? fbData : fbData[0] },
+        { status: 201, headers: corsHeaders }
+      );
     }
 
     memoryCache.invalidate('products:*');
     return NextResponse.json({
       success: true,
       data: Array.isArray(body) ? data : data[0],
-    }, { status: 201 });
+    }, { status: 201, headers: corsHeaders });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+    return NextResponse.json({ error: err.message }, { status: 500, headers: corsHeaders });
   }
 }

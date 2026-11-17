@@ -6,6 +6,19 @@ import { memoryCache } from '@/lib/cache/memory-cache';
 import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
+const corsHeaders = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-restaurant-id',
+};
+
+export async function OPTIONS() {
+  return new NextResponse(null, {
+    status: 204,
+    headers: corsHeaders,
+  });
+}
+
 export async function GET(req: Request) {
   try {
     const rl = checkRateLimit(req, { group: 'orders:poll', limit: 600 });
@@ -196,9 +209,9 @@ export async function GET(req: Request) {
       return { ...order, items: normalizedItems, yape_config: yapeConfig };
     });
 
-    return NextResponse.json({ data: orders });
+    return NextResponse.json({ data: orders }, { headers: corsHeaders });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });
+    return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500, headers: corsHeaders });
   }
 }
 
@@ -227,7 +240,7 @@ export async function POST(req: Request) {
           error: `Suscripción inactiva o cancelada (${subAccess.title}). Regulariza tu plan para registrar pedidos.`,
           subscription_blocked: true,
         },
-        { status: 403 }
+        { status: 403, headers: corsHeaders }
       );
     }
 
@@ -252,7 +265,7 @@ export async function POST(req: Request) {
     } = body;
 
     if (!order_type || !items || subtotal === undefined || total === undefined) {
-      return NextResponse.json({ error: 'Faltan campos requeridos' }, { status: 400 });
+      return NextResponse.json({ error: 'Faltan campos requeridos' }, { status: 400, headers: corsHeaders });
     }
 
     // Si el pedido se intenta registrar directamente como pagado/cobrado, la caja debe estar abierta
@@ -266,14 +279,30 @@ export async function POST(req: Request) {
         .eq('key', activeShiftKey)
         .maybeSingle();
 
-      const activeShift = shiftSetting?.value;
+      let activeShift = shiftSetting?.value;
+      if (!activeShift || activeShift.status !== 'open') {
+        try {
+          const { data: dbShift } = await supabaseCheck
+            .from('cash_shifts')
+            .select('*')
+            .eq('restaurant_id', tenant.id)
+            .eq('status', 'open')
+            .order('opened_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          if (dbShift) {
+            activeShift = dbShift;
+          }
+        } catch {}
+      }
+
       if (!activeShift || activeShift.status !== 'open') {
         return NextResponse.json(
           {
             error: 'No se pueden procesar cobros ni ventas con la caja cerrada. Por favor apertura un turno de caja en el módulo de Caja.',
             cash_closed: true,
           },
-          { status: 400 }
+          { status: 400, headers: corsHeaders }
         );
       }
     }
@@ -375,11 +404,11 @@ export async function POST(req: Request) {
       if (!rpcError && rpcData) {
         memoryCache.invalidate(`products:catalog:${tenant?.slug || tenantId}`);
         memoryCache.invalidate('products:*');
-        return NextResponse.json({ data: rpcData }, { status: 201 });
+        return NextResponse.json({ data: rpcData }, { status: 201, headers: corsHeaders });
       }
 
       if (rpcError && rpcError.message && rpcError.message.includes('Stock insuficiente')) {
-        return NextResponse.json({ error: rpcError.message }, { status: 409 });
+        return NextResponse.json({ error: rpcError.message }, { status: 409, headers: corsHeaders });
       }
     } catch (rpcEx) {
       console.warn('RPC process_order_sale no disponible, usando fallback secuencial:', rpcEx);
@@ -418,7 +447,7 @@ export async function POST(req: Request) {
         .single();
     }
 
-    if (insertRes.error) return NextResponse.json({ error: insertRes.error.message }, { status: 500 });
+    if (insertRes.error) return NextResponse.json({ error: insertRes.error.message }, { status: 500, headers: corsHeaders });
 
     // Descontar stock en segundo plano (asíncrono y en paralelo) para responder de inmediato
     if (insertRes.data && Array.isArray(normalizedItems) && normalizedItems.length > 0) {
@@ -427,9 +456,9 @@ export async function POST(req: Request) {
       });
     }
 
-    return NextResponse.json({ data: insertRes.data }, { status: 201 });
+    return NextResponse.json({ data: insertRes.data }, { status: 201, headers: corsHeaders });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500 });
+    return NextResponse.json({ error: err.message || 'Error interno' }, { status: 500, headers: corsHeaders });
   }
 }
 

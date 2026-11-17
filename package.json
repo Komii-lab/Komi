@@ -13,7 +13,9 @@
     "cap:sync": "cap sync",
     "cap:open": "cap open android",
     "cap:build": "cap build android",
-    "apk:build": "bash scripts/build-apk.sh"
+    "apk:build": "bash scripts/build-apk.sh",
+    "mobile:start": "cd mobile && npx expo start",
+    "mobile:android": "cd mobile && npx expo start --android"
   },
   "dependencies": {
     "@capacitor-community/bluetooth-le": "^8.3.0",

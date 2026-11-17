@@ -58,14 +58,6 @@ public class MainActivity extends BridgeActivity {
     public void onStart() {
         super.onStart();
         setupKomiNativeBridge();
-        // Redirigir al portal de login si la app carga en la raíz sin ruta
-        if (getBridge() != null && getBridge().getWebView() != null) {
-            WebView webView = getBridge().getWebView();
-            String url = webView.getUrl();
-            if (url == null || url.isEmpty() || url.equals("https://komi-com.vercel.app") || url.equals("https://komi-com.vercel.app/")) {
-                webView.loadUrl("https://komi-com.vercel.app/login");
-            }
-        }
     }
 
     @Override
@@ -79,25 +71,25 @@ public class MainActivity extends BridgeActivity {
     private void setupKomiNativeBridge() {
         if (getBridge() != null && getBridge().getWebView() != null) {
             WebView webView = getBridge().getWebView();
+            webView.setFocusable(true);
+            webView.setFocusableInTouchMode(true);
+
+            // Habilitar almacenamiento web local y cookies persistentes
+            android.webkit.WebSettings settings = webView.getSettings();
+            settings.setDomStorageEnabled(true);
+            settings.setDatabaseEnabled(true);
+            settings.setJavaScriptEnabled(true);
+
+            android.webkit.CookieManager cookieManager = android.webkit.CookieManager.getInstance();
+            cookieManager.setAcceptCookie(true);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                cookieManager.setAcceptThirdPartyCookies(webView, true);
+            }
+
             webView.addJavascriptInterface(new KomiNativeBridge(this), "KomiNative");
 
             if (!isSyncLoopStarted) {
                 isSyncLoopStarted = true;
-
-                // Resiliencia móvil: Manejo amigable de pantalla offline cuando se pierde conexión
-                getBridge().addWebViewListener(new com.getcapacitor.WebViewListener() {
-                    @Override
-                    public void onReceivedError(WebView view) {
-                        try {
-                            String currentUrl = view != null ? view.getUrl() : null;
-                            if (currentUrl == null || !currentUrl.contains("offline.html")) {
-                                if (view != null) {
-                                    view.loadUrl("file:///android_asset/public/offline.html");
-                                }
-                            }
-                        } catch (Exception ignored) {}
-                    }
-                });
 
                 // Sincronizar automáticamente cada 2 segundos para detectar cambios de usuario o logout
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() {
@@ -119,15 +111,14 @@ public class MainActivity extends BridgeActivity {
         String js = "(function() { " +
             "  try { " +
             "    if (!window.KomiNative) return; " +
-            "    var raw = localStorage.getItem('ventify-auth'); " +
+            "    var raw = localStorage.getItem('@komi_staff_user_session') || localStorage.getItem('ventify-auth'); " +
             "    if (!raw) { " +
             "      window.KomiNative.clearSession(); " +
             "      return; " +
             "    } " +
-            "    var d = JSON.parse(raw); " +
-            "    var u = d && d.state && d.state.user; " +
-            "    var isLoggedIn = d && d.state && d.state.isLoggedIn; " +
-            "    if (!u || !isLoggedIn || !u.uid) { " +
+            "    var parsed = JSON.parse(raw); " +
+            "    var u = (parsed && parsed.state && parsed.state.user) ? parsed.state.user : parsed; " +
+            "    if (!u || (!u.uid && !u.id)) { " +
             "      window.KomiNative.clearSession(); " +
             "      return; " +
             "    } " +
@@ -145,7 +136,7 @@ public class MainActivity extends BridgeActivity {
             "    var restSlug = u.storeSlug || localStorage.getItem('active_store_slug') || ''; " +
             "    var restName = u.restaurantName || ''; " +
             "    var name = u.name || ''; " +
-            "    var uid = u.uid || ''; " +
+            "    var uid = u.uid || u.id || ''; " +
             "    window.KomiNative.setSessionData(restId, restSlug, restName, role, name, uid); " +
             "  } catch(e) {} " +
             "})()";
@@ -156,12 +147,14 @@ public class MainActivity extends BridgeActivity {
         android.content.Intent serviceIntent = new android.content.Intent(this, KomiNotificationService.class);
         serviceIntent.setAction(KomiNotificationService.ACTION_SYNC_SESSION);
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                startForegroundService(serviceIntent);
-            } else {
-                startService(serviceIntent);
-            }
-        } catch (Exception ignored) {}
+            startService(serviceIntent);
+        } catch (Exception e) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(serviceIntent);
+                }
+            } catch (Exception ignored) {}
+        }
     }
 
     private void requestNativeAppPermissions() {
@@ -192,5 +185,26 @@ public class MainActivity extends BridgeActivity {
         if (!permissions.isEmpty()) {
             ActivityCompat.requestPermissions(this, permissions.toArray(new String[0]), PERMISSION_REQUEST_CODE);
         }
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            WebView webView = getBridge().getWebView();
+            String currentUrl = webView.getUrl();
+            if (webView.canGoBack() && currentUrl != null &&
+                !currentUrl.endsWith("/login") &&
+                !currentUrl.endsWith("/waiter") &&
+                !currentUrl.endsWith("/chef") &&
+                !currentUrl.endsWith("/admin") &&
+                !currentUrl.endsWith("/cashier") &&
+                !currentUrl.equals("https://localhost") &&
+                !currentUrl.equals("https://localhost/") &&
+                !currentUrl.endsWith("/index.html")) {
+                webView.goBack();
+                return;
+            }
+        }
+        super.onBackPressed();
     }
 }

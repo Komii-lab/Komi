@@ -5,13 +5,12 @@ const config: CapacitorConfig = {
   appName: 'Komi',
   webDir: 'public',
   server: {
-    // Apunta al despliegue en producción de Komi SaaS
-    url: 'https://komi-com.vercel.app',
-    cleartext: true,
     androidScheme: 'https',
+    cleartext: true,
     allowNavigation: [
       'komi-com.vercel.app',
       '*.vercel.app',
+      '*.supabase.co',
     ],
   },
   plugins: {

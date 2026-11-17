@@ -57,7 +57,7 @@ public class KomiNotificationService extends Service {
     public static final String ACTION_SHOW_NOTIFICATION = "app.komi.staff.SHOW_NOTIFICATION";
     public static final String ACTION_STOP_SERVICE = "app.komi.staff.STOP_SERVICE";
 
-    private static final String CHANNEL_SERVICE_ID = "komi_service_channel";
+    private static final String CHANNEL_SERVICE_ID = "komi_silent_background_v3";
     // Canal v2 configurado con IMPORTANCE_HIGH (alerta emergente estilo WhatsApp en pantalla y bloqueo)
     private static final String CHANNEL_ORDERS_ID = "komi_alerts_v2";
     private static final int SERVICE_NOTIFICATION_ID = 2001;
@@ -131,11 +131,13 @@ public class KomiNotificationService extends Service {
 
                 int notifId = (int) (System.currentTimeMillis() % 100000) + 5000;
                 showOrderNotification(notifId, title != null ? title : "Aviso de Cocina", message != null ? message : "");
+                return START_STICKY;
             } else if (ACTION_SYNC_SESSION.equals(action)) {
                 Log.i(TAG, "Sesión de staff actualizada en segundo plano.");
                 consecutiveNoChanges = 0;
                 currentPollIntervalMs = 3500L;
                 startForegroundWithStatusNotification();
+                return START_STICKY;
             }
         }
 
@@ -652,7 +654,7 @@ public class KomiNotificationService extends Service {
             body.append("\n• +").append(accountCount - 3).append(" cuentas más");
         }
 
-        showOrderNotification(900001, "📊 Ventas del día en Komi", body.toString());
+        showOrderNotification(900001, "Ventas del día en Komi", body.toString());
         saasPrefs.edit().putString("last_daily_activity_date", todayKey).apply();
     }
 
@@ -836,8 +838,8 @@ public class KomiNotificationService extends Service {
         int count = details.size();
         if (count > 0) {
             String title = count == 1
-                    ? "👤 Nuevo usuario registrado"
-                    : "👤 " + count + " nuevos usuarios registrados";
+                    ? "Nuevo usuario registrado"
+                    : count + " nuevos usuarios registrados";
 
             StringBuilder body = new StringBuilder();
             for (int i = 0; i < Math.min(3, count); i++) {
@@ -929,8 +931,8 @@ public class KomiNotificationService extends Service {
         int count = details.size();
         if (count > 0) {
             String title = count == 1
-                    ? "📱 Botón WhatsApp presionado"
-                    : "📱 " + count + " clics de WhatsApp";
+                    ? "Botón WhatsApp presionado"
+                    : count + " clics de WhatsApp";
 
             StringBuilder body = new StringBuilder();
             for (int i = 0; i < Math.min(3, count); i++) {
@@ -1051,8 +1053,8 @@ public class KomiNotificationService extends Service {
                 int notifId = Math.abs(orderId.hashCode()) + 1000;
 
                 if (isChef) {
-                    // Para COCINERO: ¡Nueva comanda pendiente de preparar!
-                    String title = isTakeaway ? "🔥 ¡Nueva Comanda! Para Llevar" : ("🔥 ¡Nueva Comanda! " + tableLabel);
+                    // Para COCINERO: Nueva comanda pendiente de preparar
+                    String title = isTakeaway ? "Nueva Comanda: Para Llevar" : ("Nueva Comanda: " + tableLabel);
                     StringBuilder body = new StringBuilder();
                     if (isTakeaway) {
                         body.append("Pedido para: ").append(forName);
@@ -1062,12 +1064,12 @@ public class KomiNotificationService extends Service {
                     }
                     if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
                     if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
-                    body.append("\n¡Nueva orden pendiente en cocina!");
+                    body.append("\nNueva orden pendiente en cocina");
                     showOrderNotification(notifId, title, body.toString());
 
                 } else if (isCashier) {
-                    // Para CAJERO: ¡Nuevo pedido registrado!
-                    String title = isTakeaway ? "💵 ¡Nuevo Pedido! Para Llevar" : ("💵 ¡Nuevo Pedido! " + tableLabel);
+                    // Para CAJERO: Nuevo pedido registrado
+                    String title = isTakeaway ? "Nuevo Pedido: Para Llevar" : ("Nuevo Pedido: " + tableLabel);
                     StringBuilder body = new StringBuilder();
                     body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
                     if (!totalStr.isEmpty()) body.append(" • Total: S/ ").append(totalStr);
@@ -1078,8 +1080,8 @@ public class KomiNotificationService extends Service {
                 } else if (isOwnerOrAdmin) {
                     // Para DUEÑO / ADMIN: Supervisión de nuevos pedidos
                     String title = isTakeaway 
-                        ? ("🔔 ¡Nuevo Pedido! Para Llevar" + (!totalStr.isEmpty() ? (" • S/ " + totalStr) : ""))
-                        : ("🔔 ¡Nuevo Pedido! " + tableLabel + (!totalStr.isEmpty() ? (" • S/ " + totalStr) : ""));
+                        ? ("Nuevo Pedido: Para Llevar" + (!totalStr.isEmpty() ? (" • S/ " + totalStr) : ""))
+                        : ("Nuevo Pedido: " + tableLabel + (!totalStr.isEmpty() ? (" • S/ " + totalStr) : ""));
                     StringBuilder body = new StringBuilder();
                     body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
                     if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
@@ -1105,29 +1107,29 @@ public class KomiNotificationService extends Service {
                 int notifId = Math.abs(orderId.hashCode()) + 2000;
 
                 if (isWaiter) {
-                    // Para MESERO: ¡Platos listos para recoger y servir!
+                    // Para MESERO: Platos listos para recoger y servir
                     String title;
                     StringBuilder body = new StringBuilder();
 
                     if (isTakeaway) {
-                        title = "🥡 ¡Pedido Listo! Para Llevar";
+                        title = "Pedido Listo: Para Llevar";
                         body.append("Pedido para: ").append(forName);
                         if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
                         if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
-                        body.append("\n¡Listo para empaquetar y entregar!");
+                        body.append("\nListo para empaquetar y entregar");
                     } else {
-                        title = "🍽️ ¡Plato Listo! " + tableLabel;
+                        title = "Plato Listo: " + tableLabel;
                         body.append(tableLabel);
                         if (!customerName.isEmpty()) body.append(" (Cliente: ").append(customerName).append(")");
                         if (!waiterName.isEmpty()) body.append(" • Mozo: ").append(waiterName);
                         if (dishesSummary.length() > 0) body.append("\n").append(dishesSummary);
-                        body.append("\n¡Listo para recoger y servir!");
+                        body.append("\nListo para recoger y servir");
                     }
                     showOrderNotification(notifId, title, body.toString());
 
                 } else if (isCashier) {
                     // Para CAJERO: Aviso de que cocina despachó la comanda
-                    String title = isTakeaway ? "🥡 Comanda Lista: Para Llevar" : ("🍽️ Comanda Lista: " + tableLabel);
+                    String title = isTakeaway ? "Comanda Lista: Para Llevar" : ("Comanda Lista: " + tableLabel);
                     StringBuilder body = new StringBuilder();
                     body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
                     if (!totalStr.isEmpty()) body.append(" • Total: S/ ").append(totalStr);
@@ -1138,7 +1140,7 @@ public class KomiNotificationService extends Service {
 
                 } else if (isOwnerOrAdmin) {
                     // Para DUEÑO: Despacho completado
-                    String title = isTakeaway ? "🍽️ Comanda Despachada: Para Llevar" : ("🍽️ Comanda Despachada: " + tableLabel);
+                    String title = isTakeaway ? "Comanda Despachada: Para Llevar" : ("Comanda Despachada: " + tableLabel);
                     StringBuilder body = new StringBuilder();
                     body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
                     if (!totalStr.isEmpty()) body.append(" • S/ ").append(totalStr);
@@ -1157,7 +1159,7 @@ public class KomiNotificationService extends Service {
                 // Alerta de pago para Cajero, Dueño/Admin y Mesero
                 if (isCashier || isOwnerOrAdmin || isWaiter) {
                     int notifId = Math.abs(orderId.hashCode()) + 3000;
-                    String title = isTakeaway ? "💰 ¡Cobro Registrado! Para Llevar" : ("💰 ¡Cobro Registrado! " + tableLabel);
+                    String title = isTakeaway ? "Cobro Registrado: Para Llevar" : ("Cobro Registrado: " + tableLabel);
                     StringBuilder body = new StringBuilder();
                     body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
                     if (!totalStr.isEmpty()) body.append(" • S/ ").append(totalStr);
@@ -1173,7 +1175,7 @@ public class KomiNotificationService extends Service {
             boolean transitionedToCancelled = "cancelled".equalsIgnoreCase(status) && !"cancelled".equalsIgnoreCase(prevStatus) && prevStatus != null;
             if (transitionedToCancelled && isChef) {
                 int notifId = Math.abs(orderId.hashCode()) + 4000;
-                String title = isTakeaway ? "⚠️ Comanda Anulada: Para Llevar" : ("⚠️ Comanda Anulada: " + tableLabel);
+                String title = isTakeaway ? "Comanda Anulada: Para Llevar" : ("Comanda Anulada: " + tableLabel);
                 StringBuilder body = new StringBuilder();
                 body.append(isTakeaway ? ("Pedido para: " + forName) : tableLabel);
                 body.append("\nCocina: No preparar esta orden.");
@@ -1287,13 +1289,17 @@ public class KomiNotificationService extends Service {
             PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M ? PendingIntent.FLAG_IMMUTABLE : 0)
         );
 
+        // Notificación de Foreground Service SILENCIOSA y OCULTA en la pantalla de bloqueo (estilo WhatsApp)
+        // No vibra, no suena, no muestra icono en la barra de estado y no aparece en la pantalla de bloqueo.
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, CHANNEL_SERVICE_ID)
-            .setContentTitle(title)
-            .setContentText(actionSub)
+            .setContentTitle("Komi Staff")
+            .setContentText("Sincronización en segundo plano")
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setOngoing(true)
-            .setContentIntent(pendingIntent)
-            .setPriority(NotificationCompat.PRIORITY_LOW);
+            .setOngoing(false)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setShowWhen(false)
+            .setContentIntent(pendingIntent);
 
         Notification notification = builder.build();
 
@@ -1311,6 +1317,20 @@ public class KomiNotificationService extends Service {
                 Log.e(TAG, "Could not start foreground: " + ex.getMessage());
             }
         }
+
+        // Estilo WhatsApp: Inmediatamente remover la notificación persistente.
+        // Solo se mostrarán alertas cuando ocurra un evento o pedido real (vía showOrderNotification).
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                stopForeground(Service.STOP_FOREGROUND_REMOVE);
+            } else {
+                stopForeground(true);
+            }
+            NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+            if (manager != null) {
+                manager.cancel(SERVICE_NOTIFICATION_ID);
+            }
+        } catch (Exception ignored) {}
     }
 
     private void createNotificationChannels() {
@@ -1318,16 +1338,23 @@ public class KomiNotificationService extends Service {
             NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
             if (manager == null) return;
 
-            // Canal 1: Servicio en segundo plano (silencioso)
+            // Purgar canal anterior para limpiar cualquier configuración persistente en el dispositivo
+            try {
+                manager.deleteNotificationChannel("komi_service_channel");
+            } catch (Exception ignored) {}
+
+            // Canal 1: Servicio en segundo plano (completamente silencioso y oculto en pantalla de bloqueo)
             NotificationChannel serviceChannel = new NotificationChannel(
                 CHANNEL_SERVICE_ID,
-                "Servicio de Segundo Plano",
-                NotificationManager.IMPORTANCE_LOW
+                "Servicio Silencioso en Segundo Plano",
+                NotificationManager.IMPORTANCE_MIN
             );
-            serviceChannel.setDescription("Mantiene activa la conexión en segundo plano");
+            serviceChannel.setDescription("Mantiene activa la recepción de pedidos en segundo plano sin interrumpir");
             serviceChannel.setShowBadge(false);
             serviceChannel.enableVibration(false);
+            serviceChannel.enableLights(false);
             serviceChannel.setSound(null, null);
+            serviceChannel.setLockscreenVisibility(Notification.VISIBILITY_SECRET);
             manager.createNotificationChannel(serviceChannel);
 
             // Canal 2: Alertas de Pedidos y Cocina (Alta Prioridad estilo WhatsApp)

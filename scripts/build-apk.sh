@@ -12,15 +12,14 @@ OUT="$ROOT/public/downloads"
 BUILD_TOOLS="${ANDROID_BUILD_TOOLS:-$HOME/Android/Sdk/build-tools/34.0.0}"
 
 # --- JDK (se prefiere el más nuevo de ~/jdks, porque el proyecto compila con Java 21) ---
-if ! command -v java >/dev/null 2>&1; then
-  for dir in $(ls -d "$HOME"/jdks/*/ 2>/dev/null | sort -Vr); do
-    if [ -x "$dir/bin/java" ]; then
-      export JAVA_HOME="${dir%/}"
-      export PATH="$JAVA_HOME/bin:$PATH"
-      break
-    fi
-  done
-fi
+for dir in $(ls -d "$HOME"/jdks/*/ 2>/dev/null | sort -Vr); do
+  if [ -x "$dir/bin/java" ]; then
+    export JAVA_HOME="${dir%/}"
+    export PATH="$JAVA_HOME/bin:$PATH"
+    break
+  fi
+done
+
 if ! command -v java >/dev/null 2>&1; then
   echo "✖ No se encontró Java. Instala un JDK 21 y exporta JAVA_HOME." >&2
   exit 1
@@ -33,6 +32,15 @@ if [ -f "$ROOT/android/keystore.properties" ]; then
 else
   echo "⚠  Falta android/keystore.properties: el release saldrá SIN FIRMAR"
   echo "   y el panel ocultará su botón de descarga (Android no instala APK sin firma)."
+fi
+
+# --- Exportar assets web de mobile si existe ---
+if [ -d "$ROOT/mobile" ]; then
+  echo "▸ Sincronizando assets web desde mobile/…"
+  (cd "$ROOT/mobile" && npx expo export --platform web >/dev/null 2>&1)
+  mkdir -p "$ROOT/android/app/src/main/assets/public"
+  rm -rf "$ROOT/android/app/src/main/assets/public"/*
+  cp -r "$ROOT/mobile/dist"/* "$ROOT/android/app/src/main/assets/public/"
 fi
 
 # --- Compilar ---
@@ -48,7 +56,11 @@ DEBUG_APK="$ROOT/android/app/build/outputs/apk/debug/app-debug.apk"
 mkdir -p "$OUT"
 cp "$RELEASE_APK" "$OUT/komi-staff-release.apk"
 cp "$DEBUG_APK" "$OUT/komi-staff-debug.apk"
-cp "$DEBUG_APK" "$OUT/komi-staff.apk"   # alias histórico usado como fallback
+if [ -f "$ROOT/android/keystore.properties" ]; then
+  cp "$RELEASE_APK" "$OUT/komi-staff.apk"
+else
+  cp "$DEBUG_APK" "$OUT/komi-staff.apk"
+fi
 
 # --- Verificar que Android podrá instalarlos ---
 "$BUILD_TOOLS/apksigner" verify "$OUT/komi-staff-release.apk" \

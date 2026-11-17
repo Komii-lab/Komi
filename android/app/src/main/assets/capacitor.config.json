@@ -3,12 +3,12 @@
 	"appName": "Komi",
 	"webDir": "public",
 	"server": {
-		"url": "https://komi-com.vercel.app",
-		"cleartext": true,
 		"androidScheme": "https",
+		"cleartext": true,
 		"allowNavigation": [
 			"komi-com.vercel.app",
-			"*.vercel.app"
+			"*.vercel.app",
+			"*.supabase.co"
 		]
 	},
 	"plugins": {

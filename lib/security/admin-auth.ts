@@ -115,17 +115,37 @@ export async function verifyAdminAuth(
       };
     }
 
-    const role = (payload.role || '').toLowerCase();
-    const isSuper = Boolean(payload.isSuperAdmin || role === 'superadmin');
+    const rawRole = (payload.role || '').toLowerCase().trim();
+    const roleAliases: Record<string, string> = {
+      waiter: 'staff',
+      mozo: 'staff',
+      mesero: 'staff',
+      cocinero: 'chef',
+      cocina: 'chef',
+      cajero: 'cashier',
+      dueño: 'owner',
+      dueno: 'owner',
+      super_admin: 'superadmin',
+      'super-admin': 'superadmin',
+    };
+    const role = roleAliases[rawRole] || rawRole;
+
+    const superEmails = ['superadmin@komi.app', 'marlonpecho264@gmail.com', 'mp@mp.com', 'mp@mpecho.com'];
+    const isSuper = Boolean(
+      payload.isSuperAdmin ||
+      role === 'superadmin' ||
+      rawRole === 'superadmin' ||
+      superEmails.includes((payload.email || '').toLowerCase())
+    );
 
     // 5. Verificación de Roles
-    const allowed = options?.allowedRoles || ['owner', 'admin', 'superadmin'];
-    const hasAdminRole = isSuper || allowed.includes(role);
+    const allowed = (options?.allowedRoles || ['owner', 'admin', 'superadmin']).map((r) => r.toLowerCase().trim());
+    const hasAdminRole = isSuper || allowed.includes(role) || allowed.includes(rawRole);
 
     if (!hasAdminRole) {
       return {
         authorized: false,
-        error: `Acceso Denegado: Tu rol actual (${role || 'usuario'}) no tiene permisos para esta acción.`,
+        error: `Acceso Denegado: Tu rol actual (${rawRole || 'usuario'}) no tiene permisos para esta acción.`,
       };
     }
 

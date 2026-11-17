@@ -1,0 +1,36 @@
+{
+  "expo": {
+    "name": "Komi Staff",
+    "slug": "komi-staff",
+    "version": "2.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "newArchEnabled": false,
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#09090b"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.komi.staff"
+    },
+    "android": {
+      "package": "app.komi.staff",
+      "adaptiveIcon": {
+        "backgroundColor": "#09090b"
+      },
+      "permissions": [
+        "android.permission.INTERNET",
+        "android.permission.ACCESS_NETWORK_STATE"
+      ]
+    },
+    "web": {
+      "bundler": "metro"
+    },
+    "plugins": [
+      "expo-asset",
+      "expo-font"
+    ]
+  }
+}
+
