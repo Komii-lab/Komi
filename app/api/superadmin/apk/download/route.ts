@@ -10,6 +10,11 @@ export async function GET(req: NextRequest) {
     const variant: ApkVariant = searchParams.get("variant") === "release" ? "release" : "debug";
     const fileName = variant === "release" ? "komi-staff-release.apk" : "komi-staff-debug.apk";
 
+    // En Vercel, servir el APK estático directamente desde CDN sin pasar por Serverless Function
+    if (process.env.VERCEL === "1") {
+      return NextResponse.redirect(new URL(`/downloads/${fileName}`, req.url), 307);
+    }
+
     const targetPath = resolveApkPath(variant);
 
     if (!targetPath) {

@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth";
 import { subscribeToRestaurantOps, broadcastRestaurantEvent } from "@/lib/realtime/restaurant-realtime";
+import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import { smartPrintTicket } from "@/lib/escpos-printer";
 import { getStoreTicketSettings, TicketData } from "@/lib/ticket-printer";
@@ -232,8 +233,11 @@ export default function PendingOrdersSection({
     window.addEventListener("komi_new_order_created", handleLocalUpdate);
     window.addEventListener("komi_order_updated", handleLocalUpdate);
 
-    // Polling de respaldo cada 15s
-    const interval = setInterval(fetchPendingOrders, 15000);
+    // Polling de respaldo cada 15s (pausado si la pestaña está oculta o inactiva)
+    const interval = setInterval(() => {
+      if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
+      fetchPendingOrders();
+    }, 15000);
 
     return () => {
       unsubscribe();

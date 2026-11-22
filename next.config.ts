@@ -59,6 +59,18 @@ const trustedImageHosts = [
 
 const nextConfig: NextConfig = {
   reactCompiler: true,
+  // Evita que Vercel empaquete carpetas nativas/pesadas en Serverless Functions (Functions Storage)
+  outputFileTracingExcludes: {
+    '*': [
+      'android/**/*',
+      'mobile/**/*',
+      'public/downloads/**/*',
+      'public/uploads/**/*',
+      'public/*.mp4',
+      'public/*.webm',
+      'public/*.xlsx',
+    ],
+  },
   images: {
     // Las imágenes subidas son inmutables (nombre único). Cachear agresivamente
     // evita que Vercel vuelva a pedir la misma imagen a Supabase/Firebase.

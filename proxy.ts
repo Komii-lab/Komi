@@ -65,6 +65,6 @@ function addSecurityHeaders(response: NextResponse) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.webp|logo-que-bravazo.png|login.png|login.mp4|menú.webp).*)',
+    '/((?!api|_next/static|_next/image|.*\\.(?:webp|png|jpg|jpeg|svg|ico|mp4|webm|woff|woff2|apk|xlsx|json|txt)$).*)',
   ],
 };

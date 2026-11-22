@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useAuthStore } from "@/lib/stores/auth";
 import { SubscriptionAccessStatus } from "@/lib/services/subscription-guard";
+import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 
 export function useSubscriptionStatus() {
   const { user, isHydrated } = useAuthStore();
@@ -64,7 +65,10 @@ export function useSubscriptionStatus() {
   useEffect(() => {
     fetchStatus();
 
-    const interval = setInterval(fetchStatus, 30000);
+    const interval = setInterval(() => {
+      if (shouldPausePolling(IDLE_TIMEOUTS.staff)) return;
+      fetchStatus();
+    }, 30000);
 
     const onVisibilityChange = () => {
       if (document.visibilityState === "visible") {
