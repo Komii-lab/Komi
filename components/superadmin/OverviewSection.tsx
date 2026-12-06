@@ -25,12 +25,21 @@ import {
   ArrowDownToLine,
 } from "lucide-react";
 
+interface ApkOverviewVariant {
+  filename: string;
+  downloadUrl: string;
+  hash: string;
+  sizeMb: string;
+  exists: boolean;
+  signed: boolean;
+}
+
 interface ApkOverviewMeta {
   version: string;
   versionCode: number;
   apks: {
-    debug: { sizeMb: string; exists: boolean; signed: boolean };
-    release: { sizeMb: string; exists: boolean; signed: boolean };
+    debug: ApkOverviewVariant;
+    release: ApkOverviewVariant;
   };
 }
 
@@ -175,9 +184,19 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
       .catch((err) => console.error(err));
   }, []);
 
-  const apkVersion = apk?.version || "1.5";
-  const apkVersionCode = apk?.versionCode || 6;
-  const apkSize = apk?.apks?.debug?.sizeMb || "17.5 MB";
+  const apkVersion = apk?.version || "3.0.0-native";
+  const apkVersionCode = apk?.versionCode ?? 23;
+  const releaseApk = apk?.apks?.release;
+  const debugApk = apk?.apks?.debug;
+  const releaseReady = Boolean(releaseApk?.exists && releaseApk?.signed);
+  const primaryApk = releaseReady ? releaseApk : debugApk;
+  const primaryUrl = primaryApk?.downloadUrl || "/downloads/komi-staff-native-release.apk";
+  const primaryHash = primaryApk?.hash || String(apkVersionCode);
+  const primaryFilename =
+    primaryApk?.filename ||
+    (releaseReady || !apk ? "komi-staff-native-release.apk" : "komi-staff-native-debug.apk");
+  const primaryHref = `${primaryUrl}${primaryUrl.includes("?") ? "&" : "?"}v=${encodeURIComponent(primaryHash)}`;
+  const apkSize = primaryApk?.exists ? primaryApk.sizeMb : "";
 
   useEffect(() => {
     fetchOverview();
@@ -319,24 +338,26 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs sm:text-sm font-bold text-white">App Android (APK) Disponible</span>
+              <span className="text-xs sm:text-sm font-bold text-white">
+                {releaseReady || !apk ? "App Android Nativa (APK)" : "App Android Nativa (APK Debug)"}
+              </span>
               <span className="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
                 v{apkVersion} Staff
               </span>
             </div>
             <p className="text-xs text-stone-400 mt-0.5 truncate">
-              Descarga directa del APK para smartphones del personal (mozos, cocina y barra) o escanea el QR.
+              Descarga directa del APK nativo (Kotlin + modo offline) para smartphones del personal (mozos, cocina y barra) o escanea el QR.
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
           <a
-            href={`/downloads/komi-staff-debug.apk?v=${apkVersionCode}`}
-            download="komi-staff-debug.apk"
+            href={primaryHref}
+            download={primaryFilename}
             className="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs font-black flex items-center gap-1.5 transition-all shadow-md shadow-emerald-500/20 cursor-pointer"
           >
             <ArrowDownToLine size={14} strokeWidth={2.5} />
-            <span>Descargar APK ({apkSize})</span>
+            <span>Descargar APK{apkSize ? ` (${apkSize})` : ""}</span>
           </a>
           <button
             onClick={() => onNavigateTab("apk")}

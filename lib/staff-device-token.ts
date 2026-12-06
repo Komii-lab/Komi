@@ -27,8 +27,15 @@ const DEFAULT_TTL_SECONDS = 30 * 24 * 60 * 60; // 30 días
 function getSecret(): string {
   const explicit = process.env.KOMI_DEVICE_SECRET;
   if (explicit && explicit.length >= 16) return explicit;
-  // Fallback: deriva del service role key (nunca sale del servidor).
-  return `komi-device::${process.env.SUPABASE_SERVICE_ROLE_KEY || "insecure-dev-secret"}`;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (serviceRoleKey) {
+    // Fallback: deriva del service role key (nunca sale del servidor).
+    return `komi-device::${serviceRoleKey}`;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("CRITICAL: KOMI_DEVICE_SECRET o SUPABASE_SERVICE_ROLE_KEY no está definida en producción.");
+  }
+  return "komi-device::insecure-dev-secret";
 }
 
 function b64url(input: Buffer | string): string {

@@ -1,6 +1,7 @@
 import crypto from "crypto";
 import fs from "fs";
 import path from "path";
+import apkManifest from "./apk-manifest.json";
 
 export type ApkVariant = "debug" | "release";
 
@@ -28,32 +29,34 @@ export interface ApkMetadata {
 }
 
 const DOWNLOADS_DIR = path.join(process.cwd(), "public", "downloads");
-const GRADLE_FILE = path.join(process.cwd(), "android", "app", "build.gradle");
-
-const DEBUG_CANDIDATES = [
-  path.join(DOWNLOADS_DIR, "komi-staff-debug.apk"),
-  // Alias histórico: mismo binario que el debug.
-  path.join(DOWNLOADS_DIR, "komi-staff.apk"),
-  path.join(process.cwd(), "android", "app", "build", "outputs", "apk", "debug", "app-debug.apk"),
+const GRADLE_FILES = [
+  path.join(process.cwd(), "android-native", "app", "build.gradle.kts"),
+  path.join(process.cwd(), "android", "app", "build.gradle"),
 ];
 
 const RELEASE_CANDIDATES = [
+  path.join(DOWNLOADS_DIR, "komi-staff-native-release.apk"),
+  path.join(process.cwd(), "android-native", "app", "build", "outputs", "apk", "release", "app-release.apk"),
   path.join(DOWNLOADS_DIR, "komi-staff-release.apk"),
-  path.join(process.cwd(), "android", "app", "build", "outputs", "apk", "release", "app-release.apk"),
-  path.join(process.cwd(), "android", "app", "build", "outputs", "apk", "release", "app-release-unsigned.apk"),
+];
+
+const DEBUG_CANDIDATES = [
+  path.join(DOWNLOADS_DIR, "komi-staff-native-debug.apk"),
+  path.join(process.cwd(), "android-native", "app", "build", "outputs", "apk", "debug", "app-debug.apk"),
+  path.join(DOWNLOADS_DIR, "komi-staff-debug.apk"),
 ];
 
 const FILE_NAMES: Record<ApkVariant, string> = {
-  debug: "komi-staff-debug.apk",
-  release: "komi-staff-release.apk",
+  release: "komi-staff-native-release.apk",
+  debug: "komi-staff-native-debug.apk",
 };
 
 const DEFAULTS = {
   packageName: "app.komi.staff",
-  version: "1.5",
-  versionCode: 6,
+  version: "3.0.0-native",
+  versionCode: 23,
   minSdk: 24,
-  targetSdk: 34,
+  targetSdk: 35,
 };
 
 // Cache en memoria: evita recalcular el hash de un APK de 18 MB en cada request.
@@ -108,14 +111,28 @@ export function resolveApkPath(variant: ApkVariant): string | null {
 
 function buildDetails(variant: ApkVariant): ApkFileDetails {
   const target = resolveApkPath(variant);
+  const inDownloadsDir = Boolean(target && path.dirname(target) === DOWNLOADS_DIR);
+  const filename = inDownloadsDir && target ? path.basename(target) : FILE_NAMES[variant];
+  const downloadUrl = !target
+    ? `/downloads/${FILE_NAMES[variant]}`
+    : inDownloadsDir
+      ? `/downloads/${filename}`
+      : `/api/superadmin/apk/download?variant=${variant}`;
 
   const base = {
-    filename: FILE_NAMES[variant],
-    downloadUrl: `/downloads/${FILE_NAMES[variant]}`,
+    filename,
+    downloadUrl,
     apiDownloadUrl: `/api/superadmin/apk/download?variant=${variant}`,
   };
 
   if (!target) {
+    const manifestEntry = (apkManifest as ApkMetadata)?.apks?.[variant];
+    if (manifestEntry?.exists) {
+      return {
+        ...base,
+        ...manifestEntry,
+      };
+    }
     return {
       ...base,
       exists: false,
@@ -148,31 +165,58 @@ function buildDetails(variant: ApkVariant): ApkFileDetails {
   return details;
 }
 
-/** Lee versionCode / versionName / SDKs desde android/app/build.gradle (fuente de verdad del build). */
+function resolveGradleFile(): string | null {
+  return (
+    GRADLE_FILES.find((candidate) => {
+      try {
+        return fs.existsSync(candidate) && fs.statSync(candidate).isFile();
+      } catch {
+        return false;
+      }
+    }) ?? null
+  );
+}
+
+function manifestGradleFallback(): typeof DEFAULTS {
+  const m = apkManifest as Partial<ApkMetadata> | undefined;
+  return {
+    packageName: m?.packageName || DEFAULTS.packageName,
+    version: m?.version || DEFAULTS.version,
+    versionCode: typeof m?.versionCode === "number" ? m.versionCode : DEFAULTS.versionCode,
+    minSdk: typeof m?.minSdk === "number" ? m.minSdk : DEFAULTS.minSdk,
+    targetSdk: typeof m?.targetSdk === "number" ? m.targetSdk : DEFAULTS.targetSdk,
+  };
+}
+
+/** Lee versionCode / versionName / SDKs desde build.gradle.kts o build.gradle (fuente de verdad del build). */
 function readGradleConfig(): typeof DEFAULTS {
   try {
-    const stat = fs.statSync(GRADLE_FILE);
-    const key = `${stat.mtimeMs}:${stat.size}`;
+    const gradleFile = resolveGradleFile();
+    if (!gradleFile) return manifestGradleFallback();
+
+    const stat = fs.statSync(gradleFile);
+    const key = `${gradleFile}:${stat.mtimeMs}:${stat.size}`;
     if (gradleCache && gradleCache.key === key) return gradleCache.data;
 
-    const gradle = fs.readFileSync(GRADLE_FILE, "utf8");
+    const gradle = fs.readFileSync(gradleFile, "utf8");
     const pick = (regex: RegExp, fallback: string | number) => {
       const match = gradle.match(regex);
       return match ? match[1] : fallback;
     };
 
+    const fallback = manifestGradleFallback();
     const data = {
-      packageName: String(pick(/applicationId\s+['"]([^'"]+)['"]/, DEFAULTS.packageName)),
-      version: String(pick(/versionName\s+['"]([^'"]+)['"]/, DEFAULTS.version)),
-      versionCode: Number(pick(/versionCode\s+(\d+)/, DEFAULTS.versionCode)),
-      minSdk: Number(pick(/minSdk\s+(\d+)/, DEFAULTS.minSdk)),
-      targetSdk: Number(pick(/targetSdk\s+(\d+)/, DEFAULTS.targetSdk)),
+      packageName: String(pick(/\bapplicationId(?:\s*=\s*|\s+)['"]([^'"]+)['"]/, fallback.packageName)),
+      version: String(pick(/\bversionName(?:\s*=\s*|\s+)['"]([^'"]+)['"]/, fallback.version)),
+      versionCode: Number(pick(/\bversionCode(?:\s*=\s*|\s+)(\d+)/, fallback.versionCode)),
+      minSdk: Number(pick(/\bminSdk(?:Version)?(?:\s*=\s*|\s+)(\d+)/, fallback.minSdk)),
+      targetSdk: Number(pick(/\btargetSdk(?:Version)?(?:\s*=\s*|\s+)(\d+)/, fallback.targetSdk)),
     };
 
     gradleCache = { key, data };
     return data;
   } catch {
-    return DEFAULTS;
+    return manifestGradleFallback();
   }
 }
 

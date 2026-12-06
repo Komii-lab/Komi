@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { getStatus, DOCUMENT_STATUS } from '@/lib/sunat/sunat-client';
@@ -26,8 +27,13 @@ async function handleRecovery(req: NextRequest) {
   const authHeader = req.headers.get('authorization');
   const cronSecret = process.env.CRON_SECRET;
 
-  // Si existe CRON_SECRET configurado, validar token Bearer
-  if (cronSecret && authHeader !== `Bearer ${cronSecret}`) {
+  if (!cronSecret || !authHeader) {
+    return NextResponse.json({ ok: false, error: 'No autorizado' }, { status: 401 });
+  }
+
+  const provided = Buffer.from(authHeader, 'utf8');
+  const expected = Buffer.from(`Bearer ${cronSecret}`, 'utf8');
+  if (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {
     return NextResponse.json({ ok: false, error: 'No autorizado' }, { status: 401 });
   }
 

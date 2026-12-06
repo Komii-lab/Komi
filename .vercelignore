@@ -1,0 +1,10 @@
+android/
+android-native/
+mobile/
+.next/
+node_modules/
+.git/
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local

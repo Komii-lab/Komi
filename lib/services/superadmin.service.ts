@@ -1434,15 +1434,30 @@ class SuperAdminService {
           const { data: usersToUpdate } = await usersQuery;
 
           if (usersToUpdate && usersToUpdate.length > 0) {
-            for (const u of usersToUpdate) {
-              const currentPerms: string[] = Array.isArray(u.permissions) ? u.permissions : [];
-              let nextPerms = [...currentPerms];
-              if (data.has_online_store && !nextPerms.includes('tab.store')) {
-                nextPerms.push('tab.store');
-              } else if (!data.has_online_store) {
-                nextPerms = nextPerms.filter((p) => p !== 'tab.store');
+            const shouldHaveStoreTab = Boolean(data.has_online_store);
+            const typedUsers = usersToUpdate as Array<{ id: string; permissions: unknown }>;
+            const pendingUpdates = typedUsers.flatMap((u) => {
+              const currentPerms: string[] = Array.isArray(u.permissions)
+                ? u.permissions.filter((p): p is string => typeof p === 'string')
+                : [];
+              const hasStoreTab = currentPerms.includes('tab.store');
+              if (hasStoreTab === shouldHaveStoreTab) {
+                return [];
               }
-              await supabase.from('admin_users').update({ permissions: nextPerms }).eq('id', u.id);
+              const nextPerms = shouldHaveStoreTab
+                ? [...currentPerms, 'tab.store']
+                : currentPerms.filter((p) => p !== 'tab.store');
+              return [{ id: u.id, nextPerms }];
+            });
+
+            const BATCH_SIZE = 15;
+            for (let i = 0; i < pendingUpdates.length; i += BATCH_SIZE) {
+              const chunk = pendingUpdates.slice(i, i + BATCH_SIZE);
+              await Promise.all(
+                chunk.map(({ id, nextPerms }) =>
+                  supabase.from('admin_users').update({ permissions: nextPerms }).eq('id', id)
+                )
+              );
             }
           }
         } catch (permErr) {

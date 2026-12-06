@@ -63,6 +63,7 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: {
     '*': [
       'android/**/*',
+      'android-native/**/*',
       'mobile/**/*',
       'public/downloads/**/*',
       'public/uploads/**/*',

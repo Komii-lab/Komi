@@ -38,7 +38,6 @@ import {
   FlaskConical,
   Sparkles,
 } from "lucide-react";
-import QRCode from "qrcode";
 import { Product } from "@/types";
 import { useCartStore } from "@/lib/stores/cart";
 import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
@@ -367,24 +366,38 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
   // Estados para Código QR
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
-  const [qrDataUrl, setQrDataUrl] = useState<string>("");
+  const [qrState, setQrState] = useState<{ slug: string; url: string } | null>(null);
+  const qrDataUrl = qrState?.slug === slug ? qrState.url : "";
 
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const targetUrl = window.location.href;
-      QRCode.toDataURL(targetUrl, {
-        width: 360,
-        margin: 2,
-        color: {
-          dark: "#000000",
-          light: "#ffffff",
-        },
-        errorCorrectionLevel: "M",
-      })
-        .then((url) => setQrDataUrl(url))
-        .catch((err) => console.error("Error al generar código QR:", err));
-    }
-  }, [slug]);
+    if (!isQrModalOpen || typeof window === "undefined") return;
+    let cancelled = false;
+    const targetUrl = window.location.href;
+
+    (async () => {
+      try {
+        const QRCode = (await import("qrcode")).default;
+        const url = await QRCode.toDataURL(targetUrl, {
+          width: 360,
+          margin: 2,
+          color: {
+            dark: "#000000",
+            light: "#ffffff",
+          },
+          errorCorrectionLevel: "M",
+        });
+        if (!cancelled) {
+          setQrState({ slug, url });
+        }
+      } catch (err) {
+        console.error("Error al generar código QR:", err);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isQrModalOpen, slug]);
 
   // Formulario de Checkout
   const [customerName, setCustomerName] = useState("");

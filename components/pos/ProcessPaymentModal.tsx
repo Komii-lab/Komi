@@ -151,6 +151,7 @@ export default function ProcessPaymentModal({
   const [issuedInvoice, setIssuedInvoice] = useState<IssuedInvoice | null>(null);
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false);
   const [isIssuingInvoice, setIsIssuingInvoice] = useState(false);
+  const [invoiceError, setInvoiceError] = useState<string | null>(null);
   // Estado para comprimir o expandir la sección de comprobante y facturación
   const [isDocSectionOpen, setIsDocSectionOpen] = useState<boolean>(false);
   // Referencias para auto-scroll suave hacia los contenedores de efectivo y pago mixto
@@ -320,6 +321,11 @@ export default function ProcessPaymentModal({
     };
   }, [propHasBillingPermission]);
 
+  // Resetear error de facturación cuando cambia el modal o el tipo de comprobante
+  useEffect(() => {
+    setInvoiceError(null);
+  }, [isOpen, docType]);
+
   // Si la facturación SUNAT se desactiva, forzar NTV
   useEffect(() => {
     if (!effectiveBillingPermission && (docType === "BOLETA" || docType === "FACTURA")) {
@@ -329,6 +335,7 @@ export default function ProcessPaymentModal({
 
   useEffect(() => {
     if (isOpen) {
+      setInvoiceError(null);
       setSelectedMethod(initialPaymentMethod);
       const initialDoc = !effectiveBillingPermission && (initialDocType === "BOLETA" || initialDocType === "FACTURA")
         ? "NTV"
@@ -453,6 +460,7 @@ export default function ProcessPaymentModal({
   };
 
   const handleSubmit = async () => {
+    setInvoiceError(null);
     let mixedData = undefined;
     let finalCashReceived = cashNum;
     let finalVuelto = vuelto;
@@ -514,16 +522,26 @@ export default function ProcessPaymentModal({
           body: JSON.stringify(invoicePayload),
         });
 
-        if (res.ok) {
-          const json = await res.json();
-          if (json.success && json.data) {
-            issuedInvoiceData = json.data;
-            setIssuedInvoice(json.data);
-            setIsReceiptModalOpen(true);
-          }
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json?.success || !json?.data) {
+          const errMsg =
+            (typeof json?.error === "string" && json.error.trim()) ||
+            "No se pudo emitir el comprobante SUNAT. Verifica los datos del cliente o intenta nuevamente.";
+          setInvoiceError(errMsg);
+          return;
         }
+
+        issuedInvoiceData = json.data;
+        setIssuedInvoice(json.data);
+        setIsReceiptModalOpen(true);
       } catch (e) {
         console.error("Error al emitir comprobante SUNAT:", e);
+        const errMsg =
+          e instanceof Error && e.message
+            ? e.message
+            : "No se pudo emitir el comprobante SUNAT. Verifica los datos del cliente o intenta nuevamente.";
+        setInvoiceError(errMsg);
+        return;
       } finally {
         setIsIssuingInvoice(false);
       }
@@ -605,6 +623,27 @@ export default function ProcessPaymentModal({
                     No puedes confirmar ventas ni cobros mientras no exista un turno de caja activo.
                   </p>
                 </div>
+              </div>
+            )}
+
+            {invoiceError && (
+              <div
+                role="alert"
+                className="p-3.5 bg-rose-500/10 border border-rose-500/30 rounded-2xl flex items-start gap-3 text-rose-300 text-xs"
+              >
+                <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+                <div className="flex-1 min-w-0">
+                  <p className="font-bold text-rose-200">Error al emitir comprobante SUNAT</p>
+                  <p className="text-[11px] text-rose-300/90 mt-0.5 break-words">{invoiceError}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInvoiceError(null)}
+                  className="p-1 rounded-lg text-rose-300/80 hover:text-white hover:bg-rose-500/20 transition-colors cursor-pointer shrink-0"
+                  aria-label="Cerrar mensaje de error"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
             )}
 

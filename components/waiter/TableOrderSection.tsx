@@ -1509,12 +1509,15 @@ export default function TableOrderSection() {
 
         const res = await fetch("/api/waiter/orders", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...tenantHeaders },
           body: JSON.stringify(orderPayload),
         });
 
-        const json = await res.json();
-        orderIdToPay = json.data?.id;
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json?.data?.id) {
+          throw new Error(json?.error || "Error al registrar y cobrar el pedido");
+        }
+        orderIdToPay = json.data.id;
       } else {
         // If there were pending items in cart, combine them first
         let finalItems = existingOrder?.items || [];
@@ -1532,7 +1535,7 @@ export default function TableOrderSection() {
 
         const res = await fetch(`/api/waiter/orders/${orderIdToPay}`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...tenantHeaders },
           body: JSON.stringify({
             items: finalItems,
             total: totalCalculated,
@@ -1548,7 +1551,10 @@ export default function TableOrderSection() {
             archived: orderType === "mesa",
           }),
         });
-        if (!res.ok) throw new Error();
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          throw new Error(errJson?.error || "Error al procesar el pago");
+        }
       }
 
       const finalCustomerName = (data as any)?.customerDoc?.name || customerName || "Cliente sin registrar";
@@ -1613,8 +1619,11 @@ export default function TableOrderSection() {
           ? `¡Mesa ${selectedTable} pagada y liberada con éxito!`
           : "¡Pedido para llevar cobrado con éxito!"
       );
-    } catch {
-      showToast("error", "Error al procesar el pago");
+    } catch (err) {
+      showToast(
+        "error",
+        err instanceof Error && err.message ? err.message : "Error al procesar el pago"
+      );
     } finally {
       setSubmittingPayment(false);
     }

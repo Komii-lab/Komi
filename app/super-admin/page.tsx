@@ -1,47 +1,84 @@
 "use client";
 
-import { useEffect, useState, Suspense } from "react";
+import { Suspense } from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useAuthStore } from "@/lib/stores/auth";
 import AccessDenied from "@/components/superadmin/AccessDenied";
-import OverviewSection from "@/components/superadmin/OverviewSection";
-import NotificationsSection from "@/components/superadmin/NotificationsSection";
-import AccountsSection from "@/components/superadmin/AccountsSection";
-import UsersSection from "@/components/superadmin/UsersSection";
-import UserProfitsSection from "@/components/superadmin/UserProfitsSection";
-import SubscriptionsSection from "@/components/superadmin/SubscriptionsSection";
-import PendingPaymentsSection from "@/components/superadmin/PendingPaymentsSection";
-import PlansSection from "@/components/superadmin/PlansSection";
-import PaymentsHistorySection from "@/components/superadmin/PaymentsHistorySection";
-import AnalyticsSection from "@/components/superadmin/AnalyticsSection";
-import SunatBillingSection from "@/components/superadmin/SunatBillingSection";
-import PresetBannersSection from "@/components/superadmin/PresetBannersSection";
-import ApkDownloadSection from "@/components/superadmin/ApkDownloadSection";
+
+function TabLoadingFallback() {
+  return (
+    <div className="py-24 flex flex-col items-center justify-center gap-4 text-stone-400">
+      <div className="w-10 h-10 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+}
+
+const OverviewSection = dynamic(
+  () => import("@/components/superadmin/OverviewSection"),
+  { loading: () => <TabLoadingFallback /> }
+);
+const NotificationsSection = dynamic(
+  () => import("@/components/superadmin/NotificationsSection"),
+  { loading: () => <TabLoadingFallback /> }
+);
+const AccountsSection = dynamic(
+  () => import("@/components/superadmin/AccountsSection"),
+  { loading: () => <TabLoadingFallback /> }
+);
+const UsersSection = dynamic(
+  () => import("@/components/superadmin/UsersSection"),
+  { loading: () => <TabLoadingFallback /> }
+);
+const UserProfitsSection = dynamic(
+  () => import("@/components/superadmin/UserProfitsSection"),
+  { loading: () => <TabLoadingFallback /> }
+);
+const SubscriptionsSection = dynamic(
+  () => import("@/components/superadmin/SubscriptionsSection"),
+  { loading: () => <TabLoadingFallback /> }
+);
+const PendingPaymentsSection = dynamic(
+  () => import("@/components/superadmin/PendingPaymentsSection"),
+  { loading: () => <TabLoadingFallback /> }
+);
+const PlansSection = dynamic(
+  () => import("@/components/superadmin/PlansSection"),
+  { loading: () => <TabLoadingFallback /> }
+);
+const PaymentsHistorySection = dynamic(
+  () => import("@/components/superadmin/PaymentsHistorySection"),
+  { loading: () => <TabLoadingFallback /> }
+);
+const AnalyticsSection = dynamic(
+  () => import("@/components/superadmin/AnalyticsSection"),
+  { loading: () => <TabLoadingFallback /> }
+);
+const SunatBillingSection = dynamic(
+  () => import("@/components/superadmin/SunatBillingSection"),
+  { loading: () => <TabLoadingFallback /> }
+);
+const PresetBannersSection = dynamic(
+  () => import("@/components/superadmin/PresetBannersSection"),
+  { loading: () => <TabLoadingFallback /> }
+);
+const ApkDownloadSection = dynamic(
+  () => import("@/components/superadmin/ApkDownloadSection"),
+  { loading: () => <TabLoadingFallback /> }
+);
 
 function SuperAdminPageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { user, isHydrated, isSuperAdminUser } = useAuthStore();
 
-  const [authorized, setAuthorized] = useState<boolean | null>(null);
-
   const currentTab = searchParams?.get("tab") || "overview";
 
-  useEffect(() => {
-    if (!isHydrated) return;
-
-    const userEmail = (user?.email || "").toLowerCase().trim();
-    const isSuper =
-      isSuperAdminUser() ||
+  const authorized = isHydrated
+    ? isSuperAdminUser() ||
       user?.role === "superadmin" ||
-      user?.isSuperAdmin === true ||
-      userEmail === "superadmin@komi.app" ||
-      userEmail === "marlonpecho264@gmail.com" ||
-      userEmail === "mp@mp.com" ||
-      userEmail === "mp@mpecho.com";
-
-    setAuthorized(isSuper);
-  }, [isHydrated, user, isSuperAdminUser]);
+      user?.isSuperAdmin === true
+    : null;
 
   const handleNavigateTab = (tab: string) => {
     router.push(`/super-admin?tab=${tab}`);

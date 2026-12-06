@@ -1,22 +1,33 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
+import { verifyAdminAuth } from "@/lib/security/admin-auth";
 
 export const dynamic = "force-dynamic";
 
 /**
  * Diagnóstico de la conexión server-side a Supabase.
- * Sirve para confirmar que el servidor ya usa la nueva Secret key
- * (`sb_secret_...`) ANTES de revocar las JWT legacy.
- * No expone ninguna clave: sólo el tipo.
+ * Para Super Admin confirma que el servidor usa la nueva Secret key
+ * (`sb_secret_...`) ANTES de revocar las JWT legacy (sin exponer la clave).
+ * Para peticiones no autenticadas devuelve sólo el estado y latencia mínima.
  */
-export async function GET() {
+export async function GET(req: Request) {
   const started = Date.now();
+  const auth = await verifyAdminAuth(req, { allowedRoles: ["superadmin"] });
 
   try {
     const admin = createAdminClient();
     const { count, error } = await admin
       .from("restaurants")
       .select("id", { count: "exact", head: true });
+
+    const latencyMs = Date.now() - started;
+
+    if (!auth.authorized) {
+      if (error) {
+        return NextResponse.json({ ok: false, latencyMs }, { status: 503 });
+      }
+      return NextResponse.json({ ok: true, latencyMs });
+    }
 
     const key = process.env.SUPABASE_SERVICE_ROLE_KEY || "";
     const keyType = key.startsWith("sb_secret_")
@@ -32,7 +43,7 @@ export async function GET() {
         {
           ok: false,
           keyType,
-          latencyMs: Date.now() - started,
+          latencyMs,
           error: error.message,
           hint:
             keyType === "legacy-jwt"
@@ -46,10 +57,16 @@ export async function GET() {
     return NextResponse.json({
       ok: true,
       keyType,
-      latencyMs: Date.now() - started,
+      latencyMs,
       restaurants: count ?? null,
     });
   } catch (err) {
+    if (!auth.authorized) {
+      return NextResponse.json(
+        { ok: false, latencyMs: Date.now() - started },
+        { status: 500 }
+      );
+    }
     return NextResponse.json(
       {
         ok: false,

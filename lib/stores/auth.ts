@@ -101,7 +101,7 @@ export const useAuthStore = create<AuthState>()(
       // Helpers para verificar rol
       isStaff: () => {
         const { user } = get();
-        return user?.role === 'staff' || user?.role === 'admin';
+        return Boolean(user && user.role !== 'client');
       },
       
       isAdmin: () => {
@@ -116,7 +116,7 @@ export const useAuthStore = create<AuthState>()(
 
       isSuperAdminUser: () => {
         const { user } = get();
-        return !!user?.isSuperAdmin || user?.role === 'superadmin' || user?.email === 'superadmin@komi.app';
+        return !!user?.isSuperAdmin || user?.role === 'superadmin';
       },
       
       isClient: () => {

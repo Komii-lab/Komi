@@ -7,8 +7,8 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-    const variant: ApkVariant = searchParams.get("variant") === "release" ? "release" : "debug";
-    const fileName = variant === "release" ? "komi-staff-release.apk" : "komi-staff-debug.apk";
+    const variant: ApkVariant = searchParams.get("variant") === "debug" ? "debug" : "release";
+    const fileName = variant === "release" ? "komi-staff-native-release.apk" : "komi-staff-native-debug.apk";
 
     // En Vercel, servir el APK estático directamente desde CDN sin pasar por Serverless Function
     if (process.env.VERCEL === "1") {

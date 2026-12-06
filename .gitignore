@@ -47,3 +47,10 @@ android/keystore.properties
 # Android: copia espejo de los APK dentro de assets (aapt ya los ignora)
 android/app/src/main/assets/public/downloads/
 android/app/src/main/assets/public/uploads/
+
+# Android nativo (Kotlin / Jetpack Compose)
+android-native/.gradle/
+android-native/build/
+android-native/app/build/
+android-native/local.properties
+android-native/keystore.properties

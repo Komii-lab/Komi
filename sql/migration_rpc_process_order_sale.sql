@@ -31,12 +31,17 @@ DECLARE
   v_archived BOOLEAN;
   v_notes TEXT;
   v_deduct_stock BOOLEAN;
+  v_idempotency_key TEXT;
+  v_has_idem_col BOOLEAN := FALSE;
+  v_existing_order JSONB;
 
   v_item JSONB;
   v_prod_id TEXT;
+  v_item_title TEXT;
   v_prod_uuid UUID;
   v_qty NUMERIC(10,2);
   v_prod_record RECORD;
+  v_prod_found BOOLEAN;
   v_track_stock BOOLEAN;
   v_new_stock NUMERIC(10,2);
   v_final_order RECORD;
@@ -47,6 +52,29 @@ BEGIN
     RAISE EXCEPTION 'restaurant_id inválido o requerido en formato UUID';
   END IF;
   v_restaurant_id := (p_order->>'restaurant_id')::uuid;
+
+  v_idempotency_key := NULLIF(TRIM(COALESCE(p_order->>'idempotency_key', '')), '');
+  IF v_idempotency_key IS NOT NULL THEN
+    v_has_idem_col := EXISTS (
+      SELECT 1
+      FROM information_schema.columns
+      WHERE table_schema = ANY(current_schemas(false))
+        AND table_name = 'waiter_orders'
+        AND column_name = 'idempotency_key'
+    );
+
+    IF v_has_idem_col THEN
+      PERFORM pg_advisory_xact_lock(hashtext(v_restaurant_id::text), hashtext(v_idempotency_key));
+
+      EXECUTE 'SELECT to_jsonb(w) FROM waiter_orders w WHERE w.restaurant_id = $1 AND w.idempotency_key = $2 LIMIT 1'
+      INTO v_existing_order
+      USING v_restaurant_id, v_idempotency_key;
+
+      IF v_existing_order IS NOT NULL THEN
+        RETURN v_existing_order;
+      END IF;
+    END IF;
+  END IF;
 
   IF (p_order->>'order_id') IS NOT NULL AND ((p_order->>'order_id') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$') THEN
     v_order_id := (p_order->>'order_id')::uuid;
@@ -98,43 +126,67 @@ BEGIN
   IF v_deduct_stock AND jsonb_array_length(v_items) > 0 THEN
     FOR v_item IN SELECT * FROM jsonb_array_elements(v_items)
     LOOP
-      v_prod_id := COALESCE(v_item->>'product_id', v_item->>'id');
-      v_qty := COALESCE((v_item->>'quantity')::numeric, 1);
+      v_prod_id := NULLIF(TRIM(COALESCE(v_item->>'product_id', v_item->>'id', '')), '');
+      v_item_title := NULLIF(TRIM(COALESCE(v_item->>'title', '')), '');
+      v_qty := GREATEST(1, COALESCE((v_item->>'quantity')::numeric, 1));
+      v_prod_found := FALSE;
 
       IF v_prod_id IS NOT NULL AND v_prod_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN
         v_prod_uuid := v_prod_id::uuid;
 
-        -- Bloqueo pesimista de fila en product_mappings
+        -- Bloqueo pesimista de fila en product_mappings por UUID
         SELECT id, title, stock, extra_data
         INTO v_prod_record
         FROM product_mappings
         WHERE id = v_prod_uuid AND (restaurant_id = v_restaurant_id OR restaurant_id IS NULL)
+        LIMIT 1
         FOR UPDATE;
+        v_prod_found := FOUND;
+      ELSIF v_prod_id IS NOT NULL THEN
+        -- Bloqueo pesimista de fila en product_mappings por ventify_id
+        SELECT id, title, stock, extra_data
+        INTO v_prod_record
+        FROM product_mappings
+        WHERE ventify_id = v_prod_id AND (restaurant_id = v_restaurant_id OR restaurant_id IS NULL)
+        LIMIT 1
+        FOR UPDATE;
+        v_prod_found := FOUND;
+      END IF;
 
-        IF FOUND THEN
-          v_track_stock := COALESCE(
-            (v_prod_record.extra_data->>'track_stock')::boolean,
-            (v_prod_record.stock IS NOT NULL)
-          );
+      IF NOT v_prod_found AND v_item_title IS NOT NULL THEN
+        -- Fallback por título normalizado dentro del mismo restaurante
+        SELECT id, title, stock, extra_data
+        INTO v_prod_record
+        FROM product_mappings
+        WHERE LOWER(title) = LOWER(v_item_title) AND restaurant_id = v_restaurant_id
+        LIMIT 1
+        FOR UPDATE;
+        v_prod_found := FOUND;
+      END IF;
 
-          IF v_track_stock AND v_prod_record.stock IS NOT NULL THEN
-            IF v_prod_record.stock < v_qty THEN
-              RAISE EXCEPTION 'Stock insuficiente para el producto "%": disponible %, solicitado %',
-                v_prod_record.title, v_prod_record.stock, v_qty;
-            END IF;
+      IF v_prod_found THEN
+        v_track_stock := COALESCE(
+          (v_prod_record.extra_data->>'track_stock')::boolean,
+          (v_prod_record.stock IS NOT NULL)
+        );
 
-            v_new_stock := GREATEST(0, v_prod_record.stock - v_qty);
-
-            UPDATE product_mappings
-            SET stock = v_new_stock,
-                extra_data = jsonb_set(
-                  COALESCE(extra_data, '{}'::jsonb),
-                  '{stock}',
-                  to_jsonb(v_new_stock)
-                ),
-                updated_at = now()
-            WHERE id = v_prod_record.id;
+        IF v_track_stock AND v_prod_record.stock IS NOT NULL THEN
+          IF v_prod_record.stock < v_qty THEN
+            RAISE EXCEPTION 'Stock insuficiente para el producto "%": disponible %, solicitado %',
+              v_prod_record.title, v_prod_record.stock, v_qty;
           END IF;
+
+          v_new_stock := GREATEST(0, v_prod_record.stock - v_qty);
+
+          UPDATE product_mappings
+          SET stock = v_new_stock,
+              extra_data = jsonb_set(
+                COALESCE(extra_data, '{}'::jsonb),
+                '{stock}',
+                to_jsonb(v_new_stock)
+              ),
+              updated_at = now()
+          WHERE id = v_prod_record.id;
         END IF;
       END IF;
     END LOOP;
@@ -174,6 +226,12 @@ BEGIN
       v_payment_status, v_payment_method, v_archived, v_notes, now(), now()
     )
     RETURNING * INTO v_final_order;
+
+    IF v_idempotency_key IS NOT NULL AND v_has_idem_col THEN
+      EXECUTE 'UPDATE waiter_orders SET idempotency_key = $1 WHERE id = $2 RETURNING *'
+      INTO v_final_order
+      USING v_idempotency_key, v_final_order.id;
+    END IF;
   END IF;
 
   -- 4. VINCULACIÓN ATÓMICA CON CAJA (Si la venta es pagada en efectivo)
@@ -186,15 +244,17 @@ BEGIN
       LIMIT 1;
 
       IF v_active_shift_id IS NOT NULL AND EXISTS (SELECT 1 FROM information_schema.tables WHERE table_name = 'cash_movements') THEN
-        INSERT INTO cash_movements (
-          shift_id, restaurant_id, order_id, type, amount, payment_method,
-          category, description, responsible, created_at
-        ) VALUES (
-          v_active_shift_id, v_restaurant_id, v_final_order.id, 'venta',
-          v_final_order.total, 'efectivo', 'Venta',
-          'Venta de comanda #' || SUBSTRING(v_final_order.id::text, 1, 8),
-          COALESCE(v_waiter_name, 'Cajero'), now()
-        );
+        IF NOT EXISTS (SELECT 1 FROM cash_movements WHERE order_id = v_final_order.id AND type = 'venta') THEN
+          INSERT INTO cash_movements (
+            shift_id, restaurant_id, order_id, type, amount, payment_method,
+            category, description, responsible, created_at
+          ) VALUES (
+            v_active_shift_id, v_restaurant_id, v_final_order.id, 'venta',
+            v_final_order.total, 'efectivo', 'Venta',
+            'Venta de comanda #' || SUBSTRING(v_final_order.id::text, 1, 8),
+            COALESCE(v_waiter_name, 'Cajero'), now()
+          );
+        END IF;
       END IF;
     END IF;
   END IF;

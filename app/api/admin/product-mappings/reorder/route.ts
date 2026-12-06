@@ -26,30 +26,38 @@ export async function POST(req: Request) {
     const tenant = await resolveTenantFromRequest(req);
     const targetRestId = auth.user?.restaurantId || tenant.id;
 
-    const results = await Promise.all(
-      items.map(async (item) => {
-        const key = item.ventify_id || item.id;
-        if (!key) return { ok: false };
-        const order = Number.isFinite(Number(item.display_order)) ? Number(item.display_order) : 0;
+    const BATCH_SIZE = 15;
+    const results: Array<{ ok: boolean }> = [];
+    const nowIso = new Date().toISOString();
 
-        const { error } = await supabase
-          .from('product_mappings')
-          .update({ display_order: order, updated_at: new Date().toISOString() })
-          .eq('ventify_id', key)
-          .eq('restaurant_id', targetRestId);
+    for (let i = 0; i < items.length; i += BATCH_SIZE) {
+      const chunk = items.slice(i, i + BATCH_SIZE);
+      const chunkResults = await Promise.all(
+        chunk.map(async (item) => {
+          const key = item.ventify_id || item.id;
+          if (!key) return { ok: false };
+          const order = Number.isFinite(Number(item.display_order)) ? Number(item.display_order) : 0;
 
-        if (error) {
-          // Fallback: por id en caso de que ventify_id no coincida
-          const { error: idError } = await supabase
+          const { error } = await supabase
             .from('product_mappings')
-            .update({ display_order: order, updated_at: new Date().toISOString() })
-            .eq('id', key)
+            .update({ display_order: order, updated_at: nowIso })
+            .eq('ventify_id', key)
             .eq('restaurant_id', targetRestId);
-          return { ok: !idError };
-        }
-        return { ok: true };
-      })
-    );
+
+          if (error) {
+            // Fallback: por id en caso de que ventify_id no coincida
+            const { error: idError } = await supabase
+              .from('product_mappings')
+              .update({ display_order: order, updated_at: nowIso })
+              .eq('id', key)
+              .eq('restaurant_id', targetRestId);
+            return { ok: !idError };
+          }
+          return { ok: true };
+        })
+      );
+      results.push(...chunkResults);
+    }
 
     const failed = results.filter((r) => !r.ok).length;
     memoryCache.invalidate('products:*');

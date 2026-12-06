@@ -9,7 +9,7 @@ import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-restaurant-id',
+  'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-restaurant-id, x-idempotency-key',
 };
 
 export async function OPTIONS() {
@@ -219,6 +219,26 @@ function needsKitchen(items: any[]): boolean {
   return items.some((item) => !item.skip_kitchen);
 }
 
+async function findExistingOrderByIdempotencyKey(
+  supabase: ReturnType<typeof createAdminClient>,
+  tenantId: string,
+  idempotencyKey: string
+) {
+  try {
+    const { data, error } = await supabase
+      .from('waiter_orders')
+      .select('*')
+      .eq('restaurant_id', tenantId)
+      .eq('idempotency_key', idempotencyKey)
+      .limit(1)
+      .maybeSingle();
+    if (!error && data) return data;
+  } catch {
+    // Ignorar si la columna idempotency_key aún no existe en BD
+  }
+  return null;
+}
+
 export async function POST(req: Request) {
   try {
     const rl = checkRateLimit(req, { group: 'orders:create', limit: 120 });
@@ -266,6 +286,26 @@ export async function POST(req: Request) {
 
     if (!order_type || !items || subtotal === undefined || total === undefined) {
       return NextResponse.json({ error: 'Faltan campos requeridos' }, { status: 400, headers: corsHeaders });
+    }
+
+    const bodyKey = typeof body.idempotency_key === 'string' ? body.idempotency_key.trim() : '';
+    const headerKey = (req.headers.get('x-idempotency-key') || '').trim();
+    const idempotencyKey = (bodyKey || headerKey).slice(0, 120);
+    const idempotencyCacheKey = idempotencyKey ? `order:idem:${tenantId}:${idempotencyKey}` : '';
+
+    const supabase = createAdminClient();
+
+    if (idempotencyKey) {
+      const cached = memoryCache.get<Record<string, unknown>>(idempotencyCacheKey);
+      if (cached) {
+        return NextResponse.json({ data: cached, deduplicated: true }, { status: 200, headers: corsHeaders });
+      }
+
+      const existing = await findExistingOrderByIdempotencyKey(supabase, tenantId, idempotencyKey);
+      if (existing) {
+        memoryCache.set(idempotencyCacheKey, existing, 900);
+        return NextResponse.json({ data: existing, deduplicated: true }, { status: 200, headers: corsHeaders });
+      }
     }
 
     // Si el pedido se intenta registrar directamente como pagado/cobrado, la caja debe estar abierta
@@ -326,8 +366,6 @@ export async function POST(req: Request) {
 
     const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     let safeWaiterId: string | null = (waiter_id && uuidRegex.test(waiter_id)) ? waiter_id : null;
-
-    const supabase = createAdminClient();
 
     // If waiter_id is not a valid UUID, find an admin/owner user ID for this restaurant as fallback
     if (!safeWaiterId) {
@@ -390,9 +428,17 @@ export async function POST(req: Request) {
     if (safeWaiterId) {
       insertPayload.waiter_id = safeWaiterId;
     }
+    if (idempotencyKey) {
+      insertPayload.idempotency_key = idempotencyKey;
+    }
     if (payment_method) {
       const pm = String(payment_method).toLowerCase().trim();
-      insertPayload.payment_method = (pm.includes('efectivo') || pm === 'cash') ? 'efectivo' : 'yape';
+      if (pm.includes('efectivo') || pm === 'cash') insertPayload.payment_method = 'efectivo';
+      else if (pm.includes('plin')) insertPayload.payment_method = 'plin';
+      else if (pm.includes('tarjeta') || pm.includes('card') || pm.includes('pos') || pm.includes('culqi')) insertPayload.payment_method = 'tarjeta';
+      else if (pm.includes('mixto')) insertPayload.payment_method = 'mixto';
+      else if (pm.includes('transfer')) insertPayload.payment_method = 'transferencia';
+      else insertPayload.payment_method = 'yape';
     }
 
     // 1. INTENTO TRANSACCIONAL ATÓMICO (RPC PostgreSQL con FOR UPDATE)
@@ -402,9 +448,20 @@ export async function POST(req: Request) {
       });
 
       if (!rpcError && rpcData) {
+        if (idempotencyKey) {
+          memoryCache.set(idempotencyCacheKey, rpcData, 900);
+        }
         memoryCache.invalidate(`products:catalog:${tenant?.slug || tenantId}`);
         memoryCache.invalidate('products:*');
         return NextResponse.json({ data: rpcData }, { status: 201, headers: corsHeaders });
+      }
+
+      if (rpcError && rpcError.code === '23505' && idempotencyKey) {
+        const existing = await findExistingOrderByIdempotencyKey(supabase, tenantId, idempotencyKey);
+        if (existing) {
+          memoryCache.set(idempotencyCacheKey, existing, 900);
+          return NextResponse.json({ data: existing, deduplicated: true }, { status: 200, headers: corsHeaders });
+        }
       }
 
       if (rpcError && rpcError.message && rpcError.message.includes('Stock insuficiente')) {
@@ -421,25 +478,42 @@ export async function POST(req: Request) {
       .select()
       .single();
 
-    // Fallback if restaurant_id column does not exist on waiter_orders table
-    if (insertRes.error && insertRes.error.message.includes('restaurant_id')) {
-      delete insertPayload.restaurant_id;
-      insertRes = await supabase
-        .from('waiter_orders')
-        .insert(insertPayload)
-        .select()
-        .single();
-    }
+    for (let attempt = 0; attempt < 3 && insertRes.error; attempt++) {
+      const errMsg = insertRes.error.message || '';
+      const errCode = insertRes.error.code || '';
 
-    // Fallback if customer CRM columns do not exist yet (migration pendiente)
-    if (
-      insertRes.error &&
-      /customer_phone|customer_doc|customer_doc_type|customer_id|doc_type/i.test(insertRes.error.message)
-    ) {
-      delete insertPayload.customer_phone;
-      delete insertPayload.customer_doc;
-      delete insertPayload.customer_doc_type;
-      delete insertPayload.customer_id;
+      if (errCode === '23505' && idempotencyKey) {
+        const existing = await findExistingOrderByIdempotencyKey(supabase, tenantId, idempotencyKey);
+        if (existing) {
+          memoryCache.set(idempotencyCacheKey, existing, 900);
+          return NextResponse.json({ data: existing, deduplicated: true }, { status: 200, headers: corsHeaders });
+        }
+        break;
+      }
+
+      let stripped = false;
+      if (errMsg.includes('restaurant_id') && 'restaurant_id' in insertPayload) {
+        delete insertPayload.restaurant_id;
+        stripped = true;
+      } else if (errMsg.includes('idempotency_key') && 'idempotency_key' in insertPayload) {
+        delete insertPayload.idempotency_key;
+        stripped = true;
+      } else if (
+        /customer_phone|customer_doc|customer_doc_type|customer_id|doc_type/i.test(errMsg) &&
+        ('customer_phone' in insertPayload ||
+          'customer_doc' in insertPayload ||
+          'customer_doc_type' in insertPayload ||
+          'customer_id' in insertPayload)
+      ) {
+        delete insertPayload.customer_phone;
+        delete insertPayload.customer_doc;
+        delete insertPayload.customer_doc_type;
+        delete insertPayload.customer_id;
+        stripped = true;
+      }
+
+      if (!stripped) break;
+
       insertRes = await supabase
         .from('waiter_orders')
         .insert(insertPayload)
@@ -448,6 +522,10 @@ export async function POST(req: Request) {
     }
 
     if (insertRes.error) return NextResponse.json({ error: insertRes.error.message }, { status: 500, headers: corsHeaders });
+
+    if (idempotencyKey && insertRes.data) {
+      memoryCache.set(idempotencyCacheKey, insertRes.data, 900);
+    }
 
     // Descontar stock en segundo plano (asíncrono y en paralelo) para responder de inmediato
     if (insertRes.data && Array.isArray(normalizedItems) && normalizedItems.length > 0) {

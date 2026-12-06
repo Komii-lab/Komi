@@ -22,6 +22,7 @@ let activeCapacitorDeviceId: string | null = null;
 let activeCapacitorDeviceName: string = "Tiquetera Bluetooth";
 let activeCapacitorService: string | null = null;
 let activeCapacitorChar: string | null = null;
+let activeCapacitorUseWriteWithResponse = false;
 
 export function isBluetoothSupported(): boolean {
   if (typeof window !== "undefined" && Capacitor.isNativePlatform()) {
@@ -275,18 +276,37 @@ export async function connectBluetoothPrinter(): Promise<{ success: boolean; dev
         activeCapacitorDeviceId = null;
         activeCapacitorService = null;
         activeCapacitorChar = null;
+        activeCapacitorUseWriteWithResponse = false;
       });
+
+      activeCapacitorService = null;
+      activeCapacitorChar = null;
+      activeCapacitorUseWriteWithResponse = false;
+
+      let fallbackService: string | null = null;
+      let fallbackChar: string | null = null;
 
       const services = await BleClient.getServices(device.deviceId);
       for (const service of services) {
         for (const char of service.characteristics) {
-          if (char.properties.write || char.properties.writeWithoutResponse) {
+          if (char.properties.writeWithoutResponse) {
             activeCapacitorService = service.uuid;
             activeCapacitorChar = char.uuid;
+            activeCapacitorUseWriteWithResponse = !char.properties.writeWithoutResponse;
             break;
+          }
+          if (char.properties.write && !fallbackChar) {
+            fallbackService = service.uuid;
+            fallbackChar = char.uuid;
           }
         }
         if (activeCapacitorChar) break;
+      }
+
+      if (!activeCapacitorChar && fallbackService && fallbackChar) {
+        activeCapacitorService = fallbackService;
+        activeCapacitorChar = fallbackChar;
+        activeCapacitorUseWriteWithResponse = true;
       }
 
       if (!activeCapacitorChar || !activeCapacitorService) {
@@ -299,6 +319,10 @@ export async function connectBluetoothPrinter(): Promise<{ success: boolean; dev
       };
     } catch (err: any) {
       console.error("[Capacitor BLE] Error conectando:", err);
+      activeCapacitorDeviceId = null;
+      activeCapacitorService = null;
+      activeCapacitorChar = null;
+      activeCapacitorUseWriteWithResponse = false;
       return {
         success: false,
         deviceName: "",
@@ -374,12 +398,16 @@ export async function printViaBluetooth(
       }
 
       const payload = buildEscPosTicket(data, storeSettings);
-      const chunkSize = 256;
+      const chunkSize = 180;
 
       for (let i = 0; i < payload.length; i += chunkSize) {
         const chunk = payload.slice(i, i + chunkSize);
         const dataView = new DataView(chunk.buffer, chunk.byteOffset, chunk.byteLength);
-        await BleClient.writeWithoutResponse(activeCapacitorDeviceId, activeCapacitorService, activeCapacitorChar, dataView);
+        if (activeCapacitorUseWriteWithResponse) {
+          await BleClient.write(activeCapacitorDeviceId, activeCapacitorService, activeCapacitorChar, dataView);
+        } else {
+          await BleClient.writeWithoutResponse(activeCapacitorDeviceId, activeCapacitorService, activeCapacitorChar, dataView);
+        }
         await new Promise((res) => setTimeout(res, 20));
       }
 
@@ -389,6 +417,7 @@ export async function printViaBluetooth(
       activeCapacitorDeviceId = null;
       activeCapacitorService = null;
       activeCapacitorChar = null;
+      activeCapacitorUseWriteWithResponse = false;
       return { success: false, error: err.message || "Error al transmitir a la tiquetera Bluetooth nativa." };
     }
   }
@@ -461,8 +490,11 @@ export async function printViaUsbSerial(
 
     const payload = buildEscPosTicket(data, storeSettings);
     const writer = activeSerialPort.writable.getWriter();
-    await writer.write(payload);
-    writer.releaseLock();
+    try {
+      await writer.write(payload);
+    } finally {
+      writer.releaseLock();
+    }
 
     return { success: true };
   } catch (err: any) {
@@ -518,6 +550,7 @@ export async function disconnectBluetoothPrinter(): Promise<void> {
     activeCapacitorDeviceId = null;
     activeCapacitorService = null;
     activeCapacitorChar = null;
+    activeCapacitorUseWriteWithResponse = false;
   }
   if (activeBluetoothDevice && activeBluetoothDevice.gatt?.connected) {
     try {

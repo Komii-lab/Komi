@@ -130,12 +130,15 @@ export async function verifyAdminAuth(
     };
     const role = roleAliases[rawRole] || rawRole;
 
-    const superEmails = ['superadmin@komi.app', 'marlonpecho264@gmail.com', 'mp@mp.com', 'mp@mpecho.com'];
+    const envSuperEmails = (process.env.SUPERADMIN_EMAILS || '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
     const isSuper = Boolean(
       payload.isSuperAdmin ||
       role === 'superadmin' ||
       rawRole === 'superadmin' ||
-      superEmails.includes((payload.email || '').toLowerCase())
+      envSuperEmails.includes((payload.email || '').toLowerCase())
     );
 
     // 5. Verificación de Roles
@@ -171,15 +174,17 @@ export async function verifyAdminAuth(
 }
 
 /**
- * Respuesta JSON estándar 403 Forbidden cuando falla la autorización
+ * Respuesta JSON estándar (401 Unauthorized o 403 Forbidden) cuando falla la autorización
  */
-export function unauthorizedAdminResponse(errorMsg?: string) {
+export function unauthorizedAdminResponse(errorMsg?: string, status?: number) {
+  const defaultStatus = /^no autenticado|token inv[aá]lido/i.test(errorMsg || '') ? 401 : 403;
+  const httpStatus = status ?? defaultStatus;
   return NextResponse.json(
     {
       ok: false,
       error: errorMsg || 'Acceso Denegado: Se requieren privilegios de Administrador o Dueño.',
-      code: 'ADMIN_FORBIDDEN_403',
+      code: httpStatus === 401 ? 'ADMIN_UNAUTHORIZED_401' : 'ADMIN_FORBIDDEN_403',
     },
-    { status: 403 }
+    { status: httpStatus }
   );
 }

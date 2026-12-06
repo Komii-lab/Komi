@@ -332,6 +332,8 @@ public class KomiNotificationService extends Service {
         String slug = prefs.getString("restaurant_slug", "");
         String role = prefs.getString("role", "staff");
         String name = prefs.getString("waiter_name", "");
+        String rawAuthToken = prefs.getString("auth_token", "");
+        String authToken = rawAuthToken != null ? rawAuthToken.trim() : "";
 
         HttpURLConnection conn = null;
         try {
@@ -352,6 +354,9 @@ public class KomiNotificationService extends Service {
             conn.setRequestProperty("Content-Type", "application/json; charset=utf-8");
             conn.setRequestProperty("Accept", "application/json");
             conn.setRequestProperty("User-Agent", "KomiStaffNative/1.6 (Android)");
+            if (!authToken.isEmpty()) {
+                conn.setRequestProperty("Authorization", "Bearer " + authToken);
+            }
             conn.getOutputStream().write(payload.toString().getBytes("UTF-8"));
 
             int code = conn.getResponseCode();

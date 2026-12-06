@@ -36,14 +36,7 @@ import {
 import { createProduct, updateProduct, deleteProduct } from "@/lib/api/products";
 import { useAuthStore } from "@/lib/stores/auth";
 import { useProductStore } from "@/lib/stores/products";
-import * as XLSX from "xlsx";
-import {
-  exportCatalogWithUrls,
-  exportCatalogWithEmbeddedImages,
-  exportCatalogZipPackage,
-  ExportImageMode,
-  ExportProgress,
-} from "@/lib/export/catalog-exporter";
+import type { ExportImageMode, ExportProgress } from "@/lib/export/catalog-exporter";
 import { komiAlert, komiConfirm } from "@/lib/stores/dialog";
 import { uploadMediaFile } from "@/lib/image-compression";
 
@@ -748,6 +741,12 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
     const baseFilename = `catalogo_${tenantSlugClean}_${dateStr}`;
 
     try {
+      const {
+        exportCatalogWithUrls,
+        exportCatalogWithEmbeddedImages,
+        exportCatalogZipPackage,
+      } = await import("@/lib/export/catalog-exporter");
+
       if (exportMode === 'url_only') {
         await exportCatalogWithUrls(listToExport, baseFilename);
       } else if (exportMode === 'embedded') {
@@ -852,6 +851,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
         data = await file.arrayBuffer();
       }
 
+      const XLSX = await import("xlsx");
       const workbook = XLSX.read(data, { type: "array" });
       const firstSheetName = workbook.SheetNames[0];
       if (!firstSheetName) {

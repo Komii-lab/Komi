@@ -1,11 +1,36 @@
 import { NextRequest } from "next/server";
 import { createAdminClient } from "@/lib/supabase/server";
 import { signStaffToken, jsonError } from "@/lib/staff-device-token";
+import { verifyAdminAuth } from "@/lib/security/admin-auth";
 
 export const dynamic = "force-dynamic";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const KNOWN_ROLES = new Set(["staff", "waiter", "chef", "cashier", "owner", "admin", "superadmin"]);
+const ALLOWED_SESSION_ROLES = [
+  "owner",
+  "admin",
+  "superadmin",
+  "chef",
+  "cashier",
+  "staff",
+  "waiter",
+  "mozo",
+  "mesero",
+  "cocinero",
+  "cocina",
+  "cajero",
+  "dueño",
+  "dueno",
+];
+
+interface AdminUserRow {
+  id: string;
+  role: string | null;
+  restaurant_id: string | null;
+  name: string | null;
+  is_active: boolean | null;
+}
 
 function normalizeRole(raw: unknown): string {
   const role = String(raw ?? "").toLowerCase().trim();
@@ -19,82 +44,93 @@ function normalizeRole(raw: unknown): string {
 /**
  * Registra el dispositivo del APK y devuelve un token firmado.
  *
- * El rol y el restaurante se toman de admin_users cuando el `uid` existe:
- * el cliente no puede autoasignarse "superadmin".
+ * Requiere sesión autenticada (`verifyAdminAuth`). El rol y el restaurante
+ * autoritativos se toman del token verificado y de `admin_users`.
  */
 export async function POST(req: NextRequest) {
   try {
+    const auth = await verifyAdminAuth(req, { allowedRoles: ALLOWED_SESSION_ROLES });
+    if (!auth.authorized || !auth.user) {
+      return jsonError(auth.error || "No autorizado.", 401);
+    }
+
     const body = await req.json().catch(() => ({} as Record<string, unknown>));
-    const uid = String(body.uid ?? "").trim();
-    const email = String(body.email ?? "").trim().toLowerCase();
-    const rawRestaurantId = String(body.restaurantId ?? "").trim();
-    const rawSlug = String(body.slug ?? "").trim();
-    const requestedRole = normalizeRole(body.role);
-    const userName = String(body.name ?? "").trim();
+    const authUid = String(auth.user.uid ?? "").trim();
+    const authEmail = String(auth.user.email ?? "").trim().toLowerCase();
 
     const admin = createAdminClient();
 
-    // 1) Resolver el restaurante (UUID directo o slug).
-    let restaurantId = UUID_RE.test(rawRestaurantId) ? rawRestaurantId : UUID_RE.test(rawSlug) ? rawSlug : "";
-    if (!restaurantId && rawSlug) {
-      const { data } = await admin
-        .from("restaurants")
-        .select("id")
-        .eq("slug", rawSlug.toLowerCase())
-        .limit(1)
-        .maybeSingle();
-      if (data?.id) restaurantId = String(data.id);
-    }
+    // 1) Verificar el usuario contra la BD usando identidad autenticada (nunca del body).
+    let dbUser: AdminUserRow | null = null;
 
-    // 2) Verificar el usuario contra la BD (fuente de verdad del rol).
-    let role = requestedRole;
-    let verified = false;
-
-    if (uid) {
-      const { data: user } = await admin
+    if (authUid && UUID_RE.test(authUid)) {
+      const { data: userById } = await admin
         .from("admin_users")
-        .select("id, role, restaurant_id, name")
-        .eq("id", uid)
+        .select("id, role, restaurant_id, name, is_active")
+        .eq("id", authUid)
         .maybeSingle();
 
-      if (user) {
-        verified = true;
-        role = normalizeRole(user.role);
-        if (!restaurantId && user.restaurant_id) restaurantId = String(user.restaurant_id);
+      if (userById) {
+        dbUser = userById as AdminUserRow;
       }
     }
 
-    // El uid de Firebase no coincide con admin_users.id: el email sí.
-    if (!verified && email.includes("@")) {
+    if (!dbUser && authEmail.includes("@")) {
       const { data: userByEmail } = await admin
         .from("admin_users")
-        .select("id, role, restaurant_id, name")
-        .ilike("email", email)
+        .select("id, role, restaurant_id, name, is_active")
+        .ilike("email", authEmail)
         .limit(1)
         .maybeSingle();
 
       if (userByEmail) {
-        verified = true;
-        role = normalizeRole(userByEmail.role);
-        if (!restaurantId && userByEmail.restaurant_id) restaurantId = String(userByEmail.restaurant_id);
+        dbUser = userByEmail as AdminUserRow;
       }
     }
 
-    // Un dispositivo no verificado nunca puede reclamar superadmin.
-    if (!verified && role === "superadmin") role = "staff";
+    if (dbUser && dbUser.is_active === false) {
+      return jsonError("Usuario inactivo.", 403);
+    }
 
-    // El superadmin opera a nivel plataforma: no está atado a un restaurante.
-    if (role === "superadmin") restaurantId = restaurantId || "platform";
+    // 2) Rol y restaurante autoritativos.
+    const role = auth.user.isSuperAdmin
+      ? "superadmin"
+      : normalizeRole(dbUser?.role || auth.user.role);
+
+    let restaurantId = "";
+    if (auth.user.isSuperAdmin || role === "superadmin") {
+      const rawRestaurantId = String(body.restaurantId ?? "").trim();
+      const rawSlug = String(body.slug ?? "").trim();
+      if (UUID_RE.test(rawRestaurantId)) {
+        restaurantId = rawRestaurantId;
+      } else if (UUID_RE.test(rawSlug)) {
+        restaurantId = rawSlug;
+      } else if (rawSlug) {
+        const { data } = await admin
+          .from("restaurants")
+          .select("id")
+          .eq("slug", rawSlug.toLowerCase())
+          .limit(1)
+          .maybeSingle();
+        if (data?.id) restaurantId = String(data.id);
+      }
+      restaurantId = restaurantId || "platform";
+    } else {
+      // Usuarios no-superadmin: ignorar overrides del body para evitar spoofing cross-tenant.
+      restaurantId = String(dbUser?.restaurant_id || auth.user.restaurantId || "").trim();
+    }
 
     if (!restaurantId) {
       return jsonError("No se pudo identificar el restaurante de la sesión.", 400);
     }
 
+    const userName = String(dbUser?.name || auth.user.name || body.name || "").trim();
+
     const { token, expiresAt } = signStaffToken({
-      sub: uid || undefined,
+      sub: dbUser?.id || auth.user.uid || undefined,
       rid: restaurantId,
       role,
-      verified,
+      verified: true,
     });
 
     return Response.json({
@@ -102,7 +138,7 @@ export async function POST(req: NextRequest) {
       token,
       expiresAt,
       role,
-      verified,
+      verified: true,
       restaurantId,
       name: userName || undefined,
     });

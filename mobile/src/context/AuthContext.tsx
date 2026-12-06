@@ -42,7 +42,25 @@ const AuthContext = createContext<AuthContextType>({
 });
 
 const AUTH_STORAGE_KEY = '@komi_staff_user_session';
-const SUPER_ADMIN_EMAILS = ['superadmin@komi.app', 'marlonpecho264@gmail.com', 'mp@mp.com', 'mp@mpecho.com'];
+
+interface KomiNativeBridge {
+  nativePost?: (url: string, jsonBody: string) => string;
+  setSessionData?: (
+    restaurantId: string,
+    restaurantSlug: string,
+    restaurantName: string,
+    role: string,
+    userName: string,
+    userId: string
+  ) => void;
+  setSessionToken?: (token: string) => void;
+  clearSession?: () => void;
+}
+
+function getKomiNative(): KomiNativeBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as unknown as { KomiNative?: KomiNativeBridge }).KomiNative;
+}
 
 function isJwtValid(token?: string): boolean {
   if (!token || typeof token !== 'string') return false;
@@ -83,9 +101,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           return;
         }
         const isSuper = Boolean(
-          parsed.isSuperAdmin ||
-          parsed.role === 'superadmin' ||
-          SUPER_ADMIN_EMAILS.includes((parsed.email || '').toLowerCase().trim())
+          parsed.isSuperAdmin === true ||
+          parsed.role === 'superadmin'
         );
         if (isSuper) {
           parsed.role = 'superadmin';
@@ -99,6 +116,22 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setUser(parsed);
         if (parsed.token) {
           setApiAuthToken(parsed.token);
+          try {
+            const native = getKomiNative();
+            if (parsed.token.trim()) {
+              native?.setSessionToken?.(parsed.token);
+            }
+            native?.setSessionData?.(
+              parsed.restaurantId,
+              parsed.storeSlug || '',
+              parsed.restaurantName || '',
+              parsed.role,
+              parsed.name,
+              parsed.uid
+            );
+          } catch (nativeErr) {
+            console.warn('Error sincronizando sesión con KomiNative:', nativeErr);
+          }
         }
       }
     } catch (e) {
@@ -146,8 +179,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const rawUser = data.user;
       const isSuperUser = Boolean(
         rawUser.role === 'superadmin' ||
-        rawUser.isSuperAdmin === true ||
-        SUPER_ADMIN_EMAILS.includes((rawUser.email || '').toLowerCase().trim())
+        rawUser.isSuperAdmin === true
       );
       const userRole = isSuperUser ? 'superadmin' : (rawUser.role || 'staff');
 
@@ -174,16 +206,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       // Sincronizar de inmediato con el servicio nativo de notificaciones Android
       try {
-        if (typeof window !== 'undefined' && (window as any).KomiNative?.setSessionData) {
-          (window as any).KomiNative.setSessionData(
-            profile.restaurantId,
-            profile.storeSlug || '',
-            profile.restaurantName || '',
-            profile.role,
-            profile.name,
-            profile.uid
-          );
+        const native = getKomiNative();
+        if (profile.token && profile.token.trim()) {
+          native?.setSessionToken?.(profile.token);
         }
+        native?.setSessionData?.(
+          profile.restaurantId,
+          profile.storeSlug || '',
+          profile.restaurantName || '',
+          profile.role,
+          profile.name,
+          profile.uid
+        );
       } catch (nativeErr) {
         console.warn('Error notificando sesión a KomiNative:', nativeErr);
       }

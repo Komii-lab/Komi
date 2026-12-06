@@ -194,7 +194,7 @@ export async function GET(req: Request) {
     // 3. Obtener órdenes de venta filtradas por restaurante
     let ordersQuery = supabase
       .from('waiter_orders')
-      .select('id, restaurant_id, waiter_id, waiter_name, total, payment_status, payment_method, status, created_at, customer_name, table_number, items')
+      .select('id, restaurant_id, waiter_id, waiter_name, total, payment_status, payment_method, status, created_at, updated_at, customer_name, table_number, items')
       .order('created_at', { ascending: false })
       .limit(2000);
 
@@ -208,7 +208,7 @@ export async function GET(req: Request) {
           .select('id')
           .neq('slug', 'quebravazo')
           .limit(500);
-        return (otherRestaurants || []).map((r: any) => r.id).filter(Boolean);
+        return (otherRestaurants || []).map((r: { id: string }) => r.id).filter(Boolean);
       }, 180);
 
       ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
@@ -219,7 +219,7 @@ export async function GET(req: Request) {
           .from('admin_users')
           .select('id')
           .eq('restaurant_id', tenantId);
-        return (restUsers || []).map((u: any) => u.id).filter(Boolean);
+        return (restUsers || []).map((u: { id: string }) => u.id).filter(Boolean);
       }, 120);
 
       if (userIds.length > 0) {
@@ -229,13 +229,10 @@ export async function GET(req: Request) {
       }
     }
 
-    if (activeShift?.opened_at) {
-      ordersQuery = ordersQuery.gte('created_at', activeShift.opened_at);
-    } else {
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      ordersQuery = ordersQuery.gte('created_at', todayStart.toISOString());
-    }
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+    const cutoffIso = activeShift?.opened_at || todayStart.toISOString();
+    ordersQuery = ordersQuery.gte('updated_at', cutoffIso);
 
     const { data: ordersData, error: ordersError } = await ordersQuery;
     if (ordersError) {
@@ -245,12 +242,15 @@ export async function GET(req: Request) {
     let orders = ordersData || [];
     if (isDefault && cachedOtherIds.length > 0) {
       const otherSet = new Set(cachedOtherIds);
-      orders = orders.filter((o: any) => !o.restaurant_id || !otherSet.has(o.restaurant_id));
+      orders = orders.filter((o: { restaurant_id?: string | null }) => !o.restaurant_id || !otherSet.has(o.restaurant_id));
     }
 
-    // Solo consideramos ventas pagadas o servidas
+    // Solo consideramos ventas pagadas o servidas, excluyendo canceladas y reembolsadas
     const validOrders = orders.filter(
-      (o) => o.payment_status === 'paid' || o.status === 'served'
+      (o) =>
+        (o.payment_status === 'paid' || o.status === 'served') &&
+        o.status !== 'cancelled' &&
+        o.payment_status !== 'refunded'
     );
 
     // 4. Calcular métricas por método de pago
@@ -657,8 +657,8 @@ export async function POST(req: Request) {
       // Obtener ventas del turno filtradas por restaurante
       let ordersQuery = supabase
         .from('waiter_orders')
-        .select('total, payment_method, payment_status, status, restaurant_id, waiter_id, waiter_name')
-        .gte('created_at', activeShift.opened_at);
+        .select('total, payment_method, payment_status, status, restaurant_id, waiter_id, waiter_name, updated_at')
+        .gte('updated_at', activeShift.opened_at);
 
       if (isDefault) {
         ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},restaurant_id.is.null`);
@@ -668,7 +668,7 @@ export async function POST(req: Request) {
           .select('id')
           .eq('restaurant_id', tenantId);
 
-        const userIds = (restUsers || []).map((u: any) => u.id).filter(Boolean);
+        const userIds = (restUsers || []).map((u: { id: string }) => u.id).filter(Boolean);
         if (userIds.length > 0) {
           ordersQuery = ordersQuery.or(`restaurant_id.eq.${tenantId},waiter_id.in.(${userIds.join(',')})`);
         } else {
@@ -678,6 +678,19 @@ export async function POST(req: Request) {
 
       const { data: orders } = await ordersQuery;
 
+      interface CloseShiftOrderRow {
+        total?: number | string | null;
+        payment_method?: string | null;
+        payment_status?: string | null;
+        status?: string | null;
+        waiter_name?: string | null;
+      }
+
+      const isValidCloseOrder = (o: CloseShiftOrderRow) =>
+        (o.payment_status === 'paid' || o.status === 'served') &&
+        o.status !== 'cancelled' &&
+        o.payment_status !== 'refunded';
+
       let cashSales = 0;
       let yapeSales = 0;
       let plinSales = 0;
@@ -685,26 +698,39 @@ export async function POST(req: Request) {
       let transferSales = 0;
       let totalSales = 0;
       let salesCount = 0;
+      const closeMethodCounts = {
+        efectivo: 0,
+        yape: 0,
+        plin: 0,
+        tarjeta: 0,
+        transferencia: 0,
+      };
       const waiterMap: Record<string, { name: string; count: number; total: number }> = {};
 
-      (orders || []).forEach((o: any) => {
-        if (o.payment_status === 'paid' || o.status === 'served') {
+      ((orders || []) as CloseShiftOrderRow[]).forEach((o) => {
+        if (isValidCloseOrder(o)) {
           const tot = Number(o.total) || 0;
           totalSales += tot;
           salesCount += 1;
           const pm = String(o.payment_method || '').toLowerCase().trim();
           if (pm.includes('efectivo') || pm === 'cash' || !pm) {
             cashSales += tot;
+            closeMethodCounts.efectivo += 1;
           } else if (pm.includes('plin')) {
             plinSales += tot;
+            closeMethodCounts.plin += 1;
           } else if (pm.includes('yape')) {
             yapeSales += tot;
+            closeMethodCounts.yape += 1;
           } else if (pm.includes('tarjeta') || pm.includes('culqi') || pm.includes('pos')) {
             cardSales += tot;
+            closeMethodCounts.tarjeta += 1;
           } else if (pm.includes('transferencia')) {
             transferSales += tot;
+            closeMethodCounts.transferencia += 1;
           } else {
             cashSales += tot;
+            closeMethodCounts.efectivo += 1;
           }
 
           const rawWaiter = (o.waiter_name || '').trim();
@@ -763,11 +789,11 @@ export async function POST(req: Request) {
         total_sales: totalSales,
         sales_count: salesCount,
         payment_methods_breakdown: {
-          efectivo: { amount: cashSales, count: (orders || []).filter((o: any) => (o.payment_status === 'paid' || o.status === 'served') && String(o.payment_method || '').toLowerCase().includes('efectivo')).length },
-          yape: { amount: yapeSales, count: (orders || []).filter((o: any) => (o.payment_status === 'paid' || o.status === 'served') && String(o.payment_method || '').toLowerCase().includes('yape')).length },
-          plin: { amount: plinSales, count: (orders || []).filter((o: any) => (o.payment_status === 'paid' || o.status === 'served') && String(o.payment_method || '').toLowerCase().includes('plin')).length },
-          tarjeta: { amount: cardSales, count: (orders || []).filter((o: any) => (o.payment_status === 'paid' || o.status === 'served') && (String(o.payment_method || '').toLowerCase().includes('tarjeta') || String(o.payment_method || '').toLowerCase().includes('culqi'))).length },
-          transferencia: { amount: transferSales, count: (orders || []).filter((o: any) => (o.payment_status === 'paid' || o.status === 'served') && String(o.payment_method || '').toLowerCase().includes('transferencia')).length },
+          efectivo: { amount: cashSales, count: closeMethodCounts.efectivo },
+          yape: { amount: yapeSales, count: closeMethodCounts.yape },
+          plin: { amount: plinSales, count: closeMethodCounts.plin },
+          tarjeta: { amount: cardSales, count: closeMethodCounts.tarjeta },
+          transferencia: { amount: transferSales, count: closeMethodCounts.transferencia },
         },
         waiter_sales: waiterSales,
         total_egresos: totalEgresos,

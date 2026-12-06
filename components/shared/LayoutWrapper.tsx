@@ -21,12 +21,6 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
                         pathname?.startsWith('/admin') ||
                         pathname?.startsWith('/owner');
 
-  useEffect(() => {
-    if (!isKomiStore && !isInternalApp) {
-      initProducts();
-    }
-  }, [initProducts, isKomiStore, isInternalApp]);
-
   const noNavbar = isHome ||
                    isKomiStore ||
                    isInternalApp ||
@@ -35,6 +29,19 @@ export function LayoutWrapper({ children }: { children: React.ReactNode }) {
                    pathname?.startsWith('/delivery/checkout') ||
                    pathname?.startsWith('/demos') ||
                    pathname?.startsWith('/restaurantes');
+
+  const isLegalOrPublicInfo = pathname?.startsWith('/terminos-y-condiciones') ||
+                              pathname?.startsWith('/politicas-de-privacidad') ||
+                              pathname?.startsWith('/politicas-de-cookies') ||
+                              pathname?.startsWith('/terms') ||
+                              pathname?.startsWith('/privacy') ||
+                              pathname?.startsWith('/cookies');
+
+  useEffect(() => {
+    if (!noNavbar && !isLegalOrPublicInfo) {
+      initProducts();
+    }
+  }, [initProducts, noNavbar, isLegalOrPublicInfo]);
 
   return (
     <>

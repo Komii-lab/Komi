@@ -87,9 +87,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: 'Contraseña incorrecta' }, { headers: corsHeaders });
     }
 
-    const superEmails = ['superadmin@komi.app', 'marlonpecho264@gmail.com', 'mp@mp.com', 'mp@mpecho.com'];
-    const isSuper = data.role === 'superadmin' || 
-                    superEmails.includes(data.email?.toLowerCase());
+    const superEmails = (process.env.SUPERADMIN_EMAILS || '')
+      .split(',')
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+    const isSuper =
+      data.role === 'superadmin' ||
+      superEmails.includes((data.email || '').toLowerCase());
 
     const userRole = isSuper ? 'superadmin' : data.role;
     const targetAccountId = isSuper
@@ -113,7 +117,7 @@ export async function POST(req: Request) {
 
     const branchName = isSuper ? 'Plataforma SaaS' : ((data as any).branch || restName || 'Sucursal Principal');
 
-    const secureToken = generateSecureToken({
+    const tokenPayload = {
       uid: data.id,
       email: data.email,
       name: data.name,
@@ -125,12 +129,18 @@ export async function POST(req: Request) {
       storeSlug: restSlug,
       restaurantName: restName,
       branch: branchName,
-    }, 604800);
+    };
+
+    const secureToken = generateSecureToken(tokenPayload, 604800);
+    const refreshToken = generateSecureToken({ ...tokenPayload, tokenType: 'refresh' }, 2592000);
+    const expiresAt = Date.now() + 604800 * 1000;
 
     const response = NextResponse.json({
       ok: true,
       admin: true,
       token: secureToken,
+      refreshToken,
+      expiresAt,
       user: { 
         uid: data.id, 
         email: data.email, 

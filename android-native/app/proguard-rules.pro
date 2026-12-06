@@ -1,0 +1,7 @@
+-keep class app.komi.staff.background.** { *; }
+-keep class app.komi.staff.data.** { *; }
+-keep class okhttp3.** { *; }
+-keep interface okhttp3.** { *; }
+-keep class okio.** { *; }
+-dontwarn okhttp3.**
+-dontwarn okio.**

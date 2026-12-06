@@ -262,18 +262,7 @@ export async function issueInvoice(
     );
   }
 
-  // 3. Obtener correlativo atómico
-  const customSerie =
-    input.docType === 'FACTURA'
-      ? savedSettings?.serieFactura
-      : input.docType === 'BOLETA'
-      ? savedSettings?.serieBoleta
-      : savedSettings?.serieNotaVenta;
-
-  const { serie, number } = await getNextCorrelative(input.docType, customSerie, restaurantId);
-  const formattedNumber = `${serie}-${String(number).padStart(8, '0')}`;
-
-  // 4. Cálculos tributarios estrictos
+  // 3. Cálculos tributarios estrictos (antes de consumir correlativo)
   const taxes = calculateInvoiceTaxes(input.items);
 
   // Regla tributaria obligatoria SUNAT: Boletas > S/ 700.00 requieren identificar al cliente
@@ -286,7 +275,7 @@ export async function issueInvoice(
     }
   }
 
-  // 5. Determinar modo de facturación: 'beta' | 'produccion' | 'mock'
+  // 4. Determinar modo de facturación y validar credenciales antes de consumir correlativo
   const billingMode: 'beta' | 'produccion' | 'mock' =
     savedSettings?.billingMode === 'production' || savedSettings?.billingMode === 'produccion'
       ? 'produccion'
@@ -298,6 +287,27 @@ export async function issueInvoice(
   const solPassword = (savedSettings?.solPassword || process.env.SUNAT_SOL_PASSWORD || '').trim();
   const certPem = (savedSettings?.certPem || process.env.SUNAT_CERT_PEM || '').trim();
   const keyPem = (savedSettings?.keyPem || process.env.SUNAT_KEY_PEM || '').trim();
+
+  if (
+    input.docType !== 'NTV' &&
+    (billingMode === 'beta' || billingMode === 'produccion') &&
+    (!certPem || !keyPem || !solUser || !solPassword)
+  ) {
+    throw new Error(
+      `Configuración SUNAT incompleta para modo ${billingMode}: faltan certificado digital o credenciales SOL.`
+    );
+  }
+
+  // 5. Obtener correlativo atómico
+  const customSerie =
+    input.docType === 'FACTURA'
+      ? savedSettings?.serieFactura
+      : input.docType === 'BOLETA'
+      ? savedSettings?.serieBoleta
+      : savedSettings?.serieNotaVenta;
+
+  const { serie, number } = await getNextCorrelative(input.docType, customSerie, restaurantId);
+  const formattedNumber = `${serie}-${String(number).padStart(8, '0')}`;
 
   let sunatStatus: 'ACEPTADO' | 'LOCAL' | 'RECHAZADO' | 'ERROR' = 'LOCAL';
   let sunatDescription = 'Comprobante interno emitido correctamente.';
@@ -316,7 +326,7 @@ export async function issueInvoice(
     isMock = true;
   }
   // CASO B: BOLETA O FACTURA EN MODO SIMULADOR / MOCK
-  else if (billingMode === 'mock' || !certPem || !keyPem || !solUser || !solPassword) {
+  else if (billingMode === 'mock') {
     sunatStatus = 'ACEPTADO';
     sunatDescription = 'Comprobante emitido exitosamente (Modo Simulación / Pruebas Komi.com).';
     sunatResponseCode = 0;
@@ -388,7 +398,7 @@ export async function issueInvoice(
       hash = signResult.digest;
 
       // 3. Enviar vía SOAP a SUNAT (sendBill)
-      const fileName = `${emisor.ruc}-${docTypeCode}-${serie}-${number}.zip`;
+      const fileName = `${emisor.ruc}-${docTypeCode}-${formattedNumber}.zip`;
       const fullSolUser = solUser.startsWith(emisor.ruc) ? solUser : `${emisor.ruc}${solUser}`;
 
       const billResult = await sendBill(

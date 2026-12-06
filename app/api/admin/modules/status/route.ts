@@ -15,7 +15,8 @@ export async function GET(req: Request) {
     const headerSlug = (req.headers.get('x-restaurant-id') || req.headers.get('x-account-id') || '').trim().toLowerCase();
 
     const tenant = await resolveTenantFromRequest(req);
-    const targetSlug = paramSlug || headerSlug || tenant.slug || 'quebravazo';
+    const rawSlug = paramSlug || headerSlug || tenant.slug || 'quebravazo';
+    const targetSlug = /^[a-z0-9_-]{1,80}$/i.test(rawSlug) ? rawSlug : '';
     const targetRestId = paramRestId || tenant.id || '';
 
     const cacheKey = `modules:${targetSlug}:${targetRestId}`;
@@ -33,14 +34,24 @@ export async function GET(req: Request) {
 
         const modulesMap: Record<string, { has_online_store?: boolean; has_billing_permission?: boolean; is_test_account?: boolean }> = modSetting?.value || {};
 
-        // 2. Buscar datos del restaurante en la tabla restaurants
-        let restQuery = supabase.from('restaurants').select('id, slug, name, plan, status');
+        // 2. Buscar datos del restaurante en la tabla restaurants (sin interpolación en .or())
+        let restaurant: { id: string; slug: string; name: string; plan: string | null; status: string | null } | null = null;
         if (targetRestId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetRestId)) {
-          restQuery = restQuery.or(`id.eq.${targetRestId},slug.eq.${targetSlug}`);
-        } else {
-          restQuery = restQuery.eq('slug', targetSlug);
+          const { data } = await supabase
+            .from('restaurants')
+            .select('id, slug, name, plan, status')
+            .eq('id', targetRestId)
+            .maybeSingle();
+          restaurant = data;
         }
-        const { data: restaurant } = await restQuery.maybeSingle();
+        if (!restaurant && targetSlug) {
+          const { data } = await supabase
+            .from('restaurants')
+            .select('id, slug, name, plan, status')
+            .eq('slug', targetSlug)
+            .maybeSingle();
+          restaurant = data;
+        }
 
         const restId = restaurant?.id || targetRestId;
         const restSlug = restaurant?.slug || targetSlug;
@@ -68,12 +79,16 @@ export async function GET(req: Request) {
         // 4. Verificar configuración SUNAT por si se activó/desactivó desde el módulo de Facturación SUNAT
         let sunatBillingEnabled: boolean | undefined = undefined;
         try {
-          const sunatKeys = [
-            restSlug ? `restaurant_sunat_settings_${restSlug}` : null,
-            targetSlug ? `restaurant_sunat_settings_${targetSlug}` : null,
-            restId ? `restaurant_sunat_settings_${restId}` : null,
-            restSlug === 'quebravazo' || targetSlug === 'quebravazo' ? 'restaurant_sunat_settings' : null,
-          ].filter(Boolean) as string[];
+          const sunatKeys = Array.from(
+            new Set(
+              [
+                restSlug ? `restaurant_sunat_settings_${restSlug}` : null,
+                targetSlug ? `restaurant_sunat_settings_${targetSlug}` : null,
+                restId ? `restaurant_sunat_settings_${restId}` : null,
+                restSlug === 'quebravazo' || targetSlug === 'quebravazo' ? 'restaurant_sunat_settings' : null,
+              ].filter((k): k is string => Boolean(k))
+            )
+          );
 
           for (const sKey of sunatKeys) {
             const { data: sData } = await supabase

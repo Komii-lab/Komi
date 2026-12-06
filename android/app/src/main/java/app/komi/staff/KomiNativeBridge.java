@@ -102,12 +102,32 @@ public class KomiNativeBridge {
     }
 
     @JavascriptInterface
+    public void setSessionToken(String token) {
+        String cleanToken = token != null ? token.trim() : "";
+        SharedPreferences prefs = context.getSharedPreferences(KomiNotificationService.PREFS_NAME, Context.MODE_PRIVATE);
+        String prevToken = prefs.getString("auth_token", "");
+        if (cleanToken.equals(prevToken)) {
+            return;
+        }
+        SharedPreferences.Editor editor = prefs.edit();
+        if (cleanToken.isEmpty()) {
+            editor.remove("auth_token");
+        } else {
+            editor.putString("auth_token", cleanToken);
+        }
+        editor.apply();
+    }
+
+    @JavascriptInterface
     public void setStaffSession(String restaurantId, String role, String waiterName, String waiterId) {
         setSessionData(restaurantId, "", "", role, waiterName, waiterId);
     }
 
     @JavascriptInterface
     public void setStaffSessionWithCookie(String restaurantId, String role, String waiterName, String waiterId, String sessionCookie) {
+        if (sessionCookie != null && !sessionCookie.trim().isEmpty()) {
+            setSessionToken(sessionCookie);
+        }
         setSessionData(restaurantId, "", "", role, waiterName, waiterId);
     }
 
@@ -115,7 +135,8 @@ public class KomiNativeBridge {
     public void clearSession() {
         SharedPreferences prefs = context.getSharedPreferences(KomiNotificationService.PREFS_NAME, Context.MODE_PRIVATE);
         boolean wasLoggedIn = prefs.getBoolean("is_logged_in", false);
-        if (!wasLoggedIn) {
+        boolean hasAuthToken = !prefs.getString("auth_token", "").isEmpty();
+        if (!wasLoggedIn && !hasAuthToken) {
             return;
         }
         Log.i(TAG, "clearSession: Sesión cerrada en la app, limpiando datos nativos...");

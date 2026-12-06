@@ -352,29 +352,62 @@ export async function POST(req: Request) {
     }
 
     // Validar códigos de barra únicos dentro del restaurante
+    const incomingBarcodes: string[] = [];
+    const seenIncomingBarcodes = new Set<string>();
     for (const item of items) {
-      const barcode = item.barcode?.trim();
-      if (barcode) {
-        const { data: existingProducts } = await supabase
-          .from('product_mappings')
-          .select('id, title, barcode, extra_data')
-          .eq('restaurant_id', targetRestId);
+      const barcode = typeof item?.barcode === 'string' ? item.barcode.trim() : '';
+      if (!barcode) continue;
+      const normalized = barcode.toLowerCase();
+      if (seenIncomingBarcodes.has(normalized)) {
+        return NextResponse.json(
+          { error: `El código de barras "${barcode}" está duplicado en la solicitud. No se permiten códigos repetidos.` },
+          { status: 400 }
+        );
+      }
+      seenIncomingBarcodes.add(normalized);
+      incomingBarcodes.push(barcode);
+    }
 
-        if (existingProducts) {
-          const duplicate = existingProducts.find((p: any) => {
-            const mainBc = p.barcode?.trim();
-            const extraBc = p.extra_data?.barcode?.trim();
-            const extraList: string[] = Array.isArray(p.extra_data?.barcode_extras) ? p.extra_data.barcode_extras : [];
-            return (
-              (mainBc && mainBc.toLowerCase() === barcode.toLowerCase()) ||
-              (extraBc && extraBc.toLowerCase() === barcode.toLowerCase()) ||
-              extraList.some((c) => c && c.trim().toLowerCase() === barcode.toLowerCase())
-            );
-          });
+    if (incomingBarcodes.length > 0) {
+      const { data: existingProducts } = await supabase
+        .from('product_mappings')
+        .select('id, title, barcode, extra_data')
+        .eq('restaurant_id', targetRestId)
+        .limit(5000);
 
-          if (duplicate) {
+      if (existingProducts) {
+        const existingBarcodeMap = new Map<string, string>();
+        const registerBarcode = (raw: unknown, title: string) => {
+          if (typeof raw !== 'string') return;
+          const normalized = raw.trim().toLowerCase();
+          if (normalized && !existingBarcodeMap.has(normalized)) {
+            existingBarcodeMap.set(normalized, title);
+          }
+        };
+
+        const typedProducts = existingProducts as Array<{
+          id: string;
+          title: string | null;
+          barcode: string | null;
+          extra_data: { barcode?: unknown; barcode_extras?: unknown } | null;
+        }>;
+
+        for (const p of typedProducts) {
+          const title = p.title || '';
+          registerBarcode(p.barcode, title);
+          registerBarcode(p.extra_data?.barcode, title);
+          if (Array.isArray(p.extra_data?.barcode_extras)) {
+            for (const extraCode of p.extra_data.barcode_extras) {
+              registerBarcode(extraCode, title);
+            }
+          }
+        }
+
+        for (const barcode of incomingBarcodes) {
+          const existingTitle = existingBarcodeMap.get(barcode.toLowerCase());
+          if (existingTitle !== undefined) {
             return NextResponse.json(
-              { error: `El código de barras "${barcode}" ya está registrado en el producto "${duplicate.title}". No se permiten códigos repetidos.` },
+              { error: `El código de barras "${barcode}" ya está registrado en el producto "${existingTitle}". No se permiten códigos repetidos.` },
               { status: 400 }
             );
           }

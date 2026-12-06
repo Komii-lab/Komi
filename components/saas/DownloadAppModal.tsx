@@ -20,7 +20,6 @@ import {
   QrCode,
   Globe,
 } from "lucide-react";
-import QRCode from "qrcode";
 
 export type DownloadPlatform = "android" | "iphone" | "tablet" | "pc";
 
@@ -219,19 +218,31 @@ export default function DownloadAppModal({ open, onClose }: DownloadAppModalProp
   // QR con el enlace para escanear desde el celular (útil si abren esto en la PC)
   useEffect(() => {
     if (!open) return;
-    try {
-      QRCode.toDataURL(window.location.origin, {
-        width: 320,
-        margin: 2,
-        color: { dark: "#000000", light: "#ffffff" },
-        errorCorrectionLevel: "M",
-      })
-        .then((url) => setQrDataUrl(url))
-        .catch(() => setQrDataUrl(""));
-    } catch {
-      setQrDataUrl("");
-    }
-  }, [open ]);
+    let cancelled = false;
+
+    (async () => {
+      try {
+        const QRCode = (await import("qrcode")).default;
+        const url = await QRCode.toDataURL(window.location.origin, {
+          width: 320,
+          margin: 2,
+          color: { dark: "#000000", light: "#ffffff" },
+          errorCorrectionLevel: "M",
+        });
+        if (!cancelled) {
+          setQrDataUrl(url);
+        }
+      } catch {
+        if (!cancelled) {
+          setQrDataUrl("");
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
 
   const handleCopyLink = async () => {
     try {
@@ -455,6 +466,33 @@ export default function DownloadAppModal({ open, onClose }: DownloadAppModalProp
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {/* APK Nativa exclusiva para personal del restaurante */}
+          {platform === "android" && (
+            <div className="p-3.5 rounded-2xl bg-emerald-950/20 border border-emerald-500/25 space-y-2.5">
+              <div className="flex items-start gap-3">
+                <span className="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+                  <Smartphone size={18} />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-black text-white leading-tight">
+                    App Nativa para Personal (APK Android)
+                  </p>
+                  <p className="text-[11px] text-stone-400 leading-relaxed mt-0.5">
+                    Opcional para mozos, cocina y barra: app en Kotlin nativo con modo offline y alertas sin depender del navegador.
+                  </p>
+                </div>
+              </div>
+              <a
+                href="/downloads/komi-staff-native-release.apk"
+                download="komi-staff-native-release.apk"
+                className="min-h-[44px] w-full px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 text-xs font-black flex items-center justify-center gap-2 transition-colors"
+              >
+                <Download size={15} />
+                Descargar APK Nativo (.apk)
+              </a>
             </div>
           )}
 

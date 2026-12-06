@@ -41,6 +41,7 @@ interface OrderRow {
   id: string;
   restaurant_id: string | null;
   waiter_id: string | null;
+  payment_status?: string | null;
 }
 
 /**
@@ -102,7 +103,7 @@ async function getOrderById(id: string) {
   const supabase = createAdminClient();
   const { data, error } = await supabase
     .from('waiter_orders')
-    .select('id, restaurant_id, waiter_id')
+    .select('id, restaurant_id, waiter_id, payment_status')
     .eq('id', id)
     .maybeSingle();
   if (error) return { error: error.message };
@@ -172,9 +173,61 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
     updates.updated_at = new Date().toISOString();
 
-    // Si se está cobrando o actualizando productos, intentar ejecutar vía RPC atómica
+    if (updates.payment_method) {
+      const pm = String(updates.payment_method).toLowerCase().trim();
+      if (pm.includes('efectivo') || pm === 'cash') updates.payment_method = 'efectivo';
+      else if (pm.includes('plin')) updates.payment_method = 'plin';
+      else if (pm.includes('tarjeta') || pm.includes('card') || pm.includes('pos') || pm.includes('culqi')) updates.payment_method = 'tarjeta';
+      else if (pm.includes('mixto')) updates.payment_method = 'mixto';
+      else if (pm.includes('transfer')) updates.payment_method = 'transferencia';
+      else updates.payment_method = 'yape';
+    }
+
     const tenant = await resolveTenantFromRequest(req);
-    const tenantId: string = (tenant as any)?.id || found.order.restaurant_id;
+    const tenantId: string = tenant?.id || found.order.restaurant_id || '';
+
+    // Si se intenta marcar como pagado por primera vez, la caja debe estar abierta
+    if (updates.payment_status === 'paid' && found.order.payment_status !== 'paid') {
+      const isDefault = Boolean(tenant?.is_default || tenant?.slug === 'quebravazo');
+      const activeShiftKey = isDefault ? 'komi_active_cash_shift' : `komi_active_cash_shift_${tenant.slug}`;
+      const { data: shiftSetting } = await supabase
+        .from('site_settings')
+        .select('value')
+        .eq('key', activeShiftKey)
+        .maybeSingle();
+
+      let activeShift = shiftSetting?.value as { status?: string } | null | undefined;
+      if (!activeShift || activeShift.status !== 'open') {
+        try {
+          const checkRestId = found.order.restaurant_id || tenantId;
+          if (checkRestId) {
+            const { data: dbShift } = await supabase
+              .from('cash_shifts')
+              .select('status')
+              .eq('restaurant_id', checkRestId)
+              .eq('status', 'open')
+              .order('opened_at', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            if (dbShift) {
+              activeShift = dbShift as { status?: string };
+            }
+          }
+        } catch {}
+      }
+
+      if (!activeShift || activeShift.status !== 'open') {
+        return NextResponse.json(
+          {
+            error: 'No se pueden procesar cobros ni ventas con la caja cerrada. Por favor apertura un turno de caja en el módulo de Caja.',
+            cash_closed: true,
+          },
+          { status: 400, headers: corsHeaders }
+        );
+      }
+    }
+
+    // Si se está cobrando o actualizando productos, intentar ejecutar vía RPC atómica
     if (tenantId && (updates.payment_status === 'paid' || Array.isArray(updates.items))) {
       try {
         const rpcPayload = {
@@ -200,24 +253,24 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       }
     }
 
+    const currentUpdates: Record<string, unknown> = { ...updates };
     let updateRes = await supabase
       .from('waiter_orders')
-      .update(updates)
+      .update(currentUpdates)
       .eq('id', id)
       .select()
       .single();
 
     // Fallback si la migración CRM aún no se ejecutó (columnas inexistentes)
     if (updateRes.error && /customer_phone|customer_doc|customer_doc_type|customer_id|doc_type/i.test(updateRes.error.message)) {
-      const safeUpdates = { ...updates };
-      delete safeUpdates.customer_phone;
-      delete safeUpdates.customer_doc;
-      delete safeUpdates.customer_doc_type;
-      delete safeUpdates.customer_id;
-      delete safeUpdates.doc_type;
+      delete currentUpdates.customer_phone;
+      delete currentUpdates.customer_doc;
+      delete currentUpdates.customer_doc_type;
+      delete currentUpdates.customer_id;
+      delete currentUpdates.doc_type;
       updateRes = await supabase
         .from('waiter_orders')
-        .update(safeUpdates)
+        .update(currentUpdates)
         .eq('id', id)
         .select()
         .single();
@@ -227,12 +280,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     // En ese caso guardamos el motivo dentro de customer_name o simplemente omitimos esas columnas
     // para que el cambio de estado refunded igual se aplique y no falle con "no acepta".
     if (updateRes.error && /notes|refund_reason/i.test(updateRes.error.message)) {
-      const safeUpdates = { ...updates };
-      delete safeUpdates.notes;
-      delete safeUpdates.refund_reason;
+      delete currentUpdates.notes;
+      delete currentUpdates.refund_reason;
       updateRes = await supabase
         .from('waiter_orders')
-        .update(safeUpdates)
+        .update(currentUpdates)
         .eq('id', id)
         .select()
         .single();
