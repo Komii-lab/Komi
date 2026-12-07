@@ -25,16 +25,36 @@ class SessionStore(context: Context) {
     @Synchronized
     fun saveSession(session: SessionData) {
         val serialized = ModelJson.sessionToJson(session).toString()
-        prefs.edit().putString(KEY_SESSION_JSON, serialized).apply()
+        prefs.edit()
+            .putString(KEY_SESSION_JSON, serialized)
+            .putString(KEY_LAST_OWNER_UID, session.user.uid)
+            .putString(KEY_LAST_OWNER_RESTAURANT_ID, session.user.restaurantId)
+            .apply()
     }
 
     @Synchronized
     fun clearSession() {
-        // Preserva KEY_DEVICE_ID y KEY_PRINTER_ADDRESS / KEY_PRINTER_NAME entre cierres de sesión
+        // Preserva KEY_DEVICE_ID, KEY_LAST_OWNER_* y KEY_PRINTER_* si la sesión expira sin red
         prefs.edit()
             .remove(KEY_SESSION_JSON)
             .remove(KEY_DEVICE_TOKEN)
             .remove(KEY_DEVICE_TOKEN_EXP)
+            .apply()
+    }
+
+    @Synchronized
+    fun getLastOwner(): Pair<String, String>? {
+        val uid = prefs.getString(KEY_LAST_OWNER_UID, null)?.trim().orEmpty()
+        if (uid.isEmpty()) return null
+        val restId = prefs.getString(KEY_LAST_OWNER_RESTAURANT_ID, null)?.trim().orEmpty()
+        return uid to restId
+    }
+
+    @Synchronized
+    fun clearLastOwner() {
+        prefs.edit()
+            .remove(KEY_LAST_OWNER_UID)
+            .remove(KEY_LAST_OWNER_RESTAURANT_ID)
             .apply()
     }
 
@@ -98,5 +118,7 @@ class SessionStore(context: Context) {
         private const val KEY_DEVICE_TOKEN_EXP = "device_token_exp"
         private const val KEY_PRINTER_ADDRESS = "selected_printer_address"
         private const val KEY_PRINTER_NAME = "selected_printer_name"
+        private const val KEY_LAST_OWNER_UID = "last_owner_uid"
+        private const val KEY_LAST_OWNER_RESTAURANT_ID = "last_owner_restaurant_id"
     }
 }

@@ -21,11 +21,12 @@ import java.util.concurrent.TimeUnit
 
 class KomiRepository(
     context: Context,
-    private val sessionStore: SessionStore
+    private val sessionStore: SessionStore,
+    baseUrlOverride: String = BuildConfig.API_BASE_URL
 ) {
     @Suppress("unused")
     private val appContext = context.applicationContext
-    private val baseUrl = BuildConfig.API_BASE_URL.trimEnd('/')
+    private val baseUrl = baseUrlOverride.trimEnd('/')
 
     private val client: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(12, TimeUnit.SECONDS)
@@ -573,9 +574,12 @@ class KomiRepository(
             val retryRequest = buildAuthedRequest(method, path, bodyJson, extraHeaders, refreshed)
             val (retryStatus, retryBody) = executeRawRequest(retryRequest)
 
-            if (retryStatus == 401) {
+            if (retryStatus == 401 || retryStatus == 403) {
                 sessionStore.clearSession()
                 throw SessionExpiredException("Tu sesión expiró. Inicia sesión nuevamente.")
+            }
+            if (isTransientOutageStatus(retryStatus)) {
+                throw OfflineException("Servidor temporalmente no disponible ($retryStatus).")
             }
             if (retryStatus !in 200..299) {
                 throw RepositoryException(
@@ -587,6 +591,9 @@ class KomiRepository(
             return retryBody
         }
 
+        if (isTransientOutageStatus(firstStatus)) {
+            throw OfflineException("Servidor temporalmente no disponible ($firstStatus).")
+        }
         if (firstStatus !in 200..299) {
             throw RepositoryException(
                 message = parseErrorMessage(firstBody, "Error del servidor ($firstStatus)."),
@@ -670,27 +677,40 @@ class KomiRepository(
         }
 
         val (statusCode, rawBody) = executeRawRequest(builder.build())
-        if (statusCode !in 200..299) {
+        if (statusCode == 401 || statusCode == 403) {
             sessionStore.clearSession()
             throw SessionExpiredException("Tu sesión expiró. Inicia sesión nuevamente.")
+        }
+        if (isTransientOutageStatus(statusCode)) {
+            throw OfflineException("Servidor temporalmente no disponible ($statusCode).")
+        }
+        if (statusCode !in 200..299) {
+            throw RepositoryException(
+                message = parseErrorMessage(rawBody, "Error del servidor ($statusCode)."),
+                httpStatus = statusCode,
+                errorCode = parseErrorCode(rawBody)
+            )
         }
 
         val json = try {
             JSONObject(rawBody)
-        } catch (_: Exception) {
-            sessionStore.clearSession()
-            throw SessionExpiredException("Tu sesión expiró. Inicia sesión nuevamente.")
+        } catch (e: Exception) {
+            throw OfflineException("Respuesta no válida del servidor (posible portal cautivo Wi-Fi).", e)
         }
 
         if (json.has("ok") && !json.optBoolean("ok", true)) {
-            sessionStore.clearSession()
-            throw SessionExpiredException(json.safeString("error", default = "Tu sesión expiró."))
+            val errMsg = json.safeString("error", "message", default = "Error refrescando sesión.")
+            val errCode = json.safeNullableString("code")
+            if (errCode == "SESSION_EXPIRED" || errCode == "TOKEN_EXPIRED") {
+                sessionStore.clearSession()
+                throw SessionExpiredException(errMsg)
+            }
+            throw RepositoryException(message = errMsg, httpStatus = statusCode, errorCode = errCode)
         }
 
         val newToken = json.safeString("token", "accessToken")
         if (newToken.isBlank()) {
-            sessionStore.clearSession()
-            throw SessionExpiredException("Tu sesión expiró. Inicia sesión nuevamente.")
+            throw OfflineException("El servidor no devolvió un token válido al refrescar sesión.")
         }
 
         val newRefresh = json.safeString("refreshToken", "refresh_token").ifBlank { current.refreshToken }
@@ -787,9 +807,18 @@ class KomiRepository(
         }
     }
 
+    private fun isTransientOutageStatus(statusCode: Int): Boolean {
+        return statusCode == 402 || statusCode == 408 || statusCode == 429 || statusCode in 500..599
+    }
+
     private fun extractExpiresAtMs(json: JSONObject, jwtToken: String): Long {
-        val fromJson = json.optLong("expiresAtMs", 0L)
-        if (fromJson > 0L) return fromJson
+        val fromJsonMs = json.optLong("expiresAtMs", 0L)
+        if (fromJsonMs > 0L) return fromJsonMs
+
+        val fromJsonAlt = json.optLong("expiresAt", 0L)
+        if (fromJsonAlt > 0L) {
+            return if (fromJsonAlt < 10_000_000_000L) fromJsonAlt * 1000L else fromJsonAlt
+        }
 
         val fromSec = json.optLong("expiresIn", 0L)
         if (fromSec > 0L) return System.currentTimeMillis() + fromSec * 1000L
@@ -797,10 +826,10 @@ class KomiRepository(
         try {
             val parts = jwtToken.split(".")
             if (parts.size == 3) {
-                val decoded = String(
-                    Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING),
-                    Charsets.UTF_8
-                )
+                val bytes = runCatching {
+                    Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING)
+                }.getOrNull() ?: java.util.Base64.getUrlDecoder().decode(parts[1])
+                val decoded = String(bytes, Charsets.UTF_8)
                 val claims = JSONObject(decoded)
                 val expSec = claims.optLong("exp", 0L)
                 if (expSec > 0L) {

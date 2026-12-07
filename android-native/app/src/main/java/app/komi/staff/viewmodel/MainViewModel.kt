@@ -278,18 +278,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
                 val prevUser = sessionStore.getSession()?.user
+                val lastOwner = sessionStore.getLastOwner()
                 val session = repository.login(cleanId, password)
                 sessionStore.saveSession(session)
 
-                if (prevUser != null &&
-                    (prevUser.uid != session.user.uid ||
+                val changedUser = when {
+                    prevUser != null -> prevUser.uid != session.user.uid ||
                         prevUser.restaurantId != session.user.restaurantId ||
-                        prevUser.isSuperAdmin != session.user.isSuperAdmin)
-                ) {
+                        prevUser.isSuperAdmin != session.user.isSuperAdmin
+                    lastOwner != null -> lastOwner.first != session.user.uid ||
+                        lastOwner.second != session.user.restaurantId
+                    else -> false
+                }
+                if (changedUser) {
                     cacheStore.clear()
                     outboxStore.clear()
                 }
                 val remainingOps = outboxStore.getAll()
+                val preservedSnapshot = if (changedUser) {
+                    OfflineSnapshot()
+                } else {
+                    outboxStore.applyPendingOpsToSnapshot(cacheStore.loadSnapshot(), remainingOps)
+                }
 
                 _uiState.update {
                     it.copy(
@@ -302,15 +312,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         ),
                         pendingOps = remainingOps,
                         pendingSyncCount = remainingOps.size,
-                        tables = emptyList(),
-                        products = emptyList(),
-                        categories = emptyList(),
-                        orders = emptyList(),
-                        cashShift = CashShiftSnapshot(),
-                        hasBillingPermission = false,
-                        superAdminOverview = null,
-                        superAdminAccounts = emptyList(),
-                        superAdminSubscriptions = emptyList(),
+                        tables = preservedSnapshot.tables,
+                        products = preservedSnapshot.products,
+                        categories = preservedSnapshot.categories,
+                        orders = preservedSnapshot.orders,
+                        cashShift = preservedSnapshot.cashShift,
+                        hasBillingPermission = preservedSnapshot.hasBillingPermission,
+                        superAdminOverview = preservedSnapshot.superAdminOverview,
+                        superAdminAccounts = preservedSnapshot.superAdminAccounts,
+                        superAdminSubscriptions = preservedSnapshot.superAdminSubscriptions,
                         isLoading = false,
                         isOffline = false,
                         errorMessage = null
@@ -318,7 +328,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 AlertPollScheduler.start(app)
-                refreshAll(silent = false)
+                if (remainingOps.isNotEmpty()) {
+                    triggerManualSync()
+                } else {
+                    refreshAll(silent = false)
+                }
             } catch (e: OfflineException) {
                 _uiState.update {
                     it.copy(
@@ -343,6 +357,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         syncJob?.cancel()
         AlertPollScheduler.cancel(app)
         sessionStore.clearSession()
+        sessionStore.clearLastOwner()
         sessionStore.clearDeviceToken()
         cacheStore.clear()
         outboxStore.clear()
@@ -499,9 +514,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun handleSessionExpiredOnRefresh() {
-        logout()
-        _uiState.update {
-            it.copy(errorMessage = "Tu sesión expiró. Inicia sesión nuevamente.")
+        refreshJob?.cancel()
+        syncJob?.cancel()
+        AlertPollScheduler.cancel(app)
+        sessionStore.clearSession()
+        sessionStore.clearDeviceToken()
+        // Preserva cacheStore, outboxStore y lastOwner para sincronizar pendientes al reingresar.
+        val pendingCount = outboxStore.count()
+        val msg = if (pendingCount > 0) {
+            "Tu sesión expiró. Inicia sesión nuevamente para sincronizar $pendingCount operación(es) pendiente(s)."
+        } else {
+            "Tu sesión expiró. Inicia sesión nuevamente."
+        }
+        _uiState.update { prev ->
+            UiState(
+                isInitialized = true,
+                isOffline = !AlertPollScheduler.isNetworkAvailable(app),
+                pendingSyncCount = pendingCount,
+                pendingOps = outboxStore.getAll(),
+                pairedPrinters = prev.pairedPrinters,
+                selectedPrinterAddress = prev.selectedPrinterAddress,
+                selectedPrinterName = prev.selectedPrinterName,
+                errorMessage = msg
+            )
         }
     }
 

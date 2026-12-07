@@ -11,10 +11,10 @@
       "apiDownloadUrl": "/api/superadmin/apk/download?variant=debug",
       "exists": true,
       "signed": true,
-      "sizeBytes": 16746504,
+      "sizeBytes": 16746668,
       "sizeMb": "15.97 MB",
-      "updatedAt": "2026-12-05T02:39:03.536Z",
-      "hash": "70724c8debdf"
+      "updatedAt": "2026-12-07T09:53:09.355Z",
+      "hash": "25c3097a1208"
     },
     "release": {
       "filename": "komi-staff-native-release.apk",
@@ -22,10 +22,10 @@
       "apiDownloadUrl": "/api/superadmin/apk/download?variant=release",
       "exists": true,
       "signed": true,
-      "sizeBytes": 1746286,
+      "sizeBytes": 1747478,
       "sizeMb": "1.67 MB",
-      "updatedAt": "2026-12-05T02:39:03.535Z",
-      "hash": "73a004a71e6d"
+      "updatedAt": "2026-12-07T09:53:09.354Z",
+      "hash": "82f4c1e6c83b"
     }
   }
 }

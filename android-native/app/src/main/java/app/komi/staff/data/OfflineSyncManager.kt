@@ -5,11 +5,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
 
-class OfflineSyncManager private constructor(context: Context) {
+class OfflineSyncManager internal constructor(
+    context: Context,
+    private val repository: KomiRepository
+) {
+
+    private constructor(context: Context) : this(
+        context = context,
+        repository = KomiRepository(context, SessionStore(context))
+    )
 
     private val appContext = context.applicationContext
     private val sessionStore = SessionStore(appContext)
-    private val repository = KomiRepository(appContext, sessionStore)
     private val cacheStore = OfflineCacheStore(appContext)
     private val outboxStore = OfflineOutboxStore(appContext)
     private val syncMutex = Mutex()
@@ -370,6 +377,11 @@ class OfflineSyncManager private constructor(context: Context) {
             return instance ?: synchronized(this) {
                 instance ?: OfflineSyncManager(context.applicationContext).also { instance = it }
             }
+        }
+
+        internal fun createForTest(context: Context, baseUrl: String): OfflineSyncManager {
+            val appCtx = context.applicationContext
+            return OfflineSyncManager(appCtx, KomiRepository(appCtx, SessionStore(appCtx), baseUrl))
         }
     }
 }
