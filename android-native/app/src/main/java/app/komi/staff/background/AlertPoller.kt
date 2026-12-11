@@ -4,8 +4,10 @@ import android.content.Context
 import app.komi.staff.data.KomiRepository
 import app.komi.staff.data.OrderRecord
 import app.komi.staff.data.RepositoryException
+import app.komi.staff.data.RolePermissions
 import app.komi.staff.data.SessionExpiredException
 import app.komi.staff.data.SessionStore
+import app.komi.staff.data.StaffUser
 import app.komi.staff.viewmodel.AppSection
 import java.util.Locale
 
@@ -50,7 +52,7 @@ object AlertPoller {
             return
         } ?: return
 
-        evaluateAndNotify(appContext, user.uid, user.name, restaurantId, role, orders)
+        evaluateAndNotify(appContext, user, restaurantId, role, orders)
     }
 
     private suspend fun ensureDeviceToken(
@@ -94,12 +96,13 @@ object AlertPoller {
 
     private fun evaluateAndNotify(
         context: Context,
-        userId: String,
-        userName: String,
+        user: StaffUser,
         restaurantId: String,
         rawRole: String,
         orders: List<OrderRecord>
     ) {
+        val userId = user.uid
+        val userName = user.name
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val scopeKey = "$restaurantId:$userId:$rawRole"
         val prevScope = prefs.getString(KEY_SCOPE, null)
@@ -122,14 +125,10 @@ object AlertPoller {
             return
         }
 
-        val isChef = rawRole == "chef" || rawRole.contains("cocin")
-        val isFloorOps = rawRole in setOf("staff", "waiter", "admin", "owner", "cashier", "superadmin") ||
-            rawRole.contains("moz") ||
-            rawRole.contains("meser") ||
-            rawRole.contains("caj") ||
-            rawRole.contains("dueñ") ||
-            rawRole.contains("duen") ||
-            rawRole.contains("admin")
+        val isChef = RolePermissions.canAccessSection(user, AppSection.KDS, user.isImpersonating)
+        val canTables = RolePermissions.canAccessSection(user, AppSection.TABLES, user.isImpersonating)
+        val canOrders = RolePermissions.canAccessSection(user, AppSection.ORDERS, user.isImpersonating)
+        val isFloorOps = canTables || canOrders
 
         if (!isChef && !isFloorOps) {
             orders.forEach { order ->
@@ -210,7 +209,11 @@ object AlertPoller {
                     !order.paymentStatus.equals("paid", ignoreCase = true) &&
                     (prevStatus != null || hasKitchenItems)
                 ) {
-                    val target = if (isMesa && tableNum.isNotBlank()) AppSection.TABLES else AppSection.ORDERS
+                    val target = if (isMesa && tableNum.isNotBlank() && canTables) {
+                        AppSection.TABLES
+                    } else {
+                        AppSection.ORDERS
+                    }
                     val message = buildString {
                         append(locationLabel)
                         if (order.customerName.isNotBlank()) append(" (${order.customerName})")

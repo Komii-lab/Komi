@@ -163,9 +163,10 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
   const [activeChartMetric, setActiveChartMetric] = useState<"all" | "gmv" | "mrr">("all");
   const [hoveredPoint, setHoveredPoint] = useState<number | null>(null);
 
-  const fetchOverview = () => {
+  const fetchOverview = (manual = false) => {
     setLoading(true);
-    fetch("/api/superadmin/overview", { credentials: "same-origin" })
+    const url = manual ? `/api/superadmin/overview?refresh=true&t=${Date.now()}` : "/api/superadmin/overview";
+    fetch(url, { credentials: "same-origin", cache: "no-store" })
       .then((r) => r.json())
       .then((res) => {
         if (res.ok) setData(res.data);
@@ -305,7 +306,7 @@ export default function OverviewSection({ onNavigateTab }: { onNavigateTab: (tab
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={fetchOverview}
+              onClick={() => fetchOverview(true)}
               disabled={loading}
               title="Actualizar datos"
               aria-label="Actualizar"

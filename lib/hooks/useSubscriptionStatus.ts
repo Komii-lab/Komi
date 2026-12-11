@@ -13,19 +13,13 @@ export function useSubscriptionStatus() {
 
   const isFetchingRef = useRef(false);
   const expiryTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const lastTriggeredExpiryRef = useRef<string | null>(null);
 
   const userRole = user?.role;
-  // Solo los superadministradores de la plataforma poseen bypass maestro.
-  // Los administradores de restaurante (ej: mp@mp.com para ¡Qué Bravazo!) se rigen por la vigencia real de su cuenta.
-  const userIsSuper = Boolean(
-    user?.isSuperAdmin || 
-    userRole === "superadmin" || 
-    user?.email === "superadmin@komi.app" ||
-    user?.email === "marlonpecho264@gmail.com"
-  );
+  const userIsSuper = Boolean(user?.isSuperAdmin || userRole === "superadmin");
   const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || "";
 
-  const fetchStatus = useCallback(async () => {
+  const fetchStatus = useCallback(async (forceRefresh = false) => {
     if (!isHydrated) return;
 
     // SuperAdmin master users nunca son bloqueados
@@ -42,8 +36,12 @@ export function useSubscriptionStatus() {
       const headers: Record<string, string> = {};
       if (tenantTarget) headers["x-restaurant-id"] = tenantTarget;
 
-      const sep = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}&` : "?";
-      const res = await fetch(`/api/tenant/subscription-status${sep}_t=${Date.now()}`, {
+      const params = new URLSearchParams();
+      if (tenantTarget) params.set("slug", tenantTarget);
+      if (forceRefresh) params.set("refresh", "true");
+      params.set("_t", String(Date.now()));
+
+      const res = await fetch(`/api/tenant/subscription-status?${params.toString()}`, {
         headers,
         cache: "no-store",
       });
@@ -83,7 +81,7 @@ export function useSubscriptionStatus() {
     };
   }, [fetchStatus]);
 
-  // Temporizador de alta precisión: dispara el bloqueo en el segundo exacto que vence
+  // Temporizador de precisión sin bucle infinito si hay desfase entre reloj local y servidor
   useEffect(() => {
     if (expiryTimerRef.current) {
       clearTimeout(expiryTimerRef.current);
@@ -94,13 +92,18 @@ export function useSubscriptionStatus() {
       const expTime = new Date(status.nextBillingDate).getTime();
       const diffMs = expTime - Date.now();
 
-      if (diffMs > 0 && diffMs <= 86400000) {
+      if (!isNaN(expTime) && diffMs > 0 && diffMs <= 86400000) {
         expiryTimerRef.current = setTimeout(() => {
-          fetchStatus();
+          fetchStatus(true);
         }, diffMs + 500);
-      } else if (diffMs <= 0) {
-        fetchStatus();
+      } else if (!isNaN(expTime) && diffMs <= 0 && lastTriggeredExpiryRef.current !== status.nextBillingDate) {
+        lastTriggeredExpiryRef.current = status.nextBillingDate;
+        expiryTimerRef.current = setTimeout(() => {
+          fetchStatus(true);
+        }, 1500);
       }
+    } else if (status?.isBlocked) {
+      lastTriggeredExpiryRef.current = null;
     }
 
     return () => {
@@ -111,28 +114,14 @@ export function useSubscriptionStatus() {
     };
   }, [status, fetchStatus]);
 
-  // Si la fecha de vencimiento ya expiró en el reloj local, bloquear de inmediato
-  const isLocallyExpired = Boolean(
-    status?.nextBillingDate &&
-    new Date(status.nextBillingDate).getTime() <= Date.now()
-  );
-
-  const isBlocked = Boolean(!isSuperAdmin && (status?.isBlocked || isLocallyExpired));
+  const isBlocked = Boolean(!isSuperAdmin && status?.isBlocked);
+  const refetch = useCallback(() => fetchStatus(true), [fetchStatus]);
 
   return {
-    status: isLocallyExpired && status && !status.isBlocked
-      ? {
-          ...status,
-          isBlocked: true,
-          status: 'past_due' as const,
-          reason: 'past_due' as const,
-          title: 'Suscripción Vencida',
-          message: `El periodo de suscripción (${status.planName}) ha llegado a su fecha de corte. Regulariza tu membresía para continuar operando.`,
-        }
-      : status,
+    status,
     loading,
     isBlocked,
     isSuperAdmin,
-    refetch: fetchStatus,
+    refetch,
   };
 }

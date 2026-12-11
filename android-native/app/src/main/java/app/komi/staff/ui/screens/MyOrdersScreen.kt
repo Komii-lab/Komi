@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Print
@@ -44,7 +45,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.komi.staff.data.OrderRecord
+import app.komi.staff.data.RolePermissions
 import app.komi.staff.ui.components.CheckoutDialog
+import app.komi.staff.ui.components.PaymentMethodBrandIcon
+import app.komi.staff.ui.components.paymentMethodBrandColor
 import app.komi.staff.ui.theme.KomiColors
 import app.komi.staff.ui.theme.KomiEmptyState
 import app.komi.staff.ui.theme.StatusPill
@@ -69,12 +73,26 @@ fun MyOrdersScreen(
     state: UiState,
     viewModel: MainViewModel
 ) {
+    val user = state.session?.user
+    val isImpersonating = state.isImpersonating
+    val canCheckout = RolePermissions.canCheckout(user, isImpersonating)
+    val canCancel = RolePermissions.canCancelOrder(user, isImpersonating)
+    val hideFinancials = RolePermissions.shouldHideOrderFinancials(user, isImpersonating)
+    val scopeAll = RolePermissions.shouldScopeAllOrdersToCurrentUser(user, isImpersonating)
+    val scopePaid = RolePermissions.shouldScopePaidOrdersToCurrentUser(user, isImpersonating)
+
     var selectedTab by remember { mutableStateOf(OrdersFilterTab.ACTIVE) }
     var orderToCheckout by remember { mutableStateOf<OrderRecord?>(null) }
     var orderToCancel by remember { mutableStateOf<OrderRecord?>(null) }
 
-    val nonCancelledOrders = remember(state.orders) {
-        state.orders.filter { !it.status.equals("cancelled", ignoreCase = true) }
+    val nonCancelledOrders = remember(state.orders, scopeAll, user?.uid, user?.name) {
+        state.orders.filter { ord ->
+            if (ord.status.equals("cancelled", ignoreCase = true)) return@filter false
+            if (!scopeAll || user == null) return@filter true
+            val matchId = ord.waiterId.isNotBlank() && ord.waiterId == user.uid
+            val matchName = user.name.isNotBlank() && ord.waiterName.equals(user.name.trim(), ignoreCase = true)
+            matchId || matchName
+        }
     }
 
     val activeList = remember(nonCancelledOrders) {
@@ -83,8 +101,21 @@ fun MyOrdersScreen(
     val unpaidList = remember(activeList) {
         activeList.filter { !it.paymentStatus.equals("paid", ignoreCase = true) }
     }
-    val paidList = remember(nonCancelledOrders) {
-        nonCancelledOrders.filter { it.paymentStatus.equals("paid", ignoreCase = true) }
+    val paidList = remember(nonCancelledOrders, scopePaid, user?.uid, user?.name) {
+        nonCancelledOrders.filter { ord ->
+            if (!ord.paymentStatus.equals("paid", ignoreCase = true)) return@filter false
+            if (!scopePaid || user == null) return@filter true
+            val matchId = ord.waiterId.isNotBlank() && ord.waiterId == user.uid
+            val matchName = user.name.isNotBlank() && ord.waiterName.equals(user.name.trim(), ignoreCase = true)
+            matchId || matchName
+        }
+    }
+
+    val visibleTabs = remember(hideFinancials) {
+        if (hideFinancials) listOf(OrdersFilterTab.ACTIVE) else OrdersFilterTab.entries
+    }
+    if (selectedTab !in visibleTabs) {
+        selectedTab = OrdersFilterTab.ACTIVE
     }
 
     val filteredOrders = when (selectedTab) {
@@ -101,47 +132,53 @@ fun MyOrdersScreen(
     ) {
         Column {
             Text(
-                text = "Pedidos y Cuentas",
+                text = if (hideFinancials) "Despachos de Cocina" else "Pedidos y Cuentas",
                 style = MaterialTheme.typography.titleLarge,
                 color = KomiColors.OnSurface
             )
             Text(
-                text = "${unpaidList.size} por cobrar • ${paidList.size} cobrados",
+                text = if (hideFinancials) {
+                    "${activeList.size} despachos en curso"
+                } else {
+                    "${unpaidList.size} por cobrar • ${paidList.size} cobrados"
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = KomiColors.OnSurfaceVariant
             )
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val counts = mapOf(
-                OrdersFilterTab.ACTIVE to activeList.size,
-                OrdersFilterTab.UNPAID to unpaidList.size,
-                OrdersFilterTab.PAID to paidList.size
-            )
-            OrdersFilterTab.entries.forEach { tab ->
-                val selected = selectedTab == tab
-                val count = counts[tab] ?: 0
-                FilterChip(
-                    selected = selected,
-                    onClick = { selectedTab = tab },
-                    label = {
-                        Text(
-                            text = "${tab.label} ($count)",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = KomiColors.Primary.copy(alpha = 0.2f),
-                        selectedLabelColor = KomiColors.Primary,
-                        containerColor = KomiColors.Surface,
-                        labelColor = KomiColors.OnSurfaceVariant
-                    ),
-                    modifier = Modifier.weight(1f)
+        if (visibleTabs.size > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val counts = mapOf(
+                    OrdersFilterTab.ACTIVE to activeList.size,
+                    OrdersFilterTab.UNPAID to unpaidList.size,
+                    OrdersFilterTab.PAID to paidList.size
                 )
+                visibleTabs.forEach { tab ->
+                    val selected = selectedTab == tab
+                    val count = counts[tab] ?: 0
+                    FilterChip(
+                        selected = selected,
+                        onClick = { selectedTab = tab },
+                        label = {
+                            Text(
+                                text = "${tab.label} ($count)",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = KomiColors.Primary.copy(alpha = 0.2f),
+                            selectedLabelColor = KomiColors.Primary,
+                            containerColor = KomiColors.Surface,
+                            labelColor = KomiColors.OnSurfaceVariant
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
@@ -161,7 +198,11 @@ fun MyOrdersScreen(
                 items(filteredOrders, key = { it.id }) { order ->
                     OrderListCard(
                         order = order,
+                        hideFinancials = hideFinancials,
+                        canCheckout = canCheckout,
+                        canCancel = canCancel,
                         onCheckout = { orderToCheckout = order },
+                        onArchiveDelivered = { viewModel.archiveDeliveredOrder(order.id) },
                         onPrintCustomerTicket = { viewModel.printOrderTicket(order, kitchenCopy = false) },
                         onPrintKitchenTicket = { viewModel.printOrderTicket(order, kitchenCopy = true) },
                         onRequestCancel = { orderToCancel = order }
@@ -183,7 +224,10 @@ fun MyOrdersScreen(
             isLoading = state.isLoading,
             errorMessage = state.errorMessage,
             onDismiss = { orderToCheckout = null },
-            onConfirmCheckout = { paymentMethod, cashReceived, docType, custDocType, custDocNum, custDenom, custAddress, onSuccess ->
+            onLookupDniRuc = { docTypeLookup, numberLookup, cb ->
+                viewModel.lookupDniRuc(docTypeLookup, numberLookup, cb)
+            },
+            onConfirmCheckout = { paymentMethod, cashReceived, docType, custDocType, custDocNum, custDenom, custAddress, refCode, mixedSummary, onSuccess ->
                 viewModel.checkoutOrder(
                     orderId = targetOrder.id,
                     paymentMethod = paymentMethod,
@@ -193,6 +237,8 @@ fun MyOrdersScreen(
                     customerDocNumber = custDocNum,
                     customerDenominacion = custDenom,
                     customerAddress = custAddress,
+                    referenceCode = refCode,
+                    mixedBreakdownSummary = mixedSummary,
                     onSuccess = onSuccess
                 )
             },
@@ -244,7 +290,11 @@ fun MyOrdersScreen(
 @Composable
 private fun OrderListCard(
     order: OrderRecord,
+    hideFinancials: Boolean,
+    canCheckout: Boolean,
+    canCancel: Boolean,
     onCheckout: () -> Unit,
+    onArchiveDelivered: () -> Unit,
     onPrintCustomerTicket: () -> Unit,
     onPrintKitchenTicket: () -> Unit,
     onRequestCancel: () -> Unit
@@ -306,12 +356,14 @@ private fun OrderListCard(
                     )
                 }
 
-                Text(
-                    text = formatSoles(order.total),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = if (isPaid) KomiColors.Secondary else KomiColors.Primary
-                )
+                if (!hideFinancials) {
+                    Text(
+                        text = formatSoles(order.total),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isPaid) KomiColors.Secondary else KomiColors.Primary
+                    )
+                }
             }
 
             if (previewItems.isNotBlank()) {
@@ -334,17 +386,35 @@ private fun OrderListCard(
                     color = orderStatusColor(order.status)
                 )
 
-                if (isPaid) {
-                    val method = order.paymentMethod.uppercase(Locale.US).ifBlank { "PAGADO" }
-                    StatusPill(
-                        text = "Pagado • $method",
-                        color = KomiColors.Secondary
-                    )
-                } else {
-                    StatusPill(
-                        text = "Por Cobrar",
-                        color = KomiColors.Primary
-                    )
+                if (!hideFinancials) {
+                    if (isPaid) {
+                        val method = order.paymentMethod.uppercase(Locale.US).ifBlank { "PAGADO" }
+                        val brandColor = paymentMethodBrandColor(order.paymentMethod)
+                        androidx.compose.material3.Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = brandColor.copy(alpha = 0.16f),
+                            border = BorderStroke(1.dp, brandColor.copy(alpha = 0.4f))
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                PaymentMethodBrandIcon(methodKey = order.paymentMethod, size = 14.dp)
+                                Text(
+                                    text = "Pagado • $method",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = brandColor
+                                )
+                            }
+                        }
+                    } else {
+                        StatusPill(
+                            text = "Por Cobrar",
+                            color = KomiColors.Primary
+                        )
+                    }
                 }
 
                 if (order.isPendingSync) {
@@ -358,7 +428,7 @@ private fun OrderListCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                if (!isPaid) {
+                if (!hideFinancials && !isPaid && canCheckout) {
                     Button(
                         onClick = onCheckout,
                         shape = RoundedCornerShape(10.dp),
@@ -381,27 +451,52 @@ private fun OrderListCard(
                             fontWeight = FontWeight.Bold
                         )
                     }
+                } else if (isPaid && !order.archived && !hideFinancials) {
+                    Button(
+                        onClick = onArchiveDelivered,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = KomiColors.Cyan,
+                            contentColor = KomiColors.OnPrimary
+                        ),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1.1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.DoneAll,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Entregar",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
 
-                OutlinedButton(
-                    onClick = onPrintCustomerTicket,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, KomiColors.Outline),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Print,
-                        contentDescription = null,
-                        tint = KomiColors.OnSurface,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Ticket",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = KomiColors.OnSurface
-                    )
+                if (!hideFinancials) {
+                    OutlinedButton(
+                        onClick = onPrintCustomerTicket,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, KomiColors.Outline),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Print,
+                            contentDescription = null,
+                            tint = KomiColors.OnSurface,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Ticket",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = KomiColors.OnSurface
+                        )
+                    }
                 }
 
                 OutlinedButton(
@@ -425,7 +520,7 @@ private fun OrderListCard(
                     )
                 }
 
-                if (!isPaid) {
+                if (!hideFinancials && !isPaid && canCancel) {
                     OutlinedButton(
                         onClick = onRequestCancel,
                         shape = RoundedCornerShape(10.dp),

@@ -26,18 +26,10 @@ export async function POST(req: Request) {
       .maybeSingle();
 
     if (!data) {
-      // Tokens de servicio (master key) o usuarios eliminados
-      return NextResponse.json({
-        admin: true,
-        user: {
-          id: auth.user.uid,
-          name: auth.user.name,
-          email: auth.user.email,
-          role: auth.user.role,
-          restaurant_id: auth.user.restaurantId || null,
-          permissions: [],
-        },
-      });
+      return NextResponse.json(
+        { admin: false, user: null, error: 'Usuario no encontrado o desactivado' },
+        { status: 403 }
+      );
     }
 
     if (data.is_active === false) {

@@ -19,11 +19,12 @@ import { SaaSPendingPayment } from "@/lib/services/superadmin.service";
 export default function PendingPaymentsSection() {
   const [payments, setPayments] = useState<SaaSPendingPayment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [processingId, setProcessingId] = useState<string | null>(null);
   const [activeVoucher, setActiveVoucher] = useState<string | null>(null);
 
   const fetchPayments = () => {
     setLoading(true);
-    fetch("/api/superadmin/pending-payments", { credentials: "same-origin" })
+    fetch(`/api/superadmin/pending-payments?_t=${Date.now()}`, { credentials: "same-origin", cache: "no-store" })
       .then((r) => r.json())
       .then((res) => {
         if (res.ok) setPayments(res.data);
@@ -37,6 +38,7 @@ export default function PendingPaymentsSection() {
   }, []);
 
   const handleAction = async (id: string, action: 'approve' | 'reject') => {
+    if (processingId) return;
     let reason = "";
     if (action === 'reject') {
       const input = prompt("Ingresa el motivo del rechazo del comprobante (opcional):");
@@ -46,20 +48,24 @@ export default function PendingPaymentsSection() {
       if (!confirm("¿Aprobar este pago de suscripción? La membresía de la cuenta se activará/renovará de forma inmediata.")) return;
     }
 
+    setProcessingId(id);
     try {
       const res = await fetch("/api/superadmin/pending-payments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
         body: JSON.stringify({ id, action, reason }),
       });
-      const json = await res.json();
-      if (json.ok) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok) {
         fetchPayments();
       } else {
         alert(json.error || "Error al procesar la solicitud");
       }
     } catch (err: any) {
       alert(err.message);
+    } finally {
+      setProcessingId(null);
     }
   };
 
@@ -184,17 +190,19 @@ export default function PendingPaymentsSection() {
                   <div className="flex items-center gap-2 w-full sm:w-auto">
                     <button
                       onClick={() => handleAction(p.id, 'reject')}
-                      className="flex-1 sm:flex-none px-3.5 py-2 sm:py-1.5 rounded-xl bg-stone-800 hover:bg-rose-500/20 text-stone-300 hover:text-rose-400 text-xs font-semibold border border-stone-700 hover:border-rose-500/30 transition-all cursor-pointer text-center"
+                      disabled={processingId === p.id}
+                      className="flex-1 sm:flex-none px-3.5 py-2 sm:py-1.5 rounded-xl bg-stone-800 hover:bg-rose-500/20 disabled:opacity-50 text-stone-300 hover:text-rose-400 text-xs font-semibold border border-stone-700 hover:border-rose-500/30 transition-all cursor-pointer text-center"
                     >
                       Rechazar
                     </button>
 
                     <button
                       onClick={() => handleAction(p.id, 'approve')}
-                      className="flex-1 sm:flex-none px-4 py-2 sm:py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 text-xs font-bold shadow-md shadow-emerald-500/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer text-center"
+                      disabled={processingId === p.id}
+                      className="flex-1 sm:flex-none px-4 py-2 sm:py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-stone-950 text-xs font-bold shadow-md shadow-emerald-500/20 transition-all flex items-center justify-center gap-1.5 cursor-pointer text-center"
                     >
                       <Check size={14} />
-                      <span>Aprobar Pago</span>
+                      <span>{processingId === p.id ? "Procesando..." : "Aprobar Pago"}</span>
                     </button>
                   </div>
                 )}

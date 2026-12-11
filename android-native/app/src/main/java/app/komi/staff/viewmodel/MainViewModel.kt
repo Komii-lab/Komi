@@ -16,6 +16,7 @@ import app.komi.staff.data.CashMovement
 import app.komi.staff.data.CashShiftInfo
 import app.komi.staff.data.CashShiftSnapshot
 import app.komi.staff.data.CashShiftSummary
+import app.komi.staff.data.IssuedInvoiceInfo
 import app.komi.staff.data.KomiRepository
 import app.komi.staff.data.ModelJson
 import app.komi.staff.data.OfflineCacheStore
@@ -30,12 +31,15 @@ import app.komi.staff.data.PendingOpType
 import app.komi.staff.data.ProductItem
 import app.komi.staff.data.RepositoryException
 import app.komi.staff.data.RestaurantTable
+import app.komi.staff.data.RolePermissions
 import app.komi.staff.data.SessionData
 import app.komi.staff.data.SessionExpiredException
 import app.komi.staff.data.SessionStore
 import app.komi.staff.data.SuperAdminAccountItem
 import app.komi.staff.data.SuperAdminOverviewData
+import app.komi.staff.data.SuperAdminPendingPaymentItem
 import app.komi.staff.data.SuperAdminSubscriptionItem
+import app.komi.staff.data.TenantSubscriptionStatus
 import app.komi.staff.hardware.EscPosPrinterManager
 import app.komi.staff.hardware.PrinterDevice
 import kotlinx.coroutines.Job
@@ -101,6 +105,13 @@ data class UiState(
     val superAdminOverview: SuperAdminOverviewData? = null,
     val superAdminAccounts: List<SuperAdminAccountItem> = emptyList(),
     val superAdminSubscriptions: List<SuperAdminSubscriptionItem> = emptyList(),
+    val superAdminPendingPayments: List<SuperAdminPendingPaymentItem> = emptyList(),
+    val subscriptionStatus: TenantSubscriptionStatus? = null,
+    val isSubscriptionBlocked: Boolean = false,
+    val requiresNewDeadlineSubId: String? = null,
+    val renewalSubmitting: Boolean = false,
+    val renewalSubmittedMessage: String? = null,
+    val renewalErrorMessage: String? = null,
     val isImpersonating: Boolean = false,
     val selectedTableNumber: String? = null,
     val editingOrderId: String? = null,
@@ -118,7 +129,9 @@ data class UiState(
     val selectedPrinterAddress: String? = null,
     val selectedPrinterName: String? = null,
     val isPrinting: Boolean = false,
-    val lastSyncAtMs: Long = 0L
+    val lastSyncAtMs: Long = 0L,
+    val maxProducts: Int? = null,
+    val productsLimitType: String = "unlimited"
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -164,9 +177,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 isInitialized = true,
                 session = session,
                 isImpersonating = user?.isImpersonating == true,
-                activeSection = defaultSectionForRole(
-                    role = user?.role,
-                    isSuperAdmin = user?.isSuperAdmin == true,
+                activeSection = RolePermissions.defaultSectionFor(
+                    user = user,
                     isImpersonating = user?.isImpersonating == true
                 ),
                 isOffline = !online,
@@ -184,6 +196,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 OfflineSyncWorker.enqueue(app)
             }
             if (online) {
+                verifySessionAndSyncPermissions(silent = true)
                 if (pendingOps.isNotEmpty()) {
                     triggerManualSync()
                 } else {
@@ -251,17 +264,63 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun startForegroundPolling() {
         pollingJob?.cancel()
         pollingJob = viewModelScope.launch {
+            var tickCount = 0
             while (isActive) {
                 delay(FOREGROUND_POLL_INTERVAL_MS)
+                tickCount++
                 val state = _uiState.value
-                val user = state.session?.user
-                if (user != null &&
-                    !(user.isSuperAdmin && !user.isImpersonating) &&
-                    !state.isOffline &&
-                    !state.isSyncing &&
-                    state.activeSection in LIVE_POLL_SECTIONS
-                ) {
-                    refreshAll(silent = true)
+                val user = state.session?.user ?: continue
+                if (state.isOffline || state.isSyncing) continue
+
+                val isPureSuperAdmin = user.isSuperAdmin && !state.isImpersonating
+                if (!isPureSuperAdmin) {
+                    if (tickCount % 3 == 0) {
+                        verifySessionAndSyncPermissions(silent = true)
+                        checkTenantSubscription(force = true, silent = true)
+                    }
+                    if (!state.isSubscriptionBlocked && state.activeSection in LIVE_POLL_SECTIONS) {
+                        refreshAll(silent = true)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun verifySessionAndSyncPermissions(silent: Boolean = true) {
+        val currentSession = _uiState.value.session ?: sessionStore.getSession() ?: return
+        if (!AlertPollScheduler.isNetworkAvailable(app)) return
+        viewModelScope.launch {
+            try {
+                val verifiedUser = repository.verifySession() ?: return@launch
+                val mergedUser = if (currentSession.user.isImpersonating) {
+                    verifiedUser.copy(
+                        isImpersonating = true,
+                        restaurantId = currentSession.user.restaurantId,
+                        restaurantName = currentSession.user.restaurantName,
+                        storeSlug = currentSession.user.storeSlug,
+                        branch = currentSession.user.branch
+                    )
+                } else {
+                    verifiedUser
+                }
+                val updatedSession = currentSession.copy(user = mergedUser)
+                sessionStore.saveSession(updatedSession)
+                _uiState.update { st ->
+                    val nextSection = if (RolePermissions.canAccessSection(mergedUser, st.activeSection, st.isImpersonating)) {
+                        st.activeSection
+                    } else {
+                        RolePermissions.defaultSectionFor(mergedUser, st.isImpersonating)
+                    }
+                    st.copy(
+                        session = updatedSession,
+                        activeSection = nextSection
+                    )
+                }
+            } catch (_: SessionExpiredException) {
+                handleSessionExpiredOnRefresh()
+            } catch (_: Exception) {
+                if (!silent) {
+                    // Ignora errores transitorios de red durante verificación en segundo plano
                 }
             }
         }
@@ -305,9 +364,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         session = session,
                         isImpersonating = session.user.isImpersonating,
-                        activeSection = defaultSectionForRole(
-                            role = session.user.role,
-                            isSuperAdmin = session.user.isSuperAdmin,
+                        activeSection = RolePermissions.defaultSectionFor(
+                            user = session.user,
                             isImpersonating = session.user.isImpersonating
                         ),
                         pendingOps = remainingOps,
@@ -376,6 +434,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun selectSection(section: AppSection) {
+        val currentState = _uiState.value
+        val currentUser = currentState.session?.user
+        if (currentUser != null && !RolePermissions.canAccessSection(currentUser, section, currentState.isImpersonating)) {
+            _uiState.update {
+                it.copy(snackbarMessage = "No tienes permiso para acceder a esta sección.")
+            }
+            return
+        }
         _uiState.update { it.copy(activeSection = section) }
         val state = _uiState.value
         val user = state.session?.user ?: return
@@ -399,6 +465,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openTableForOrder(tableNumber: String, existingOrder: OrderRecord? = null) {
+        val st = _uiState.value
+        if (!RolePermissions.canCreateOrders(st.session?.user, st.isImpersonating)) {
+            _uiState.update { it.copy(snackbarMessage = "Tu rol no tiene permiso para tomar pedidos.") }
+            return
+        }
         _uiState.update {
             it.copy(
                 activeSection = AppSection.POS,
@@ -415,6 +486,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startTakeawayOrder() {
+        val st = _uiState.value
+        if (!RolePermissions.canCreateTakeaway(st.session?.user, st.isImpersonating)) {
+            _uiState.update { it.copy(snackbarMessage = "Tu rol no tiene permiso para pedidos Para Llevar.") }
+            return
+        }
         _uiState.update {
             it.copy(
                 activeSection = AppSection.POS,
@@ -448,15 +524,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             try {
-                if (outboxStore.count() > 0 && AlertPollScheduler.isNetworkAvailable(app)) {
+                val activeSession = sessionStore.getSession() ?: session
+                val isPureSuperAdmin = activeSession.user.isSuperAdmin && !activeSession.user.isImpersonating
+                if (!isPureSuperAdmin && outboxStore.count() > 0 && AlertPollScheduler.isNetworkAvailable(app)) {
                     val syncRes = syncManager.syncNow()
                     if (syncRes.sessionExpired) {
                         handleSessionExpiredOnRefresh()
                         return@launch
                     }
+                    if (syncRes.subscriptionBlocked) {
+                        checkTenantSubscription(force = true, silent = true)
+                    } else if (syncRes.cashClosed && !silent) {
+                        _uiState.update {
+                            it.copy(errorMessage = syncRes.lastError ?: "Caja cerrada: abre un turno antes de sincronizar cobros pendientes.")
+                        }
+                    }
+                }
+                if (!silent) {
+                    verifySessionAndSyncPermissions(silent = true)
                 }
 
-                val activeSession = sessionStore.getSession() ?: session
                 val fresh = try {
                     repository.fetchSnapshot(activeSession.user)
                 } catch (e: SessionExpiredException) {
@@ -583,7 +670,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
 
-            if (!result.stoppedOffline) {
+            if (result.subscriptionBlocked) {
+                checkTenantSubscription(force = true)
+            } else if (result.cashClosed) {
+                _uiState.update {
+                    it.copy(errorMessage = result.lastError ?: "Caja cerrada: abre un turno antes de sincronizar cobros pendientes.")
+                }
+            } else if (!result.stoppedOffline) {
                 refreshAll(silent = true)
             }
         }
@@ -601,10 +694,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val cleanType = type.lowercase(Locale.US).trim()
         _uiState.update { state ->
             val isMesa = cleanType == "mesa"
+            val isLlevar = cleanType == "llevar"
             state.copy(
                 orderType = cleanType,
                 selectedTableNumber = if (isMesa) state.selectedTableNumber else null,
-                cart = state.cart.map { item -> item.copy(takeaway = !isMesa) }
+                cart = state.cart.map { item -> item.copy(takeaway = isLlevar && item.product.chargesTaper) }
             )
         }
     }
@@ -646,7 +740,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             state.cart + CartItem(
                 product = product,
                 quantity = 1,
-                takeaway = state.orderType != "mesa"
+                takeaway = state.orderType == "llevar" && product.chargesTaper
             )
         }
         _uiState.update { it.copy(cart = updatedCart) }
@@ -695,6 +789,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun submitOrderToKitchen() {
         val state = _uiState.value
         val user = state.session?.user ?: return
+        if (!RolePermissions.canCreateOrders(user, state.isImpersonating)) {
+            _uiState.update { it.copy(errorMessage = "Tu rol no tiene permiso para enviar pedidos.") }
+            return
+        }
         if (state.cart.isEmpty()) {
             _uiState.update { it.copy(snackbarMessage = "Agrega al menos un producto al pedido.") }
             return
@@ -702,18 +800,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
         val newLineItems = cartToLineItems(state.cart)
         val cartSubtotal = state.cart.sumOf { it.product.price * it.quantity }
-        val cartTaper = computeCartTaperCharge(state.cart, state.orderType)
         val editingId = state.editingOrderId
+        val existing = editingId?.takeIf { it.isNotBlank() }?.let { id ->
+            state.orders.firstOrNull { it.id == id }
+        }
+        val cartTaper = if (existing != null && state.orderType == "mesa") {
+            0.0
+        } else {
+            computeCartTaperCharge(state.cart, state.orderType)
+        }
         val onlineNow = AlertPollScheduler.isNetworkAvailable(app)
 
         if (!editingId.isNullOrBlank()) {
-            val existing = state.orders.firstOrNull { it.id == editingId }
             val mergedItems = (existing?.items.orEmpty()) + newLineItems
             val mergedSubtotal = (existing?.subtotal ?: 0.0) + cartSubtotal
             val mergedTaper = (existing?.takeawayCharge ?: 0.0) + cartTaper
             val mergedTotal = mergedSubtotal + mergedTaper
-            val hasKitchenItems = mergedItems.any { !it.skipKitchen }
-            val nextStatus = if (hasKitchenItems) "pending" else (existing?.status ?: "served")
+            val hasNewKitchenItems = newLineItems.any { !it.skipKitchen }
+            val nextStatus = if (hasNewKitchenItems) "pending" else (existing?.status ?: "served")
 
             val payload = JSONObject().apply {
                 put("items", lineItemsToJsonArray(mergedItems))
@@ -721,6 +825,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 put("takeaway_charge", mergedTaper)
                 put("total", mergedTotal)
                 put("status", nextStatus)
+                if (state.customerName.isNotBlank()) put("customer_name", state.customerName.trim())
+                if (state.customerPhone.isNotBlank()) put("customer_phone", state.customerPhone.trim())
+                if (state.orderNotes.isNotBlank()) put("notes", state.orderNotes.trim())
             }
 
             queueOfflineOp(
@@ -770,7 +877,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        val nextSection = if (state.orderType == "mesa") AppSection.TABLES else AppSection.ORDERS
+        val desiredNext = if (state.orderType == "mesa") AppSection.TABLES else AppSection.ORDERS
+        val nextSection = if (RolePermissions.canAccessSection(user, desiredNext, state.isImpersonating)) {
+            desiredNext
+        } else {
+            RolePermissions.defaultSectionFor(user, state.isImpersonating)
+        }
         _uiState.update {
             it.copy(
                 cart = emptyList(),
@@ -784,6 +896,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun lookupDniRuc(
+        type: String,
+        number: String,
+        onResult: (name: String?, address: String?, error: String?) -> Unit
+    ) {
+        viewModelScope.launch {
+            try {
+                val res = repository.lookupDniRuc(type, number)
+                onResult(res.name.takeIf { it.isNotBlank() }, res.address.takeIf { it.isNotBlank() }, null)
+            } catch (e: Exception) {
+                onResult(null, null, e.message ?: "No se pudo consultar el documento.")
+            }
+        }
+    }
+
     fun checkoutOrder(
         orderId: String? = null,
         paymentMethod: String,
@@ -793,10 +920,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         customerDocNumber: String = "",
         customerDenominacion: String = "",
         customerAddress: String = "",
+        referenceCode: String = "",
+        mixedBreakdownSummary: String = "",
         onSuccess: (OrderRecord) -> Unit = {}
     ) {
         val state = _uiState.value
         val user = state.session?.user ?: return
+        if (!RolePermissions.canCheckout(user, state.isImpersonating)) {
+            _uiState.update {
+                it.copy(isLoading = false, errorMessage = "Tu rol no tiene permiso para cobrar pedidos.")
+            }
+            return
+        }
+        if (!state.cashShift.isOpen) {
+            _uiState.update {
+                it.copy(
+                    isLoading = false,
+                    errorMessage = "Caja cerrada: abre un turno en el módulo de Caja antes de procesar cobros."
+                )
+            }
+            return
+        }
 
         val normalizedDoc = docType.trim().uppercase(Locale.US).let {
             if (it.isBlank() || it == "NOTA DE VENTA") "NTV" else it
@@ -878,6 +1022,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val isFiscalDoc = normalizedDoc == "BOLETA" || normalizedDoc == "FACTURA"
+        if (isFiscalDoc && !state.hasBillingPermission) {
+            _uiState.update {
+                it.copy(isLoading = false, errorMessage = "La facturación electrónica SUNAT no está habilitada para este negocio.")
+            }
+            return
+        }
         if (normalizedDoc == "FACTURA") {
             val digits = cleanDocNum.filter { it.isDigit() }
             if (digits.length != 11) {
@@ -900,13 +1050,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 return
             }
-            if (finalTotal >= 700.0 && digits.length != 8) {
+            if (finalTotal > 700.0 && digits.length != 8) {
                 _uiState.update {
-                    it.copy(isLoading = false, errorMessage = "Boletas desde S/ 700 requieren DNI de 8 dígitos.")
+                    it.copy(isLoading = false, errorMessage = "Boletas mayores a S/ 700 requieren DNI de 8 dígitos.")
                 }
                 return
             }
         }
+
+        val paymentNoteParts = buildList {
+            val baseNote = if (existingOrder != null) existingOrder.notes.trim() else state.orderNotes.trim()
+            if (baseNote.isNotBlank()) add(baseNote)
+            if (mixedBreakdownSummary.isNotBlank()) add(mixedBreakdownSummary.trim())
+            if (referenceCode.isNotBlank()) add("Op: ${referenceCode.trim()}")
+        }
+        val combinedNotes = paymentNoteParts.joinToString(" | ")
 
         val onlineNow = AlertPollScheduler.isNetworkAvailable(app)
         if (isFiscalDoc && (!onlineNow || state.isOffline)) {
@@ -922,6 +1080,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true, errorMessage = null) }
 
+            var issuedInvoiceInfo: IssuedInvoiceInfo? = null
             if (isFiscalDoc) {
                 try {
                     val invoicePayload = buildInvoiceJson(
@@ -935,7 +1094,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         paymentMethod = cleanPayment,
                         orderTitle = if (!finalTableNumber.isNullOrBlank()) "Mesa $finalTableNumber" else "Pedido"
                     )
-                    repository.issueInvoice(user.storeSlug, user.restaurantId, invoicePayload.toString())
+                    val invJson = repository.issueInvoice(user.storeSlug, user.restaurantId, invoicePayload.toString())
+                    issuedInvoiceInfo = ModelJson.issuedInvoiceFromJson(invJson)
                 } catch (e: OfflineException) {
                     _uiState.update {
                         it.copy(
@@ -992,6 +1152,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     put("customer_doc", cleanDocNum)
                     put("customer_doc_type", customerDocType)
                     put("cash_received", cashReceived)
+                    if (combinedNotes.isNotBlank()) put("notes", combinedNotes)
                 }
 
                 queueOfflineOp(
@@ -1019,8 +1180,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     customerDoc = cleanDocNum,
                     customerDocType = customerDocType,
                     docType = normalizedDoc,
+                    notes = combinedNotes.ifBlank { existingOrder.notes },
                     updatedAt = nowIso,
-                    isPendingSync = !onlineNow
+                    isPendingSync = !onlineNow,
+                    issuedInvoice = issuedInvoiceInfo
                 )
 
                 if (includeCartWithExisting) {
@@ -1055,6 +1218,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     archived = shouldArchive
                 )
 
+                if (combinedNotes.isNotBlank()) {
+                    createPayload.put("notes", combinedNotes)
+                }
+
                 queueOfflineOp(
                     type = PendingOpType.CREATE_ORDER,
                     targetOrderId = tempId.toString(),
@@ -1087,10 +1254,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     customerDoc = cleanDocNum,
                     customerDocType = customerDocType,
                     docType = normalizedDoc,
-                    notes = state.orderNotes.trim(),
+                    notes = combinedNotes,
                     createdAt = nowIso,
                     updatedAt = nowIso,
-                    isPendingSync = !onlineNow
+                    isPendingSync = !onlineNow,
+                    issuedInvoice = issuedInvoiceInfo
                 )
 
                 _uiState.update {
@@ -1111,8 +1279,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateOrderStatus(orderId: String, newStatus: String) {
+        val state = _uiState.value
         val cleanStatus = newStatus.trim().lowercase(Locale.US)
-        val existing = _uiState.value.orders.firstOrNull { it.id == orderId }
+        if (!RolePermissions.canUpdateKds(state.session?.user, state.isImpersonating)) {
+            _uiState.update { it.copy(snackbarMessage = "Tu rol no tiene permiso para actualizar cocina.") }
+            return
+        }
+        val existing = state.orders.firstOrNull { it.id == orderId }
         val shouldArchive = cleanStatus == "cancelled" || cleanStatus == "completed"
 
         val payload = JSONObject().apply {
@@ -1135,9 +1308,37 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
+    fun archiveDeliveredOrder(orderId: String) {
+        val state = _uiState.value
+        val user = state.session?.user ?: return
+        val allowed = RolePermissions.canUpdateKds(user, state.isImpersonating) ||
+            RolePermissions.canCheckout(user, state.isImpersonating) ||
+            RolePermissions.canCreateOrders(user, state.isImpersonating)
+        if (!allowed) return
+        val existing = state.orders.firstOrNull { it.id == orderId }
+        val payload = JSONObject().apply {
+            put("status", "completed")
+            put("archived", true)
+        }
+        queueOfflineOp(
+            type = PendingOpType.UPDATE_ORDER_STATUS,
+            targetOrderId = orderId,
+            tempId = existing?.tempId,
+            payloadJson = payload.toString(),
+            snackbarMsg = "Pedido entregado y archivado."
+        )
+    }
+
     fun toggleOrderItemReady(orderId: String, itemIndex: Int) {
-        val existing = _uiState.value.orders.firstOrNull { it.id == orderId } ?: return
+        val state = _uiState.value
+        if (!RolePermissions.canUpdateKds(state.session?.user, state.isImpersonating)) return
+        val existing = state.orders.firstOrNull { it.id == orderId } ?: return
+        if (!existing.status.equals("preparing", ignoreCase = true)) {
+            _uiState.update { it.copy(snackbarMessage = "Inicia cocina en la comanda antes de marcar platos.") }
+            return
+        }
         if (itemIndex !in existing.items.indices) return
+        if (existing.items[itemIndex].skipKitchen) return
 
         val updatedItems = existing.items.mapIndexed { idx, item ->
             if (idx == itemIndex) item.copy(ready = !item.ready) else item
@@ -1161,7 +1362,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cancelOrder(orderId: String) {
-        val existing = _uiState.value.orders.firstOrNull { it.id == orderId }
+        val state = _uiState.value
+        if (!RolePermissions.canCancelOrder(state.session?.user, state.isImpersonating)) {
+            _uiState.update { it.copy(errorMessage = "Tu rol no tiene permiso para cancelar pedidos.") }
+            return
+        }
+        val existing = state.orders.firstOrNull { it.id == orderId }
         val payload = JSONObject().apply {
             put("status", "cancelled")
             put("archived", true)
@@ -1171,17 +1377,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             targetOrderId = orderId,
             tempId = existing?.tempId,
             payloadJson = payload.toString(),
-            snackbarMsg = "Comanda anulada."
+            snackbarMsg = "Comanda anulada y stock restaurado."
         )
     }
 
     fun openCashShift(initialCash: Double, initialYape: Double) {
-        val user = _uiState.value.session?.user ?: return
+        val state = _uiState.value
+        val user = state.session?.user ?: return
+        if (!RolePermissions.canManageCash(user, state.isImpersonating)) {
+            _uiState.update { it.copy(errorMessage = "Tu rol no tiene permiso para abrir turno de caja.") }
+            return
+        }
         val payload = JSONObject().apply {
             put("action", "open_shift")
             put("initial_amount", initialCash.coerceAtLeast(0.0))
             put("initial_yape_amount", initialYape.coerceAtLeast(0.0))
             put("cashier_name", user.name.ifBlank { "Cajero" })
+            put("cashier_id", user.uid)
         }
         queueOfflineOp(
             type = PendingOpType.OPEN_CASH_SHIFT,
@@ -1191,6 +1403,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun closeCashShift(countedCash: Double, countedYape: Double, notes: String) {
+        val state = _uiState.value
+        if (!RolePermissions.canManageCash(state.session?.user, state.isImpersonating)) {
+            _uiState.update { it.copy(errorMessage = "Tu rol no tiene permiso para cerrar turno de caja.") }
+            return
+        }
         val payload = JSONObject().apply {
             put("action", "close_shift")
             put("counted_cash", countedCash.coerceAtLeast(0.0))
@@ -1205,7 +1422,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addCashMovement(type: String, amount: Double, reason: String) {
-        val user = _uiState.value.session?.user ?: return
+        val state = _uiState.value
+        val user = state.session?.user ?: return
+        if (!RolePermissions.canRegisterCashExpense(user, state.isImpersonating)) {
+            _uiState.update { it.copy(errorMessage = "Tu rol no tiene permiso para registrar movimientos de caja.") }
+            return
+        }
         if (amount <= 0.0 || reason.trim().isEmpty()) {
             _uiState.update {
                 it.copy(errorMessage = "Ingresa un monto mayor a 0 y una descripción.")
@@ -1227,6 +1449,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun toggleProductAvailability(product: ProductItem) {
+        val st = _uiState.value
+        if (!RolePermissions.canToggleStock(st.session?.user, st.isImpersonating)) {
+            _uiState.update { it.copy(errorMessage = "Tu rol no tiene permiso para modificar disponibilidad.") }
+            return
+        }
         val nextActive = !product.isActive
         val payload = JSONObject().apply {
             put("id", product.id)
@@ -1250,6 +1477,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         newStock: Double?,
         trackStock: Boolean
     ) {
+        val st = _uiState.value
+        if (!RolePermissions.canManageCatalog(st.session?.user, st.isImpersonating)) {
+            _uiState.update { it.copy(errorMessage = "Tu rol no tiene permiso para editar precios o inventario.") }
+            return
+        }
         if (newPrice < 0.0) {
             _uiState.update { it.copy(errorMessage = "El precio no puede ser negativo.") }
             return
@@ -1285,6 +1517,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         initialStock: Double?,
         description: String = ""
     ) {
+        val st = _uiState.value
+        if (!RolePermissions.canManageCatalog(st.session?.user, st.isImpersonating)) {
+            _uiState.update { it.copy(errorMessage = "Tu rol no tiene permiso para crear productos.") }
+            return
+        }
+        val maxLimit = st.maxProducts
+        if (st.productsLimitType.equals("hard", ignoreCase = true) && maxLimit != null && st.products.size >= maxLimit) {
+            _uiState.update {
+                it.copy(errorMessage = "Alcanzaste el límite de tu plan ($maxLimit productos). Actualiza tu plan para crear más.")
+            }
+            return
+        }
         val cleanTitle = title.trim()
         if (cleanTitle.isBlank()) {
             _uiState.update { it.copy(errorMessage = "El nombre del producto es obligatorio.") }
@@ -1330,6 +1574,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun enterRestaurantAsOwner(account: SuperAdminAccountItem) {
+        if (_uiState.value.session?.user?.isSuperAdmin != true) return
         switchTenantScope(
             restaurantId = account.id,
             storeSlug = account.slug,
@@ -1340,6 +1585,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun exitImpersonationToSuperAdmin() {
+        if (_uiState.value.session?.user?.isSuperAdmin != true) return
         switchTenantScope(
             restaurantId = "",
             storeSlug = "",
@@ -1392,12 +1638,279 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         refreshAll(silent = false)
     }
 
-    fun updateSubscriptionStatus(
+    fun clearRequiresNewDeadline() {
+        _uiState.update { it.copy(requiresNewDeadlineSubId = null) }
+    }
+
+    fun checkTenantSubscription(force: Boolean = true, silent: Boolean = false) {
+        val activeSession = _uiState.value.session ?: sessionStore.getSession() ?: return
+        if (activeSession.user.isSuperAdmin) {
+            _uiState.update { it.copy(isSubscriptionBlocked = false) }
+            return
+        }
+        if (!AlertPollScheduler.isNetworkAvailable(app)) {
+            if (!silent) {
+                _uiState.update {
+                    it.copy(
+                        isOffline = true,
+                        snackbarMessage = "Sin conexión para verificar el estado de la suscripción."
+                    )
+                }
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            if (!silent) _uiState.update { it.copy(isRefreshing = true) }
+            try {
+                val status = try {
+                    repository.fetchTenantSubscriptionStatus(
+                        slug = activeSession.user.storeSlug,
+                        restaurantId = activeSession.user.restaurantId,
+                        bypassCache = force
+                    )
+                } catch (e: SessionExpiredException) {
+                    if (sessionStore.getSession() == null) throw e
+                    val refreshed = preserveImpersonationIfNeeded(activeSession, repository.refreshSession())
+                    sessionStore.saveSession(refreshed)
+                    _uiState.update { it.copy(session = refreshed) }
+                    repository.fetchTenantSubscriptionStatus(
+                        slug = refreshed.user.storeSlug,
+                        restaurantId = refreshed.user.restaurantId,
+                        bypassCache = force
+                    )
+                }
+
+                val wasBlocked = _uiState.value.isSubscriptionBlocked
+                val existingSnapshot = cacheStore.loadSnapshot()
+                cacheStore.saveSnapshot(existingSnapshot.copy(subscriptionStatus = status))
+
+                _uiState.update {
+                    it.copy(
+                        isRefreshing = false,
+                        isOffline = false,
+                        subscriptionStatus = status,
+                        isSubscriptionBlocked = status.isBlocked,
+                        snackbarMessage = if (wasBlocked && !status.isBlocked) {
+                            "Suscripción activa. Acceso restablecido."
+                        } else {
+                            it.snackbarMessage
+                        }
+                    )
+                }
+                if (wasBlocked && !status.isBlocked) {
+                    refreshAll(silent = true)
+                }
+            } catch (_: OfflineException) {
+                if (!silent) _uiState.update { it.copy(isRefreshing = false, isOffline = true) }
+            } catch (_: SessionExpiredException) {
+                if (!silent) _uiState.update { it.copy(isRefreshing = false) }
+                handleSessionExpiredOnRefresh()
+            } catch (e: Exception) {
+                if (!silent) {
+                    _uiState.update {
+                        it.copy(
+                            isRefreshing = false,
+                            snackbarMessage = e.message ?: "No se pudo verificar la suscripción."
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun submitRenewalRequest(
+        method: String,
+        reference: String,
+        billingCycle: String,
+        notes: String = ""
+    ) {
+        val cleanRef = reference.trim()
+        if (cleanRef.length < 3) {
+            _uiState.update {
+                it.copy(
+                    renewalErrorMessage = "Ingresa el número de operación (mínimo 3 caracteres).",
+                    renewalSubmittedMessage = null
+                )
+            }
+            return
+        }
+        val activeSession = _uiState.value.session ?: sessionStore.getSession() ?: return
+        viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    renewalSubmitting = true,
+                    renewalErrorMessage = null,
+                    renewalSubmittedMessage = null
+                )
+            }
+            try {
+                try {
+                    repository.submitTenantRenewalRequest(method, cleanRef, billingCycle, notes)
+                } catch (e: SessionExpiredException) {
+                    if (sessionStore.getSession() == null) throw e
+                    val refreshed = preserveImpersonationIfNeeded(activeSession, repository.refreshSession())
+                    sessionStore.saveSession(refreshed)
+                    repository.submitTenantRenewalRequest(method, cleanRef, billingCycle, notes)
+                }
+                _uiState.update {
+                    it.copy(
+                        renewalSubmitting = false,
+                        renewalSubmittedMessage = "Solicitud enviada a Pagos Pendientes. Validaremos tu pago en breve.",
+                        renewalErrorMessage = null
+                    )
+                }
+            } catch (e: OfflineException) {
+                _uiState.update {
+                    it.copy(
+                        renewalSubmitting = false,
+                        isOffline = true,
+                        renewalErrorMessage = e.message ?: "Sin conexión a internet."
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        renewalSubmitting = false,
+                        renewalErrorMessage = e.message ?: "No se pudo enviar la solicitud."
+                    )
+                }
+            }
+        }
+    }
+
+    fun toggleAccountStatus(account: SuperAdminAccountItem) {
+        val activeSession = _uiState.value.session ?: return
+        if (!activeSession.user.isSuperAdmin) return
+        if (!AlertPollScheduler.isNetworkAvailable(app) || _uiState.value.isOffline) {
+            _uiState.update {
+                it.copy(
+                    isOffline = true,
+                    snackbarMessage = "Requiere conexión para actualizar cuentas."
+                )
+            }
+            return
+        }
+        val isInactive = account.status.lowercase(Locale.US) in setOf("suspended", "paused", "canceled", "cancelled", "expired")
+        val targetStatus = if (isInactive) "active" else "suspended"
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                val updated = try {
+                    repository.updateAccountStatus(account.id, targetStatus)
+                } catch (e: SessionExpiredException) {
+                    if (sessionStore.getSession() == null) throw e
+                    val refreshed = preserveImpersonationIfNeeded(activeSession, repository.refreshSession())
+                    sessionStore.saveSession(refreshed)
+                    _uiState.update { it.copy(session = refreshed) }
+                    repository.updateAccountStatus(account.id, targetStatus)
+                }
+                _uiState.update { st ->
+                    st.copy(
+                        isLoading = false,
+                        superAdminAccounts = st.superAdminAccounts.map { if (it.id == updated.id) updated else it },
+                        snackbarMessage = if (targetStatus == "active") "Cuenta reactivada" else "Cuenta suspendida"
+                    )
+                }
+                refreshJob?.cancel()
+                refreshAll(silent = true)
+            } catch (_: OfflineException) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isOffline = true,
+                        snackbarMessage = "Requiere conexión para actualizar cuentas."
+                    )
+                }
+            } catch (_: SessionExpiredException) {
+                _uiState.update { it.copy(isLoading = false) }
+                handleSessionExpiredOnRefresh()
+            } catch (e: RepositoryException) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.message ?: "No se pudo actualizar la cuenta."
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.message ?: "Error al actualizar cuenta."
+                    )
+                }
+            }
+        }
+    }
+
+    fun reviewPendingPayment(paymentId: String, action: String, reason: String = "") {
+        val activeSession = _uiState.value.session ?: return
+        if (!activeSession.user.isSuperAdmin) return
+        if (!AlertPollScheduler.isNetworkAvailable(app) || _uiState.value.isOffline) {
+            _uiState.update {
+                it.copy(
+                    isOffline = true,
+                    snackbarMessage = "Requiere conexión para validar pagos."
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                try {
+                    repository.reviewPendingPayment(paymentId, action, reason)
+                } catch (e: SessionExpiredException) {
+                    if (sessionStore.getSession() == null) throw e
+                    val refreshed = preserveImpersonationIfNeeded(activeSession, repository.refreshSession())
+                    sessionStore.saveSession(refreshed)
+                    _uiState.update { it.copy(session = refreshed) }
+                    repository.reviewPendingPayment(paymentId, action, reason)
+                }
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        snackbarMessage = if (action == "approve") "Pago aprobado y suscripción renovada" else "Pago rechazado"
+                    )
+                }
+                refreshJob?.cancel()
+                refreshAll(silent = true)
+            } catch (_: OfflineException) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        isOffline = true,
+                        snackbarMessage = "Requiere conexión para validar pagos."
+                    )
+                }
+            } catch (_: SessionExpiredException) {
+                _uiState.update { it.copy(isLoading = false) }
+                handleSessionExpiredOnRefresh()
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.message ?: "Error al procesar el pago."
+                    )
+                }
+            }
+        }
+    }
+
+    fun updateSubscription(
         subscriptionId: String,
-        newStatus: String,
-        extendDays: Int? = null
+        newStatus: String? = null,
+        extendDays: Int? = null,
+        nextBillingDate: String? = null,
+        startDate: String? = null,
+        planId: String? = null,
+        billingCycle: String? = null,
+        price: Double? = null
     ) {
         val activeSession = _uiState.value.session ?: return
+        if (!activeSession.user.isSuperAdmin) return
         if (!AlertPollScheduler.isNetworkAvailable(app) || _uiState.value.isOffline) {
             _uiState.update {
                 it.copy(
@@ -1409,10 +1922,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            _uiState.update { it.copy(isLoading = true, errorMessage = null, requiresNewDeadlineSubId = null) }
             try {
-                try {
-                    repository.updateSubscriptionStatus(subscriptionId, newStatus, extendDays)
+                val updatedSub = try {
+                    repository.updateSubscription(
+                        subscriptionId = subscriptionId,
+                        status = newStatus,
+                        extendDays = extendDays,
+                        nextBillingDate = nextBillingDate,
+                        startDate = startDate,
+                        planId = planId,
+                        billingCycle = billingCycle,
+                        price = price
+                    )
                 } catch (e: SessionExpiredException) {
                     if (sessionStore.getSession() == null) throw e
                     val refreshed = preserveImpersonationIfNeeded(
@@ -1426,14 +1948,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             isImpersonating = refreshed.user.isImpersonating
                         )
                     }
-                    repository.updateSubscriptionStatus(subscriptionId, newStatus, extendDays)
+                    repository.updateSubscription(
+                        subscriptionId = subscriptionId,
+                        status = newStatus,
+                        extendDays = extendDays,
+                        nextBillingDate = nextBillingDate,
+                        startDate = startDate,
+                        planId = planId,
+                        billingCycle = billingCycle,
+                        price = price
+                    )
                 }
-                _uiState.update {
-                    it.copy(
+                _uiState.update { st ->
+                    st.copy(
                         isLoading = false,
+                        superAdminSubscriptions = st.superAdminSubscriptions.map {
+                            if (it.id == updatedSub.id) updatedSub else it
+                        },
                         snackbarMessage = "Suscripción actualizada"
                     )
                 }
+                refreshJob?.cancel()
                 refreshAll(silent = true)
             } catch (_: OfflineException) {
                 _uiState.update {
@@ -1447,11 +1982,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(isLoading = false) }
                 handleSessionExpiredOnRefresh()
             } catch (e: RepositoryException) {
-                _uiState.update {
-                    it.copy(
-                        isLoading = false,
-                        errorMessage = e.message ?: "No se pudo actualizar la suscripción."
-                    )
+                if (e.errorCode == "REQUIRES_NEW_DEADLINE") {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            requiresNewDeadlineSubId = subscriptionId,
+                            snackbarMessage = e.message ?: "Define una nueva fecha límite para reactivar."
+                        )
+                    }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            errorMessage = e.message ?: "No se pudo actualizar la suscripción."
+                        )
+                    }
                 }
             } catch (e: Exception) {
                 _uiState.update {
@@ -1462,6 +2007,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    fun updateSubscriptionStatus(
+        subscriptionId: String,
+        newStatus: String,
+        extendDays: Int? = null
+    ) {
+        updateSubscription(
+            subscriptionId = subscriptionId,
+            newStatus = newStatus.ifBlank { null },
+            extendDays = extendDays
+        )
     }
 
     fun refreshPairedPrinters() {
@@ -1624,7 +2181,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
 
-                if (!res.stoppedOffline) {
+                if (res.subscriptionBlocked) {
+                    checkTenantSubscription(force = true)
+                } else if (res.cashClosed) {
+                    _uiState.update {
+                        it.copy(errorMessage = res.lastError ?: "Caja cerrada: abre un turno antes de cobrar.")
+                    }
+                } else if (!res.stoppedOffline) {
                     refreshAll(silent = true)
                 } else {
                     resyncRequested = false
@@ -1648,7 +2211,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         hasBillingPermission = snapshot.hasBillingPermission,
         superAdminOverview = snapshot.superAdminOverview,
         superAdminAccounts = snapshot.superAdminAccounts,
-        superAdminSubscriptions = snapshot.superAdminSubscriptions
+        superAdminSubscriptions = snapshot.superAdminSubscriptions,
+        superAdminPendingPayments = snapshot.superAdminPendingPayments,
+        subscriptionStatus = snapshot.subscriptionStatus ?: state.subscriptionStatus,
+        isSubscriptionBlocked = if (state.session?.user?.isSuperAdmin == true) {
+            false
+        } else {
+            snapshot.subscriptionStatus?.isBlocked ?: state.isSubscriptionBlocked
+        },
+        maxProducts = snapshot.maxProducts ?: state.maxProducts,
+        productsLimitType = snapshot.productsLimitType.ifBlank { state.productsLimitType }
     )
 
     private fun preserveImpersonationIfNeeded(
@@ -1668,21 +2240,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    private fun defaultSectionForRole(
-        role: String?,
-        isSuperAdmin: Boolean,
-        isImpersonating: Boolean
-    ): AppSection {
-        val norm = role.orEmpty().lowercase(Locale.US).trim()
-        return when {
-            (isSuperAdmin || norm == "superadmin") && !isImpersonating -> AppSection.SA_OVERVIEW
-            isImpersonating || norm == "owner" || norm == "dueño" || norm == "dueno" || norm == "admin" -> AppSection.OWNER_DASHBOARD
-            norm == "chef" || norm.contains("cocin") -> AppSection.KDS
-            norm == "cashier" || norm.contains("caj") -> AppSection.CASH
-            else -> AppSection.TABLES
-        }
-    }
-
     private fun cartToLineItems(cart: List<CartItem>): List<OrderLineItem> =
         cart.map { item ->
             OrderLineItem(
@@ -1698,16 +2255,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-    private fun computeCartTaperCharge(cart: List<CartItem>, orderType: String): Double {
-        if (orderType == "mesa") return 0.0
-        return cart.sumOf { item ->
-            if (item.product.chargesTaper || item.takeaway) {
-                item.product.taperPrice * item.quantity
-            } else {
-                0.0
-            }
-        }
-    }
+    private fun computeCartTaperCharge(cart: List<CartItem>, orderType: String): Double =
+        computeTaperCharge(cart, orderType)
 
     private fun lineItemsToJsonArray(items: List<OrderLineItem>): JSONArray {
         val arr = JSONArray()
@@ -1832,7 +2381,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
-        private const val FOREGROUND_POLL_INTERVAL_MS = 5_000L
-        private val LIVE_POLL_SECTIONS = setOf(AppSection.TABLES, AppSection.KDS, AppSection.ORDERS)
+        private const val FOREGROUND_POLL_INTERVAL_MS = 15_000L
+        private val LIVE_POLL_SECTIONS = setOf(
+            AppSection.TABLES,
+            AppSection.KDS,
+            AppSection.ORDERS,
+            AppSection.CASH
+        )
+
+        fun computeTaperCharge(cart: List<CartItem>, orderType: String): Double {
+            if (!orderType.equals("llevar", ignoreCase = true)) return 0.0
+            return cart.sumOf { item ->
+                if (item.product.chargesTaper) {
+                    item.product.taperPrice * item.quantity
+                } else {
+                    0.0
+                }
+            }
+        }
     }
 }

@@ -2,8 +2,12 @@ import { NextResponse } from 'next/server';
 import { superAdminService } from '@/lib/services/superadmin.service';
 import { verifySuperAdminAuth, unauthorizedResponse } from '@/lib/services/superadmin-auth';
 import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
+import { memoryCache } from '@/lib/cache/memory-cache';
 
 const corsHeaders = {
+  'Cache-Control': 'no-store, no-cache, must-revalidate, proxy-revalidate',
+  'Pragma': 'no-cache',
+  'Expires': '0',
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-superadmin-key, x-superadmin-token',
@@ -23,6 +27,12 @@ export async function GET(req: Request) {
       const res = unauthorizedResponse(auth.error);
       Object.entries(corsHeaders).forEach(([k, v]) => res.headers.set(k, v));
       return res;
+    }
+
+    const { searchParams } = new URL(req.url);
+    if (searchParams.get('refresh') === 'true' || searchParams.has('t') || searchParams.has('_t')) {
+      memoryCache.invalidate('superadmin:overview');
+      memoryCache.invalidate('superadmin:subscriptions');
     }
 
     const data = await superAdminService.getOverview();

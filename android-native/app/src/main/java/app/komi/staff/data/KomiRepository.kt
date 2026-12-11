@@ -22,6 +22,22 @@ import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLException
 
+data class AdminCatalogResult(
+    val products: List<ProductItem>,
+    val categories: List<AdminCategoryItem>,
+    val maxProducts: Int? = null,
+    val productsLimitType: String = "unlimited"
+)
+
+data class DniRucLookupResult(
+    val type: String,
+    val number: String,
+    val name: String,
+    val address: String = "",
+    val estado: String = "",
+    val condicion: String = ""
+)
+
 class KomiRepository(
     context: Context,
     private val sessionStore: SessionStore,
@@ -158,7 +174,7 @@ class KomiRepository(
     suspend fun fetchAdminCatalog(
         slug: String,
         restaurantId: String
-    ): Pair<List<ProductItem>, List<AdminCategoryItem>> {
+    ): AdminCatalogResult {
         val qs = buildTenantQuery(slug, restaurantId)
         val raw = executeAuthed("GET", "/api/admin/product-mappings$qs")
         val root = JSONObject(raw)
@@ -188,7 +204,16 @@ class KomiRepository(
             }
         }
 
-        return products to categories
+        val limitsObj = root.optJSONObject("plan")?.optJSONObject("limits")
+        val maxProd = limitsObj?.optInt("maxProducts", -1)?.takeIf { it > 0 }
+        val limitType = limitsObj?.safeString("productsLimitType", default = "unlimited").orEmpty().ifBlank { "unlimited" }
+
+        return AdminCatalogResult(
+            products = products,
+            categories = categories,
+            maxProducts = maxProd,
+            productsLimitType = limitType
+        )
     }
 
     suspend fun updateProduct(productId: String, payloadJson: String): ProductItem {
@@ -220,14 +245,14 @@ class KomiRepository(
     }
 
     suspend fun fetchSuperAdminOverview(): SuperAdminOverviewData {
-        val raw = executeAuthed("GET", "/api/superadmin/overview")
+        val raw = executeAuthed("GET", "/api/superadmin/overview?refresh=true&t=${System.currentTimeMillis()}")
         val root = JSONObject(raw)
         val dataObj = root.optJSONObject("data") ?: root
         return ModelJson.superAdminOverviewFromJson(dataObj)
     }
 
     suspend fun fetchSuperAdminAccounts(): List<SuperAdminAccountItem> {
-        val raw = executeAuthed("GET", "/api/superadmin/accounts")
+        val raw = executeAuthed("GET", "/api/superadmin/accounts?refresh=true&t=${System.currentTimeMillis()}")
         val root = JSONObject(raw)
         val arr = root.optJSONArray("data") ?: JSONArray()
         val list = mutableListOf<SuperAdminAccountItem>()
@@ -243,7 +268,7 @@ class KomiRepository(
     }
 
     suspend fun fetchSuperAdminSubscriptions(): List<SuperAdminSubscriptionItem> {
-        val raw = executeAuthed("GET", "/api/superadmin/subscriptions")
+        val raw = executeAuthed("GET", "/api/superadmin/subscriptions?_t=${System.currentTimeMillis()}")
         val root = JSONObject(raw)
         val arr = root.optJSONArray("data") ?: JSONArray()
         val list = mutableListOf<SuperAdminSubscriptionItem>()
@@ -258,21 +283,110 @@ class KomiRepository(
         return list
     }
 
+    suspend fun fetchSuperAdminPendingPayments(): List<SuperAdminPendingPaymentItem> {
+        val raw = executeAuthed("GET", "/api/superadmin/pending-payments?_t=${System.currentTimeMillis()}")
+        val root = JSONObject(raw)
+        val arr = root.optJSONArray("data") ?: JSONArray()
+        val list = mutableListOf<SuperAdminPendingPaymentItem>()
+        for (i in 0 until arr.length()) {
+            arr.optJSONObject(i)?.let { obj ->
+                val item = ModelJson.superAdminPendingPaymentFromJson(obj)
+                if (item.id.isNotBlank()) {
+                    list.add(item)
+                }
+            }
+        }
+        return list
+    }
+
+    suspend fun reviewPendingPayment(paymentId: String, action: String, reason: String = "") {
+        val body = JSONObject().apply {
+            put("id", paymentId)
+            put("action", action)
+            if (reason.isNotBlank()) put("reason", reason)
+        }.toString()
+        executeAuthed("POST", "/api/superadmin/pending-payments", body)
+    }
+
+    suspend fun updateAccountStatus(accountId: String, status: String): SuperAdminAccountItem {
+        val body = JSONObject().apply {
+            put("id", accountId)
+            put("status", status)
+        }.toString()
+        val raw = executeAuthed("PUT", "/api/superadmin/accounts", body)
+        val root = JSONObject(raw)
+        val dataObj = root.optJSONObject("data") ?: root
+        return ModelJson.superAdminAccountFromJson(dataObj)
+    }
+
+    suspend fun updateSubscription(
+        subscriptionId: String,
+        status: String? = null,
+        extendDays: Int? = null,
+        nextBillingDate: String? = null,
+        startDate: String? = null,
+        planId: String? = null,
+        billingCycle: String? = null,
+        price: Double? = null
+    ): SuperAdminSubscriptionItem {
+        val body = JSONObject().apply {
+            put("id", subscriptionId)
+            if (!status.isNullOrBlank()) put("status", status)
+            if (extendDays != null) put("extendDays", extendDays)
+            if (!nextBillingDate.isNullOrBlank()) put("nextBillingDate", nextBillingDate)
+            if (!startDate.isNullOrBlank()) put("startDate", startDate)
+            if (!planId.isNullOrBlank()) put("planId", planId)
+            if (!billingCycle.isNullOrBlank()) put("billingCycle", billingCycle)
+            if (price != null) put("price", price)
+        }.toString()
+        val raw = executeAuthed("PATCH", "/api/superadmin/subscriptions", body)
+        val root = JSONObject(raw)
+        val dataObj = root.optJSONObject("data") ?: root
+        return ModelJson.superAdminSubscriptionFromJson(dataObj)
+    }
+
     suspend fun updateSubscriptionStatus(
         subscriptionId: String,
         status: String,
         extendDays: Int? = null
+    ): SuperAdminSubscriptionItem = updateSubscription(
+        subscriptionId = subscriptionId,
+        status = status.ifBlank { null },
+        extendDays = extendDays
+    )
+
+    suspend fun fetchTenantSubscriptionStatus(
+        slug: String,
+        restaurantId: String,
+        bypassCache: Boolean = false
+    ): TenantSubscriptionStatus {
+        val params = mutableListOf<String>()
+        if (slug.isNotBlank()) params.add("slug=${urlEncode(slug)}")
+        if (restaurantId.isNotBlank()) params.add("restaurantId=${urlEncode(restaurantId)}")
+        if (bypassCache) {
+            params.add("refresh=true")
+            params.add("_t=${System.currentTimeMillis()}")
+        }
+        val qs = if (params.isNotEmpty()) "?${params.joinToString("&")}" else ""
+        val raw = executeAuthed("GET", "/api/tenant/subscription-status$qs")
+        val root = JSONObject(raw)
+        val dataObj = root.optJSONObject("data") ?: root
+        return ModelJson.tenantSubscriptionStatusFromJson(dataObj)
+    }
+
+    suspend fun submitTenantRenewalRequest(
+        method: String,
+        reference: String,
+        billingCycle: String,
+        notes: String = ""
     ) {
         val body = JSONObject().apply {
-            put("id", subscriptionId)
-            if (status.isNotBlank()) {
-                put("status", status)
-            }
-            if (extendDays != null) {
-                put("extendDays", extendDays)
-            }
+            put("method", method)
+            put("reference", reference)
+            put("billingCycle", billingCycle)
+            if (notes.isNotBlank()) put("notes", notes)
         }.toString()
-        executeAuthed("PATCH", "/api/superadmin/subscriptions", body)
+        executeAuthed("POST", "/api/tenant/renewal-request", body)
     }
 
     suspend fun fetchOrders(slug: String): List<OrderRecord> = coroutineScope {
@@ -329,21 +443,26 @@ class KomiRepository(
 
     suspend fun fetchSnapshot(user: StaffUser): OfflineSnapshot = coroutineScope {
         if (user.isSuperAdmin && !user.isImpersonating) {
-            val overviewDeferred = async { fetchSuperAdminOverview() }
+            val overviewDeferred = async { runCatching { fetchSuperAdminOverview() }.getOrNull() }
             val accountsDeferred = async { fetchSuperAdminAccounts() }
             val subscriptionsDeferred = async { fetchSuperAdminSubscriptions() }
+            val pendingDeferred = async { runCatching { fetchSuperAdminPendingPayments() }.getOrDefault(emptyList()) }
 
             return@coroutineScope OfflineSnapshot(
                 superAdminOverview = overviewDeferred.await(),
                 superAdminAccounts = accountsDeferred.await(),
                 superAdminSubscriptions = subscriptionsDeferred.await(),
+                superAdminPendingPayments = pendingDeferred.await(),
                 savedAtMs = System.currentTimeMillis()
             )
         }
 
         val slug = user.storeSlug
         val restaurantId = user.restaurantId
-        val isCatalogAdmin = user.role.lowercase() in setOf("owner", "admin", "dueño", "dueno") || user.isSuperAdmin
+        val isCatalogAdmin = RolePermissions.canToggleStock(user, user.isImpersonating)
+        val canReadCash = RolePermissions.canManageCash(user, user.isImpersonating) ||
+            RolePermissions.canCheckout(user, user.isImpersonating) ||
+            RolePermissions.canCreateOrders(user, user.isImpersonating)
 
         val tablesDeferred = async { fetchTables(slug) }
         val catalogDeferred = async {
@@ -356,24 +475,27 @@ class KomiRepository(
                     throw e
                 } catch (e: RepositoryException) {
                     if (e.httpStatus == 401) throw e
-                    fetchProducts(slug, restaurantId) to emptyList()
+                    AdminCatalogResult(fetchProducts(slug, restaurantId), emptyList())
                 } catch (_: Exception) {
-                    fetchProducts(slug, restaurantId) to emptyList()
+                    AdminCatalogResult(fetchProducts(slug, restaurantId), emptyList())
                 }
             } else {
-                fetchProducts(slug, restaurantId) to emptyList()
+                AdminCatalogResult(fetchProducts(slug, restaurantId), emptyList())
             }
         }
         val ordersDeferred = async { fetchOrders(slug) }
         val cashShiftDeferred = async {
-            try {
-                fetchCashShift(slug)
-            } catch (e: RepositoryException) {
-                // Roles como cocina (chef) reciben 403 en /api/admin/cash-shift
-                if (e.httpStatus == 403 || e.httpStatus == 401) {
-                    CashShiftSnapshot()
-                } else {
-                    throw e
+            if (!canReadCash) {
+                CashShiftSnapshot()
+            } else {
+                try {
+                    fetchCashShift(slug)
+                } catch (e: RepositoryException) {
+                    if (e.httpStatus == 403 || e.httpStatus == 401) {
+                        CashShiftSnapshot()
+                    } else {
+                        throw e
+                    }
                 }
             }
         }
@@ -384,17 +506,27 @@ class KomiRepository(
                 false
             }
         }
+        val subscriptionDeferred = async {
+            if (user.isSuperAdmin) {
+                null
+            } else {
+                runCatching { fetchTenantSubscriptionStatus(slug, restaurantId) }.getOrNull()
+            }
+        }
 
-        val (products, categories) = catalogDeferred.await()
+        val catalog = catalogDeferred.await()
 
         OfflineSnapshot(
             tables = tablesDeferred.await(),
-            products = products,
+            products = catalog.products,
             orders = ordersDeferred.await(),
             cashShift = cashShiftDeferred.await(),
             hasBillingPermission = billingDeferred.await(),
             savedAtMs = System.currentTimeMillis(),
-            categories = categories
+            categories = catalog.categories,
+            subscriptionStatus = subscriptionDeferred.await(),
+            maxProducts = catalog.maxProducts,
+            productsLimitType = catalog.productsLimitType
         )
     }
 
@@ -438,7 +570,7 @@ class KomiRepository(
                 bodyJson = payloadJson
             )
         } catch (e: RepositoryException) {
-            if (e.httpStatus == 404) {
+            if (e.httpStatus == 404 || (e.httpStatus == 400 && e.errorCode != "CASH_CLOSED")) {
                 executeAuthed(
                     method = "PUT",
                     path = "/api/waiter/orders/$encodedId",
@@ -451,6 +583,67 @@ class KomiRepository(
         val root = JSONObject(raw)
         val orderObj = root.optJSONObject("data") ?: root
         return ModelJson.orderFromJson(orderObj)
+    }
+
+    suspend fun cancelOrder(orderId: String): OrderRecord? {
+        val raw = executeAuthed(
+            method = "DELETE",
+            path = "/api/waiter/orders/${urlEncode(orderId)}"
+        )
+        val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+        val orderObj = root.optJSONObject("data") ?: return null
+        return ModelJson.orderFromJson(orderObj)
+    }
+
+    suspend fun verifySession(): StaffUser? {
+        val current = sessionStore.getSession() ?: return null
+        val raw = executeAuthed(
+            method = "POST",
+            path = "/api/admin/verify",
+            bodyJson = "{}",
+            clearSessionOn401 = true
+        )
+        val json = runCatching { JSONObject(raw) }.getOrNull() ?: return current.user
+        if (json.has("admin") && !json.optBoolean("admin", true)) {
+            sessionStore.clearSession()
+            throw SessionExpiredException("Tu cuenta fue desactivada o no tiene acceso.")
+        }
+        val userObj = json.optJSONObject("user") ?: return current.user
+        val parsed = ModelJson.staffUserFromJson(userObj)
+        return current.user.copy(
+            uid = parsed.uid.ifBlank { current.user.uid },
+            email = parsed.email.ifBlank { current.user.email },
+            name = parsed.name.ifBlank { current.user.name },
+            dni = parsed.dni.ifBlank { current.user.dni },
+            role = parsed.role.ifBlank { current.user.role },
+            permissions = parsed.permissions,
+            branch = parsed.branch.ifBlank { current.user.branch }
+        )
+    }
+
+    suspend fun lookupDniRuc(type: String, number: String): DniRucLookupResult {
+        val cleanType = type.trim().lowercase()
+        val cleanNum = number.filter { it.isDigit() }
+        val raw = executeAuthed(
+            method = "GET",
+            path = "/api/dni-ruc/lookup?type=${urlEncode(cleanType)}&number=${urlEncode(cleanNum)}"
+        )
+        val json = JSONObject(raw)
+        if (json.has("success") && !json.optBoolean("success", true)) {
+            throw RepositoryException(
+                message = json.safeString("error", default = "No se encontró el documento."),
+                httpStatus = 400
+            )
+        }
+        val data = json.optJSONObject("data") ?: json
+        return DniRucLookupResult(
+            type = data.safeString("type", default = cleanType),
+            number = data.safeString("number", default = cleanNum),
+            name = data.safeString("name"),
+            address = data.safeString("address"),
+            estado = data.safeString("estado"),
+            condicion = data.safeString("condicion")
+        )
     }
 
     suspend fun openCashShift(payloadJson: String) {
@@ -826,6 +1019,8 @@ class KomiRepository(
                 ?: json.optJSONObject("error")?.safeNullableString("code")
             if (explicit != null) {
                 explicit
+            } else if (json.optBoolean("subscription_blocked", false)) {
+                "SUBSCRIPTION_BLOCKED"
             } else if (json.optBoolean("cash_closed", false)) {
                 "CASH_CLOSED"
             } else {

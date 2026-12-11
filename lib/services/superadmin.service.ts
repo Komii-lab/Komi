@@ -3,6 +3,39 @@ import { createAdminClient } from '@/lib/supabase/server';
 import bcrypt from 'bcryptjs';
 import { memoryCache } from '@/lib/cache/memory-cache';
 
+export class SuperAdminValidationError extends Error {
+  statusCode: number;
+  code: string;
+
+  constructor(message: string, statusCode: number = 400, code: string = 'VALIDATION_ERROR') {
+    super(message);
+    this.name = 'SuperAdminValidationError';
+    this.statusCode = statusCode;
+    this.code = code;
+  }
+}
+
+/**
+ * Parsea fechas ingresadas desde web/app interpretando fechas sin zona horaria en hora de Lima (UTC-5).
+ * Si solo viene YYYY-MM-DD, toma el fin del día en Lima (23:59:59-05:00).
+ */
+export function parseLimaDateInput(input: string): Date | null {
+  const trimmed = (input || '').trim();
+  if (!trimmed) return null;
+
+  let normalized = trimmed;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    normalized = `${trimmed}T23:59:59-05:00`;
+  } else if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(trimmed)) {
+    normalized = `${trimmed}-05:00`;
+  } else if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(trimmed)) {
+    normalized = `${trimmed.replace(' ', 'T')}-05:00`;
+  }
+
+  const d = new Date(normalized);
+  return isNaN(d.getTime()) ? null : d;
+}
+
 export interface SaaSAccount {
   id: string;
   name: string;
@@ -55,6 +88,8 @@ export interface SaaSSubscription {
   startDate: string;
   nextBillingDate: string;
   autoRenew: boolean;
+  pausedAt?: string | null;
+  pausedRemainingMs?: number | null;
 }
 
 export interface SaaSPendingPayment {
@@ -784,19 +819,105 @@ class SuperAdminService {
     );
   }
 
+  private async getSettingFresh<T>(key: string, defaultValue: T): Promise<T> {
+    const supabase = createAdminClient();
+    const { data, error } = await supabase
+      .from('site_settings')
+      .select('value')
+      .eq('key', key)
+      .maybeSingle();
+
+    if (error) {
+      throw new Error(`Error leyendo configuración ${key}: ${error.message}`);
+    }
+    if (data?.value !== undefined && data?.value !== null) {
+      return data.value as T;
+    }
+    return defaultValue;
+  }
+
   private async saveSetting<T>(key: string, value: T): Promise<void> {
-    try {
-      const supabase = createAdminClient();
-      const { error } = await supabase
-        .from('site_settings')
-        .upsert({ key, value }, { onConflict: 'key' });
-      if (error) {
-        console.error(`[SuperAdmin] Error saving setting ${key}:`, error.message);
-      }
-      memoryCache.invalidate(`setting:${key}`);
-      memoryCache.invalidate('superadmin:*');
-    } catch (err) {
-      console.warn(`[SuperAdmin] Error saving setting ${key}:`, err);
+    const supabase = createAdminClient();
+    const { error } = await supabase
+      .from('site_settings')
+      .upsert({ key, value }, { onConflict: 'key' });
+    if (error) {
+      console.error(`[SuperAdmin] Error saving setting ${key}:`, error.message);
+      throw new Error(`No se pudo guardar ${key}: ${error.message}`);
+    }
+    memoryCache.invalidate(`setting:${key}`);
+    memoryCache.invalidate('superadmin:*');
+  }
+
+  private toDbRestaurantStatus(status?: string): 'active' | 'suspended' | 'trial' {
+    const norm = (status || '').toLowerCase().trim();
+    if (norm === 'trial') return 'trial';
+    if (norm === 'suspended' || norm === 'paused' || norm === 'canceled' || norm === 'expired') {
+      return 'suspended';
+    }
+    return 'active';
+  }
+
+  private toDbRestaurantPlan(planIdOrSlug?: string): 'starter' | 'pro' | 'enterprise' {
+    const clean = (planIdOrSlug || '').toLowerCase().trim().replace(/^plan_/, '');
+    if (clean === 'starter' || clean === 'pro' || clean === 'enterprise') {
+      return clean;
+    }
+    return 'pro';
+  }
+
+  private async resolveRestaurantRow(accountId: string) {
+    const supabase = createAdminClient();
+    const raw = (accountId || '').trim();
+    if (!raw) return null;
+
+    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(raw);
+    if (isUuid) {
+      const { data } = await supabase
+        .from('restaurants')
+        .select('id, name, slug, plan, status, email, phone, address, created_at')
+        .eq('id', raw)
+        .maybeSingle();
+      return data || null;
+    }
+
+    const cleanSlug = raw.toLowerCase();
+    const altSlug = cleanSlug.replace(/^acc_/, '').replace(/_/g, '-');
+    const { data: byExact } = await supabase
+      .from('restaurants')
+      .select('id, name, slug, plan, status, email, phone, address, created_at')
+      .eq('slug', cleanSlug)
+      .maybeSingle();
+    if (byExact) return byExact;
+
+    if (altSlug !== cleanSlug) {
+      const { data: byAlt } = await supabase
+        .from('restaurants')
+        .select('id, name, slug, plan, status, email, phone, address, created_at')
+        .eq('slug', altSlug)
+        .maybeSingle();
+      if (byAlt) return byAlt;
+    }
+    return null;
+  }
+
+  private async syncRestaurantRowDirect(
+    accountId: string,
+    fields: { status?: 'active' | 'suspended' | 'trial'; plan?: 'starter' | 'pro' | 'enterprise' }
+  ): Promise<void> {
+    const rest = await this.resolveRestaurantRow(accountId);
+    if (!rest?.id) return;
+    const supabase = createAdminClient();
+    const updatePayload: Record<string, any> = { updated_at: new Date().toISOString() };
+    if (fields.status) updatePayload.status = fields.status;
+    if (fields.plan) updatePayload.plan = fields.plan;
+
+    const { error } = await supabase
+      .from('restaurants')
+      .update(updatePayload)
+      .eq('id', rest.id);
+    if (error) {
+      console.warn(`[SuperAdmin] Warning syncing restaurant (${rest.id}):`, error.message);
     }
   }
 
@@ -935,7 +1056,7 @@ class SuperAdminService {
             .from('restaurants')
             .select('id, name, slug, domain, plan, phone, email, created_at, status')
             .order('created_at', { ascending: true })
-            .limit(200);
+            .limit(2000);
 
           if (error || !restaurants || restaurants.length === 0) {
             return EXAMPLE_ACCOUNTS.map(a => ({
@@ -1049,9 +1170,10 @@ class SuperAdminService {
           'komi_saas_account_modules',
           {}
         );
-        const [restaurantSettings, plans] = await Promise.all([
+        const [restaurantSettings, plans, savedSubs] = await Promise.all([
           this.getSetting<any>('restaurant_settings', {}),
           this.getPlans(),
+          this.getSetting<SaaSSubscription[]>('komi_saas_subscriptions', []),
         ]);
 
         const accounts: SaaSAccount[] = restaurants.map(r => {
@@ -1092,9 +1214,18 @@ class SuperAdminService {
           });
           const productsCount = restProducts.length;
 
-          const matchedPlan = plans.find(p => p.id === `plan_${r.plan}` || p.slug === r.plan || p.id === r.plan);
-          const planName = matchedPlan ? matchedPlan.name : (r.plan === 'enterprise' ? 'Enterprise Cadena' : r.plan === 'starter' ? 'Emprendedor' : r.plan === 'free' ? 'Gratuito' : 'Pro Restobar');
-          const planId = matchedPlan ? matchedPlan.id : `plan_${r.plan || 'pro'}`;
+          const matchedSub = savedSubs.find(
+            s => s.accountId === r.id || s.accountId === r.slug
+          );
+          const matchedPlan =
+            (matchedSub ? plans.find(p => p.id === matchedSub.planId || p.slug === matchedSub.planId.replace(/^plan_/, '')) : undefined) ||
+            plans.find(p => p.id === `plan_${r.plan}` || p.slug === r.plan || p.id === r.plan);
+          const planName = matchedPlan ? matchedPlan.name : (matchedSub?.planName || (r.plan === 'enterprise' ? 'Enterprise Cadena' : r.plan === 'starter' ? 'Emprendedor' : r.plan === 'free' ? 'Gratuito' : 'Pro Restobar'));
+          const planId = matchedPlan ? matchedPlan.id : (matchedSub?.planId || `plan_${r.plan || 'pro'}`);
+          const accountStatus: SaaSAccount['status'] =
+            r.status === 'suspended' && matchedSub?.status === 'canceled'
+              ? 'canceled'
+              : ((r.status as SaaSAccount['status']) || 'active');
 
           return {
             id: r.id,
@@ -1104,7 +1235,7 @@ class SuperAdminService {
             ruc: (r as any).ruc || '',
             planId,
             planName,
-            status: (r.status as any) || 'active',
+            status: accountStatus,
             ownerId: owner?.id || 'usr_owner',
             ownerName: owner?.name || (isQueBravazo ? 'Mateo Quispe' : r.name || 'Propietario'),
             ownerEmail: owner?.email || r.email || (isQueBravazo ? (restaurantSettings?.email || 'contacto@quebravazo.pe') : ''),
@@ -1143,7 +1274,7 @@ class SuperAdminService {
   }): Promise<SaaSAccount> {
     const supabase = createAdminClient();
     const plans = await this.getPlans();
-    const plan = plans.find(p => p.id === data.planId) || plans[2]; // Default Pro
+    const plan = plans.find(p => p.id === data.planId) || plans.find(p => p.slug === 'pro') || plans[0];
     const newRestaurantId = crypto.randomUUID();
     // Contraseña inicial hasheada: nunca guardar texto plano en admin_users.
     const defaultPasswordHash = await bcrypt.hash('123456', 10);
@@ -1157,7 +1288,7 @@ class SuperAdminService {
       phone: data.phone,
       email: data.ownerEmail,
       address: data.address || '',
-      plan: plan.slug,
+      plan: this.toDbRestaurantPlan(plan.slug),
       status: 'active',
     });
 
@@ -1214,7 +1345,7 @@ class SuperAdminService {
     await this.saveSetting(`komi_account_modules_${data.slug.toLowerCase().trim()}`, initModules);
 
     memoryCache.invalidate('superadmin:*');
-    memoryCache.invalidate('settings:*');
+    memoryCache.invalidate('setting:*');
     memoryCache.invalidate('modules:*');
 
     return {
@@ -1245,109 +1376,163 @@ class SuperAdminService {
     const supabase = createAdminClient();
 
     // 1. Resolver restaurante existente de forma segura (por UUID o por slug)
-    const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId);
-    let targetRestId = accountId;
-    let effectiveSlug = (data.slug || '').trim().toLowerCase();
-    let currentRestName = data.name || '';
-
-    let restLookup = supabase.from('restaurants').select('id, name, slug, plan, status');
-    if (isUuid) {
-      restLookup = restLookup.eq('id', accountId);
-    } else {
-      restLookup = restLookup.eq('slug', accountId.toLowerCase().trim());
-    }
-    const { data: foundRest } = await restLookup.maybeSingle();
-    if (foundRest) {
-      targetRestId = foundRest.id;
-      if (!effectiveSlug) effectiveSlug = foundRest.slug;
-      if (!currentRestName) currentRestName = foundRest.name;
+    const foundRest = await this.resolveRestaurantRow(accountId);
+    if (!foundRest) {
+      return null;
     }
 
-    const updateFields: any = { updated_at: new Date().toISOString() };
-    if (data.name) updateFields.name = data.name;
-    if (data.slug) updateFields.slug = data.slug.toLowerCase().trim();
-    if (data.phone) updateFields.phone = data.phone;
-    if (data.address) updateFields.address = data.address;
-    if (data.status) updateFields.status = data.status;
+    const targetRestId = foundRest.id;
+    let effectiveSlug = (data.slug || '').trim().toLowerCase() || foundRest.slug;
+    const currentRestName = (data.name || '').trim() || foundRest.name;
+
+    // 2. Validar y sincronizar suscripción si cambió status o planId ANTES de tocar restaurants
+    const subs = await this.getSettingFresh<SaaSSubscription[]>('komi_saas_subscriptions', []);
+    let subsModified = false;
+    let matchedSub = subs.find(s =>
+      s.accountId === targetRestId ||
+      s.accountId === effectiveSlug ||
+      s.accountId === accountId
+    );
+    const now = Date.now();
+
+    if (data.status !== undefined && matchedSub) {
+      if (data.status === 'active' || data.status === 'trial') {
+        if (matchedSub.status === 'paused' && (matchedSub.pausedRemainingMs || 0) > 0) {
+          matchedSub.nextBillingDate = new Date(now + (matchedSub.pausedRemainingMs || 0)).toISOString();
+          matchedSub.pausedAt = null;
+          matchedSub.pausedRemainingMs = null;
+          matchedSub.status = data.status;
+          subsModified = true;
+        } else {
+          const expMs = matchedSub.nextBillingDate ? new Date(matchedSub.nextBillingDate).getTime() : NaN;
+          if (!isNaN(expMs) && expMs <= now) {
+            throw new SuperAdminValidationError(
+              'La suscripción de esta cuenta ya venció. Define una nueva fecha límite o renuévala en Suscripciones para reactivarla.',
+              400,
+              'REQUIRES_NEW_DEADLINE'
+            );
+          }
+          matchedSub.status = data.status;
+          matchedSub.pausedAt = null;
+          matchedSub.pausedRemainingMs = null;
+          subsModified = true;
+        }
+      } else if (data.status === 'suspended') {
+        if (matchedSub.status !== 'paused') {
+          const expMs = matchedSub.nextBillingDate ? new Date(matchedSub.nextBillingDate).getTime() : now;
+          matchedSub.pausedAt = new Date(now).toISOString();
+          matchedSub.pausedRemainingMs = !isNaN(expMs) ? Math.max(0, expMs - now) : 0;
+          matchedSub.status = 'paused';
+          subsModified = true;
+        }
+      } else if (data.status === 'canceled') {
+        matchedSub.status = 'canceled';
+        matchedSub.pausedAt = null;
+        matchedSub.pausedRemainingMs = null;
+        subsModified = true;
+      }
+    }
+
+    let resolvedPlanSlug: string | undefined;
     if (data.planId) {
-      updateFields.plan = data.planId.replace('plan_', '');
+      const targetPlanId = data.planId;
+      const plans = await this.getPlans();
+      const plan = plans.find(p => p.id === targetPlanId || p.slug === targetPlanId.replace(/^plan_/, ''));
+      if (plan) {
+        resolvedPlanSlug = plan.slug;
+        if (matchedSub) {
+          if (matchedSub.accountId !== targetRestId) {
+            matchedSub.accountId = targetRestId;
+            subsModified = true;
+          }
+          if (data.name && matchedSub.accountName !== currentRestName) {
+            matchedSub.accountName = currentRestName;
+            subsModified = true;
+          }
+          if (matchedSub.planId !== plan.id) {
+            matchedSub.planId = plan.id;
+            matchedSub.planName = plan.name;
+            matchedSub.price = matchedSub.billingCycle === 'annual' ? plan.priceAnnual : plan.priceMonthly;
+            subsModified = true;
+          }
+        } else {
+          matchedSub = {
+            id: `sub_${Date.now().toString(36)}`,
+            accountId: targetRestId,
+            accountName: currentRestName || 'Restaurante',
+            planId: plan.id,
+            planName: plan.name,
+            billingCycle: 'monthly',
+            price: plan.priceMonthly,
+            status: data.status === 'suspended' ? 'paused' : data.status === 'canceled' ? 'canceled' : data.status === 'trial' ? 'trial' : 'active',
+            startDate: new Date(now).toISOString(),
+            nextBillingDate: new Date(now + 30 * 86400000).toISOString(),
+            autoRenew: true,
+          };
+          subs.unshift(matchedSub);
+          subsModified = true;
+        }
+      }
     }
 
-    // Actualizar restaurante por su ID único sin consultas 'or' propensas a error de tipo UUID
+    const updateFields: Record<string, any> = { updated_at: new Date().toISOString() };
+    if (data.name !== undefined && data.name.trim()) updateFields.name = data.name.trim();
+    if (data.slug !== undefined && data.slug.trim()) updateFields.slug = data.slug.toLowerCase().trim();
+    if (data.phone !== undefined) updateFields.phone = data.phone.trim();
+    if (data.address !== undefined) updateFields.address = data.address.trim();
+    if (data.ownerEmail !== undefined && data.ownerEmail.trim()) {
+      updateFields.email = data.ownerEmail.trim().toLowerCase();
+    }
+    if (data.status !== undefined) {
+      updateFields.status = this.toDbRestaurantStatus(data.status);
+    }
+    if (data.planId) {
+      updateFields.plan = this.toDbRestaurantPlan(resolvedPlanSlug || data.planId);
+    }
+
+    // 3. Actualizar restaurante por su ID único
     const { error: updateError } = await supabase
       .from('restaurants')
       .update(updateFields)
       .eq('id', targetRestId);
 
     if (updateError) {
-      console.warn(`[SuperAdmin] Warning updating restaurant by id (${targetRestId}):`, updateError.message);
+      throw new Error(`Error actualizando restaurante (${targetRestId}): ${updateError.message}`);
     }
 
-    // Actualizar o crear suscripción si cambió de plan
-    if (data.planId) {
-      const targetPlanId = data.planId;
-      const plans = await this.getPlans();
-      const plan = plans.find(p => p.id === targetPlanId || p.slug === targetPlanId.replace('plan_', ''));
-      if (plan) {
-        const subs = await this.getSubscriptions();
-        let sub = subs.find(s => 
-          s.accountId === targetRestId || 
-          s.accountId === effectiveSlug || 
-          s.accountId === accountId
-        );
-        if (sub) {
-          sub.accountId = targetRestId; // Normalizar a UUID
-          sub.accountName = data.name || currentRestName || sub.accountName;
-          sub.planId = plan.id;
-          sub.planName = plan.name;
-          sub.price = plan.priceMonthly;
-          if (data.status === 'active' || data.status === 'trial') {
-            sub.status = data.status;
-          }
-        } else {
-          // Si no existía suscripción, crearla para que la cuenta quede debidamente respaldada
-          sub = {
-            id: `sub_${Date.now().toString(36)}`,
-            accountId: targetRestId,
-            accountName: data.name || currentRestName || 'Restaurante',
-            planId: plan.id,
-            planName: plan.name,
-            billingCycle: 'monthly',
-            price: plan.priceMonthly,
-            status: data.status === 'suspended' ? 'paused' : 'active',
-            startDate: new Date().toISOString(),
-            nextBillingDate: new Date(Date.now() + 30 * 86400000).toISOString(),
-            autoRenew: true,
-          };
-          subs.unshift(sub);
+    // 4. Sincronizar nombre/email del dueño en admin_users si se editaron
+    if (data.ownerName !== undefined || data.ownerEmail !== undefined) {
+      const ownerPatch: Record<string, any> = {};
+      if (data.ownerName !== undefined && data.ownerName.trim()) {
+        ownerPatch.name = data.ownerName.trim();
+      }
+      if (data.ownerEmail !== undefined && data.ownerEmail.trim()) {
+        ownerPatch.email = data.ownerEmail.trim().toLowerCase();
+      }
+      if (Object.keys(ownerPatch).length > 0) {
+        const { error: ownerErr } = await supabase
+          .from('admin_users')
+          .update(ownerPatch)
+          .eq('restaurant_id', targetRestId)
+          .eq('role', 'owner');
+        if (ownerErr) {
+          console.warn(`[SuperAdmin] Warning updating owner for ${targetRestId}:`, ownerErr.message);
         }
-        await this.saveSetting('komi_saas_subscriptions', subs);
       }
     }
 
-    // Actualizar permisos de módulos (Tienda Online / Facturación / Cuenta de Prueba)
+    if (subsModified) {
+      await this.saveSetting('komi_saas_subscriptions', subs);
+    }
+
+    // 5. Actualizar permisos de módulos (Tienda Online / Facturación / Cuenta de Prueba)
     if (data.has_online_store !== undefined || data.has_billing_permission !== undefined || data.is_test_account !== undefined) {
-      const modulesMap = await this.getSetting<Record<string, { has_online_store?: boolean; has_billing_permission?: boolean; is_test_account?: boolean }>>(
+      const modulesMap = await this.getSettingFresh<Record<string, { has_online_store?: boolean; has_billing_permission?: boolean; is_test_account?: boolean }>>(
         'komi_saas_account_modules',
         {}
       );
 
-      const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId);
-      let targetRestId = accountId;
-      let effectiveSlug = (data.slug || '').trim().toLowerCase();
-
-      if (!isUuid) {
-        const { data: rFound } = await supabase.from('restaurants').select('id, slug').eq('slug', accountId).maybeSingle();
-        if (rFound?.id) {
-          targetRestId = rFound.id;
-          if (!effectiveSlug) effectiveSlug = rFound.slug;
-        }
-      } else if (!effectiveSlug) {
-        const { data: rFound } = await supabase.from('restaurants').select('id, slug').eq('id', accountId).maybeSingle();
-        if (rFound?.slug) effectiveSlug = rFound.slug;
-      }
-
-      const existingMod = modulesMap[accountId] || (effectiveSlug ? modulesMap[effectiveSlug] : {}) || {};
+      const existingMod = modulesMap[targetRestId] || (effectiveSlug ? modulesMap[effectiveSlug] : {}) || {};
       const updatedMod = {
         ...existingMod,
         ...(data.has_online_store !== undefined ? { has_online_store: Boolean(data.has_online_store) } : {}),
@@ -1355,7 +1540,7 @@ class SuperAdminService {
         ...(data.is_test_account !== undefined ? { is_test_account: Boolean(data.is_test_account) } : {}),
       };
 
-      modulesMap[accountId] = updatedMod;
+      modulesMap[targetRestId] = updatedMod;
       if (effectiveSlug) {
         modulesMap[effectiveSlug] = updatedMod;
       }
@@ -1364,7 +1549,7 @@ class SuperAdminService {
       }
 
       await this.saveSetting('komi_saas_account_modules', modulesMap);
-      await this.saveSetting(`komi_account_modules_${accountId}`, updatedMod);
+      await this.saveSetting(`komi_account_modules_${targetRestId}`, updatedMod);
       if (effectiveSlug) {
         await this.saveSetting(`komi_account_modules_${effectiveSlug}`, updatedMod);
       }
@@ -1467,7 +1652,7 @@ class SuperAdminService {
     }
 
     memoryCache.invalidate('superadmin:*');
-    memoryCache.invalidate('settings:*');
+    memoryCache.invalidate('setting:*');
     memoryCache.invalidate('modules:*');
     memoryCache.invalidate('subscription_guard:*');
     memoryCache.invalidate('tenant:*');
@@ -1480,23 +1665,39 @@ class SuperAdminService {
 
   async deleteAccount(accountId: string): Promise<boolean> {
     const supabase = createAdminClient();
+    const rest = await this.resolveRestaurantRow(accountId);
+    const targetId = rest?.id || accountId;
+    const targetSlug = rest?.slug || '';
 
     const { error } = await supabase
       .from('restaurants')
       .delete()
-      .eq('id', accountId);
+      .eq('id', targetId);
 
     if (error) {
       console.error('[SuperAdmin] Error deleting restaurant:', error);
       return false;
     }
 
-    // Limpiar suscripciones asociadas
-    const subs = await this.getSubscriptions();
-    const updatedSubs = subs.filter(s => s.accountId !== accountId);
+    // Limpiar suscripciones asociadas (por UUID o slug)
+    const subs = await this.getSettingFresh<SaaSSubscription[]>('komi_saas_subscriptions', []);
+    const updatedSubs = subs.filter(
+      s => s.accountId !== targetId && s.accountId !== accountId && (!targetSlug || s.accountId !== targetSlug)
+    );
     await this.saveSetting('komi_saas_subscriptions', updatedSubs);
 
+    // Limpiar módulos asociados
+    const modulesMap = await this.getSettingFresh<Record<string, any>>('komi_saas_account_modules', {});
+    delete modulesMap[targetId];
+    delete modulesMap[accountId];
+    if (targetSlug) delete modulesMap[targetSlug];
+    await this.saveSetting('komi_saas_account_modules', modulesMap);
+
     memoryCache.invalidate('superadmin:*');
+    memoryCache.invalidate('setting:*');
+    memoryCache.invalidate('subscription_guard:*');
+    memoryCache.invalidate('tenant:*');
+    memoryCache.invalidate('modules:*');
     return true;
   }
 
@@ -1875,7 +2076,6 @@ class SuperAdminService {
     return memoryCache.getOrSet(
       'superadmin:subscriptions',
       async () => {
-        // Optimización DB: Usar getRestaurantsLight para evitar escaneos de pedidos y productos
         const restaurants = await this.getRestaurantsLight();
         const primaryAccount = restaurants[0];
 
@@ -1893,56 +2093,27 @@ class SuperAdminService {
             nextBillingDate: new Date(Date.now() + 30 * 86400000).toISOString(),
             autoRenew: true,
           },
-          {
-            id: 'sub_el_bajonero',
-            accountId: 'acc_el_bajonero',
-            accountName: 'El Bajonero Sánguches & Burgers',
-            planId: 'plan_starter',
-            planName: 'Starter / Emprendedor',
-            billingCycle: 'monthly',
-            price: 79.00,
-            status: 'active',
-            startDate: new Date(Date.now() - 45 * 86400000).toISOString(),
-            nextBillingDate: new Date(Date.now() + 15 * 86400000).toISOString(),
-            autoRenew: true,
-          },
-          {
-            id: 'sub_el_arrecife',
-            accountId: 'acc_el_arrecife',
-            accountName: 'El Arrecife Marino Cevichería & Restobar',
-            planId: 'plan_pro',
-            planName: 'Pro / Restaurante',
-            billingCycle: 'monthly',
-            price: 149.00,
-            status: 'active',
-            startDate: new Date(Date.now() - 90 * 86400000).toISOString(),
-            nextBillingDate: new Date(Date.now() + 20 * 86400000).toISOString(),
-            autoRenew: true,
-          },
-          {
-            id: 'sub_el_rincon_criollo',
-            accountId: 'acc_el_rincon_criollo',
-            accountName: 'El Rincón de la Gallina & Sabor Criollo',
-            planId: 'plan_pro',
-            planName: 'Pro / Restaurante',
-            billingCycle: 'monthly',
-            price: 149.00,
-            status: 'active',
-            startDate: new Date(Date.now() - 60 * 86400000).toISOString(),
-            nextBillingDate: new Date(Date.now() + 25 * 86400000).toISOString(),
-            autoRenew: true,
-          },
         ];
 
         const saved = await this.getSetting<SaaSSubscription[]>('komi_saas_subscriptions', defaultSubs);
-        const existingAccIds = new Set(saved.map(s => s.accountId));
-        const merged = [...saved];
-        for (const d of defaultSubs) {
-          if (!existingAccIds.has(d.accountId)) {
-            merged.push(d);
-          }
+
+        // Si hubo error transitorio consultando restaurantes, devolver lo guardado sin borrar suscripciones
+        if (!restaurants || restaurants.length === 0) {
+          return saved;
         }
-        // Solo suscripciones de cuentas que realmente existen (evita subs fantasma de demos eliminados).
+
+        const primarySlug = primaryAccount?.slug?.toLowerCase();
+        const hasPrimarySub = saved.some(s => {
+          const acc = (s.accountId || '').toLowerCase();
+          return acc === (primaryAccount?.id || '').toLowerCase() || (primarySlug && acc === primarySlug) || acc === 'quebravazo';
+        });
+
+        const merged = [...saved];
+        if (!hasPrimarySub && primaryAccount) {
+          merged.push(defaultSubs[0]);
+        }
+
+        // Solo filtrar si tenemos lista real de restaurantes; evitar borrar por errores transitorios
         const validIds = new Set([
           ...restaurants.map(r => r.id),
           ...restaurants.map(r => r.slug),
@@ -1951,28 +2122,28 @@ class SuperAdminService {
         ]);
         const activeSubs = merged.filter(s => validIds.has(s.accountId));
 
-        // Sincronización automática de estado vencido según nextBillingDate
+        // Sincronización automática de estado vencido según nextBillingDate (NUNCA toca paused ni canceled)
         const now = Date.now();
         let hasChanges = false;
         for (const s of activeSubs) {
-          if (s.nextBillingDate) {
+          if (s.nextBillingDate && s.status !== 'paused' && s.status !== 'canceled') {
             const expTime = new Date(s.nextBillingDate).getTime();
             if (!isNaN(expTime)) {
               if (expTime <= now && (s.status === 'active' || s.status === 'trial')) {
                 s.status = 'expired';
                 hasChanges = true;
-                await this.updateAccount(s.accountId, { status: 'suspended' }).catch(console.error);
+                await this.syncRestaurantRowDirect(s.accountId, { status: 'suspended' }).catch(console.error);
               } else if (expTime > now && s.status === 'expired') {
                 s.status = 'active';
                 hasChanges = true;
-                await this.updateAccount(s.accountId, { status: 'active' }).catch(console.error);
+                await this.syncRestaurantRowDirect(s.accountId, { status: 'active' }).catch(console.error);
               }
             }
           }
         }
 
         if (hasChanges) {
-          await this.saveSetting('komi_saas_subscriptions', activeSubs);
+          await this.saveSetting('komi_saas_subscriptions', activeSubs).catch(console.error);
           memoryCache.invalidate('subscription_guard:*');
         }
 
@@ -1982,38 +2153,86 @@ class SuperAdminService {
     );
   }
 
+  async ensureTrialSubscription(input: {
+    restaurantId: string;
+    restaurantName: string;
+    planSlug?: string;
+    trialDays?: number;
+  }): Promise<SaaSSubscription> {
+    const subs = await this.getSettingFresh<SaaSSubscription[]>('komi_saas_subscriptions', []);
+    const existing = subs.find(s => s.accountId === input.restaurantId);
+    if (existing) return existing;
+
+    const plans = await this.getPlans();
+    const targetSlug = (input.planSlug || 'starter').toLowerCase().trim();
+    const plan = plans.find(p => p.slug === targetSlug || p.id === `plan_${targetSlug}`) || plans[0];
+    const now = Date.now();
+    const trialDays = input.trialDays ?? plan?.trialDays ?? 14;
+
+    const newSub: SaaSSubscription = {
+      id: `sub_${Date.now().toString(36)}`,
+      accountId: input.restaurantId,
+      accountName: input.restaurantName || 'Restaurante',
+      planId: plan?.id || `plan_${targetSlug}`,
+      planName: plan?.name || 'Emprendedor',
+      billingCycle: 'monthly',
+      price: plan?.priceMonthly ?? 79,
+      status: 'trial',
+      startDate: new Date(now).toISOString(),
+      nextBillingDate: new Date(now + trialDays * 86400000).toISOString(),
+      autoRenew: true,
+    };
+
+    subs.unshift(newSub);
+    await this.saveSetting('komi_saas_subscriptions', subs);
+    memoryCache.invalidate('superadmin:*');
+    memoryCache.invalidate('subscription_guard:*');
+    return newSub;
+  }
+
   async assignSubscription(accountId: string, planId: string, billingCycle: 'monthly' | 'annual'): Promise<SaaSSubscription | null> {
     const restaurants = await this.getRestaurantsLight();
     const cleanAccountId = (accountId || '').toLowerCase().trim();
-    const acc = restaurants.find(a => 
-      a.id === accountId || 
+    const acc = restaurants.find(a =>
+      a.id === accountId ||
       a.slug?.toLowerCase() === cleanAccountId ||
       a.slug?.toLowerCase() === cleanAccountId.replace(/^acc_/, '').replace(/_/g, '-')
     );
     const plans = await this.getPlans();
-    const plan = plans.find(p => p.id === planId || p.slug === planId.replace('plan_', ''));
+    const plan = plans.find(p => p.id === planId || p.slug === planId.replace(/^plan_/, ''));
     if (!acc || !plan) {
       console.warn(`[SuperAdmin] assignSubscription: restaurant or plan not found (acc: ${Boolean(acc)}, plan: ${Boolean(plan)})`);
       return null;
     }
 
-    const price = billingCycle === 'annual' ? plan.priceAnnual : plan.priceMonthly;
-    const subs = await this.getSubscriptions();
+    const cycle: 'monthly' | 'annual' = billingCycle === 'annual' ? 'annual' : 'monthly';
+    const price = cycle === 'annual' ? plan.priceAnnual : plan.priceMonthly;
+    const subs = await this.getSettingFresh<SaaSSubscription[]>('komi_saas_subscriptions', []);
+    const now = Date.now();
+    const durationMs = (cycle === 'annual' ? 365 : 30) * 86400000;
 
-    let sub = subs.find(s => 
-      s.accountId === acc.id || 
-      s.accountId === acc.slug || 
+    let sub = subs.find(s =>
+      s.accountId === acc.id ||
+      s.accountId === acc.slug ||
       s.accountId === accountId
     );
     if (sub) {
+      const existingExp = sub.nextBillingDate ? new Date(sub.nextBillingDate).getTime() : 0;
+      const pausedRemaining = sub.status === 'paused' ? Math.max(0, sub.pausedRemainingMs || 0) : 0;
+      const baseTime = pausedRemaining > 0
+        ? now + pausedRemaining
+        : (!isNaN(existingExp) && existingExp > now ? existingExp : now);
+
       sub.accountId = acc.id; // Siempre normalizado al UUID del restaurante
       sub.accountName = acc.name;
       sub.planId = plan.id;
       sub.planName = plan.name;
-      sub.billingCycle = billingCycle;
+      sub.billingCycle = cycle;
       sub.price = price;
       sub.status = 'active';
-      sub.nextBillingDate = new Date(Date.now() + (billingCycle === 'annual' ? 365 : 30) * 86400000).toISOString();
+      sub.pausedAt = null;
+      sub.pausedRemainingMs = null;
+      sub.nextBillingDate = new Date(baseTime + durationMs).toISOString();
     } else {
       sub = {
         id: `sub_${Date.now().toString(36)}`,
@@ -2021,19 +2240,23 @@ class SuperAdminService {
         accountName: acc.name,
         planId: plan.id,
         planName: plan.name,
-        billingCycle,
+        billingCycle: cycle,
         price,
         status: 'active',
-        startDate: new Date().toISOString(),
-        nextBillingDate: new Date(Date.now() + (billingCycle === 'annual' ? 365 : 30) * 86400000).toISOString(),
+        startDate: new Date(now).toISOString(),
+        nextBillingDate: new Date(now + durationMs).toISOString(),
         autoRenew: true,
       };
       subs.unshift(sub);
     }
 
     await this.saveSetting('komi_saas_subscriptions', subs);
-    await this.updateAccount(acc.id, { planId: plan.id, status: 'active' });
+    await this.syncRestaurantRowDirect(acc.id, {
+      plan: this.toDbRestaurantPlan(plan.slug),
+      status: 'active',
+    });
     memoryCache.invalidate('superadmin:*');
+    memoryCache.invalidate('setting:komi_saas_subscriptions');
     memoryCache.invalidate('subscription_guard:*');
     memoryCache.invalidate('tenant:*');
     if (acc.id) memoryCache.invalidate(`tenant:id:${acc.id}`);
@@ -2053,30 +2276,47 @@ class SuperAdminService {
       extendDays?: number;
     }
   ): Promise<SaaSSubscription | null> {
-    const subs = await this.getSubscriptions();
+    const allowedStatuses = new Set(['active', 'expired', 'paused', 'canceled', 'trial']);
+    if (data.status !== undefined && !allowedStatuses.has(data.status)) {
+      throw new SuperAdminValidationError(`Estado de suscripción no válido: ${data.status}`, 400, 'INVALID_STATUS');
+    }
+    if (data.billingCycle !== undefined && data.billingCycle !== 'monthly' && data.billingCycle !== 'annual') {
+      throw new SuperAdminValidationError(`Ciclo de facturación no válido: ${data.billingCycle}`, 400, 'INVALID_CYCLE');
+    }
+    if (data.price !== undefined && (!Number.isFinite(data.price) || data.price < 0)) {
+      throw new SuperAdminValidationError('El precio debe ser un número válido mayor o igual a 0.', 400, 'INVALID_PRICE');
+    }
+    if (data.extendDays !== undefined && (!Number.isFinite(data.extendDays) || data.extendDays <= 0)) {
+      throw new SuperAdminValidationError('Los días a extender deben ser mayores a 0.', 400, 'INVALID_EXTEND_DAYS');
+    }
+
+    const subs = await this.getSettingFresh<SaaSSubscription[]>('komi_saas_subscriptions', []);
     const sub = subs.find(s => s.id === subscriptionId);
     if (!sub) return null;
 
-    if (data.status) {
-      sub.status = data.status;
-      if (data.status === 'paused' || data.status === 'canceled' || data.status === 'expired') {
-        await this.updateAccount(sub.accountId, { status: 'suspended' }).catch(console.error);
-      } else if (data.status === 'active' || data.status === 'trial') {
-        await this.updateAccount(sub.accountId, { status: 'active' }).catch(console.error);
-      }
-    }
+    const prevStatus = sub.status;
+    const now = Date.now();
+    const prevExpiryMs = sub.nextBillingDate ? new Date(sub.nextBillingDate).getTime() : now;
+    let resolvedPlanSlug: string | undefined;
 
     if (data.planId) {
       const plans = await this.getPlans();
-      const plan = plans.find(p => p.id === data.planId);
-      if (plan) {
-        sub.planId = plan.id;
-        sub.planName = plan.name;
-        if (data.price === undefined) {
-          const cycle = data.billingCycle || sub.billingCycle;
-          sub.price = cycle === 'annual' ? plan.priceAnnual : plan.priceMonthly;
-        }
-        await this.updateAccount(sub.accountId, { planId: plan.id }).catch(console.error);
+      const plan = plans.find(p => p.id === data.planId || p.slug === data.planId!.replace(/^plan_/, ''));
+      if (!plan) {
+        throw new SuperAdminValidationError('Plan seleccionado no encontrado.', 400, 'PLAN_NOT_FOUND');
+      }
+      resolvedPlanSlug = plan.slug;
+      const nextCycle = data.billingCycle || sub.billingCycle;
+      sub.planId = plan.id;
+      sub.planName = plan.name;
+      if (data.price === undefined) {
+        sub.price = nextCycle === 'annual' ? plan.priceAnnual : plan.priceMonthly;
+      }
+    } else if (data.billingCycle && data.billingCycle !== sub.billingCycle && data.price === undefined) {
+      const plans = await this.getPlans();
+      const currentPlan = plans.find(p => p.id === sub.planId || p.slug === sub.planId.replace(/^plan_/, ''));
+      if (currentPlan) {
+        sub.price = data.billingCycle === 'annual' ? currentPlan.priceAnnual : currentPlan.priceMonthly;
       }
     }
 
@@ -2084,45 +2324,110 @@ class SuperAdminService {
       sub.billingCycle = data.billingCycle;
     }
 
-    if (typeof data.price === 'number') {
-      sub.price = Number(data.price);
+    if (data.price !== undefined) {
+      sub.price = Math.round(Number(data.price) * 100) / 100;
     }
 
-    if (data.startDate) {
-      const d = new Date(data.startDate);
-      if (!isNaN(d.getTime())) {
-        sub.startDate = d.toISOString();
+    if (data.startDate !== undefined) {
+      const d = parseLimaDateInput(data.startDate);
+      if (!d) {
+        throw new SuperAdminValidationError('Fecha de inicio inválida.', 400, 'INVALID_START_DATE');
       }
+      sub.startDate = d.toISOString();
     }
 
-    if (data.extendDays && typeof data.extendDays === 'number') {
-      const currentExpiry = new Date(sub.nextBillingDate).getTime();
-      const now = Date.now();
-      const baseTime = currentExpiry > now ? currentExpiry : now;
+    let explicitDateChanged = false;
+    if (data.nextBillingDate !== undefined) {
+      const d = parseLimaDateInput(data.nextBillingDate);
+      if (!d) {
+        throw new SuperAdminValidationError('Fecha límite de vencimiento inválida.', 400, 'INVALID_DEADLINE');
+      }
+      sub.nextBillingDate = d.toISOString();
+      explicitDateChanged = true;
+    } else if (data.extendDays !== undefined) {
+      const baseTime = !isNaN(prevExpiryMs) && prevExpiryMs > now ? prevExpiryMs : now;
       sub.nextBillingDate = new Date(baseTime + data.extendDays * 86400000).toISOString();
-    } else if (data.nextBillingDate) {
-      const d = new Date(data.nextBillingDate);
-      if (!isNaN(d.getTime())) {
-        sub.nextBillingDate = d.toISOString();
-      }
+      explicitDateChanged = true;
     }
 
-    // Auto-evaluación de estado según nextBillingDate si no está cancelada ni pausada
-    if (sub.nextBillingDate && sub.status !== 'canceled' && sub.status !== 'paused') {
-      const expTime = new Date(sub.nextBillingDate).getTime();
-      const now = Date.now();
-      if (!isNaN(expTime)) {
-        if (expTime <= now) {
+    const newExpiryMs = sub.nextBillingDate ? new Date(sub.nextBillingDate).getTime() : NaN;
+    let restaurantStatusToSync: 'active' | 'suspended' | 'trial' | undefined;
+
+    if (data.status === 'paused') {
+      if (prevStatus !== 'paused' || explicitDateChanged) {
+        const refExpiry = explicitDateChanged ? newExpiryMs : prevExpiryMs;
+        sub.pausedAt = new Date(now).toISOString();
+        sub.pausedRemainingMs = !isNaN(refExpiry) ? Math.max(0, refExpiry - now) : 0;
+      }
+      sub.status = 'paused';
+      restaurantStatusToSync = 'suspended';
+    } else if (data.status === 'canceled') {
+      sub.status = 'canceled';
+      sub.pausedAt = null;
+      sub.pausedRemainingMs = null;
+      restaurantStatusToSync = 'suspended';
+    } else if (data.status === 'expired') {
+      sub.status = 'expired';
+      sub.pausedAt = null;
+      sub.pausedRemainingMs = null;
+      // Si se fuerza vencida manualmente sin poner fecha pasada explícita, cerrar inmediatamente
+      if (!explicitDateChanged && !isNaN(newExpiryMs) && newExpiryMs > now) {
+        sub.nextBillingDate = new Date(now).toISOString();
+      }
+      restaurantStatusToSync = 'suspended';
+    } else if (data.status === 'active' || data.status === 'trial') {
+      // Al continuar desde pausada sin nueva fecha explícita, restaurar los días congelados si quedaban
+      if (prevStatus === 'paused' && !explicitDateChanged && (sub.pausedRemainingMs || 0) > 0) {
+        sub.nextBillingDate = new Date(now + (sub.pausedRemainingMs || 0)).toISOString();
+      }
+      const finalExpMs = sub.nextBillingDate ? new Date(sub.nextBillingDate).getTime() : NaN;
+      if (!isNaN(finalExpMs) && finalExpMs <= now) {
+        if (explicitDateChanged) {
           sub.status = 'expired';
-          await this.updateAccount(sub.accountId, { status: 'suspended' }).catch(console.error);
-        } else if (sub.status === 'expired') {
+          sub.pausedAt = null;
+          sub.pausedRemainingMs = null;
+          restaurantStatusToSync = 'suspended';
+        } else {
+          throw new SuperAdminValidationError(
+            'La suscripción ya venció. Define una nueva fecha límite o extiende días para reactivarla.',
+            400,
+            'REQUIRES_NEW_DEADLINE'
+          );
+        }
+      } else {
+        sub.status = data.status;
+        sub.pausedAt = null;
+        sub.pausedRemainingMs = null;
+        restaurantStatusToSync = data.status === 'trial' ? 'trial' : 'active';
+      }
+    } else {
+      // Sin cambio explícito de estado (ej. edición directa de fecha límite o extensión de días)
+      if (sub.status === 'paused') {
+        if (explicitDateChanged && !isNaN(newExpiryMs)) {
+          sub.pausedRemainingMs = Math.max(0, newExpiryMs - now);
+        }
+      } else if (sub.status === 'canceled') {
+        // Mantener cancelada hasta reactivación explícita
+      } else if (!isNaN(newExpiryMs)) {
+        if (newExpiryMs <= now) {
+          sub.status = 'expired';
+          restaurantStatusToSync = 'suspended';
+        } else if (sub.status === 'expired' && newExpiryMs > now) {
           sub.status = 'active';
-          await this.updateAccount(sub.accountId, { status: 'active' }).catch(console.error);
+          restaurantStatusToSync = 'active';
         }
       }
     }
 
     await this.saveSetting('komi_saas_subscriptions', subs);
+
+    if (restaurantStatusToSync || resolvedPlanSlug) {
+      await this.syncRestaurantRowDirect(sub.accountId, {
+        ...(restaurantStatusToSync ? { status: restaurantStatusToSync } : {}),
+        ...(resolvedPlanSlug ? { plan: this.toDbRestaurantPlan(resolvedPlanSlug) } : {}),
+      });
+    }
+
     memoryCache.invalidate('superadmin:*');
     memoryCache.invalidate('superadmin:subscriptions');
     memoryCache.invalidate('setting:komi_saas_subscriptions');
@@ -2145,20 +2450,100 @@ class SuperAdminService {
     return this.getSetting<SaaSPendingPayment[]>('komi_saas_pending_payments', []);
   }
 
+  async createPendingPayment(input: {
+    accountId: string;
+    accountName?: string;
+    planId?: string;
+    planName?: string;
+    amount?: number;
+    billingCycle?: 'monthly' | 'annual';
+    method: SaaSPendingPayment['method'];
+    reference: string;
+    voucherUrl?: string;
+    notes?: string;
+  }): Promise<SaaSPendingPayment> {
+    const cleanRef = (input.reference || '').trim();
+    if (cleanRef.length < 3) {
+      throw new SuperAdminValidationError('Ingresa el número de operación o referencia (mínimo 3 caracteres).', 400, 'INVALID_REFERENCE');
+    }
+
+    const [subs, plans, rest] = await Promise.all([
+      this.getSettingFresh<SaaSSubscription[]>('komi_saas_subscriptions', []),
+      this.getPlans(),
+      this.resolveRestaurantRow(input.accountId),
+    ]);
+
+    const targetAccountId = rest?.id || input.accountId;
+    const targetAccountName = rest?.name || input.accountName || 'Restaurante';
+    const matchedSub = subs.find(
+      s => s.accountId === targetAccountId || s.accountId === input.accountId || (rest?.slug && s.accountId === rest.slug)
+    );
+    const resolvedPlan =
+      plans.find(p => p.id === (input.planId || matchedSub?.planId)) ||
+      plans.find(p => p.slug === (rest?.plan || 'starter')) ||
+      plans[0];
+
+    const cycle: 'monthly' | 'annual' = input.billingCycle === 'annual'
+      ? 'annual'
+      : input.billingCycle === 'monthly'
+      ? 'monthly'
+      : (matchedSub?.billingCycle || 'monthly');
+
+    const resolvedAmount = (input.amount !== undefined && Number.isFinite(input.amount) && input.amount > 0)
+      ? Math.round(Number(input.amount) * 100) / 100
+      : (matchedSub && matchedSub.billingCycle === cycle && matchedSub.price > 0
+          ? matchedSub.price
+          : (cycle === 'annual' ? resolvedPlan?.priceAnnual || 790 : resolvedPlan?.priceMonthly || 79));
+
+    const pendingList = await this.getSettingFresh<SaaSPendingPayment[]>('komi_saas_pending_payments', []);
+    const duplicate = pendingList.find(
+      p => p.status === 'pending' &&
+        p.accountId === targetAccountId &&
+        p.reference.trim().toLowerCase() === cleanRef.toLowerCase()
+    );
+    if (duplicate) {
+      throw new SuperAdminValidationError('Ya enviaste una solicitud pendiente con ese código de operación.', 409, 'DUPLICATE_REFERENCE');
+    }
+
+    const newPayment: SaaSPendingPayment = {
+      id: `payreq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      accountId: targetAccountId,
+      accountName: targetAccountName,
+      planId: resolvedPlan?.id || matchedSub?.planId || 'plan_starter',
+      planName: resolvedPlan?.name || matchedSub?.planName || 'Starter',
+      amount: resolvedAmount,
+      billingCycle: cycle,
+      method: input.method,
+      reference: cleanRef,
+      voucherUrl: (input.voucherUrl || '').trim(),
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+      ...(input.notes?.trim() ? { notes: input.notes.trim() } : {}),
+    };
+
+    pendingList.unshift(newPayment);
+    await this.saveSetting('komi_saas_pending_payments', pendingList);
+    memoryCache.invalidate('superadmin:*');
+    return newPayment;
+  }
+
   async approvePayment(paymentId: string) {
-    const pendingList = await this.getPendingPayments();
+    const pendingList = await this.getSettingFresh<SaaSPendingPayment[]>('komi_saas_pending_payments', []);
     const payment = pendingList.find(p => p.id === paymentId);
     if (!payment) return null;
+    if (payment.status !== 'pending') {
+      throw new SuperAdminValidationError('Este pago ya fue procesado anteriormente.', 400, 'ALREADY_PROCESSED');
+    }
 
     payment.status = 'approved';
     payment.reviewedAt = new Date().toISOString();
     await this.saveSetting('komi_saas_pending_payments', pendingList);
 
-    // Renovar o asignar membresía
+    // Renovar o asignar membresía preservando días vigentes
     await this.assignSubscription(payment.accountId, payment.planId, payment.billingCycle);
 
     // Registrar en libro inmutable de pagos
-    const payments = await this.getPayments();
+    const payments = await this.getSettingFresh<SaaSPayment[]>('komi_saas_payments', []);
     const newTx: SaaSPayment = {
       id: `tx_${Date.now().toString(36)}`,
       accountId: payment.accountId,
@@ -2180,9 +2565,12 @@ class SuperAdminService {
   }
 
   async rejectPayment(paymentId: string, reason?: string) {
-    const pendingList = await this.getPendingPayments();
+    const pendingList = await this.getSettingFresh<SaaSPendingPayment[]>('komi_saas_pending_payments', []);
     const payment = pendingList.find(p => p.id === paymentId);
     if (!payment) return null;
+    if (payment.status !== 'pending') {
+      throw new SuperAdminValidationError('Este pago ya fue procesado anteriormente.', 400, 'ALREADY_PROCESSED');
+    }
 
     payment.status = 'rejected';
     payment.reviewedAt = new Date().toISOString();
@@ -2409,7 +2797,6 @@ class SuperAdminService {
     };
     await this.saveSetting('komi_saas_payment_settings', updated);
     memoryCache.invalidate('superadmin:*');
-    memoryCache.invalidate('subscription:*');
     memoryCache.invalidate('subscription_guard:*');
     return updated;
   }

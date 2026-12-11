@@ -252,16 +252,19 @@ export async function POST(req: Request) {
     const tenant = await resolveTenantFromRequest(req);
     const tenantId = tenant.id;
 
-    // Verificar si el restaurante tiene suscripción activa
-    const subAccess = await checkTenantSubscriptionAccess(tenant);
-    if (subAccess.isBlocked) {
-      return NextResponse.json(
-        {
-          error: `Suscripción inactiva o cancelada (${subAccess.title}). Regulariza tu plan para registrar pedidos.`,
-          subscription_blocked: true,
-        },
-        { status: 403, headers: corsHeaders }
-      );
+    // Verificar si el restaurante tiene suscripción activa (SuperAdmin exento para soporte/impersonación)
+    if (!auth.user?.isSuperAdmin) {
+      const subAccess = await checkTenantSubscriptionAccess(tenant);
+      if (subAccess.isBlocked) {
+        return NextResponse.json(
+          {
+            error: subAccess.message || `Suscripción inactiva o cancelada (${subAccess.title}). Regulariza tu plan para registrar pedidos.`,
+            subscription_blocked: true,
+            subscription_status: subAccess.status,
+          },
+          { status: 403, headers: corsHeaders }
+        );
+      }
     }
 
     const body = await req.json();

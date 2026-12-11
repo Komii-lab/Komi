@@ -55,6 +55,8 @@ export default function SubscriptionsSection() {
     nextBillingDate: '',
   });
   const [savingEdit, setSavingEdit] = useState(false);
+  const [editNotice, setEditNotice] = useState<string | null>(null);
+  const [subActionError, setSubActionError] = useState<string | null>(null);
 
   // Modal Configuración SUNAT
   const [sunatAccount, setSunatAccount] = useState<SaaSAccount | null>(null);
@@ -69,54 +71,67 @@ export default function SubscriptionsSection() {
     return () => clearInterval(timer);
   }, []);
 
-  // Funciones de formateo y cálculo de fechas (Hora local / Perú UTC-5)
+  // Funciones de formateo y cálculo de fechas (Hora oficial Perú America/Lima UTC-5)
+  const parseSubDateMs = (dateStr?: string): number => {
+    if (!dateStr) return NaN;
+    const trimmed = dateStr.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      return new Date(`${trimmed}T23:59:59-05:00`).getTime();
+    }
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(trimmed)) {
+      return new Date(`${trimmed}-05:00`).getTime();
+    }
+    return new Date(trimmed).getTime();
+  };
+
+  const getLimaParts = (ms: number) => {
+    const dtf = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Lima',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const parts = Object.fromEntries(dtf.formatToParts(new Date(ms)).map(p => [p.type, p.value]));
+    return {
+      year: parts.year,
+      month: parts.month,
+      day: parts.day,
+      hour: parts.hour === '24' ? '00' : parts.hour,
+      minute: parts.minute,
+    };
+  };
+
   const toDateInputValue = (dateStr?: string): string => {
     if (!dateStr) return '';
-    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return dateStr;
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return '';
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr.trim())) return dateStr.trim();
+    const ms = parseSubDateMs(dateStr);
+    if (isNaN(ms)) return '';
+    const p = getLimaParts(ms);
+    return `${p.year}-${p.month}-${p.day}`;
   };
 
   const toDatetimeLocalValue = (dateStr?: string): string => {
     if (!dateStr) return '';
-    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(dateStr)) return dateStr;
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return '';
-    const pad = (n: number) => n.toString().padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(dateStr.trim())) return dateStr.trim();
+    const ms = parseSubDateMs(dateStr);
+    if (isNaN(ms)) return '';
+    const p = getLimaParts(ms);
+    return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
   };
 
   const formatFriendlyDate = (dateStr?: string, withTime = true): string => {
     if (!dateStr) return 'No definida';
-    // Si es solo YYYY-MM-DD sin hora, evitar desfase de UTC medianoche usando mediodía local
-    if (!withTime && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
-      const [y, m, d] = dateStr.split('-').map(Number);
-      const localDate = new Date(y, m - 1, d, 12, 0, 0);
-      return localDate.toLocaleString('es-PE', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-      });
-    }
+    const trimmed = dateStr.trim();
+    const ms = !withTime && /^\d{4}-\d{2}-\d{2}$/.test(trimmed)
+      ? new Date(`${trimmed}T12:00:00-05:00`).getTime()
+      : parseSubDateMs(trimmed);
 
-    if (dateStr.includes('T') && !dateStr.endsWith('Z')) {
-      const [dp, tp] = dateStr.split('T');
-      const [y, m, d] = dp.split('-').map(Number);
-      const [hh, mm] = (tp || '00:00').split(':').map(Number);
-      const localDate = new Date(y, m - 1, d, hh || 0, mm || 0, 0);
-      return localDate.toLocaleString('es-PE', {
-        day: '2-digit',
-        month: 'short',
-        year: 'numeric',
-        ...(withTime ? { hour: '2-digit', minute: '2-digit', hour12: false } : {}),
-      });
-    }
-
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return 'Fecha inválida';
-    return d.toLocaleString('es-PE', {
+    if (isNaN(ms)) return 'Fecha inválida';
+    return new Date(ms).toLocaleString('es-PE', {
+      timeZone: 'America/Lima',
       day: '2-digit',
       month: 'short',
       year: 'numeric',
@@ -124,7 +139,21 @@ export default function SubscriptionsSection() {
     });
   };
 
-  const calculateVigencia = (expiryStr?: string) => {
+  const calculateVigencia = (expiryStr?: string, status?: SaaSSubscription['status'], pausedRemainingMs?: number | null) => {
+    if (status === 'paused') {
+      const remDays = pausedRemainingMs && pausedRemainingMs > 0
+        ? Math.ceil(pausedRemainingMs / (1000 * 60 * 60 * 24))
+        : 0;
+      return {
+        label: remDays > 0 ? `Pausada (${remDays}d congelados)` : 'Pausada (sin días)',
+        isExpired: false,
+        days: remDays,
+        hours: 0,
+        minutes: 0,
+        statusClass: 'text-amber-300 bg-amber-500/15 border-amber-500/30',
+      };
+    }
+
     if (!expiryStr) {
       return {
         label: 'Sin fecha de vencimiento',
@@ -136,15 +165,7 @@ export default function SubscriptionsSection() {
       };
     }
 
-    let expiry: number;
-    if (expiryStr.includes('T') && !expiryStr.endsWith('Z')) {
-      const [dp, tp] = expiryStr.split('T');
-      const [y, m, d] = dp.split('-').map(Number);
-      const [hh, mm] = (tp || '00:00').split(':').map(Number);
-      expiry = new Date(y, m - 1, d, hh || 0, mm || 0, 0).getTime();
-    } else {
-      expiry = new Date(expiryStr).getTime();
-    }
+    const expiry = parseSubDateMs(expiryStr);
 
     if (isNaN(expiry)) {
       return {
@@ -230,14 +251,19 @@ export default function SubscriptionsSection() {
   const fetchSubscriptions = () => {
     isFetchingRef.current = true;
     setLoading(true);
+    setSubActionError(null);
     const t = Date.now();
     Promise.all([
       fetch(`/api/superadmin/subscriptions?_t=${t}`, { credentials: "same-origin", cache: "no-store" }).then(r => r.json()),
-      fetch(`/api/superadmin/accounts?light=true&_t=${t}`, { credentials: "same-origin", cache: "no-store" }).then(r => r.json()),
+      fetch(`/api/superadmin/accounts?light=true&refresh=true&t=${t}`, { credentials: "same-origin", cache: "no-store" }).then(r => r.json()),
       fetch(`/api/superadmin/plans?_t=${t}`, { credentials: "same-origin", cache: "no-store" }).then(r => r.json()),
     ])
       .then(([subRes, accRes, planRes]) => {
-        if (subRes.ok) setSubscriptions(subRes.data);
+        if (subRes.ok) {
+          setSubscriptions(subRes.data);
+        } else {
+          setSubActionError(subRes.error || "No se pudieron cargar las suscripciones (sesión expirada o sin permisos).");
+        }
         if (accRes.ok) {
           setAccounts(accRes.data);
           if (accRes.data.length > 0 && !assignData.accountId) {
@@ -246,7 +272,10 @@ export default function SubscriptionsSection() {
         }
         if (planRes.ok) setPlans(planRes.data);
       })
-      .catch(console.error)
+      .catch((err) => {
+        console.error(err);
+        setSubActionError(err?.message || "Error de conexión cargando suscripciones.");
+      })
       .finally(() => {
         isFetchingRef.current = false;
         setLoading(false);
@@ -257,7 +286,7 @@ export default function SubscriptionsSection() {
     fetchSubscriptions();
   }, []);
 
-  const handleUpdateStatus = async (id: string, status: SaaSSubscription['status'], promptText: string) => {
+  const handleUpdateStatus = async (sub: SaaSSubscription, status: SaaSSubscription['status'], promptText: string) => {
     if (!confirm(promptText)) return;
 
     try {
@@ -265,32 +294,49 @@ export default function SubscriptionsSection() {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
-        body: JSON.stringify({ id, status }),
+        body: JSON.stringify({ id: sub.id, status }),
       });
-      if (res.ok) fetchSubscriptions();
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok) {
+        fetchSubscriptions();
+      } else if (json?.code === 'REQUIRES_NEW_DEADLINE') {
+        handleOpenEditModal(sub, json.error || "La suscripción ya venció. Define una nueva fecha límite o extiende días para reactivarla.");
+      } else {
+        alert(json.error || "No se pudo actualizar el estado de la suscripción.");
+      }
     } catch (err: any) {
-      alert(err.message);
+      alert(err.message || "Error de conexión al actualizar estado.");
     }
   };
 
   const handleQuickExtend = async (sub: SaaSSubscription, days: number) => {
-    if (!confirm(`¿Extender ${days} días la suscripción de "${sub.accountName}"?`)) return;
+    const confirmLabel = sub.status === 'paused' || sub.status === 'canceled'
+      ? `¿Extender ${days} días y reactivar la suscripción de "${sub.accountName}"?`
+      : `¿Extender ${days} días la suscripción de "${sub.accountName}"?`;
+    if (!confirm(confirmLabel)) return;
 
     try {
+      const targetStatus: SaaSSubscription['status'] = sub.status === 'trial' ? 'trial' : 'active';
       const res = await fetch("/api/superadmin/subscriptions", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         cache: "no-store",
-        body: JSON.stringify({ id: sub.id, extendDays: days, status: 'active' }),
+        body: JSON.stringify({ id: sub.id, extendDays: days, status: targetStatus }),
       });
-      if (res.ok) fetchSubscriptions();
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok) {
+        fetchSubscriptions();
+      } else {
+        alert(json.error || "No se pudo extender la suscripción.");
+      }
     } catch (err: any) {
-      alert(err.message);
+      alert(err.message || "Error de conexión al extender suscripción.");
     }
   };
 
-  const handleOpenEditModal = (sub: SaaSSubscription) => {
+  const handleOpenEditModal = (sub: SaaSSubscription, notice: string | null = null) => {
     setEditingSub(sub);
+    setEditNotice(notice);
     const startDateFormatted = sub.startDate
       ? toDateInputValue(sub.startDate)
       : toDateInputValue(new Date().toISOString());
@@ -299,9 +345,8 @@ export default function SubscriptionsSection() {
     if (sub.nextBillingDate) {
       nextBillingFormatted = toDatetimeLocalValue(sub.nextBillingDate);
     } else {
-      const defaultExp = new Date(Date.now() + 30 * 86400000);
-      defaultExp.setHours(23, 59, 0, 0);
-      nextBillingFormatted = toDatetimeLocalValue(defaultExp.toISOString());
+      const p = getLimaParts(Date.now() + 30 * 86400000);
+      nextBillingFormatted = `${p.year}-${p.month}-${p.day}T23:59`;
     }
 
     setEditForm({
@@ -336,15 +381,13 @@ export default function SubscriptionsSection() {
     setEditForm(prev => {
       const datePart = prev.nextBillingDate ? prev.nextBillingDate.split('T')[0] : toDateInputValue(new Date().toISOString());
       const nextDt = `${datePart}T${timeStr}`;
-      const [y, m, d] = datePart.split('-').map(Number);
-      const [hh, mm] = timeStr.split(':').map(Number);
-      const expTime = new Date(y, m - 1, d, hh || 0, mm || 0, 0).getTime();
-      const isPast = expTime <= Date.now();
+      const expTime = parseSubDateMs(nextDt);
+      const isPast = !isNaN(expTime) && expTime <= Date.now();
       return {
         ...prev,
         nextBillingDate: nextDt,
         status: prev.status !== 'canceled' && prev.status !== 'paused'
-          ? (isPast ? 'expired' : 'active')
+          ? (isPast ? 'expired' : (prev.status === 'trial' ? 'trial' : 'active'))
           : prev.status
       };
     });
@@ -352,23 +395,19 @@ export default function SubscriptionsSection() {
 
   const handleAddDaysToEditDate = (days: number) => {
     setEditForm(prev => {
-      let baseDate = new Date();
+      const nowMs = Date.now();
+      let baseMs = nowMs;
       let timePart = '23:59';
       if (prev.nextBillingDate) {
-        const [dp, tp] = prev.nextBillingDate.split('T');
-        if (dp) {
-          const [y, m, d] = dp.split('-').map(Number);
-          const [hh, mm] = (tp || '23:59').split(':').map(Number);
-          const parsed = new Date(y, m - 1, d, hh || 0, mm || 0, 0);
-          if (parsed.getTime() > Date.now()) {
-            baseDate = parsed;
-          }
+        const [, tp] = prev.nextBillingDate.split('T');
+        const parsedMs = parseSubDateMs(prev.nextBillingDate);
+        if (!isNaN(parsedMs) && parsedMs > nowMs) {
+          baseMs = parsedMs;
         }
-        if (tp) timePart = tp;
+        if (tp) timePart = tp.slice(0, 5);
       }
-      const targetDate = new Date(baseDate.getTime() + days * 86400000);
-      const pad = (n: number) => n.toString().padStart(2, '0');
-      const dateStr = `${targetDate.getFullYear()}-${pad(targetDate.getMonth() + 1)}-${pad(targetDate.getDate())}`;
+      const p = getLimaParts(baseMs + days * 86400000);
+      const dateStr = `${p.year}-${p.month}-${p.day}`;
       return {
         ...prev,
         nextBillingDate: `${dateStr}T${timePart}`,
@@ -379,22 +418,15 @@ export default function SubscriptionsSection() {
 
   const handleSetEndOfMonth = () => {
     setEditForm(prev => {
-      const now = new Date();
-      let year = now.getFullYear();
-      let month = now.getMonth();
-      if (prev.nextBillingDate) {
-        const [dp] = prev.nextBillingDate.split('T');
-        if (dp) {
-          const [y, m] = dp.split('-').map(Number);
-          if (y && m) {
-            year = y;
-            month = m - 1;
-          }
-        }
-      }
-      const lastDay = new Date(year, month + 1, 0).getDate();
+      const nowMs = Date.now();
+      const parsedMs = prev.nextBillingDate ? parseSubDateMs(prev.nextBillingDate) : NaN;
+      const refMs = !isNaN(parsedMs) && parsedMs > nowMs ? parsedMs : nowMs;
+      const p = getLimaParts(refMs);
+      const year = Number(p.year);
+      const month = Number(p.month);
+      const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
       const pad = (n: number) => n.toString().padStart(2, '0');
-      const nextDt = `${year}-${pad(month + 1)}-${pad(lastDay)}T23:59`;
+      const nextDt = `${year}-${pad(month)}-${pad(lastDay)}T23:59`;
       return {
         ...prev,
         nextBillingDate: nextDt,
@@ -407,36 +439,20 @@ export default function SubscriptionsSection() {
     e.preventDefault();
     if (!editingSub) return;
     setSavingEdit(true);
+    setEditNotice(null);
 
     try {
       let startDateIso: string | undefined = undefined;
       if (editForm.startDate) {
-        const [y, m, d] = editForm.startDate.split('-').map(Number);
-        if (y && m && d) {
-          // Guardar a inicio de día local sin desfase UTC
-          startDateIso = new Date(y, m - 1, d, 0, 0, 0).toISOString();
-        }
+        const ms = new Date(`${editForm.startDate}T00:00:00-05:00`).getTime();
+        if (!isNaN(ms)) startDateIso = new Date(ms).toISOString();
       }
 
       let nextBillingIso: string | undefined = undefined;
-      let effectiveStatus = editForm.status;
-
       if (editForm.nextBillingDate) {
-        const [dp, tp] = editForm.nextBillingDate.split('T');
-        if (dp) {
-          const [y, m, d] = dp.split('-').map(Number);
-          const [hh, mm] = (tp || '23:59').split(':').map(Number);
-          const localDt = new Date(y, m - 1, d, hh || 0, mm || 0, 0);
-          nextBillingIso = localDt.toISOString();
-
-          // Auto-ajustar status según vencimiento si no es 'canceled' ni 'paused'
-          if (effectiveStatus !== 'canceled' && effectiveStatus !== 'paused') {
-            if (localDt.getTime() <= Date.now()) {
-              effectiveStatus = 'expired';
-            } else if (effectiveStatus === 'expired') {
-              effectiveStatus = 'active';
-            }
-          }
+        const ms = parseSubDateMs(editForm.nextBillingDate);
+        if (!isNaN(ms)) {
+          nextBillingIso = new Date(ms).toISOString();
         }
       }
 
@@ -446,7 +462,7 @@ export default function SubscriptionsSection() {
         cache: "no-store",
         body: JSON.stringify({
           id: editingSub.id,
-          status: effectiveStatus,
+          status: editForm.status,
           planId: editForm.planId,
           billingCycle: editForm.billingCycle,
           price: editForm.price,
@@ -455,15 +471,16 @@ export default function SubscriptionsSection() {
         }),
       });
 
-      const json = await res.json();
-      if (json.ok) {
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok) {
         setEditingSub(null);
+        setEditNotice(null);
         fetchSubscriptions();
       } else {
-        alert(json.error || "Error al actualizar suscripción");
+        setEditNotice(json.error || "Error al actualizar suscripción");
       }
     } catch (err: any) {
-      alert(err.message);
+      setEditNotice(err.message || "Error de conexión al guardar");
     } finally {
       setSavingEdit(false);
     }
@@ -595,6 +612,19 @@ export default function SubscriptionsSection() {
         </div>
       </div>
 
+      {subActionError && (
+        <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/35 text-rose-200 text-xs flex items-center justify-between gap-3">
+          <span>{subActionError}</span>
+          <button
+            type="button"
+            onClick={fetchSubscriptions}
+            className="px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 font-bold text-rose-100 cursor-pointer shrink-0"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+
       {/* Tabla de Suscripciones: Tarjetas en móvil + Tabla en Tablet/Desktop */}
       <div className="rounded-2xl sm:rounded-3xl bg-stone-900/80 border border-stone-800 overflow-hidden shadow-xl">
         {/* VISTA MÓVIL (< 768px): Tarjetas táctiles individuales */}
@@ -646,7 +676,7 @@ export default function SubscriptionsSection() {
                       Vence: {formatFriendlyDate(sub.nextBillingDate, true)}
                     </span>
                     {(() => {
-                      const vig = calculateVigencia(sub.nextBillingDate);
+                      const vig = calculateVigencia(sub.nextBillingDate, sub.status, sub.pausedRemainingMs);
                       return (
                         <span className={`inline-block mt-0.5 px-2 py-0.5 rounded-full text-[9.5px] font-bold border ${vig.statusClass}`}>
                           {vig.label}
@@ -683,9 +713,9 @@ export default function SubscriptionsSection() {
                       +30d
                     </button>
 
-                    {sub.status === 'active' && (
+                    {(sub.status === 'active' || sub.status === 'trial') && (
                       <button
-                        onClick={() => handleUpdateStatus(sub.id, 'paused', `¿Pausar la suscripción de "${sub.accountName}"?`)}
+                        onClick={() => handleUpdateStatus(sub, 'paused', `¿Pausar la suscripción de "${sub.accountName}"?`)}
                         className="p-2 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 transition-colors cursor-pointer"
                         title="Pausar"
                       >
@@ -695,7 +725,7 @@ export default function SubscriptionsSection() {
 
                     {sub.status === 'paused' && (
                       <button
-                        onClick={() => handleUpdateStatus(sub.id, 'active', `¿Reanudar suscripción de "${sub.accountName}"?`)}
+                        onClick={() => handleUpdateStatus(sub, 'active', `¿Reanudar suscripción de "${sub.accountName}"?`)}
                         className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 transition-colors cursor-pointer"
                         title="Reanudar"
                       >
@@ -705,11 +735,21 @@ export default function SubscriptionsSection() {
 
                     {sub.status !== 'canceled' && (
                       <button
-                        onClick={() => handleUpdateStatus(sub.id, 'canceled', `¿Cancelar la suscripción de "${sub.accountName}"?`)}
+                        onClick={() => handleUpdateStatus(sub, 'canceled', `¿Cancelar la suscripción de "${sub.accountName}"?`)}
                         className="p-2 rounded-xl bg-rose-500/10 text-rose-400 border border-rose-500/30 transition-colors cursor-pointer"
                         title="Cancelar"
                       >
                         <XCircle size={15} />
+                      </button>
+                    )}
+
+                    {sub.status === 'canceled' && (
+                      <button
+                        onClick={() => handleUpdateStatus(sub, 'active', `¿Reactivar la suscripción cancelada de "${sub.accountName}"?`)}
+                        className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 transition-colors cursor-pointer"
+                        title="Reactivar"
+                      >
+                        <RotateCcw size={15} />
                       </button>
                     )}
                   </div>
@@ -790,7 +830,7 @@ export default function SubscriptionsSection() {
 
                     <td className="py-3 px-4 text-stone-300 text-[11px]">
                       {(() => {
-                        const vig = calculateVigencia(sub.nextBillingDate);
+                        const vig = calculateVigencia(sub.nextBillingDate, sub.status, sub.pausedRemainingMs);
                         return (
                           <div className="space-y-1">
                             <div className="flex items-center gap-1.5 font-mono text-[11.5px] text-white">
@@ -843,9 +883,9 @@ export default function SubscriptionsSection() {
                         </button>
 
                         {/* PAUSAR / REANUDAR (CONTINUAR) */}
-                        {sub.status === 'active' && (
+                        {(sub.status === 'active' || sub.status === 'trial') && (
                           <button
-                            onClick={() => handleUpdateStatus(sub.id, 'paused', `¿Pausar la suscripción de "${sub.accountName}"? Se congelará el acceso temporalmente.`)}
+                            onClick={() => handleUpdateStatus(sub, 'paused', `¿Pausar la suscripción de "${sub.accountName}"? Se congelará el acceso temporalmente.`)}
                             className="p-1.5 rounded-lg bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 transition-colors cursor-pointer"
                             title="Pausar Suscripción"
                           >
@@ -855,7 +895,7 @@ export default function SubscriptionsSection() {
 
                         {sub.status === 'paused' && (
                           <button
-                            onClick={() => handleUpdateStatus(sub.id, 'active', `¿Continuar y reanudar la suscripción de "${sub.accountName}"? La cuenta volverá a activarse.`)}
+                            onClick={() => handleUpdateStatus(sub, 'active', `¿Continuar y reanudar la suscripción de "${sub.accountName}"? La cuenta volverá a activarse.`)}
                             className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition-colors cursor-pointer"
                             title="Continuar / Reanudar Suscripción"
                           >
@@ -866,7 +906,7 @@ export default function SubscriptionsSection() {
                         {/* CANCELAR / REACTIVAR */}
                         {sub.status !== 'canceled' && (
                           <button
-                            onClick={() => handleUpdateStatus(sub.id, 'canceled', `¿Cancelar la suscripción de "${sub.accountName}"?`)}
+                            onClick={() => handleUpdateStatus(sub, 'canceled', `¿Cancelar la suscripción de "${sub.accountName}"?`)}
                             className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition-colors cursor-pointer"
                             title="Cancelar Suscripción"
                           >
@@ -876,7 +916,7 @@ export default function SubscriptionsSection() {
 
                         {sub.status === 'canceled' && (
                           <button
-                            onClick={() => handleUpdateStatus(sub.id, 'active', `¿Reactivar la suscripción cancelada de "${sub.accountName}"?`)}
+                            onClick={() => handleUpdateStatus(sub, 'active', `¿Reactivar la suscripción cancelada de "${sub.accountName}"?`)}
                             className="p-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition-colors cursor-pointer"
                             title="Reactivar Suscripción"
                           >
@@ -895,7 +935,7 @@ export default function SubscriptionsSection() {
 
       {/* MODAL GESTIONAR SUSCRIPCIÓN COMPLETA (Layout Ancho, Sin Scroll Vertical en Desktop) */}
       {editingSub && (() => {
-        const vigencia = calculateVigencia(editForm.nextBillingDate);
+        const vigencia = calculateVigencia(editForm.nextBillingDate, editForm.status, editingSub.pausedRemainingMs);
         const selectedPlan = plans.find(p => p.id === editForm.planId);
         const standardPrice = selectedPlan
           ? (editForm.billingCycle === 'annual' ? selectedPlan.priceAnnual : selectedPlan.priceMonthly)
@@ -937,6 +977,12 @@ export default function SubscriptionsSection() {
               </div>
 
               <form onSubmit={handleSaveEditSub} className="space-y-4 text-xs">
+                {editNotice && (
+                  <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-200 text-xs flex items-center gap-2">
+                    <AlertTriangle size={15} className="text-amber-400 shrink-0" />
+                    <span>{editNotice}</span>
+                  </div>
+                )}
                 {/* GRID DE 2 COLUMNAS EN DESKTOP */}
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
 
@@ -1122,12 +1168,9 @@ export default function SubscriptionsSection() {
                               const val = e.target.value;
                               let newStatus = editForm.status;
                               if (val && editForm.status !== 'canceled' && editForm.status !== 'paused') {
-                                const [dp, tp] = val.split('T');
-                                if (dp) {
-                                  const [y, m, d] = dp.split('-').map(Number);
-                                  const [hh, mm] = (tp || '23:59').split(':').map(Number);
-                                  const dt = new Date(y, m - 1, d, hh || 0, mm || 0, 0);
-                                  if (dt.getTime() <= Date.now()) {
+                                const dtMs = parseSubDateMs(val);
+                                if (!isNaN(dtMs)) {
+                                  if (dtMs <= Date.now()) {
                                     newStatus = 'expired';
                                   } else if (newStatus === 'expired') {
                                     newStatus = 'active';

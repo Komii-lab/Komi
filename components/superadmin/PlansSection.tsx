@@ -292,11 +292,12 @@ export default function PlansSection() {
     setIsSubmitting(true);
 
     try {
+      const { featureInput: _discarded, ...cleanPlanData } = formData;
       if (modalMode === 'create') {
         const res = await fetch("/api/superadmin/plans", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(formData),
+          body: JSON.stringify(cleanPlanData),
         });
         const json = await res.json();
         if (json.ok) {
@@ -305,11 +306,11 @@ export default function PlansSection() {
         } else {
           alert(json.error || "Error al crear el plan");
         }
-      } else if (modalMode === 'edit' && formData.id) {
+      } else if (modalMode === 'edit' && cleanPlanData.id) {
         const res = await fetch("/api/superadmin/plans", {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ id: formData.id, ...formData }),
+          body: JSON.stringify({ ...cleanPlanData, id: cleanPlanData.id }),
         });
         const json = await res.json();
         if (json.ok) {
@@ -361,9 +362,15 @@ export default function PlansSection() {
       const res = await fetch("/api/superadmin/plans", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
         body: JSON.stringify({ id: plan.id, isDeprecated }),
       });
-      if (res.ok) fetchPlans();
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok) {
+        fetchPlans();
+      } else {
+        alert(json.error || "No se pudo actualizar el estado del plan.");
+      }
     } catch (err: any) {
       alert(err.message);
     }

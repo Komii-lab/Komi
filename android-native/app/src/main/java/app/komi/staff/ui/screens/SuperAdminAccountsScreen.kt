@@ -18,6 +18,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Login
+import androidx.compose.material.icons.filled.Block
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Person
@@ -35,6 +37,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -75,6 +78,7 @@ fun SuperAdminAccountsScreen(
     var searchQuery by remember { mutableStateOf("") }
     var selectedFilter by remember { mutableStateOf(AccountStatusFilter.ALL) }
     var accountToImpersonate by remember { mutableStateOf<SuperAdminAccountItem?>(null) }
+    var accountToToggleStatus by remember { mutableStateOf<SuperAdminAccountItem?>(null) }
 
     val activeCount = remember(state.superAdminAccounts) {
         state.superAdminAccounts.count { it.status.orEmpty().equals("active", ignoreCase = true) }
@@ -222,7 +226,8 @@ fun SuperAdminAccountsScreen(
                     SuperAdminAccountCard(
                         account = account,
                         isOffline = state.isOffline,
-                        onImpersonateClick = { accountToImpersonate = account }
+                        onImpersonateClick = { accountToImpersonate = account },
+                        onToggleStatusClick = { accountToToggleStatus = account }
                     )
                 }
             }
@@ -277,13 +282,58 @@ fun SuperAdminAccountsScreen(
             }
         )
     }
+
+    accountToToggleStatus?.let { target ->
+        val isInactive = isAccountSuspended(target.status.orEmpty())
+        AlertDialog(
+            onDismissRequest = { accountToToggleStatus = null },
+            containerColor = KomiColors.Surface,
+            title = {
+                Text(
+                    text = if (isInactive) "Reactivar Cuenta" else "Suspender / Pausar Cuenta",
+                    color = KomiColors.OnSurface
+                )
+            },
+            text = {
+                Text(
+                    text = if (isInactive) {
+                        "¿Confirmas reactivar \"${target.name}\"? El restaurante volverá a operar si su fecha límite sigue vigente."
+                    } else {
+                        "¿Confirmas suspender \"${target.name}\"? Se pausará su suscripción y se bloquearán los accesos."
+                    },
+                    color = KomiColors.OnSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.toggleAccountStatus(target)
+                        accountToToggleStatus = null
+                    },
+                    enabled = !state.isOffline,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isInactive) KomiColors.Secondary else KomiColors.Error,
+                        contentColor = if (isInactive) KomiColors.OnSecondary else KomiColors.OnError
+                    )
+                ) {
+                    Text(if (isInactive) "Reactivar" else "Suspender", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { accountToToggleStatus = null }) {
+                    Text("Cancelar", color = KomiColors.OnSurfaceVariant)
+                }
+            }
+        )
+    }
 }
 
 @Composable
 private fun SuperAdminAccountCard(
     account: SuperAdminAccountItem,
     isOffline: Boolean,
-    onImpersonateClick: () -> Unit
+    onImpersonateClick: () -> Unit,
+    onToggleStatusClick: () -> Unit
 ) {
     val (statusLabel, statusColor) = formatAccountStatus(account.status.orEmpty())
     val slug = account.slug.orEmpty()
@@ -397,29 +447,66 @@ private fun SuperAdminAccountCard(
                 )
             }
 
-            Button(
-                onClick = onImpersonateClick,
-                enabled = !isOffline,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = KomiColors.Primary,
-                    contentColor = KomiColors.OnPrimary,
-                    disabledContainerColor = KomiColors.SurfaceVariant,
-                    disabledContentColor = KomiColors.OnSurfaceVariant
-                ),
-                modifier = Modifier.fillMaxWidth()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Login,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = if (isOffline) "Sin conexión para entrar" else "Entrar como Dueño",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
+                val isInactive = isAccountSuspended(account.status.orEmpty())
+                OutlinedButton(
+                    onClick = onToggleStatusClick,
+                    enabled = !isOffline,
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isInactive) KomiColors.Secondary else KomiColors.Error
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(0.85f)
+                ) {
+                    Icon(
+                        imageVector = if (isInactive) Icons.Filled.CheckCircle else Icons.Filled.Block,
+                        contentDescription = null,
+                        tint = if (isInactive) KomiColors.Secondary else KomiColors.Error,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isInactive) "Reactivar" else "Suspender",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = if (isInactive) KomiColors.Secondary else KomiColors.Error,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Button(
+                    onClick = onImpersonateClick,
+                    enabled = !isOffline,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = KomiColors.Primary,
+                        contentColor = KomiColors.OnPrimary,
+                        disabledContainerColor = KomiColors.SurfaceVariant,
+                        disabledContentColor = KomiColors.OnSurfaceVariant
+                    ),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    modifier = Modifier.weight(1.15f)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Login,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (isOffline) "Sin red" else "Entrar Dueño",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }

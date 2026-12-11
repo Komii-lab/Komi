@@ -7,8 +7,12 @@ import app.komi.staff.data.OfflineOutboxStore
 import app.komi.staff.data.OfflineSyncManager
 import app.komi.staff.data.PendingOp
 import app.komi.staff.data.PendingOpType
+import app.komi.staff.data.ProductItem
 import app.komi.staff.data.RepositoryException
 import app.komi.staff.data.SessionStore
+import app.komi.staff.ui.theme.parseIsoDateMs
+import app.komi.staff.viewmodel.CartItem
+import app.komi.staff.viewmodel.MainViewModel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
@@ -615,5 +619,190 @@ class OfflineSyncAndResilienceTest {
         val preserved = sessionStore.getSession()
         assertNotNull(preserved)
         assertEquals("fresh-token-abc", preserved?.accessToken)
+    }
+
+    @Test
+    fun parseIsoDateMs_handlesMicrosecondsAndLimaFormats() {
+        val microMs = parseIsoDateMs("2026-12-11T17:03:17.123456+00:00")
+        val millisMs = parseIsoDateMs("2026-12-11T17:03:17.123Z")
+        assertNotNull(microMs)
+        assertEquals(millisMs, microMs)
+
+        val dateOnlyMs = parseIsoDateMs("2026-12-31")
+        val endOfDayLimaMs = parseIsoDateMs("2026-12-31T23:59:59-05:00")
+        assertNotNull(dateOnlyMs)
+        assertEquals(endOfDayLimaMs, dateOnlyMs)
+
+        val naiveMinuteMs = parseIsoDateMs("2026-12-31T23:59")
+        val explicitMinuteMs = parseIsoDateMs("2026-12-31T23:59:00-05:00")
+        assertNotNull(naiveMinuteMs)
+        assertEquals(explicitMinuteMs, naiveMinuteMs)
+    }
+
+    @Test
+    fun syncNow_stopsWithSubscriptionBlockedFlagOn403SubscriptionBlocked() = runBlocking {
+        val ctx = FakeAndroidContext(tempFolder.newFolder("sub_blocked"))
+        SessionStore(ctx).saveSession(TestData.sampleSession())
+        val outbox = OfflineOutboxStore(ctx)
+        outbox.enqueue(
+            PendingOp(
+                opId = "op-blocked-order",
+                type = PendingOpType.CREATE_ORDER,
+                targetOrderId = "-500",
+                tempId = -500L,
+                payloadJson = """{"tempId":-500,"total":35,"order_type":"mesa","table_number":"1","items":[]}"""
+            )
+        )
+
+        handler = { _, _, _, _ ->
+            403 to """{"error":"Suscripción pausada o vencida","subscription_blocked":true}"""
+        }
+
+        val syncManager = OfflineSyncManager.createForTest(ctx, baseUrl)
+        val res = syncManager.syncNow()
+
+        assertTrue(res.subscriptionBlocked)
+        assertFalse(res.sessionExpired)
+        assertEquals(1, res.failedCount)
+        assertEquals(1, outbox.count())
+    }
+
+    @Test
+    fun updateSubscription_sendsCustomDeadlineAndSurfacesRequiresNewDeadline() = runBlocking {
+        val ctx = FakeAndroidContext(tempFolder.newFolder("sub_deadline"))
+        val sessionStore = SessionStore(ctx).apply {
+            saveSession(TestData.sampleSession())
+        }
+        val repo = KomiRepository(ctx, sessionStore, baseUrl)
+
+        handler = { method, rawTarget, _, body ->
+            val path = rawTarget.substringBefore("?")
+            if (method == "PATCH" && path == "/api/superadmin/subscriptions") {
+                val reqJson = JSONObject(body)
+                if (reqJson.optString("status") == "active" && !reqJson.has("nextBillingDate")) {
+                    400 to """{"ok":false,"error":"La suscripción ya venció","code":"REQUIRES_NEW_DEADLINE"}"""
+                } else {
+                    200 to JSONObject().apply {
+                        put("ok", true)
+                        put("data", JSONObject().apply {
+                            put("id", "sub-1")
+                            put("accountId", "rest-111")
+                            put("accountName", "Restaurante Demo")
+                            put("planId", "plan_pro")
+                            put("planName", "Pro Restobar")
+                            put("billingCycle", "monthly")
+                            put("price", 149.0)
+                            put("status", "active")
+                            put("nextBillingDate", reqJson.optString("nextBillingDate"))
+                        })
+                    }.toString()
+                }
+            } else {
+                404 to """{"error":"Not found"}"""
+            }
+        }
+
+        var requiresDeadlineEx: RepositoryException? = null
+        try {
+            repo.updateSubscription(subscriptionId = "sub-1", status = "active")
+        } catch (e: RepositoryException) {
+            requiresDeadlineEx = e
+        }
+        assertNotNull(requiresDeadlineEx)
+        assertEquals("REQUIRES_NEW_DEADLINE", requiresDeadlineEx?.errorCode)
+
+        val updated = repo.updateSubscription(
+            subscriptionId = "sub-1",
+            status = "active",
+            nextBillingDate = "2026-12-31T23:59:00-05:00"
+        )
+        assertEquals("active", updated.status)
+        assertEquals("2026-12-31T23:59:00-05:00", updated.nextBillingDate)
+    }
+
+    @Test
+    fun syncNow_preservesOutboxAndSetsCashClosedFlagOn400CashClosed() = runBlocking {
+        val ctx = FakeAndroidContext(tempFolder.newFolder("cash_closed_400"))
+        SessionStore(ctx).saveSession(TestData.sampleSession())
+        val outbox = OfflineOutboxStore(ctx)
+        outbox.enqueue(
+            PendingOp(
+                opId = "op-cash-closed-pay",
+                type = PendingOpType.PAY_ORDER,
+                targetOrderId = "ord-123",
+                payloadJson = """{"payment_method":"efectivo","payment_status":"paid"}"""
+            )
+        )
+
+        handler = { _, _, _, _ ->
+            400 to """{"error":"No se pueden procesar cobros con la caja cerrada.","cash_closed":true}"""
+        }
+
+        val syncManager = OfflineSyncManager.createForTest(ctx, baseUrl)
+        val res = syncManager.syncNow()
+
+        assertTrue(res.cashClosed)
+        assertEquals(0, res.syncedCount)
+        assertEquals(1, outbox.count())
+    }
+
+    @Test
+    fun syncNow_cancelOrderCallsDeleteAndPayOrderFallsBackOn400Transferencia() = runBlocking {
+        val ctx = FakeAndroidContext(tempFolder.newFolder("delete_and_transfer"))
+        SessionStore(ctx).saveSession(TestData.sampleSession())
+        val outbox = OfflineOutboxStore(ctx)
+        outbox.enqueue(
+            PendingOp(
+                opId = "op-pay-transfer",
+                type = PendingOpType.PAY_ORDER,
+                targetOrderId = "ord-tx-1",
+                payloadJson = """{"payment_method":"transferencia","payment_status":"paid","status":"served"}"""
+            )
+        )
+        outbox.enqueue(
+            PendingOp(
+                opId = "op-del-order",
+                type = PendingOpType.CANCEL_ORDER,
+                targetOrderId = "ord-cancel-9",
+                payloadJson = """{"status":"cancelled","archived":true}"""
+            )
+        )
+
+        handler = { method, rawTarget, _, _ ->
+            val path = rawTarget.substringBefore("?")
+            when {
+                method == "PUT" && path == "/api/waiter/orders/ord-tx-1/payment" ->
+                    400 to """{"error":"Método de pago inválido"}"""
+                method == "PUT" && path == "/api/waiter/orders/ord-tx-1" ->
+                    200 to """{"data":{"id":"ord-tx-1","payment_method":"transferencia","payment_status":"paid","status":"served"}}"""
+                method == "DELETE" && path == "/api/waiter/orders/ord-cancel-9" ->
+                    200 to """{"ok":true,"id":"ord-cancel-9"}"""
+                method.startsWith("GET") -> 200 to """{"data":[]}"""
+                else -> 404 to """{"error":"Not found"}"""
+            }
+        }
+
+        val syncManager = OfflineSyncManager.createForTest(ctx, baseUrl)
+        val res = syncManager.syncNow()
+
+        assertEquals(2, res.syncedCount)
+        assertEquals(0, res.failedCount)
+        assertEquals(0, outbox.count())
+        assertTrue(recordedRequests.any { it.method == "PUT" && it.path == "/api/waiter/orders/ord-tx-1" })
+        assertTrue(recordedRequests.any { it.method == "DELETE" && it.path == "/api/waiter/orders/ord-cancel-9" })
+    }
+
+    @Test
+    fun taperCalculation_chargesOnlyEligibleLlevarItemsAndNeverDeliveryOrDrinks() {
+        val food = ProductItem(id = "f1", title = "Lomo Saltado", price = 35.0, chargesTaper = true, taperPrice = 1.5)
+        val drink = ProductItem(id = "d1", title = "Inca Kola", price = 6.0, chargesTaper = false, taperPrice = 1.0)
+        val cart = listOf(
+            CartItem(product = food, quantity = 2, takeaway = true),
+            CartItem(product = drink, quantity = 3, takeaway = true)
+        )
+
+        assertEquals(3.0, MainViewModel.computeTaperCharge(cart, "llevar"), 0.001)
+        assertEquals(0.0, MainViewModel.computeTaperCharge(cart, "delivery"), 0.001)
+        assertEquals(0.0, MainViewModel.computeTaperCharge(cart, "mesa"), 0.001)
     }
 }

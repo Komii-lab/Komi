@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { rateLimit } from '@/lib/rate-limit';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { generateSecureToken } from '@/lib/security/token';
+import { superAdminService } from '@/lib/services/superadmin.service';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 
@@ -235,6 +236,18 @@ export async function POST(req: Request) {
         }, { onConflict: 'key' });
       } catch (settingsErr) {
         console.warn('Error guardando ajustes iniciales de restaurante:', settingsErr);
+      }
+
+      // 3b. Crear suscripción de prueba de 14 días en komi_saas_subscriptions
+      try {
+        await superAdminService.ensureTrialSubscription({
+          restaurantId,
+          restaurantName: finalBusinessName,
+          planSlug: 'starter',
+          trialDays: 14,
+        });
+      } catch (subErr) {
+        console.warn('Error creando suscripción trial inicial:', subErr);
       }
 
       // Invalidar cachés en memoria

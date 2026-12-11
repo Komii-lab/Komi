@@ -48,6 +48,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.komi.staff.data.PaymentMethodSummary
+import app.komi.staff.data.RolePermissions
+import app.komi.staff.ui.components.PaymentMethodBrandIcon
+import app.komi.staff.ui.components.paymentMethodBrandColor
 import app.komi.staff.ui.theme.KomiColors
 import app.komi.staff.ui.theme.StatusPill
 import app.komi.staff.ui.theme.formatSoles
@@ -334,7 +337,10 @@ fun OwnerDashboardScreen(
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    ownerShortcuts.forEach { shortcut ->
+                    val user = state.session?.user
+                    ownerShortcuts.filter {
+                        RolePermissions.canAccessSection(user, it.section, state.isImpersonating)
+                    }.forEach { shortcut ->
                         Card(
                             onClick = { viewModel.selectSection(shortcut.section) },
                             shape = RoundedCornerShape(14.dp),
@@ -485,13 +491,7 @@ private fun OwnerPaymentBreakdownRow(
     method: PaymentMethodSummary,
     totalMethodAmount: Double
 ) {
-    val barColor = when (method.key.lowercase(Locale.US)) {
-        "efectivo" -> KomiColors.Secondary
-        "yape" -> KomiColors.PurpleYape
-        "plin" -> KomiColors.TealPlin
-        "tarjeta" -> KomiColors.Primary
-        else -> KomiColors.BlueCard
-    }
+    val barColor = paymentMethodBrandColor(method.key)
     val pct = if (method.percent > 0) {
         method.percent.coerceIn(0, 100)
     } else if (totalMethodAmount > 0.0) {
@@ -506,14 +506,20 @@ private fun OwnerPaymentBreakdownRow(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "${method.name.ifBlank { method.key }} (${method.count})",
-                style = MaterialTheme.typography.bodyMedium,
-                color = KomiColors.OnSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f)
-            )
+            ) {
+                PaymentMethodBrandIcon(methodKey = method.key, size = 20.dp)
+                Text(
+                    text = "${method.name.ifBlank { method.key }} (${method.count})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = KomiColors.OnSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = "${formatSoles(method.amount)} • $pct%",

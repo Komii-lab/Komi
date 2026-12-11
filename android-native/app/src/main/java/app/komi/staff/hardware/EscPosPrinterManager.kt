@@ -313,16 +313,29 @@ class EscPosPrinterManager(context: Context) {
             return out.toByteArray()
         }
 
+        val inv = order.issuedInvoice
         val isPaid = order.paymentStatus.equals("paid", ignoreCase = true)
         val docTitle = when {
             !isPaid -> "PRECUENTA"
-            order.docType.equals("BOLETA", ignoreCase = true) -> "BOLETA DE VENTA"
+            order.docType.equals("BOLETA", ignoreCase = true) -> "BOLETA DE VENTA ELECTRONICA"
             order.docType.equals("FACTURA", ignoreCase = true) -> "FACTURA ELECTRONICA"
             else -> "NOTA DE VENTA"
         }
 
+        if (inv != null) {
+            if (inv.emisorRazonSocial.isNotBlank()) {
+                out.bold(true)
+                out.line(inv.emisorRazonSocial)
+                out.bold(false)
+            }
+            if (inv.emisorRuc.isNotBlank()) out.line("RUC: ${inv.emisorRuc}")
+            if (inv.emisorDireccion.isNotBlank()) out.line(inv.emisorDireccion)
+            out.divider()
+        }
+
+        out.bold(true)
         out.line(docTitle)
-        out.line("#$shortId")
+        out.line(if (inv?.formattedNumber?.isNotBlank() == true) inv.formattedNumber else "#$shortId")
         out.bold(false)
         out.divider()
 
@@ -353,13 +366,21 @@ class EscPosPrinterManager(context: Context) {
 
         out.divider()
         val subtotal = if (order.subtotal > 0.0) order.subtotal else order.items.sumOf { it.price * it.quantity }
-        out.line(formatColumns("Subtotal:", formatMoney(subtotal)))
+        if (inv != null && inv.igv > 0.0) {
+            out.line(formatColumns("Op. Gravada:", formatMoney(inv.subtotal)))
+            out.line(formatColumns("IGV (18%):", formatMoney(inv.igv)))
+        } else {
+            out.line(formatColumns("Subtotal:", formatMoney(subtotal)))
+        }
         if (order.takeawayCharge > 0.0) {
             out.line(formatColumns("Taper / Envase:", formatMoney(order.takeawayCharge)))
         }
         out.bold(true)
-        out.line(formatColumns("TOTAL:", formatMoney(order.total)))
+        out.line(formatColumns("TOTAL:", formatMoney(inv?.total?.takeIf { it > 0.0 } ?: order.total)))
         out.bold(false)
+        if (inv?.amountInWords?.isNotBlank() == true) {
+            out.line("SON: ${inv.amountInWords}")
+        }
 
         if (order.notes.isNotBlank()) {
             out.divider()
@@ -370,7 +391,10 @@ class EscPosPrinterManager(context: Context) {
         out.alignCenter()
         val isFiscal = order.docType.equals("BOLETA", ignoreCase = true) ||
             order.docType.equals("FACTURA", ignoreCase = true)
-        if (!isFiscal) {
+        if (inv != null) {
+            if (inv.hash.isNotBlank()) out.line("Hash SUNAT: ${inv.hash}")
+            if (inv.qrString.isNotBlank()) out.line("Representacion impresa SUNAT")
+        } else if (!isFiscal) {
             out.line("CONSTANCIA DE CONSUMO INTERNO")
         }
         out.bold(true)

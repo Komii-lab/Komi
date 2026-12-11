@@ -245,7 +245,7 @@ export async function resolveTenantFromRequest(req: Request): Promise<ResolvedTe
     // Aislamiento multi-tenant: en rutas privadas el tenant SIEMPRE se deriva del
     // token firmado, nunca de parámetros/headers controlados por el cliente.
     // (Un usuario autenticado no puede leer datos de otro restaurante cambiando ?slug=)
-    const isPrivateApi = /^\/api\/(admin|waiter|chef|invoices|owner|cashier)\b/i.test(url.pathname);
+    const isPrivateApi = /^\/api\/(admin|waiter|chef|invoices|owner|cashier|tenant)\b/i.test(url.pathname);
     if (isPrivateApi) {
       const cookieHeader0 = req.headers.get('cookie') || '';
       const authHeader0 = req.headers.get('authorization') || '';

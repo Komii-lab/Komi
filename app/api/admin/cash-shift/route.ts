@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
@@ -498,6 +499,19 @@ export async function POST(req: Request) {
     if (!auth.authorized) return unauthorizedAdminResponse(auth.error);
 
     const tenant = await resolveTenantFromRequest(req);
+    if (!auth.user?.isSuperAdmin) {
+      const subStatus = await checkTenantSubscriptionAccess(tenant);
+      if (subStatus.isBlocked) {
+        return NextResponse.json(
+          {
+            error: subStatus.message,
+            subscription_blocked: true,
+            subscription_status: subStatus.status,
+          },
+          { status: 403 }
+        );
+      }
+    }
     const tenantId = tenant.id;
     const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
 

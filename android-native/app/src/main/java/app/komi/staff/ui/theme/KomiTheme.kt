@@ -50,8 +50,13 @@ object KomiColors {
 
     val Cyan = Color(0xFF06B6D4)
     val PurpleYape = Color(0xFFA855F7)
+    val YapeBrandBg = Color(0xFF742284)
     val TealPlin = Color(0xFF14B8A6)
+    val PlinBrandBg = Color(0xFF00D0B7)
     val BlueCard = Color(0xFF3B82F6)
+    val CardViolet = Color(0xFF8B5CF6)
+    val TransferAmber = Color(0xFFF59E0B)
+    val WhatsAppGreen = Color(0xFF25D366)
 }
 
 private val KomiDarkColorScheme = darkColorScheme(
@@ -137,15 +142,44 @@ fun formatEpochTimestamp(epochMs: Long): String {
 }
 
 fun parseIsoDateMs(isoString: String): Long? {
-    if (isoString.isBlank()) return null
+    val cleaned = isoString.trim()
+    if (cleaned.isBlank()) return null
+
+    val normalized = when {
+        Regex("""^\d{4}-\d{2}-\d{2}$""").matches(cleaned) -> "${cleaned}T23:59:59.000-05:00"
+        Regex("""^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}$""").matches(cleaned) ->
+            "${cleaned.replace(' ', 'T')}:00.000-05:00"
+        Regex("""^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}$""").matches(cleaned) ->
+            "${cleaned.replace(' ', 'T')}.000-05:00"
+        else -> {
+            var s = cleaned.replace(' ', 'T')
+            if (s.endsWith("Z")) {
+                s = s.dropLast(1) + "+00:00"
+            }
+            val tzRegex = Regex("""^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?([+-]\d{2}:?\d{2})?$""")
+            val m = tzRegex.matchEntire(s)
+            if (m != null) {
+                val base = m.groupValues[1]
+                val fracRaw = m.groupValues[2]
+                val millis = if (fracRaw.isEmpty()) "000" else fracRaw.padEnd(3, '0').take(3)
+                var tz = m.groupValues[3].ifEmpty { "-05:00" }
+                if (tz.length == 5) {
+                    tz = tz.substring(0, 3) + ":" + tz.substring(3)
+                }
+                "$base.$millis$tz"
+            } else {
+                s
+            }
+        }
+    }
+
     val patterns = listOf(
-        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
-        "yyyy-MM-dd'T'HH:mm:ss'Z'",
         "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
         "yyyy-MM-dd'T'HH:mm:ssXXX",
+        "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+        "yyyy-MM-dd'T'HH:mm:ss'Z'",
         "yyyy-MM-dd HH:mm:ss"
     )
-    val cleaned = isoString.trim()
     for (pattern in patterns) {
         try {
             val sdf = SimpleDateFormat(pattern, Locale.US).apply {
@@ -153,12 +187,65 @@ fun parseIsoDateMs(isoString: String): Long? {
                     timeZone = TimeZone.getTimeZone("UTC")
                 }
             }
-            val parsed = sdf.parse(cleaned)
+            val parsed = sdf.parse(normalized)
             if (parsed != null) return parsed.time
         } catch (_: Exception) {
         }
     }
     return null
+}
+
+fun formatLimaDateTime(isoString: String): String {
+    val trimmed = isoString.trim()
+    if (trimmed.isBlank()) return "Sin fecha"
+    val ms = parseIsoDateMs(trimmed)
+    if (ms != null) {
+        return SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("America/Lima")
+        }.format(Date(ms))
+    }
+    return trimmed
+}
+
+fun formatVigenciaLabel(
+    isoString: String,
+    status: String,
+    pausedRemainingMs: Long? = null,
+    nowMs: Long = System.currentTimeMillis()
+): String {
+    val normStatus = status.lowercase(Locale.US).trim()
+    if (normStatus == "paused") {
+        val remDays = if (pausedRemainingMs != null && pausedRemainingMs > 0L) {
+            kotlin.math.ceil(pausedRemainingMs.toDouble() / 86_400_000.0).toInt()
+        } else {
+            0
+        }
+        return if (remDays > 0) "Pausada ($remDays d congelados)" else "Pausada (sin días)"
+    }
+    if (normStatus == "canceled" || normStatus == "cancelled") {
+        return "Cancelada"
+    }
+    val expMs = parseIsoDateMs(isoString) ?: return "Sin fecha límite"
+    val diffMs = expMs - nowMs
+    val absMs = kotlin.math.abs(diffMs)
+    val days = (absMs / 86_400_000L).toInt()
+    val hours = ((absMs % 86_400_000L) / 3_600_000L).toInt()
+    val minutes = ((absMs % 3_600_000L) / 60_000L).toInt()
+
+    return if (diffMs <= 0L) {
+        when {
+            days == 0 && hours == 0 -> "Vencida hace ${minutes.coerceAtLeast(1)}m"
+            days == 0 -> "Vencida hace ${hours}h ${minutes}m"
+            else -> "Vencida hace ${days}d ${hours}h"
+        }
+    } else {
+        when {
+            days == 0 && hours == 0 -> "Vence en ${minutes.coerceAtLeast(1)}m"
+            days == 0 -> "Vence hoy (${hours}h ${minutes}m)"
+            days <= 5 -> "Por vencer (${days}d ${hours}h)"
+            else -> "Vigente por $days días"
+        }
+    }
 }
 
 fun formatShortTime(isoString: String): String {

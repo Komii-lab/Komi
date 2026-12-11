@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
@@ -34,10 +35,23 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
 
     const tenant = await resolveTenantFromRequest(req);
+    if (!auth.user?.isSuperAdmin) {
+      const subStatus = await checkTenantSubscriptionAccess(tenant);
+      if (subStatus.isBlocked) {
+        return NextResponse.json(
+          {
+            error: subStatus.message,
+            subscription_blocked: true,
+            subscription_status: subStatus.status,
+          },
+          { status: 403, headers: corsHeaders }
+        );
+      }
+    }
     const { id } = await params;
     const body = await req.json();
     const normalizedMethod = body?.payment_method?.toLowerCase();
-    if (!normalizedMethod || !['efectivo', 'yape', 'plin', 'tarjeta', 'mixto'].includes(normalizedMethod)) {
+    if (!normalizedMethod || !['efectivo', 'yape', 'plin', 'tarjeta', 'transferencia', 'mixto'].includes(normalizedMethod)) {
       return NextResponse.json({ error: 'Método de pago inválido' }, { status: 400, headers: corsHeaders });
     }
 
@@ -95,14 +109,23 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
     const isTableOrder = existingOrd?.order_type === 'mesa' || (!existingOrd?.order_type && Boolean(existingOrd?.table_number));
 
+    const updateFields: Record<string, any> = {
+      payment_method: normalizedMethod,
+      payment_status: 'paid',
+      archived: body?.archived !== undefined ? Boolean(body.archived) : (isTableOrder ? true : false),
+      updated_at: new Date().toISOString(),
+    };
+    if (body?.status !== undefined) {
+      updateFields.status = body.status === 'completed' ? 'served' : body.status;
+    }
+    if (body?.doc_type !== undefined) updateFields.doc_type = body.doc_type;
+    if (body?.customer_name !== undefined) updateFields.customer_name = body.customer_name;
+    if (body?.customer_doc !== undefined) updateFields.customer_doc = body.customer_doc;
+    if (body?.customer_doc_type !== undefined) updateFields.customer_doc_type = body.customer_doc_type;
+
     const { data, error } = await supabase
       .from('waiter_orders')
-      .update({
-        payment_method: normalizedMethod,
-        payment_status: 'paid',
-        archived: isTableOrder ? true : false,
-        updated_at: new Date().toISOString(),
-      })
+      .update(updateFields)
       .eq('id', id)
       .select()
       .single();

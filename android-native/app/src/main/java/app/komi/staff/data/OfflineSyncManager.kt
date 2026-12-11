@@ -26,7 +26,9 @@ class OfflineSyncManager internal constructor(
         val failedCount: Int,
         val stoppedOffline: Boolean,
         val sessionExpired: Boolean,
-        val lastError: String? = null
+        val lastError: String? = null,
+        val subscriptionBlocked: Boolean = false,
+        val cashClosed: Boolean = false
     )
 
     suspend fun syncNow(): SyncResult = syncMutex.withLock {
@@ -34,6 +36,8 @@ class OfflineSyncManager internal constructor(
         var failedCount = 0
         var stoppedOffline = false
         var sessionExpired = false
+        var subscriptionBlocked = false
+        var cashClosed = false
         var lastError: String? = null
 
         if (sessionStore.getSession() == null) {
@@ -95,9 +99,13 @@ class OfflineSyncManager internal constructor(
                         val orderId = op.targetOrderId?.takeIf { it.isNotBlank() }
                             ?: op.tempId?.toString()
                             ?: throw RepositoryException("Orden sin ID para anular", httpStatus = 400)
-                        val cancelled = repository.updateOrder(orderId, op.payloadJson)
+                        val cancelled = repository.cancelOrder(orderId)
                         outboxStore.remove(op.opId)
-                        upsertOrderInCache(cancelled)
+                        if (cancelled != null) {
+                            upsertOrderInCache(cancelled)
+                        } else {
+                            markOrderCancelledInCache(orderId)
+                        }
                     }
 
                     PendingOpType.ADD_CASH_MOVEMENT -> {
@@ -147,7 +155,13 @@ class OfflineSyncManager internal constructor(
             } catch (e: RepositoryException) {
                 failedCount++
                 lastError = e.message
-                if (e.httpStatus in PERMANENT_4XX_CODES) {
+                if (e.errorCode == "SUBSCRIPTION_BLOCKED") {
+                    subscriptionBlocked = true
+                    break
+                } else if (e.errorCode == "CASH_CLOSED") {
+                    cashClosed = true
+                    break
+                } else if (e.httpStatus in PERMANENT_4XX_CODES) {
                     when (op.type) {
                         PendingOpType.CREATE_ORDER -> {
                             val oldTempId = op.tempId ?: op.targetOrderId?.toLongOrNull()?.takeIf { it < 0L }
@@ -204,8 +218,22 @@ class OfflineSyncManager internal constructor(
             failedCount = failedCount,
             stoppedOffline = stoppedOffline,
             sessionExpired = sessionExpired,
-            lastError = lastError
+            lastError = lastError,
+            subscriptionBlocked = subscriptionBlocked,
+            cashClosed = cashClosed
         )
+    }
+
+    private fun markOrderCancelledInCache(orderId: String) {
+        val snapshot = cacheStore.loadSnapshot()
+        val updatedOrders = snapshot.orders.map { ord ->
+            if (ord.id == orderId) {
+                ord.copy(status = "cancelled", archived = true, isPendingSync = false)
+            } else {
+                ord
+            }
+        }
+        cacheStore.saveSnapshot(snapshot.copy(orders = updatedOrders, savedAtMs = System.currentTimeMillis()))
     }
 
     private fun remapPendingOpTempId(
@@ -368,7 +396,7 @@ class OfflineSyncManager internal constructor(
     }
 
     companion object {
-        private val PERMANENT_4XX_CODES = setOf(400, 404, 409, 422)
+        private val PERMANENT_4XX_CODES = setOf(400, 403, 404, 409, 422)
 
         @Volatile
         private var instance: OfflineSyncManager? = null

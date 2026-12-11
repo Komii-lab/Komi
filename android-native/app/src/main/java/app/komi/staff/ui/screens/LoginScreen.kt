@@ -58,6 +58,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import app.komi.staff.BuildConfig
+import app.komi.staff.ui.components.KomiBrandLogo
 import app.komi.staff.ui.theme.KomiColors
 import app.komi.staff.ui.theme.StatusPill
 import app.komi.staff.viewmodel.UiState
@@ -114,21 +115,7 @@ fun LoginScreen(
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Surface(
-                        modifier = Modifier.size(72.dp),
-                        shape = CircleShape,
-                        color = KomiColors.Primary.copy(alpha = 0.14f),
-                        border = BorderStroke(1.5.dp, KomiColors.Primary.copy(alpha = 0.45f))
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.Restaurant,
-                                contentDescription = null,
-                                tint = KomiColors.Primary,
-                                modifier = Modifier.size(36.dp)
-                            )
-                        }
-                    }
+                    KomiBrandLogo(size = 76.dp)
 
                     Spacer(modifier = Modifier.height(14.dp))
 

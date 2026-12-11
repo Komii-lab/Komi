@@ -28,6 +28,7 @@ export default function AccountsSection() {
   const [accounts, setAccounts] = useState<SaaSAccount[]>([]);
   const [plans, setPlans] = useState<SaaSPlan[]>([]);
   const [loading, setLoading] = useState(true);
+  const [accountsError, setAccountsError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
@@ -52,18 +53,26 @@ export default function AccountsSection() {
   // La carga inicial usa caché del servidor; solo el botón manual fuerza refresh.
   const fetchAccounts = (manual = false) => {
     setLoading(true);
+    setAccountsError(null);
     const accountsUrl = manual
       ? `/api/superadmin/accounts?t=${Date.now()}&refresh=true`
       : `/api/superadmin/accounts`;
     Promise.all([
-      fetch(accountsUrl, { credentials: "same-origin" }).then(r => r.json()),
-      fetch("/api/superadmin/plans", { credentials: "same-origin" }).then(r => r.json()),
+      fetch(accountsUrl, { credentials: "same-origin", cache: "no-store" }).then(r => r.json()),
+      fetch("/api/superadmin/plans", { credentials: "same-origin", cache: "no-store" }).then(r => r.json()),
     ])
       .then(([accRes, planRes]) => {
-        if (accRes.ok) setAccounts(accRes.data);
+        if (accRes.ok) {
+          setAccounts(accRes.data);
+        } else {
+          setAccountsError(accRes.error || "No se pudieron cargar las cuentas (sesión expirada o sin permisos).");
+        }
         if (planRes.ok) setPlans(planRes.data);
       })
-      .catch(console.error)
+      .catch((err) => {
+        console.error(err);
+        setAccountsError(err?.message || "Error de conexión cargando cuentas.");
+      })
       .finally(() => setLoading(false));
   };
 
@@ -119,22 +128,29 @@ export default function AccountsSection() {
   };
 
   const handleToggleSuspend = async (acc: SaaSAccount) => {
-    const newStatus = acc.status === "suspended" ? "active" : "suspended";
-    const confirmMsg = acc.status === "suspended" 
+    const isCurrentlyInactive = acc.status === "suspended" || acc.status === "canceled";
+    const newStatus = isCurrentlyInactive ? "active" : "suspended";
+    const confirmMsg = isCurrentlyInactive
       ? `¿Reactivar la cuenta de "${acc.name}"? Los accesos del personal serán restaurados.`
       : `¿Suspender la cuenta de "${acc.name}"? Se bloqueará inmediatamente el acceso al panel administrativo y POS.`;
-    
+
     if (!confirm(confirmMsg)) return;
 
     try {
       const res = await fetch("/api/superadmin/accounts", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
+        cache: "no-store",
         body: JSON.stringify({ id: acc.id, status: newStatus }),
       });
-      if (res.ok) fetchAccounts();
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok) {
+        fetchAccounts(true);
+      } else {
+        alert(json.error || "No se pudo actualizar el estado de la cuenta.");
+      }
     } catch (err: any) {
-      alert(err.message);
+      alert(err.message || "Error de conexión al actualizar la cuenta.");
     }
   };
 
@@ -207,10 +223,16 @@ export default function AccountsSection() {
       const res = await fetch(`/api/superadmin/accounts?id=${acc.id}`, {
         method: "DELETE",
         credentials: "same-origin",
+        cache: "no-store",
       });
-      if (res.ok) fetchAccounts();
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok) {
+        fetchAccounts(true);
+      } else {
+        alert(json.error || "No se pudo eliminar la cuenta.");
+      }
     } catch (err: any) {
-      alert(err.message);
+      alert(err.message || "Error de conexión al eliminar la cuenta.");
     }
   };
 
@@ -289,6 +311,19 @@ export default function AccountsSection() {
           </select>
         </div>
       </div>
+
+      {accountsError && (
+        <div className="p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/35 text-rose-200 text-xs flex items-center justify-between gap-3">
+          <span>{accountsError}</span>
+          <button
+            type="button"
+            onClick={() => fetchAccounts(true)}
+            className="px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 font-bold text-rose-100 cursor-pointer shrink-0"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
 
       {/* Listado de Cuentas: Vista Tarjetas para Móvil + Tabla para Tablet/Desktop */}
       <div className="rounded-2xl sm:rounded-3xl bg-stone-900/80 border border-stone-800 overflow-hidden shadow-xl">

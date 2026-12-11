@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { guardPublicRateLimit } from '@/lib/security/api-guard';
+import { getTenantPlanLimits } from '@/lib/services/plan-limits';
 
 export async function GET(req: Request) {
   try {
@@ -138,6 +139,20 @@ export async function GET(req: Request) {
           }
         } catch {}
 
+        let planLimits: any = null;
+        let planModules: any = null;
+        try {
+          const planInfo = await getTenantPlanLimits({
+            ...tenant,
+            id: restId || tenant.id,
+            slug: restSlug || tenant.slug,
+            name: restaurant?.name || tenant.name,
+            plan: restaurant?.plan || tenant.plan,
+          });
+          planLimits = planInfo?.limits || null;
+          planModules = planInfo?.modules || null;
+        } catch {}
+
         return {
           ok: true,
           restaurantId: restId,
@@ -148,6 +163,8 @@ export async function GET(req: Request) {
           has_billing_permission: hasBilling,
           is_test_account: isTestAccount,
           supportPhone,
+          plan_limits: planLimits,
+          plan_modules: planModules,
         };
       },
       10 // Cache corta de 10 segundos para reflejar cambios inmediatos del Super Admin

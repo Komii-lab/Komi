@@ -179,6 +179,11 @@ class OfflineOutboxStore(context: Context) {
                             default = newSubtotal + newTakeaway
                         )
                         val newStatus = payload.safeString("status", default = existing.status)
+                        val updatedCustomer = payload.safeString("customer_name", "customerName", default = existing.customerName)
+                        val updatedPhone = payload.safeString("customer_phone", "customerPhone", default = existing.customerPhone)
+                        val updatedNotes = if (payload.has("notes")) payload.safeString("notes", default = existing.notes) else existing.notes
+
+                        deductLocalStockDelta(products, existing.items, newItems)
 
                         orders[idx] = existing.copy(
                             items = newItems,
@@ -186,6 +191,9 @@ class OfflineOutboxStore(context: Context) {
                             takeawayCharge = newTakeaway,
                             total = newTotal,
                             status = newStatus,
+                            customerName = updatedCustomer,
+                            customerPhone = updatedPhone,
+                            notes = updatedNotes,
                             updatedAt = opTimeIso,
                             isPendingSync = true
                         )
@@ -252,6 +260,7 @@ class OfflineOutboxStore(context: Context) {
                     val idx = findOrderIndex(orders, op.targetOrderId, op.tempId)
                     if (idx >= 0) {
                         val existing = orders[idx]
+                        restoreLocalStock(products, existing.items)
                         orders[idx] = existing.copy(
                             status = "cancelled",
                             archived = true,
@@ -480,6 +489,49 @@ class OfflineOutboxStore(context: Context) {
                 if (p.trackStock && p.stock != null) {
                     val remaining = (p.stock - item.quantity.toDouble()).coerceAtLeast(0.0)
                     products[idx] = p.copy(stock = remaining)
+                }
+            }
+        }
+    }
+
+    private fun deductLocalStockDelta(
+        products: MutableList<ProductItem>,
+        previousItems: List<OrderLineItem>,
+        updatedItems: List<OrderLineItem>
+    ) {
+        val prevQtyById = HashMap<String, Int>()
+        previousItems.forEach { item ->
+            val key = item.productId.ifBlank { item.id }
+            if (key.isNotBlank()) prevQtyById[key] = (prevQtyById[key] ?: 0) + item.quantity
+        }
+        val nextQtyById = HashMap<String, Int>()
+        updatedItems.forEach { item ->
+            val key = item.productId.ifBlank { item.id }
+            if (key.isNotBlank()) nextQtyById[key] = (nextQtyById[key] ?: 0) + item.quantity
+        }
+        nextQtyById.forEach { (key, nextQty) ->
+            val delta = nextQty - (prevQtyById[key] ?: 0)
+            if (delta > 0) {
+                val idx = products.indexOfFirst { it.id == key }
+                if (idx >= 0) {
+                    val p = products[idx]
+                    if (p.trackStock && p.stock != null) {
+                        products[idx] = p.copy(stock = (p.stock - delta.toDouble()).coerceAtLeast(0.0))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun restoreLocalStock(products: MutableList<ProductItem>, items: List<OrderLineItem>) {
+        for (item in items) {
+            val targetId = item.productId.ifBlank { item.id }
+            if (targetId.isBlank()) continue
+            val idx = products.indexOfFirst { it.id == targetId }
+            if (idx >= 0) {
+                val p = products[idx]
+                if (p.trackStock && p.stock != null) {
+                    products[idx] = p.copy(stock = p.stock + item.quantity.toDouble())
                 }
             }
         }

@@ -55,8 +55,13 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: user.email, dni: (user as any).dni }),
       })
-        .then((r) => r.json())
-        .then((res) => {
+        .then(async (r) => {
+          const res = await r.json().catch(() => ({}));
+          if (r.status === 401 || r.status === 403 || res?.admin === false) {
+            logout();
+            router.replace("/login");
+            return;
+          }
           if (res.user?.permissions && user) {
             const freshPerms = res.user.permissions;
             const currentPerms = user.permissions || [];

@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.komi.staff.data.OrderRecord
 import app.komi.staff.data.RestaurantTable
+import app.komi.staff.data.RolePermissions
 import app.komi.staff.ui.theme.KomiColors
 import app.komi.staff.ui.theme.KomiEmptyState
 import app.komi.staff.ui.theme.StatusPill
@@ -77,6 +78,10 @@ fun TablesScreen(
     state: UiState,
     viewModel: MainViewModel
 ) {
+    val user = state.session?.user
+    val canCreateTakeaway = RolePermissions.canCreateTakeaway(user, state.isImpersonating)
+    val canCreateOrders = RolePermissions.canCreateOrders(user, state.isImpersonating)
+
     var selectedFilter by remember { mutableStateOf(TableFilter.ALL) }
 
     val activeTables = remember(state.tables) {
@@ -143,26 +148,28 @@ fun TablesScreen(
                 )
             }
 
-            Button(
-                onClick = { viewModel.startTakeawayOrder() },
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = KomiColors.Primary,
-                    contentColor = KomiColors.OnPrimary
-                ),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.ShoppingBag,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Nuevo Para Llevar",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold
-                )
+            if (canCreateTakeaway) {
+                Button(
+                    onClick = { viewModel.startTakeawayOrder() },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = KomiColors.Primary,
+                        contentColor = KomiColors.OnPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ShoppingBag,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Nuevo Para Llevar",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
         }
 
@@ -225,10 +232,12 @@ fun TablesScreen(
                     TableGridCard(
                         model = model,
                         onClick = {
-                            viewModel.openTableForOrder(
-                                tableNumber = model.table.number,
-                                existingOrder = model.activeOrder
-                            )
+                            if (canCreateOrders) {
+                                viewModel.openTableForOrder(
+                                    tableNumber = model.table.number,
+                                    existingOrder = model.activeOrder
+                                )
+                            }
                         }
                     )
                 }

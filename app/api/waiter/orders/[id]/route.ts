@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
@@ -49,7 +50,7 @@ interface OrderRow {
  * así que la pertenencia al restaurante se verifica en código.
  * Devuelve null si el acceso es válido, o la respuesta 403/401 si no.
  */
-async function assertOrderAccess(req: Request, order: OrderRow) {
+async function assertOrderAccess(req: Request, order: OrderRow, options?: { checkSubscription?: boolean }) {
   const auth = await verifyAdminAuth(req, { allowedRoles: ORDER_ROLES });
   if (!auth.authorized) {
     return NextResponse.json(
@@ -64,6 +65,20 @@ async function assertOrderAccess(req: Request, order: OrderRow) {
   const tenantId: string | undefined = (tenant as any)?.id;
   const isDefault = Boolean((tenant as any)?.is_default || (tenant as any)?.slug === 'quebravazo');
   const userRestId: string | undefined = auth.user?.restaurantId || undefined;
+
+  if (options?.checkSubscription) {
+    const subStatus = await checkTenantSubscriptionAccess(tenant);
+    if (subStatus.isBlocked) {
+      return NextResponse.json(
+        {
+          error: subStatus.message,
+          subscription_blocked: true,
+          subscription_status: subStatus.status,
+        },
+        { status: 403, headers: corsHeaders }
+      );
+    }
+  }
 
   // Pedido con tenant asignado: debe coincidir con el tenant o el restaurante del usuario
   if (order.restaurant_id) {
@@ -153,7 +168,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404, headers: corsHeaders });
     }
 
-    const denied = await assertOrderAccess(req, found.order);
+    const denied = await assertOrderAccess(req, found.order, { checkSubscription: true });
     if (denied) return denied;
 
     const body = await req.json();
@@ -312,7 +327,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
       return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404 });
     }
 
-    const denied = await assertOrderAccess(req, found.order);
+    const denied = await assertOrderAccess(req, found.order, { checkSubscription: true });
     if (denied) return denied;
 
     const supabase = createAdminClient();

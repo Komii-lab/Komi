@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { issueInvoice, IssueInvoiceInput } from '@/lib/services/billing.service';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 import { createAdminClient } from '@/lib/supabase/server';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
@@ -13,6 +14,21 @@ export async function POST(req: NextRequest) {
 
     const body: IssueInvoiceInput = await req.json();
     const tenant = await resolveTenantFromRequest(req);
+
+    if (!auth.user?.isSuperAdmin) {
+      const subStatus = await checkTenantSubscriptionAccess(tenant);
+      if (subStatus.isBlocked) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: subStatus.message,
+            subscription_blocked: true,
+            subscription_status: subStatus.status,
+          },
+          { status: 403 }
+        );
+      }
+    }
 
     // 0. Validar permisos de facturación electrónica SUNAT
     if (body.docType === 'BOLETA' || body.docType === 'FACTURA') {

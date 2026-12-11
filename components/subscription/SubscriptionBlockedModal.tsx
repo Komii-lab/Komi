@@ -19,6 +19,8 @@ import {
   ChevronDown,
   Building2,
   ShieldCheck,
+  Send,
+  PauseCircle,
 } from "lucide-react";
 import { SubscriptionAccessStatus } from "@/lib/services/subscription-guard";
 
@@ -34,13 +36,62 @@ export default function SubscriptionBlockedModal({
   const router = useRouter();
   const { logout } = useAuthStore();
   const [showPaymentInfo, setShowPaymentInfo] = useState(false);
+  const [showRenewalForm, setShowRenewalForm] = useState(false);
+  const [renewalMethod, setRenewalMethod] = useState<"yape" | "plin" | "transferencia">("yape");
+  const [renewalCycle, setRenewalCycle] = useState<"monthly" | "annual">(statusData.billingCycle || "monthly");
+  const [renewalReference, setRenewalReference] = useState("");
+  const [renewalNotes, setRenewalNotes] = useState("");
+  const [submittingRenewal, setSubmittingRenewal] = useState(false);
+  const [renewalSuccess, setRenewalSuccess] = useState<string | null>(null);
+  const [renewalError, setRenewalError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
 
-  const handleCopy = (text: string, key: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 2000);
+  const handleCopy = async (text: string, key: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2000);
+    } catch {
+      // Ignorar si clipboard no está disponible en WebView
+    }
+  };
+
+  const handleSubmitRenewal = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setRenewalError(null);
+    setRenewalSuccess(null);
+
+    if (renewalReference.trim().length < 3) {
+      setRenewalError("Ingresa el número de operación o referencia (mínimo 3 caracteres).");
+      return;
+    }
+
+    setSubmittingRenewal(true);
+    try {
+      const res = await fetch("/api/tenant/renewal-request", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          method: renewalMethod,
+          billingCycle: renewalCycle,
+          reference: renewalReference.trim(),
+          notes: renewalNotes.trim(),
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok || !json.ok) {
+        setRenewalError(json.error || "No se pudo enviar la solicitud. Intenta nuevamente.");
+        return;
+      }
+      setRenewalSuccess("Solicitud enviada a Pagos Pendientes. El equipo de Komi validará tu pago en breve.");
+      setRenewalReference("");
+      setRenewalNotes("");
+    } catch (err: any) {
+      setRenewalError(err?.message || "Error de conexión al enviar solicitud.");
+    } finally {
+      setSubmittingRenewal(false);
+    }
   };
 
   const handleLogout = () => {
@@ -62,21 +113,27 @@ export default function SubscriptionBlockedModal({
   };
 
   const isCanceled = statusData.reason === "canceled";
-  const isSuspended = statusData.reason === "suspended" || statusData.reason === "paused";
-  const isPastDue = statusData.reason === "past_due" || statusData.reason === "expired";
+  const isPaused = statusData.reason === "paused";
+  const isSuspended = statusData.reason === "suspended";
 
   const statusBadge = isCanceled
     ? { label: "Suscripción Cancelada", color: "bg-rose-500/15 text-rose-400 border-rose-500/30", icon: ShieldAlert }
+    : isPaused
+    ? { label: "Suscripción Pausada", color: "bg-amber-500/15 text-amber-400 border-amber-500/30", icon: PauseCircle }
     : isSuspended
     ? { label: "Acceso Suspendido", color: "bg-amber-500/15 text-amber-400 border-amber-500/30", icon: AlertTriangle }
     : { label: "Renovación Pendiente", color: "bg-orange-500/15 text-orange-400 border-orange-500/30", icon: CalendarX };
 
   const BadgeIcon = statusBadge.icon;
+  const formattedPrice = Number(statusData.price || 0).toFixed(2);
+  const cycleSuffix = statusData.billingCycle === "annual" ? "/ año" : "/ mes";
+  const phoneDigits = (statusData.contactPhone || "983495868").replace(/\D/g, "") || "983495868";
+  const waPhone = phoneDigits.length === 9 ? `51${phoneDigits}` : phoneDigits;
 
   const whatsappMessage = encodeURIComponent(
-    `Hola equipo de Komi SaaS, me comunico para reactivar/renovar la suscripción de mi restaurante "${statusData.accountName}" (Plan: ${statusData.planName} - S/ ${statusData.price}.00). ¿Me pueden brindar soporte?`
+    `Hola equipo de Komi SaaS, me comunico para reactivar/renovar la suscripción de mi restaurante "${statusData.accountName}" (Plan: ${statusData.planName} - S/ ${formattedPrice} ${cycleSuffix}). ¿Me pueden brindar soporte?`
   );
-  const whatsappUrl = `https://wa.me/51${statusData.contactPhone}?text=${whatsappMessage}`;
+  const whatsappUrl = `https://wa.me/${waPhone}?text=${whatsappMessage}`;
 
   return (
     <div className="fixed inset-0 z-[99999] bg-stone-950/95 backdrop-blur-xl flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
@@ -132,7 +189,7 @@ export default function SubscriptionBlockedModal({
               Monto de Renovación
             </span>
             <span className="text-white font-mono font-bold text-sm">
-              S/ {Number(statusData.price).toFixed(2)} / mes
+              S/ {formattedPrice} {cycleSuffix}
             </span>
           </div>
         </div>
@@ -241,6 +298,96 @@ export default function SubscriptionBlockedModal({
             </div>
           );
         })()}
+
+        {/* 3b. Enviar constancia / solicitar renovación directamente */}
+        <div className="border border-stone-800 rounded-2xl overflow-hidden bg-stone-950/50">
+          <button
+            type="button"
+            onClick={() => setShowRenewalForm(!showRenewalForm)}
+            className="w-full px-4 py-3 flex items-center justify-between text-xs font-bold text-amber-300 hover:text-amber-200 transition-colors cursor-pointer"
+          >
+            <div className="flex items-center gap-2">
+              <Send size={14} />
+              <span>Enviar constancia / Solicitar renovación aquí</span>
+            </div>
+            <ChevronDown
+              size={16}
+              className={`transform transition-transform text-stone-500 ${showRenewalForm ? "rotate-180" : ""}`}
+            />
+          </button>
+
+          {showRenewalForm && (
+            <form onSubmit={handleSubmitRenewal} className="p-4 pt-2 space-y-3 text-xs border-t border-stone-800/80 bg-stone-950/90">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="text-[11px] text-stone-400 block mb-1">Método de pago</label>
+                  <select
+                    value={renewalMethod}
+                    onChange={(e) => setRenewalMethod(e.target.value as any)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-stone-900 border border-stone-800 text-white text-xs outline-none focus:border-emerald-500"
+                  >
+                    <option value="yape">Yape</option>
+                    <option value="plin">Plin</option>
+                    <option value="transferencia">Transferencia</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="text-[11px] text-stone-400 block mb-1">Ciclo</label>
+                  <select
+                    value={renewalCycle}
+                    onChange={(e) => setRenewalCycle(e.target.value as any)}
+                    className="w-full px-2.5 py-2 rounded-xl bg-stone-900 border border-stone-800 text-white text-xs outline-none focus:border-emerald-500"
+                  >
+                    <option value="monthly">Mensual</option>
+                    <option value="annual">Anual</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="text-[11px] text-stone-400 block mb-1">N° de operación o referencia *</label>
+                <input
+                  type="text"
+                  required
+                  value={renewalReference}
+                  onChange={(e) => setRenewalReference(e.target.value)}
+                  placeholder="Ej. YAPE-849201 o Nro Op. BCP"
+                  className="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-800 text-white text-xs outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              <div>
+                <label className="text-[11px] text-stone-400 block mb-1">Nota opcional (titular o comentario)</label>
+                <input
+                  type="text"
+                  value={renewalNotes}
+                  onChange={(e) => setRenewalNotes(e.target.value)}
+                  placeholder="Ej. Abonado hoy 12:15 pm"
+                  className="w-full px-3 py-2 rounded-xl bg-stone-900 border border-stone-800 text-white text-xs outline-none focus:border-emerald-500"
+                />
+              </div>
+
+              {renewalError && (
+                <p className="text-[11px] text-rose-400 bg-rose-500/10 border border-rose-500/30 rounded-lg px-2.5 py-1.5">
+                  {renewalError}
+                </p>
+              )}
+              {renewalSuccess && (
+                <p className="text-[11px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/30 rounded-lg px-2.5 py-1.5">
+                  {renewalSuccess}
+                </p>
+              )}
+
+              <button
+                type="submit"
+                disabled={submittingRenewal}
+                className="w-full py-2.5 px-4 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-stone-950 font-bold text-xs transition-colors cursor-pointer"
+              >
+                {submittingRenewal ? "Enviando solicitud..." : "Registrar pago para validación"}
+              </button>
+            </form>
+          )}
+        </div>
 
         {/* 4. Botones de Acción */}
         <div className="space-y-2.5 pt-2">

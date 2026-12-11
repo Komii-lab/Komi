@@ -2,6 +2,7 @@ package app.komi.staff.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Archive
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.DoneAll
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.komi.staff.data.OrderLineItem
 import app.komi.staff.data.OrderRecord
+import app.komi.staff.data.RolePermissions
 import app.komi.staff.ui.theme.KomiColors
 import app.komi.staff.ui.theme.KomiEmptyState
 import app.komi.staff.ui.theme.StatusPill
@@ -58,13 +62,17 @@ import app.komi.staff.ui.theme.elapsedMinutesFromIso
 import app.komi.staff.ui.theme.formatOrderStatusLabel
 import app.komi.staff.ui.theme.formatOrderTypeLabel
 import app.komi.staff.ui.theme.orderStatusColor
+import app.komi.staff.ui.theme.parseIsoDateMs
 import app.komi.staff.viewmodel.MainViewModel
 import app.komi.staff.viewmodel.UiState
 import kotlinx.coroutines.delay
+import java.util.Locale
 
 private enum class KdsFilter(val label: String) {
-    PENDING_KITCHEN("Pendientes Cocina"),
-    ALL_ACTIVE("Todos Activos")
+    ALL("Todos"),
+    NEW("Nuevos"),
+    COOKING("Cocina"),
+    READY("Listos")
 }
 
 @Composable
@@ -72,8 +80,9 @@ fun KdsScreen(
     state: UiState,
     viewModel: MainViewModel
 ) {
-    var filter by remember { mutableStateOf(KdsFilter.PENDING_KITCHEN) }
+    var filter by remember { mutableStateOf(KdsFilter.ALL) }
     var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val canUpdateKds = RolePermissions.canUpdateKds(state.session?.user, state.isImpersonating)
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -82,22 +91,34 @@ fun KdsScreen(
         }
     }
 
-    val activeOrders = remember(state.orders) {
-        state.orders.filter { !it.archived && !it.status.equals("cancelled", ignoreCase = true) }
+    // Ordenar FIFO: primero los más antiguos (matching Web KDSSection.tsx)
+    val kitchenActiveOrders = remember(state.orders) {
+        state.orders.filter { order ->
+            !order.archived &&
+                !order.status.equals("cancelled", ignoreCase = true) &&
+                order.items.isNotEmpty() &&
+                order.items.any { !it.skipKitchen }
+        }.sortedBy { parseIsoDateMs(it.createdAt) ?: Long.MAX_VALUE }
     }
 
-    val pendingKitchenOrders = remember(activeOrders) {
-        activeOrders.filter { order ->
-            val inKitchenStatus = order.status.lowercase() in listOf("pending", "confirmed", "preparing")
-            val hasKitchenItems = order.items.isEmpty() || order.items.any { !it.skipKitchen }
-            inKitchenStatus && hasKitchenItems
+    val newOrders = remember(kitchenActiveOrders) {
+        kitchenActiveOrders.filter { it.status.lowercase(Locale.US) in setOf("pending", "confirmed") }
+    }
+    val cookingOrders = remember(kitchenActiveOrders) {
+        kitchenActiveOrders.filter { it.status.equals("preparing", ignoreCase = true) }
+    }
+    val readyOrders = remember(kitchenActiveOrders) {
+        kitchenActiveOrders.filter {
+            it.status.equals("served", ignoreCase = true) || it.status.equals("completed", ignoreCase = true)
         }
     }
 
-    val displayedOrders = remember(filter, pendingKitchenOrders, activeOrders) {
+    val displayedOrders = remember(filter, kitchenActiveOrders, newOrders, cookingOrders, readyOrders) {
         when (filter) {
-            KdsFilter.PENDING_KITCHEN -> pendingKitchenOrders
-            KdsFilter.ALL_ACTIVE -> activeOrders
+            KdsFilter.ALL -> kitchenActiveOrders
+            KdsFilter.NEW -> newOrders
+            KdsFilter.COOKING -> cookingOrders
+            KdsFilter.READY -> readyOrders
         }
     }
 
@@ -119,7 +140,7 @@ fun KdsScreen(
                     color = KomiColors.OnSurface
                 )
                 Text(
-                    text = "${pendingKitchenOrders.size} pendientes • ${activeOrders.size} activos",
+                    text = "${newOrders.size + cookingOrders.size} pendientes • ${readyOrders.size} listos",
                     style = MaterialTheme.typography.bodySmall,
                     color = KomiColors.OnSurfaceVariant
                 )
@@ -127,16 +148,20 @@ fun KdsScreen(
         }
 
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            val counts = mapOf(
+                KdsFilter.ALL to kitchenActiveOrders.size,
+                KdsFilter.NEW to newOrders.size,
+                KdsFilter.COOKING to cookingOrders.size,
+                KdsFilter.READY to readyOrders.size
+            )
             KdsFilter.entries.forEach { option ->
                 val selected = filter == option
-                val count = if (option == KdsFilter.PENDING_KITCHEN) {
-                    pendingKitchenOrders.size
-                } else {
-                    activeOrders.size
-                }
+                val count = counts[option] ?: 0
                 FilterChip(
                     selected = selected,
                     onClick = { filter = option },
@@ -152,8 +177,7 @@ fun KdsScreen(
                         selectedLabelColor = KomiColors.Primary,
                         containerColor = KomiColors.Surface,
                         labelColor = KomiColors.OnSurfaceVariant
-                    ),
-                    modifier = Modifier.weight(1f)
+                    )
                 )
             }
         }
@@ -162,10 +186,11 @@ fun KdsScreen(
             KomiEmptyState(
                 icon = Icons.Filled.Kitchen,
                 title = "Cocina al día",
-                subtitle = if (filter == KdsFilter.PENDING_KITCHEN) {
-                    "No hay comandas pendientes de preparación."
-                } else {
-                    "No hay pedidos activos en este momento."
+                subtitle = when (filter) {
+                    KdsFilter.NEW -> "No hay comandas nuevas."
+                    KdsFilter.COOKING -> "No hay platos preparándose ahora."
+                    KdsFilter.READY -> "No hay órdenes listas por entregar."
+                    KdsFilter.ALL -> "No hay comandas pendientes de preparación."
                 },
                 modifier = Modifier.weight(1f)
             )
@@ -179,6 +204,7 @@ fun KdsScreen(
                     KdsOrderCard(
                         order = order,
                         nowMs = nowMs,
+                        canUpdateKds = canUpdateKds,
                         onToggleItemReady = { idx ->
                             viewModel.toggleOrderItemReady(order.id, idx)
                         },
@@ -187,6 +213,9 @@ fun KdsScreen(
                         },
                         onMarkServed = {
                             viewModel.updateOrderStatus(order.id, "served")
+                        },
+                        onArchiveOrder = {
+                            viewModel.archiveDeliveredOrder(order.id)
                         },
                         onPrintKitchenTicket = {
                             viewModel.printOrderTicket(order, kitchenCopy = true)
@@ -202,17 +231,19 @@ fun KdsScreen(
 private fun KdsOrderCard(
     order: OrderRecord,
     nowMs: Long,
+    canUpdateKds: Boolean,
     onToggleItemReady: (Int) -> Unit,
     onMarkPreparing: () -> Unit,
     onMarkServed: () -> Unit,
+    onArchiveOrder: () -> Unit,
     onPrintKitchenTicket: () -> Unit
 ) {
     val statusColor = orderStatusColor(order.status)
     val elapsedMins = elapsedMinutesFromIso(order.createdAt, nowMs)
     val elapsedColor = when {
         elapsedMins == null -> KomiColors.OnSurfaceVariant
-        elapsedMins >= 15 -> KomiColors.Error
-        elapsedMins >= 8 -> KomiColors.Primary
+        elapsedMins >= 20 -> KomiColors.Error
+        elapsedMins >= 10 -> KomiColors.Primary
         else -> KomiColors.Secondary
     }
     val shortCode = order.id.takeLast(6).uppercase()
@@ -308,7 +339,7 @@ private fun KdsOrderCard(
 
             HorizontalDivider(color = KomiColors.Outline.copy(alpha = 0.6f))
 
-            // Interactive Line Items
+            // Interactive Line Items (only editable when preparing & not skipKitchen, matching Web)
             if (order.items.isEmpty()) {
                 Text(
                     text = "Sin ítems detallados en esta orden.",
@@ -320,6 +351,7 @@ private fun KdsOrderCard(
                     order.items.forEachIndexed { idx, item ->
                         KdsLineItemRow(
                             item = item,
+                            canToggle = canUpdateKds && isPreparing && !item.skipKitchen,
                             onToggle = { onToggleItemReady(idx) }
                         )
                     }
@@ -333,59 +365,88 @@ private fun KdsOrderCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
-                    onClick = onMarkPreparing,
-                    enabled = !isPreparing && !isServed,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(
-                        1.dp,
-                        if (!isPreparing && !isServed) KomiColors.Cyan else KomiColors.Outline
-                    ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.PlayArrow,
-                        contentDescription = null,
-                        tint = if (!isPreparing && !isServed) KomiColors.Cyan else KomiColors.OnSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Preparando",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (!isPreparing && !isServed) KomiColors.Cyan else KomiColors.OnSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Button(
-                    onClick = onMarkServed,
-                    enabled = !isServed,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = KomiColors.Secondary,
-                        contentColor = KomiColors.OnSecondary,
-                        disabledContainerColor = KomiColors.SurfaceVariant,
-                        disabledContentColor = KomiColors.OnSurfaceVariant
-                    ),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1.1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.DoneAll,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Listo / Servido",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                if (!isPreparing && !isServed) {
+                    Button(
+                        onClick = onMarkPreparing,
+                        enabled = canUpdateKds,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = KomiColors.Cyan,
+                            contentColor = KomiColors.OnPrimary,
+                            disabledContainerColor = KomiColors.SurfaceVariant,
+                            disabledContentColor = KomiColors.OnSurfaceVariant
+                        ),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1.1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Iniciar Cocina",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else if (isPreparing) {
+                    Button(
+                        onClick = onMarkServed,
+                        enabled = canUpdateKds,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = KomiColors.Secondary,
+                            contentColor = KomiColors.OnSecondary,
+                            disabledContainerColor = KomiColors.SurfaceVariant,
+                            disabledContentColor = KomiColors.OnSurfaceVariant
+                        ),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1.1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.DoneAll,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Marcar Listo",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                } else {
+                    Button(
+                        onClick = onArchiveOrder,
+                        enabled = canUpdateKds,
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = KomiColors.SurfaceVariant,
+                            contentColor = KomiColors.OnSurface
+                        ),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1.1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Archive,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Archivar comanda",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
 
                 OutlinedButton(
@@ -415,6 +476,7 @@ private fun KdsOrderCard(
 @Composable
 private fun KdsLineItemRow(
     item: OrderLineItem,
+    canToggle: Boolean,
     onToggle: () -> Unit
 ) {
     val bgColor = when {
@@ -431,7 +493,7 @@ private fun KdsLineItemRow(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onToggle),
+            .then(if (canToggle) Modifier.clickable(onClick = onToggle) else Modifier),
         shape = RoundedCornerShape(10.dp),
         color = bgColor,
         border = BorderStroke(1.dp, borderColor)

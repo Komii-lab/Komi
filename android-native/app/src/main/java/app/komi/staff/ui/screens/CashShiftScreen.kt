@@ -56,6 +56,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.komi.staff.data.CashMovement
 import app.komi.staff.data.PaymentMethodSummary
+import app.komi.staff.data.RolePermissions
+import app.komi.staff.ui.components.PaymentMethodBrandIcon
+import app.komi.staff.ui.components.YapeBrandIcon
+import app.komi.staff.ui.components.paymentMethodBrandColor
 import app.komi.staff.ui.theme.KomiColors
 import app.komi.staff.ui.theme.KomiEmptyState
 import app.komi.staff.ui.theme.StatusPill
@@ -71,6 +75,10 @@ fun CashShiftScreen(
     state: UiState,
     viewModel: MainViewModel
 ) {
+    val user = state.session?.user
+    val canManageCash = RolePermissions.canManageCash(user, state.isImpersonating)
+    val canRegisterExpense = RolePermissions.canRegisterCashExpense(user, state.isImpersonating)
+
     var showOpenDialog by remember { mutableStateOf(false) }
     var showMovementDialog by remember { mutableStateOf(false) }
     var showCloseDialog by remember { mutableStateOf(false) }
@@ -132,69 +140,81 @@ fun CashShiftScreen(
                     }
 
                     if (!snapshot.isOpen) {
-                        Button(
-                            onClick = { showOpenDialog = true },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = KomiColors.Secondary,
-                                contentColor = KomiColors.OnSecondary
-                            ),
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.AccountBalanceWallet,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                        if (canManageCash) {
+                            Button(
+                                onClick = { showOpenDialog = true },
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = KomiColors.Secondary,
+                                    contentColor = KomiColors.OnSecondary
+                                ),
+                                modifier = Modifier.fillMaxWidth().height(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AccountBalanceWallet,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text("Abrir Turno de Caja", fontWeight = FontWeight.Bold)
+                            }
+                        } else {
+                            Text(
+                                text = "Sin permiso para abrir turno de caja.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = KomiColors.OnSurfaceVariant
                             )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("Abrir Turno de Caja", fontWeight = FontWeight.Bold)
                         }
                     } else {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = { showMovementDialog = true },
-                                shape = RoundedCornerShape(12.dp),
-                                border = BorderStroke(1.dp, KomiColors.Primary),
-                                modifier = Modifier.weight(1f).height(44.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Add,
-                                    contentDescription = null,
-                                    tint = KomiColors.Primary,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Movimiento",
-                                    color = KomiColors.Primary,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
+                            if (canRegisterExpense) {
+                                OutlinedButton(
+                                    onClick = { showMovementDialog = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    border = BorderStroke(1.dp, KomiColors.Primary),
+                                    modifier = Modifier.weight(1f).height(44.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Add,
+                                        contentDescription = null,
+                                        tint = KomiColors.Primary,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Movimiento",
+                                        color = KomiColors.Primary,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
 
-                            Button(
-                                onClick = { showCloseDialog = true },
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = KomiColors.Error,
-                                    contentColor = KomiColors.OnError
-                                ),
-                                modifier = Modifier.weight(1f).height(44.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Lock,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(17.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "Cerrar Turno",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
+                            if (canManageCash) {
+                                Button(
+                                    onClick = { showCloseDialog = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = KomiColors.Error,
+                                        contentColor = KomiColors.OnError
+                                    ),
+                                    modifier = Modifier.weight(1f).height(44.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Lock,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(17.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = "Cerrar Turno",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
                         }
                     }
@@ -234,6 +254,7 @@ fun CashShiftScreen(
                         value = formatSoles(summary.totalInYape),
                         subtitle = "Inicial: ${formatSoles(summary.initialYapeAmount)}",
                         accent = KomiColors.PurpleYape,
+                        leadingBadge = { YapeBrandIcon(size = 18.dp) },
                         modifier = Modifier.weight(1f)
                     )
                     CashKpiCard(
@@ -352,7 +373,8 @@ private fun CashKpiCard(
     value: String,
     subtitle: String,
     accent: Color,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    leadingBadge: (@Composable () -> Unit)? = null
 ) {
     Card(
         shape = RoundedCornerShape(14.dp),
@@ -366,13 +388,21 @@ private fun CashKpiCard(
                 .padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelMedium,
-                color = KomiColors.OnSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (leadingBadge != null) {
+                    leadingBadge()
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = KomiColors.OnSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Text(
                 text = value,
                 style = MaterialTheme.typography.titleLarge,
@@ -392,24 +422,25 @@ private fun CashKpiCard(
 
 @Composable
 private fun PaymentBreakdownRow(method: PaymentMethodSummary) {
-    val barColor = when (method.key.lowercase(Locale.US)) {
-        "efectivo" -> KomiColors.Secondary
-        "yape" -> KomiColors.PurpleYape
-        "plin" -> KomiColors.TealPlin
-        "tarjeta" -> KomiColors.Primary
-        else -> KomiColors.BlueCard
-    }
+    val barColor = paymentMethodBrandColor(method.key)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = "${method.name} (${method.count})",
-                style = MaterialTheme.typography.bodyMedium,
-                color = KomiColors.OnSurface
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                PaymentMethodBrandIcon(methodKey = method.key, size = 20.dp)
+                Text(
+                    text = "${method.name} (${method.count})",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = KomiColors.OnSurface
+                )
+            }
             Text(
                 text = "${formatSoles(method.amount)} • ${method.percent}%",
                 style = MaterialTheme.typography.labelMedium,
@@ -534,6 +565,7 @@ private fun OpenCashShiftDialog(
                     value = yapeInput,
                     onValueChange = { yapeInput = it },
                     label = { Text("Yape Inicial (S/)") },
+                    leadingIcon = { YapeBrandIcon(size = 20.dp) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     colors = fieldColors,
@@ -711,6 +743,7 @@ private fun CloseCashShiftDialog(
                     value = countedCashInput,
                     onValueChange = { countedCashInput = it },
                     label = { Text("Efectivo Contado (S/)") },
+                    leadingIcon = { PaymentMethodBrandIcon(methodKey = "efectivo", size = 20.dp) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     colors = fieldColors,
@@ -722,6 +755,7 @@ private fun CloseCashShiftDialog(
                     value = countedYapeInput,
                     onValueChange = { countedYapeInput = it },
                     label = { Text("Yape Contado (S/)") },
+                    leadingIcon = { YapeBrandIcon(size = 20.dp) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     colors = fieldColors,
@@ -743,6 +777,23 @@ private fun CloseCashShiftDialog(
                     text = diffLabel,
                     style = MaterialTheme.typography.labelMedium,
                     color = diffColor
+                )
+
+                val yapeDiff = countedYape - expectedYape
+                val yapeDiffColor = when {
+                    kotlin.math.abs(yapeDiff) < 0.01 -> KomiColors.Secondary
+                    yapeDiff > 0 -> KomiColors.Cyan
+                    else -> KomiColors.Error
+                }
+                val yapeDiffLabel = when {
+                    kotlin.math.abs(yapeDiff) < 0.01 -> "Yape Cuadrado (S/ 0.00)"
+                    yapeDiff > 0 -> "Sobrante en Yape: +${formatSoles(yapeDiff)}"
+                    else -> "Faltante en Yape: ${formatSoles(yapeDiff)}"
+                }
+                Text(
+                    text = yapeDiffLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = yapeDiffColor
                 )
 
                 HorizontalDivider(color = KomiColors.Outline.copy(alpha = 0.5f))

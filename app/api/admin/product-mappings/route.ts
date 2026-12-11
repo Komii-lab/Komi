@@ -265,6 +265,10 @@ export async function GET(req: Request) {
       is_active: p.is_active ?? true,
       is_featured: p.is_featured ?? false,
       send_to_kitchen,
+      charges_taper: cat?.charges_taper !== undefined && cat?.charges_taper !== null
+        ? Boolean(cat.charges_taper)
+        : !isBeverageOrSnack,
+      taper_price: Number(cat?.taper_price ?? 1),
       is_addon: p.is_addon !== undefined
         ? Boolean(p.is_addon)
         : extra.is_addon !== undefined

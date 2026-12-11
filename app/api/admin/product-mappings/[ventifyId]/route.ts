@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
+import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 
 export async function PUT(req: Request, { params }: { params: Promise<{ ventifyId: string }> }) {
   const auth = await verifyAdminAuth(req, { allowedRoles: ['owner', 'admin', 'superadmin', 'chef'] });
@@ -14,6 +15,19 @@ export async function PUT(req: Request, { params }: { params: Promise<{ ventifyI
     const body = await req.json();
     const supabase = createAdminClient();
     const tenant = await resolveTenantFromRequest(req);
+    if (!auth.user?.isSuperAdmin) {
+      const subStatus = await checkTenantSubscriptionAccess(tenant);
+      if (subStatus.isBlocked) {
+        return NextResponse.json(
+          {
+            error: subStatus.message,
+            subscription_blocked: true,
+            subscription_status: subStatus.status,
+          },
+          { status: 403 }
+        );
+      }
+    }
     const url = new URL(req.url);
     const queryRestId = url.searchParams.get('restaurantId') || req.headers.get('x-restaurant-id');
     const isSuperAdmin = (auth.user as any)?.role === 'superadmin';
@@ -250,6 +264,19 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ venti
     const url = new URL(req.url);
     const queryRestId = url.searchParams.get('restaurantId') || req.headers.get('x-restaurant-id');
     const tenant = await resolveTenantFromRequest(req);
+    if (!auth.user?.isSuperAdmin) {
+      const subStatus = await checkTenantSubscriptionAccess(tenant);
+      if (subStatus.isBlocked) {
+        return NextResponse.json(
+          {
+            error: subStatus.message,
+            subscription_blocked: true,
+            subscription_status: subStatus.status,
+          },
+          { status: 403 }
+        );
+      }
+    }
     const isSuperAdmin = (auth.user as any)?.role === 'superadmin';
     let targetRestId = (isSuperAdmin && queryRestId) ? queryRestId : (auth.user?.restaurantId || tenant.id);
     if (targetRestId === 'acc_que_bravazo') {

@@ -52,6 +52,19 @@ data class OrderLineItem(
     val takeaway: Boolean = false
 )
 
+data class IssuedInvoiceInfo(
+    val formattedNumber: String = "",
+    val emisorRuc: String = "",
+    val emisorRazonSocial: String = "",
+    val emisorDireccion: String = "",
+    val subtotal: Double = 0.0,
+    val igv: Double = 0.0,
+    val total: Double = 0.0,
+    val amountInWords: String = "",
+    val qrString: String = "",
+    val hash: String = ""
+)
+
 data class OrderRecord(
     val id: String,
     val tempId: Long? = null,
@@ -75,7 +88,8 @@ data class OrderRecord(
     val notes: String = "",
     val createdAt: String = "",
     val updatedAt: String = "",
-    val isPendingSync: Boolean = false
+    val isPendingSync: Boolean = false,
+    val issuedInvoice: IssuedInvoiceInfo? = null
 )
 
 data class RestaurantTable(
@@ -157,6 +171,7 @@ data class SuperAdminAccountItem(
     val name: String,
     val slug: String,
     val ruc: String = "",
+    val planId: String = "",
     val planName: String = "",
     val status: String = "active",
     val ownerName: String = "",
@@ -178,7 +193,55 @@ data class SuperAdminSubscriptionItem(
     val status: String = "active",
     val startDate: String = "",
     val nextBillingDate: String = "",
-    val autoRenew: Boolean = false
+    val autoRenew: Boolean = false,
+    val pausedAt: String? = null,
+    val pausedRemainingMs: Long? = null
+)
+
+data class SuperAdminPendingPaymentItem(
+    val id: String,
+    val accountId: String,
+    val accountName: String,
+    val planId: String = "",
+    val planName: String = "",
+    val amount: Double = 0.0,
+    val billingCycle: String = "monthly",
+    val method: String = "yape",
+    val reference: String = "",
+    val voucherUrl: String = "",
+    val status: String = "pending",
+    val createdAt: String = "",
+    val notes: String = ""
+)
+
+data class SubscriptionPaymentDetails(
+    val yapeActive: Boolean = false,
+    val yapeNumber: String = "",
+    val yapeHolder: String = "",
+    val bankActive: Boolean = false,
+    val bankName: String = "",
+    val bankAccount: String = "",
+    val bankCci: String = "",
+    val bankHolder: String = ""
+)
+
+data class TenantSubscriptionStatus(
+    val isBlocked: Boolean = false,
+    val status: String = "active",
+    val reason: String = "none",
+    val title: String = "",
+    val message: String = "",
+    val accountName: String = "",
+    val tenantSlug: String = "",
+    val planId: String = "",
+    val planName: String = "",
+    val billingCycle: String = "monthly",
+    val price: Double = 0.0,
+    val nextBillingDate: String? = null,
+    val pausedRemainingMs: Long? = null,
+    val daysOverdue: Int = 0,
+    val contactPhone: String = "",
+    val paymentDetails: SubscriptionPaymentDetails = SubscriptionPaymentDetails()
 )
 
 data class OfflineSnapshot(
@@ -191,7 +254,11 @@ data class OfflineSnapshot(
     val categories: List<AdminCategoryItem> = emptyList(),
     val superAdminOverview: SuperAdminOverviewData? = null,
     val superAdminAccounts: List<SuperAdminAccountItem> = emptyList(),
-    val superAdminSubscriptions: List<SuperAdminSubscriptionItem> = emptyList()
+    val superAdminSubscriptions: List<SuperAdminSubscriptionItem> = emptyList(),
+    val superAdminPendingPayments: List<SuperAdminPendingPaymentItem> = emptyList(),
+    val subscriptionStatus: TenantSubscriptionStatus? = null,
+    val maxProducts: Int? = null,
+    val productsLimitType: String = "unlimited"
 )
 
 enum class PendingOpType {
@@ -439,9 +506,22 @@ object ModelJson {
         } else {
             extra?.safeBoolean("sendToKitchen", "send_to_kitchen", default = true) ?: true
         }
+        val title = json.safeString("title", "name", default = "Producto")
+        val hasExplicitTaper = json.has("chargesTaper") && !json.isNull("chargesTaper") ||
+            json.has("charges_taper") && !json.isNull("charges_taper") ||
+            json.has("takeaway_tax_enabled") && !json.isNull("takeaway_tax_enabled")
+        val isDrinkOrSnack = Regex(
+            "(bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina)",
+            RegexOption.IGNORE_CASE
+        ).containsMatchIn("$catName $title")
+        val chargesTaper = if (hasExplicitTaper) {
+            json.safeBoolean("chargesTaper", "charges_taper", "takeaway_tax_enabled", default = !isDrinkOrSnack)
+        } else {
+            !isDrinkOrSnack
+        }
         return ProductItem(
             id = json.safeString("id", "ventify_id"),
-            title = json.safeString("title", "name", default = "Producto"),
+            title = title,
             price = json.safeDouble("price", default = 0.0),
             categoryId = catId,
             categoryName = catName,
@@ -449,7 +529,7 @@ object ModelJson {
             stock = stock,
             trackStock = trackStock,
             isActive = json.safeBoolean("isActive", "is_active", default = true),
-            chargesTaper = json.safeBoolean("chargesTaper", "charges_taper", "takeaway_tax_enabled", default = false),
+            chargesTaper = chargesTaper,
             taperPrice = if (rawTaperPrice > 0.0) rawTaperPrice else 1.0,
             sendToKitchen = sendToKitchen
         )
@@ -510,7 +590,40 @@ object ModelJson {
             put("createdAt", order.createdAt)
             put("updatedAt", order.updatedAt)
             put("isPendingSync", order.isPendingSync)
+            if (order.issuedInvoice != null) {
+                put("issuedInvoice", issuedInvoiceToJson(order.issuedInvoice))
+            }
         }
+    }
+
+    fun issuedInvoiceToJson(inv: IssuedInvoiceInfo): JSONObject = JSONObject().apply {
+        put("formattedNumber", inv.formattedNumber)
+        put("emisorRuc", inv.emisorRuc)
+        put("emisorRazonSocial", inv.emisorRazonSocial)
+        put("emisorDireccion", inv.emisorDireccion)
+        put("subtotal", inv.subtotal)
+        put("igv", inv.igv)
+        put("total", inv.total)
+        put("amountInWords", inv.amountInWords)
+        put("qrString", inv.qrString)
+        put("hash", inv.hash)
+    }
+
+    fun issuedInvoiceFromJson(json: JSONObject): IssuedInvoiceInfo {
+        val emisor = json.optJSONObject("emisor")
+        val totals = json.optJSONObject("totals")
+        return IssuedInvoiceInfo(
+            formattedNumber = json.safeString("formattedNumber", "formatted_number"),
+            emisorRuc = json.safeString("emisorRuc").ifBlank { emisor?.safeString("ruc").orEmpty() },
+            emisorRazonSocial = json.safeString("emisorRazonSocial").ifBlank { emisor?.safeString("razonSocial").orEmpty() },
+            emisorDireccion = json.safeString("emisorDireccion").ifBlank { emisor?.safeString("direccion").orEmpty() },
+            subtotal = json.safeDouble("subtotal", default = totals?.safeDouble("opGravada", default = 0.0) ?: 0.0),
+            igv = json.safeDouble("igv", default = totals?.safeDouble("igv", default = 0.0) ?: 0.0),
+            total = json.safeDouble("total", default = totals?.safeDouble("total", default = 0.0) ?: 0.0),
+            amountInWords = json.safeString("amountInWords", "amount_in_words"),
+            qrString = json.safeString("qrString", "qr_string"),
+            hash = json.safeString("hash")
+        )
     }
 
     fun orderFromJson(json: JSONObject): OrderRecord {
@@ -546,7 +659,8 @@ object ModelJson {
             notes = json.safeString("notes"),
             createdAt = json.safeString("createdAt", "created_at"),
             updatedAt = json.safeString("updatedAt", "updated_at"),
-            isPendingSync = json.safeBoolean("isPendingSync", "is_pending_sync", default = false)
+            isPendingSync = json.safeBoolean("isPendingSync", "is_pending_sync", default = false),
+            issuedInvoice = json.optJSONObject("issuedInvoice")?.let { issuedInvoiceFromJson(it) }
         )
     }
 
@@ -751,6 +865,7 @@ object ModelJson {
         put("name", account.name)
         put("slug", account.slug)
         put("ruc", account.ruc)
+        put("planId", account.planId)
         put("planName", account.planName)
         put("status", account.status)
         put("ownerName", account.ownerName)
@@ -766,6 +881,7 @@ object ModelJson {
         name = json.safeString("name"),
         slug = json.safeString("slug"),
         ruc = json.safeString("ruc"),
+        planId = json.safeString("planId", "plan_id"),
         planName = json.safeString("planName", "plan_name"),
         status = json.safeString("status", default = "active"),
         ownerName = json.safeString("ownerName", "owner_name"),
@@ -788,6 +904,8 @@ object ModelJson {
         put("startDate", sub.startDate)
         put("nextBillingDate", sub.nextBillingDate)
         put("autoRenew", sub.autoRenew)
+        if (sub.pausedAt != null) put("pausedAt", sub.pausedAt) else put("pausedAt", JSONObject.NULL)
+        if (sub.pausedRemainingMs != null) put("pausedRemainingMs", sub.pausedRemainingMs) else put("pausedRemainingMs", JSONObject.NULL)
     }
 
     fun superAdminSubscriptionFromJson(json: JSONObject): SuperAdminSubscriptionItem = SuperAdminSubscriptionItem(
@@ -801,7 +919,102 @@ object ModelJson {
         status = json.safeString("status", default = "active"),
         startDate = json.safeString("startDate", "start_date"),
         nextBillingDate = json.safeString("nextBillingDate", "next_billing_date"),
-        autoRenew = json.safeBoolean("autoRenew", "auto_renew", default = false)
+        autoRenew = json.safeBoolean("autoRenew", "auto_renew", default = false),
+        pausedAt = json.safeNullableString("pausedAt", "paused_at"),
+        pausedRemainingMs = json.safeNullableLong("pausedRemainingMs", "paused_remaining_ms")
+    )
+
+    fun superAdminPendingPaymentToJson(item: SuperAdminPendingPaymentItem): JSONObject = JSONObject().apply {
+        put("id", item.id)
+        put("accountId", item.accountId)
+        put("accountName", item.accountName)
+        put("planId", item.planId)
+        put("planName", item.planName)
+        put("amount", item.amount)
+        put("billingCycle", item.billingCycle)
+        put("method", item.method)
+        put("reference", item.reference)
+        put("voucherUrl", item.voucherUrl)
+        put("status", item.status)
+        put("createdAt", item.createdAt)
+        put("notes", item.notes)
+    }
+
+    fun superAdminPendingPaymentFromJson(json: JSONObject): SuperAdminPendingPaymentItem = SuperAdminPendingPaymentItem(
+        id = json.safeString("id"),
+        accountId = json.safeString("accountId", "account_id"),
+        accountName = json.safeString("accountName", "account_name"),
+        planId = json.safeString("planId", "plan_id"),
+        planName = json.safeString("planName", "plan_name"),
+        amount = json.safeDouble("amount", default = 0.0),
+        billingCycle = json.safeString("billingCycle", "billing_cycle", default = "monthly"),
+        method = json.safeString("method", default = "yape"),
+        reference = json.safeString("reference"),
+        voucherUrl = json.safeString("voucherUrl", "voucher_url"),
+        status = json.safeString("status", default = "pending"),
+        createdAt = json.safeString("createdAt", "created_at"),
+        notes = json.safeString("notes")
+    )
+
+    fun subscriptionPaymentDetailsToJson(details: SubscriptionPaymentDetails): JSONObject = JSONObject().apply {
+        put("yapeActive", details.yapeActive)
+        put("yapeNumber", details.yapeNumber)
+        put("yapeHolder", details.yapeHolder)
+        put("bankActive", details.bankActive)
+        put("bankName", details.bankName)
+        put("bankAccount", details.bankAccount)
+        put("bankCci", details.bankCci)
+        put("bankHolder", details.bankHolder)
+    }
+
+    fun subscriptionPaymentDetailsFromJson(json: JSONObject): SubscriptionPaymentDetails = SubscriptionPaymentDetails(
+        yapeActive = json.safeBoolean("yapeActive", "yape_active", default = false),
+        yapeNumber = json.safeString("yapeNumber", "yape_number"),
+        yapeHolder = json.safeString("yapeHolder", "yape_holder"),
+        bankActive = json.safeBoolean("bankActive", "bank_active", default = false),
+        bankName = json.safeString("bankName", "bank_name"),
+        bankAccount = json.safeString("bankAccount", "bank_account"),
+        bankCci = json.safeString("bankCci", "bank_cci"),
+        bankHolder = json.safeString("bankHolder", "bank_holder")
+    )
+
+    fun tenantSubscriptionStatusToJson(sub: TenantSubscriptionStatus): JSONObject = JSONObject().apply {
+        put("isBlocked", sub.isBlocked)
+        put("status", sub.status)
+        put("reason", sub.reason)
+        put("title", sub.title)
+        put("message", sub.message)
+        put("accountName", sub.accountName)
+        put("tenantSlug", sub.tenantSlug)
+        put("planId", sub.planId)
+        put("planName", sub.planName)
+        put("billingCycle", sub.billingCycle)
+        put("price", sub.price)
+        if (sub.nextBillingDate != null) put("nextBillingDate", sub.nextBillingDate) else put("nextBillingDate", JSONObject.NULL)
+        if (sub.pausedRemainingMs != null) put("pausedRemainingMs", sub.pausedRemainingMs) else put("pausedRemainingMs", JSONObject.NULL)
+        put("daysOverdue", sub.daysOverdue)
+        put("contactPhone", sub.contactPhone)
+        put("paymentDetails", subscriptionPaymentDetailsToJson(sub.paymentDetails))
+    }
+
+    fun tenantSubscriptionStatusFromJson(json: JSONObject): TenantSubscriptionStatus = TenantSubscriptionStatus(
+        isBlocked = json.safeBoolean("isBlocked", "is_blocked", default = false),
+        status = json.safeString("status", default = "active"),
+        reason = json.safeString("reason", default = "none"),
+        title = json.safeString("title"),
+        message = json.safeString("message"),
+        accountName = json.safeString("accountName", "account_name"),
+        tenantSlug = json.safeString("tenantSlug", "tenant_slug"),
+        planId = json.safeString("planId", "plan_id"),
+        planName = json.safeString("planName", "plan_name"),
+        billingCycle = json.safeString("billingCycle", "billing_cycle", default = "monthly"),
+        price = json.safeDouble("price", default = 0.0),
+        nextBillingDate = json.safeNullableString("nextBillingDate", "next_billing_date"),
+        pausedRemainingMs = json.safeNullableLong("pausedRemainingMs", "paused_remaining_ms"),
+        daysOverdue = json.safeInt("daysOverdue", "days_overdue", default = 0),
+        contactPhone = json.safeString("contactPhone", "contact_phone"),
+        paymentDetails = json.optJSONObject("paymentDetails")?.let { subscriptionPaymentDetailsFromJson(it) }
+            ?: SubscriptionPaymentDetails()
     )
 
     fun snapshotToJson(snapshot: OfflineSnapshot): JSONObject {
@@ -817,6 +1030,8 @@ object ModelJson {
         snapshot.superAdminAccounts.forEach { accountsArr.put(superAdminAccountToJson(it)) }
         val subsArr = JSONArray()
         snapshot.superAdminSubscriptions.forEach { subsArr.put(superAdminSubscriptionToJson(it)) }
+        val pendingArr = JSONArray()
+        snapshot.superAdminPendingPayments.forEach { pendingArr.put(superAdminPendingPaymentToJson(it)) }
 
         return JSONObject().apply {
             put("tables", tablesArr)
@@ -833,6 +1048,14 @@ object ModelJson {
             }
             put("superAdminAccounts", accountsArr)
             put("superAdminSubscriptions", subsArr)
+            put("superAdminPendingPayments", pendingArr)
+            if (snapshot.subscriptionStatus != null) {
+                put("subscriptionStatus", tenantSubscriptionStatusToJson(snapshot.subscriptionStatus))
+            } else {
+                put("subscriptionStatus", JSONObject.NULL)
+            }
+            if (snapshot.maxProducts != null) put("maxProducts", snapshot.maxProducts) else put("maxProducts", JSONObject.NULL)
+            put("productsLimitType", snapshot.productsLimitType)
         }
     }
 
@@ -888,6 +1111,17 @@ object ModelJson {
             }
         }
 
+        val superAdminPendingPayments = mutableListOf<SuperAdminPendingPaymentItem>()
+        val pendingArr = json.optJSONArray("superAdminPendingPayments")
+        if (pendingArr != null) {
+            for (i in 0 until pendingArr.length()) {
+                pendingArr.optJSONObject(i)?.let { superAdminPendingPayments.add(superAdminPendingPaymentFromJson(it)) }
+            }
+        }
+
+        val subscriptionStatus = json.optJSONObject("subscriptionStatus")?.let { tenantSubscriptionStatusFromJson(it) }
+        val maxProdRaw = if (json.has("maxProducts") && !json.isNull("maxProducts")) json.optInt("maxProducts", -1) else -1
+
         return OfflineSnapshot(
             tables = tablesList,
             products = productsList,
@@ -898,7 +1132,11 @@ object ModelJson {
             categories = categoriesList,
             superAdminOverview = superAdminOverview,
             superAdminAccounts = superAdminAccounts,
-            superAdminSubscriptions = superAdminSubscriptions
+            superAdminSubscriptions = superAdminSubscriptions,
+            superAdminPendingPayments = superAdminPendingPayments,
+            subscriptionStatus = subscriptionStatus,
+            maxProducts = maxProdRaw.takeIf { it > 0 },
+            productsLimitType = json.safeString("productsLimitType", default = "unlimited")
         )
     }
 

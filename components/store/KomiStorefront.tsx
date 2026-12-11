@@ -872,6 +872,16 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       });
 
       const data = await res.json().catch(() => ({}));
+      if (!res.ok || data?.subscription_blocked) {
+        await komiAlert({
+          title: data?.subscription_blocked ? "Tienda temporalmente pausada" : "No se pudo registrar el pedido",
+          message: data?.error || "El restaurante no puede recibir pedidos en este momento. Intenta nuevamente más tarde.",
+          type: "danger",
+          badge: data?.subscription_blocked ? "SUSCRIPCIÓN INACTIVA" : "ERROR",
+        });
+        return;
+      }
+
       const orderId = data.orderId || `KM-${Date.now().toString().slice(-4)}`;
 
       // Notificar a pestañas abiertas del restaurante (Mesas / POS / Cocina)

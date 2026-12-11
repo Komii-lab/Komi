@@ -42,6 +42,29 @@ function CashierLayoutInner({ children }: { children: React.ReactNode }) {
     }
   }, [user]);
 
+  // Verificar vigencia real del usuario en base de datos
+  useEffect(() => {
+    if (!user) return;
+    const verifyStaff = () => {
+      fetch("/api/admin/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: user.email, dni: (user as any).dni }),
+      })
+        .then(async (r) => {
+          const res = await r.json().catch(() => ({}));
+          if (r.status === 401 || r.status === 403 || res?.admin === false) {
+            logout();
+            router.replace("/login");
+          }
+        })
+        .catch(() => {});
+    };
+    verifyStaff();
+    window.addEventListener("focus", verifyStaff);
+    return () => window.removeEventListener("focus", verifyStaff);
+  }, [user?.email, (user as any)?.dni]);
+
   // Estado de colapso de la barra lateral (Mini-rail vs Expandido)
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false); // Móvil drawer

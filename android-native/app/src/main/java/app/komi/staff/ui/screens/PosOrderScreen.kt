@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.komi.staff.data.OrderRecord
 import app.komi.staff.data.ProductItem
+import app.komi.staff.data.RolePermissions
 import app.komi.staff.ui.components.CheckoutDialog
 import app.komi.staff.ui.theme.KomiColors
 import app.komi.staff.ui.theme.KomiEmptyState
@@ -95,6 +96,7 @@ fun PosOrderScreen(
     var showCustomerRow by remember { mutableStateOf(false) }
     var showCartSheet by remember { mutableStateOf(false) }
     var showCheckoutDialog by remember { mutableStateOf(false) }
+    val canCheckout = RolePermissions.canCheckout(state.session?.user, state.isImpersonating)
 
     val editingOrder = remember(state.editingOrderId, state.orders) {
         state.editingOrderId?.let { id -> state.orders.firstOrNull { it.id == id } }
@@ -131,11 +133,11 @@ fun PosOrderScreen(
         state.cart.sumOf { it.product.price * it.quantity }
     }
     val cartTaperCharge = remember(state.cart, state.orderType) {
-        if (state.orderType == "mesa") {
+        if (state.orderType != "llevar") {
             0.0
         } else {
             state.cart.sumOf { item ->
-                if (item.product.chargesTaper || item.takeaway) {
+                if (item.product.chargesTaper) {
                     item.product.taperPrice * item.quantity
                 } else {
                     0.0
@@ -361,7 +363,7 @@ fun PosOrderScreen(
                     ProductGridCard(
                         product = product,
                         cartQty = cartQuantities[product.id] ?: 0,
-                        showTaperBadge = state.orderType != "mesa" && product.chargesTaper,
+                        showTaperBadge = state.orderType == "llevar" && product.chargesTaper,
                         onAdd = { viewModel.addToCart(product) }
                     )
                 }
@@ -422,25 +424,48 @@ fun PosOrderScreen(
                         }
                     }
 
-                    Button(
-                        onClick = { showCheckoutDialog = true },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = KomiColors.Secondary,
-                            contentColor = KomiColors.OnSecondary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Payments,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Cobrar",
-                            fontWeight = FontWeight.Bold
-                        )
+                    if (canCheckout) {
+                        Button(
+                            onClick = { showCheckoutDialog = true },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = KomiColors.Secondary,
+                                contentColor = KomiColors.OnSecondary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Payments,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Cobrar",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else if (cartCount > 0) {
+                        Button(
+                            onClick = { viewModel.submitOrderToKitchen() },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = KomiColors.Primary,
+                                contentColor = KomiColors.OnPrimary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Kitchen,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Enviar",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -457,6 +482,7 @@ fun PosOrderScreen(
             CartReviewSheetContent(
                 cart = state.cart,
                 editingOrder = editingOrder,
+                canCheckout = canCheckout,
                 subtotal = cartSubtotal,
                 taperCharge = cartTaperCharge,
                 total = cartTotal,
@@ -479,7 +505,7 @@ fun PosOrderScreen(
         }
     }
 
-    if (showCheckoutDialog) {
+    if (showCheckoutDialog && canCheckout) {
         CheckoutDialog(
             title = "Cobrar Pedido",
             subtitle = formatOrderTypeLabel(state.orderType, state.selectedTableNumber),
@@ -491,7 +517,10 @@ fun PosOrderScreen(
             isLoading = state.isLoading,
             errorMessage = state.errorMessage,
             onDismiss = { showCheckoutDialog = false },
-            onConfirmCheckout = { paymentMethod, cashReceived, docType, custDocType, custDocNum, custDenom, custAddress, onSuccess ->
+            onLookupDniRuc = { docTypeLookup, numberLookup, cb ->
+                viewModel.lookupDniRuc(docTypeLookup, numberLookup, cb)
+            },
+            onConfirmCheckout = { paymentMethod, cashReceived, docType, custDocType, custDocNum, custDenom, custAddress, refCode, mixedSummary, onSuccess ->
                 viewModel.checkoutOrder(
                     orderId = state.editingOrderId,
                     paymentMethod = paymentMethod,
@@ -501,6 +530,8 @@ fun PosOrderScreen(
                     customerDocNumber = custDocNum,
                     customerDenominacion = custDenom,
                     customerAddress = custAddress,
+                    referenceCode = refCode,
+                    mixedBreakdownSummary = mixedSummary,
                     onSuccess = onSuccess
                 )
             },
@@ -623,6 +654,7 @@ private fun ProductGridCard(
 private fun CartReviewSheetContent(
     cart: List<CartItem>,
     editingOrder: OrderRecord?,
+    canCheckout: Boolean,
     subtotal: Double,
     taperCharge: Double,
     total: Double,
@@ -794,23 +826,25 @@ private fun CartReviewSheetContent(
                 Text("Enviar a Cocina", fontWeight = FontWeight.Bold)
             }
 
-            Button(
-                onClick = onCheckoutNow,
-                enabled = (cart.isNotEmpty() || editingOrder != null) && !isSubmitting,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = KomiColors.Secondary,
-                    contentColor = KomiColors.OnSecondary
-                ),
-                modifier = Modifier.weight(1f).height(50.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Payments,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Cobrar Ahora", fontWeight = FontWeight.Bold)
+            if (canCheckout) {
+                Button(
+                    onClick = onCheckoutNow,
+                    enabled = (cart.isNotEmpty() || editingOrder != null) && !isSubmitting,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = KomiColors.Secondary,
+                        contentColor = KomiColors.OnSecondary
+                    ),
+                    modifier = Modifier.weight(1f).height(50.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Payments,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Cobrar Ahora", fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

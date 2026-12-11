@@ -79,6 +79,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.komi.staff.data.RolePermissions
+import app.komi.staff.ui.components.KomiBrandLogo
 import app.komi.staff.ui.screens.CashShiftScreen
 import app.komi.staff.ui.screens.KdsScreen
 import app.komi.staff.ui.screens.LoginScreen
@@ -88,6 +90,7 @@ import app.komi.staff.ui.screens.OwnerProductsScreen
 import app.komi.staff.ui.screens.OwnerStockAlertsScreen
 import app.komi.staff.ui.screens.PosOrderScreen
 import app.komi.staff.ui.screens.ProfileSettingsScreen
+import app.komi.staff.ui.screens.SubscriptionBlockedScreen
 import app.komi.staff.ui.screens.SuperAdminAccountsScreen
 import app.komi.staff.ui.screens.SuperAdminOverviewScreen
 import app.komi.staff.ui.screens.SuperAdminSubscriptionsScreen
@@ -202,6 +205,10 @@ private val superAdminTabs = listOf(
     )
 )
 
+private val allNavTabItems: Map<AppSection, NavTabItem> = (
+    operationalTabs + ownerTabs + superAdminTabs
+    ).associateBy { it.section }
+
 @Composable
 fun KomiRootApp(viewModel: MainViewModel) {
     val state by viewModel.uiState.collectAsState()
@@ -213,6 +220,13 @@ fun KomiRootApp(viewModel: MainViewModel) {
                 state = state,
                 onLogin = { identifier, password -> viewModel.login(identifier, password) },
                 onDismissError = { viewModel.dismissError() }
+            )
+            state.isSubscriptionBlocked &&
+                state.subscriptionStatus != null &&
+                state.session?.user?.isSuperAdmin != true -> SubscriptionBlockedScreen(
+                state = state,
+                subStatus = state.subscriptionStatus!!,
+                viewModel = viewModel
             )
             else -> MainOperationalShell(state = state, viewModel = viewModel)
         }
@@ -231,21 +245,7 @@ private fun InitializationSplash() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Surface(
-                modifier = Modifier.size(76.dp),
-                shape = CircleShape,
-                color = KomiColors.Primary.copy(alpha = 0.14f),
-                border = BorderStroke(1.5.dp, KomiColors.Primary.copy(alpha = 0.5f))
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Filled.Restaurant,
-                        contentDescription = null,
-                        tint = KomiColors.Primary,
-                        modifier = Modifier.size(38.dp)
-                    )
-                }
-            }
+            KomiBrandLogo(size = 80.dp)
             Text(
                 text = "Komi Staff",
                 style = MaterialTheme.typography.headlineSmall,
@@ -298,12 +298,14 @@ private fun MainOperationalShell(
         state.products.count { it.trackStock && (it.stock ?: 0.0) <= 5.0 }
     }
     val user = state.session?.user
-    val role = user?.role.orEmpty().lowercase(Locale.US).trim()
-    val visibleTabs = remember(user?.isSuperAdmin, role, state.isImpersonating) {
-        when {
-            user?.isSuperAdmin == true && !state.isImpersonating -> superAdminTabs
-            state.isImpersonating || role == "owner" || role == "dueño" || role == "dueno" || role == "admin" -> ownerTabs
-            else -> operationalTabs
+    val visibleSections = remember(user, state.isImpersonating) {
+        RolePermissions.visibleBottomTabsFor(user, state.isImpersonating)
+    }
+    val visibleTabs = remember(visibleSections, user) {
+        visibleSections.mapNotNull { section ->
+            allNavTabItems[section]?.copy(
+                label = RolePermissions.sectionLabelForUser(section, user)
+            )
         }
     }
 
@@ -449,7 +451,12 @@ private fun MainOperationalShell(
             }
 
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                when (state.activeSection) {
+                val allowedSection = if (RolePermissions.canAccessSection(user, state.activeSection, state.isImpersonating)) {
+                    state.activeSection
+                } else {
+                    RolePermissions.defaultSectionFor(user, state.isImpersonating)
+                }
+                when (allowedSection) {
                     AppSection.TABLES -> TablesScreen(state = state, viewModel = viewModel)
                     AppSection.POS -> PosOrderScreen(state = state, viewModel = viewModel)
                     AppSection.KDS -> KdsScreen(state = state, viewModel = viewModel)
