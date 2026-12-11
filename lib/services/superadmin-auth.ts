@@ -75,18 +75,28 @@ export async function verifySuperAdminAuth(req: Request | NextRequest): Promise<
 
       // Cryptographic verification
       const verifiedPayload = verifySecureToken(token);
-      if (verifiedPayload && (verifiedPayload.isSuperAdmin === true || verifiedPayload.role === 'superadmin')) {
+      if (verifiedPayload) {
+        if (verifiedPayload.isSuperAdmin === true || verifiedPayload.role === 'superadmin') {
+          return {
+            authorized: true,
+            user: {
+              uid: verifiedPayload.uid || 'usr_superadmin',
+              email: verifiedPayload.email,
+              name: verifiedPayload.name,
+              role: 'superadmin',
+              isSuperAdmin: true,
+            },
+          };
+        }
         return {
-          authorized: true,
-          user: {
-            uid: verifiedPayload.uid || 'usr_superadmin',
-            email: verifiedPayload.email,
-            name: verifiedPayload.name,
-            role: 'superadmin',
-            isSuperAdmin: true,
-          },
+          authorized: false,
+          error: 'Permisos insuficientes: se requiere rol Super Administrador.',
         };
       }
+      return {
+        authorized: false,
+        error: 'Token inválido o expirado de Super Administrador.',
+      };
     }
 
     // 3. Cryptographic Cookie Check (HttpOnly Cookie)
@@ -104,23 +114,33 @@ export async function verifySuperAdminAuth(req: Request | NextRequest): Promise<
     if (cookieToken) {
       // Verify HMAC-SHA256 token
       const verifiedCookiePayload = verifySecureToken(cookieToken);
-      if (verifiedCookiePayload && (verifiedCookiePayload.isSuperAdmin === true || verifiedCookiePayload.role === 'superadmin')) {
+      if (verifiedCookiePayload) {
+        if (verifiedCookiePayload.isSuperAdmin === true || verifiedCookiePayload.role === 'superadmin') {
+          return {
+            authorized: true,
+            user: {
+              uid: verifiedCookiePayload.uid || 'usr_superadmin',
+              email: verifiedCookiePayload.email,
+              name: verifiedCookiePayload.name,
+              role: 'superadmin',
+              isSuperAdmin: true,
+            },
+          };
+        }
         return {
-          authorized: true,
-          user: {
-            uid: verifiedCookiePayload.uid || 'usr_superadmin',
-            email: verifiedCookiePayload.email,
-            name: verifiedCookiePayload.name,
-            role: 'superadmin',
-            isSuperAdmin: true,
-          },
+          authorized: false,
+          error: 'Permisos insuficientes: se requiere rol Super Administrador.',
         };
       }
+      return {
+        authorized: false,
+        error: 'Token inválido o expirado de Super Administrador.',
+      };
     }
 
     return {
       authorized: false,
-      error: 'Acceso Denegado: Se requiere un token criptográfico válido de Super Administrador con firma HMAC-SHA256.',
+      error: 'No autenticado o token inválido de Super Administrador.',
     };
   } catch (err: any) {
     return {
@@ -131,15 +151,17 @@ export async function verifySuperAdminAuth(req: Request | NextRequest): Promise<
 }
 
 /**
- * Helper to return standard 403 Forbidden response when verification fails
+ * Helper to return standard 401 Unauthorized or 403 Forbidden response when verification fails
  */
 export function unauthorizedResponse(errorMsg?: string) {
+  const isUnauthenticated = !errorMsg || /^no autenticado|token inv[aá]lido/i.test(errorMsg);
+  const status = isUnauthenticated ? 401 : 403;
   return NextResponse.json(
     {
       ok: false,
       error: errorMsg || 'Acceso Denegado: Privilegios criptográficos de Super Administrador requeridos.',
-      code: 'SUPERADMIN_FORBIDDEN_403',
+      code: isUnauthenticated ? 'SUPERADMIN_UNAUTHORIZED_401' : 'SUPERADMIN_FORBIDDEN_403',
     },
-    { status: 403 }
+    { status }
   );
 }

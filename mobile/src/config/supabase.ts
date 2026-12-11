@@ -5,7 +5,7 @@ export const SUPABASE_URL = 'https://bnwgpttpzepolncjnvaz.supabase.co';
 export const SUPABASE_ANON_KEY =
   'sb_publishable_tugu_nLs0WvcvKgcmAM8VQ_jZns-JFu';
 
-export const API_BASE_URL = 'https://komi-com.vercel.app';
+export const API_BASE_URL = 'https://komi-lab.vercel.app';
 
 export const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: {

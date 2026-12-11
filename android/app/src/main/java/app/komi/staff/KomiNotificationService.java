@@ -64,7 +64,7 @@ public class KomiNotificationService extends Service {
 
     // API propia de Komi: el APK NO lleva ninguna clave de Supabase.
     // El servidor valida el token del dispositivo y consulta con service_role.
-    private static final String API_BASE_URL = "https://komi-com.vercel.app";
+    private static final String API_BASE_URL = "https://komi-lab.vercel.app";
     private static final String API_SESSION_URL = API_BASE_URL + "/api/staff/live/session";
     private static final String API_ORDERS_URL = API_BASE_URL + "/api/staff/live/orders";
     private static final String API_RESTAURANTS_URL = API_BASE_URL + "/api/staff/live/restaurants";

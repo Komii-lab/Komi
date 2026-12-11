@@ -20,10 +20,10 @@ export async function OPTIONS() {
 export async function POST(req: Request) {
   try {
     const ip = req.headers.get('x-forwarded-for') || 'unknown';
-    const { allowed, remaining } = rateLimit(`login:${ip}`, 10, 60000);
+    const { allowed, retryAfterMs } = rateLimit(`login:${ip}`, 10, 60000);
     if (!allowed) {
       return NextResponse.json(
-        { ok: false, error: `Demasiados intentos. Intenta en ${Math.ceil(remaining / 1000)} segundos` },
+        { ok: false, error: `Demasiados intentos. Intenta en ${Math.max(1, Math.ceil(retryAfterMs / 1000))} segundos` },
         { status: 429, headers: corsHeaders }
       );
     }
@@ -39,32 +39,29 @@ export async function POST(req: Request) {
 
     const supabase = createAdminClient();
 
-    let { data, error } = await supabase
-      .from('admin_users')
-      .select('id, email, name, dni, role, password_hash, permissions, restaurant_id, branch')
-      .eq('dni', query)
-      .eq('is_active', true)
-      .maybeSingle();
+    const selectFields = 'id, email, name, dni, role, password_hash, permissions, restaurant_id, branch';
 
-    if (!data && !error) {
+    const lookupByField = async (column: 'dni' | 'email' | 'name', value: string) => {
       const res = await supabase
         .from('admin_users')
-        .select('id, email, name, dni, role, password_hash, permissions, restaurant_id, branch')
-        .eq('email', query.toLowerCase())
+        .select(selectFields)
+        .eq(column, value)
         .eq('is_active', true)
-        .maybeSingle();
-      data = res.data;
+        .limit(10);
+      return { rows: res.data || [], error: res.error };
+    };
+
+    let { rows: candidates, error } = await lookupByField('dni', query);
+
+    if (!error && candidates.length === 0) {
+      const res = await lookupByField('email', query.toLowerCase());
+      candidates = res.rows;
       error = res.error;
     }
 
-    if (!data && !error) {
-      const res = await supabase
-        .from('admin_users')
-        .select('id, email, name, dni, role, password_hash, permissions, restaurant_id, branch')
-        .eq('name', query)
-        .eq('is_active', true)
-        .maybeSingle();
-      data = res.data;
+    if (!error && candidates.length === 0) {
+      const res = await lookupByField('name', query);
+      candidates = res.rows;
       error = res.error;
     }
 
@@ -73,17 +70,22 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: false, error: 'Error de base de datos' }, { headers: corsHeaders });
     }
 
-    if (!data) {
+    if (candidates.length === 0) {
       return NextResponse.json({ ok: false, admin_exists: false, error: 'Usuario no encontrado' }, { headers: corsHeaders });
     }
 
-    let valid = false;
-    if (data.password_hash) {
-      try {
-        valid = await bcrypt.compare(password, data.password_hash);
-      } catch {}
+    let data: (typeof candidates)[number] | null = null;
+    for (const candidate of candidates) {
+      if (candidate.password_hash) {
+        try {
+          if (await bcrypt.compare(password, candidate.password_hash)) {
+            data = candidate;
+            break;
+          }
+        } catch {}
+      }
     }
-    if (!valid) {
+    if (!data) {
       return NextResponse.json({ ok: false, error: 'Contraseña incorrecta' }, { headers: corsHeaders });
     }
 

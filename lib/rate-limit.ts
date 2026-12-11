@@ -33,7 +33,7 @@ export function rateLimit(
   key: string,
   maxAttempts: number = 5,
   windowMs: number = 60000
-): { allowed: boolean; remaining: number } {
+): { allowed: boolean; remaining: number; retryAfterMs: number } {
   const now = Date.now();
   cleanupExpiredEntries(now);
 
@@ -41,13 +41,17 @@ export function rateLimit(
 
   if (!entry || now > entry.resetAt) {
     rateMap.set(key, { count: 1, resetAt: now + windowMs });
-    return { allowed: true, remaining: maxAttempts - 1 };
+    return { allowed: true, remaining: maxAttempts - 1, retryAfterMs: 0 };
   }
 
   entry.count++;
   if (entry.count > maxAttempts) {
-    return { allowed: false, remaining: 0 };
+    return {
+      allowed: false,
+      remaining: 0,
+      retryAfterMs: Math.max(1000, entry.resetAt - now),
+    };
   }
 
-  return { allowed: true, remaining: maxAttempts - entry.count };
+  return { allowed: true, remaining: maxAttempts - entry.count, retryAfterMs: 0 };
 }

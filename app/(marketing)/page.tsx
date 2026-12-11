@@ -46,6 +46,8 @@ export default function SaasLandingPage() {
     }
   }, [isLoggedIn, user, router]);
 
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://komi-lab.vercel.app';
+
   const jsonLd = {
     "@context": "https://schema.org",
     "@graph": [
@@ -55,8 +57,8 @@ export default function SaasLandingPage() {
         "operatingSystem": "Web, iOS, Android",
         "applicationCategory": "BusinessApplication",
         "description": "Sistema operativo y software para restaurantes, pollerías, restobares y cafeterías en Perú. Comandero móvil, cocina KDS en vivo, menú QR y punto de venta.",
-        "url": "https://komi-com.vercel.app",
-        "image": "https://komi-com.vercel.app/principal.png",
+        "url": siteUrl,
+        "image": `${siteUrl}/principal.png`,
         "offers": {
           "@type": "AggregateOffer",
           "priceCurrency": "PEN",
@@ -75,8 +77,8 @@ export default function SaasLandingPage() {
       {
         "@type": "Organization",
         "name": "Komi",
-        "url": "https://komi-com.vercel.app",
-        "logo": "https://komi-com.vercel.app/logokomi.png",
+        "url": siteUrl,
+        "logo": `${siteUrl}/logokomi.png`,
         "contactPoint": {
           "@type": "ContactPoint",
           "telephone": "+51-983-495-868",

@@ -14,6 +14,7 @@
     "cap:open": "cap open android",
     "cap:build": "cap build android",
     "apk:build": "bash scripts/build-apk.sh",
+    "apk:build:native": "bash scripts/build-apk-native.sh",
     "mobile:start": "cd mobile && npx expo start",
     "mobile:android": "cd mobile && npx expo start --android"
   },

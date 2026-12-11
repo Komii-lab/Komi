@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import fs from "fs";
 import { resolveApkPath, type ApkVariant } from "@/lib/apk-info";
+import apkManifest from "@/lib/apk-manifest.json";
 
 export const dynamic = "force-dynamic";
 
@@ -12,7 +13,9 @@ export async function GET(req: NextRequest) {
 
     // En Vercel, servir el APK estático directamente desde CDN sin pasar por Serverless Function
     if (process.env.VERCEL === "1") {
-      return NextResponse.redirect(new URL(`/downloads/${fileName}`, req.url), 307);
+      const hash = apkManifest.apks?.[variant]?.hash;
+      const cacheBuster = hash ? `?v=${encodeURIComponent(hash)}` : "";
+      return NextResponse.redirect(new URL(`/downloads/${fileName}${cacheBuster}`, req.url), 307);
     }
 
     const targetPath = resolveApkPath(variant);

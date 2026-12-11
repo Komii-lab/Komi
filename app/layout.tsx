@@ -23,7 +23,7 @@ export const viewport: Viewport = {
   initialScale: 1,
 };
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://komi-com.vercel.app';
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://komi-lab.vercel.app';
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

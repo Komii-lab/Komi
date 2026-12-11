@@ -240,6 +240,7 @@ fun LoginScreen(
                         onValueChange = {
                             identifier = it
                             if (localValidationError != null) localValidationError = null
+                            if (state.errorMessage != null) onDismissError()
                         },
                         label = { Text("DNI o Correo Electrónico") },
                         placeholder = { Text("Ej. 45891234 o usuario@komi.pe") },
@@ -271,6 +272,7 @@ fun LoginScreen(
                         onValueChange = {
                             password = it
                             if (localValidationError != null) localValidationError = null
+                            if (state.errorMessage != null) onDismissError()
                         },
                         label = { Text("Contraseña") },
                         placeholder = { Text("Ingresa tu contraseña") },

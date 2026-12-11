@@ -1,11 +1,13 @@
 package app.komi.staff
 
+import app.komi.staff.BuildConfig
 import app.komi.staff.data.KomiRepository
 import app.komi.staff.data.OfflineCacheStore
 import app.komi.staff.data.OfflineOutboxStore
 import app.komi.staff.data.OfflineSyncManager
 import app.komi.staff.data.PendingOp
 import app.komi.staff.data.PendingOpType
+import app.komi.staff.data.RepositoryException
 import app.komi.staff.data.SessionStore
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -524,5 +526,94 @@ class OfflineSyncAndResilienceTest {
         assertEquals(1, postCount.get())
         assertEquals(1, results.sumOf { it.syncedCount })
         assertEquals(0, outbox.count())
+    }
+
+    @Test
+    fun buildConfig_usesLiveProductionUrl() {
+        assertEquals("https://komi-lab.vercel.app", BuildConfig.API_BASE_URL)
+        assertFalse(BuildConfig.API_BASE_URL.contains("komi-com.vercel.app"))
+    }
+
+    @Test
+    fun login_nestedJsonError_isParsedCleanly() = runBlocking {
+        val ctx = FakeAndroidContext(tempFolder.newFolder("nested_error"))
+        val sessionStore = SessionStore(ctx)
+        val repo = KomiRepository(ctx, sessionStore, baseUrl)
+
+        // Nested 500 error JSON object
+        handler = { _, _, _, _ ->
+            500 to """{"error":{"code":"500","message":"Falla interna controlada"}}"""
+        }
+        var thrown500: RepositoryException? = null
+        try {
+            repo.login("12345678", "secret")
+        } catch (e: RepositoryException) {
+            thrown500 = e
+        }
+        assertNotNull(thrown500)
+        assertEquals(500, thrown500?.httpStatus)
+        assertEquals("500", thrown500?.errorCode)
+        assertEquals("Falla interna controlada", thrown500?.message)
+        assertFalse(thrown500?.message.orEmpty().contains("{"))
+
+        // Vercel 402 DEPLOYMENT_DISABLED nested error JSON object
+        handler = { _, _, _, _ ->
+            402 to """{"error":{"code":"402","message":"Payment required"}}"""
+        }
+        var thrown402: RepositoryException? = null
+        try {
+            repo.login("12345678", "secret")
+        } catch (e: RepositoryException) {
+            thrown402 = e
+        }
+        assertNotNull(thrown402)
+        assertEquals(402, thrown402?.httpStatus)
+        assertEquals("402", thrown402?.errorCode)
+        assertFalse(thrown402?.message.orEmpty().contains("{"))
+    }
+
+    @Test
+    fun retry403PermissionDenied_afterRefresh_preservesValidSession() = runBlocking {
+        val ctx = FakeAndroidContext(tempFolder.newFolder("retry_403"))
+        val sessionStore = SessionStore(ctx).apply {
+            saveSession(TestData.sampleSession())
+        }
+        val repo = KomiRepository(ctx, sessionStore, baseUrl)
+        val cashShiftCalls = AtomicInteger(0)
+
+        handler = { method, rawTarget, _, _ ->
+            val path = rawTarget.substringBefore("?")
+            when {
+                method == "GET" && path == "/api/admin/cash-shift" -> {
+                    if (cashShiftCalls.getAndIncrement() == 0) {
+                        401 to """{"ok":false,"error":"Token expirado"}"""
+                    } else {
+                        403 to """{"ok":false,"error":"No autorizado para ver caja"}"""
+                    }
+                }
+                method == "POST" && path == "/api/admin/refresh" -> {
+                    200 to JSONObject().apply {
+                        put("ok", true)
+                        put("token", "fresh-token-abc")
+                        put("refreshToken", "fresh-refresh-xyz")
+                        put("expiresAt", System.currentTimeMillis() + 604_800_000L)
+                    }.toString()
+                }
+                else -> 404 to """{"error":"Not found"}"""
+            }
+        }
+
+        var thrown: RepositoryException? = null
+        try {
+            repo.fetchCashShift("quebravazo")
+        } catch (e: RepositoryException) {
+            thrown = e
+        }
+
+        assertNotNull(thrown)
+        assertEquals(403, thrown?.httpStatus)
+        val preserved = sessionStore.getSession()
+        assertNotNull(preserved)
+        assertEquals("fresh-token-abc", preserved?.accessToken)
     }
 }

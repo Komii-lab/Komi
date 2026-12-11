@@ -8,7 +8,7 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
     cleartext: false,
     allowNavigation: [
-      'komi-com.vercel.app',
+      'komi-lab.vercel.app',
       '*.vercel.app',
       '*.supabase.co',
     ],

@@ -63,6 +63,16 @@ fi
 echo "▸ Compilando Komi Staff Native${VERSION:+ v$VERSION}${BUILD:+ (Build $BUILD)}…"
 (cd "$NATIVE_DIR" && ./gradlew assembleRelease assembleDebug --console=plain -q)
 
+BUILD_CONFIG_FILE="$NATIVE_DIR/app/build/generated/source/buildConfig/release/app/komi/staff/BuildConfig.java"
+if [ -f "$BUILD_CONFIG_FILE" ]; then
+  COMPILED_URL="$(grep -m1 'API_BASE_URL' "$BUILD_CONFIG_FILE" | sed -E 's/.*= *"([^"]+)".*/\1/' || true)"
+  echo "▸ BuildConfig.API_BASE_URL = ${COMPILED_URL:-desconocido}"
+  if [ "${ALLOW_LEGACY_KOMI_COM:-0}" != "1" ] && [[ "${COMPILED_URL:-}" == *"komi-com.vercel.app"* ]]; then
+    echo "✖ ERROR: El APK se compiló con el dominio deshabilitado komi-com.vercel.app ($COMPILED_URL)." >&2
+    exit 1
+  fi
+fi
+
 RELEASE_APK="$NATIVE_DIR/app/build/outputs/apk/release/app-release.apk"
 if [ ! -f "$RELEASE_APK" ]; then
   UNSIGNED_APK="$NATIVE_DIR/app/build/outputs/apk/release/app-release-unsigned.apk"

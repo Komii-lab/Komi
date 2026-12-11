@@ -16,8 +16,11 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.SocketTimeoutException
 import java.net.URLEncoder
+import java.net.UnknownHostException
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLException
 
 class KomiRepository(
     context: Context,
@@ -123,7 +126,7 @@ class KomiRepository(
 
         if (rawArray.length() == 0) {
             val role = sessionStore.getSession()?.user?.role?.lowercase().orEmpty()
-            if (role in setOf("owner", "admin", "superadmin", "chef")) {
+            if (role in setOf("owner", "admin", "superadmin", "chef", "dueño", "dueno", "cocinero", "cocina")) {
                 try {
                     val adminRaw = executeAuthed(
                         method = "GET",
@@ -340,7 +343,7 @@ class KomiRepository(
 
         val slug = user.storeSlug
         val restaurantId = user.restaurantId
-        val isCatalogAdmin = user.role.lowercase() in setOf("owner", "admin") || user.isSuperAdmin
+        val isCatalogAdmin = user.role.lowercase() in setOf("owner", "admin", "dueño", "dueno") || user.isSuperAdmin
 
         val tablesDeferred = async { fetchTables(slug) }
         val catalogDeferred = async {
@@ -574,7 +577,8 @@ class KomiRepository(
             val retryRequest = buildAuthedRequest(method, path, bodyJson, extraHeaders, refreshed)
             val (retryStatus, retryBody) = executeRawRequest(retryRequest)
 
-            if (retryStatus == 401 || retryStatus == 403) {
+            val retryCode = parseErrorCode(retryBody)
+            if (retryStatus == 401 || (retryStatus == 403 && retryCode in setOf("SESSION_EXPIRED", "TOKEN_EXPIRED", "SUPERADMIN_UNAUTHORIZED_401"))) {
                 sessionStore.clearSession()
                 throw SessionExpiredException("Tu sesión expiró. Inicia sesión nuevamente.")
             }
@@ -748,10 +752,19 @@ class KomiRepository(
 
         val (statusCode, rawBody) = executeRawRequest(request)
         if (statusCode !in 200..299) {
+            val code = parseErrorCode(rawBody)
+            val message = when {
+                statusCode == 402 -> "El servidor de Komi no está disponible temporalmente (402). Verifica la actualización de la app o contacta a soporte."
+                statusCode in 500..599 || statusCode == 408 -> parseErrorMessage(
+                    rawBody,
+                    "El servidor no responde temporalmente ($statusCode). Intenta nuevamente."
+                )
+                else -> parseErrorMessage(rawBody, "Error del servidor ($statusCode).")
+            }
             throw RepositoryException(
-                message = parseErrorMessage(rawBody, "Error del servidor ($statusCode)."),
+                message = message,
                 httpStatus = statusCode,
-                errorCode = parseErrorCode(rawBody)
+                errorCode = code
             )
         }
         return rawBody
@@ -763,6 +776,12 @@ class KomiRepository(
                 val body = response.body?.string().orEmpty()
                 response.code to body
             }
+        } catch (e: SocketTimeoutException) {
+            throw OfflineException("Tiempo de espera agotado al conectar con el servidor.", e)
+        } catch (e: UnknownHostException) {
+            throw OfflineException("Sin conexión a internet o servidor inaccesible.", e)
+        } catch (e: SSLException) {
+            throw OfflineException("Error de conexión segura (SSL) con el servidor.", e)
         } catch (e: IOException) {
             throw OfflineException("Sin conexión con el servidor", e)
         }
@@ -784,7 +803,16 @@ class KomiRepository(
         if (rawBody.isBlank()) return fallback
         return try {
             val json = JSONObject(rawBody)
-            json.safeString("error", "message", default = fallback)
+            val nestedMsg = json.optJSONObject("error")?.safeString("message", "error", default = "").orEmpty()
+            if (nestedMsg.isNotBlank() && !nestedMsg.trimStart().startsWith("{")) {
+                return nestedMsg
+            }
+            val topMsg = json.safeString("error", "message", default = "")
+            if (topMsg.isNotBlank() && !topMsg.trimStart().startsWith("{")) {
+                topMsg
+            } else {
+                fallback
+            }
         } catch (_: Exception) {
             fallback
         }
@@ -795,6 +823,7 @@ class KomiRepository(
         return try {
             val json = JSONObject(rawBody)
             val explicit = json.safeNullableString("code")
+                ?: json.optJSONObject("error")?.safeNullableString("code")
             if (explicit != null) {
                 explicit
             } else if (json.optBoolean("cash_closed", false)) {
@@ -836,7 +865,7 @@ class KomiRepository(
                     return expSec * 1000L
                 }
             }
-        } catch (_: Exception) {
+        } catch (_: Throwable) {
             // Fallback al TTL estándar de 7 días
         }
         return System.currentTimeMillis() + DEFAULT_SESSION_TTL_MS

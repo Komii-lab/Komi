@@ -11,5 +11,13 @@ export async function POST() {
     maxAge: 0, // Elimina la cookie
   });
 
+  response.cookies.set('superadmin_token', '', {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict',
+    path: '/',
+    maxAge: 0, // Elimina la cookie
+  });
+
   return response;
 }

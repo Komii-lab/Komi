@@ -20,6 +20,7 @@ import {
   QrCode,
   Globe,
 } from "lucide-react";
+import apkManifest from "@/lib/apk-manifest.json";
 
 export type DownloadPlatform = "android" | "iphone" | "tablet" | "pc";
 
@@ -486,7 +487,7 @@ export default function DownloadAppModal({ open, onClose }: DownloadAppModalProp
                 </div>
               </div>
               <a
-                href="/downloads/komi-staff-native-release.apk"
+                href={`/downloads/komi-staff-native-release.apk?v=${apkManifest.apks.release.hash}`}
                 download="komi-staff-native-release.apk"
                 className="min-h-[44px] w-full px-3.5 py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/35 text-xs font-black flex items-center justify-center gap-2 transition-colors"
               >

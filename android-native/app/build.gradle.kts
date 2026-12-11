@@ -43,13 +43,15 @@ val rawApiBaseUrl = listOf(
     System.getenv("KOMI_API_BASE_URL"),
     System.getenv("NEXT_PUBLIC_APP_URL"),
     System.getenv("NEXT_PUBLIC_SITE_URL")
-).firstOrNull { !it.isNullOrBlank() } ?: "https://komi-com.vercel.app"
+).firstOrNull { !it.isNullOrBlank() } ?: "https://komi-lab.vercel.app"
 
 val apiBaseUrl = rawApiBaseUrl.trim().trimEnd('/').replace("\"", "\\\"")
 val buildDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
 val keystoreProperties = Properties()
-val keystoreFile = file("../../android/keystore.properties")
+val nativeKeystoreFile = file("../keystore.properties")
+val legacyKeystoreFile = file("../../android/keystore.properties")
+val keystoreFile = if (nativeKeystoreFile.exists()) nativeKeystoreFile else legacyKeystoreFile
 val hasKeystoreFile = keystoreFile.exists()
 if (hasKeystoreFile) {
     keystoreFile.inputStream().use { keystoreProperties.load(it) }
@@ -67,12 +69,12 @@ android {
         applicationId = "app.komi.staff"
         minSdk = 24
         targetSdk = 35
-        versionCode = 23
-        versionName = "3.0.0-native"
+        versionCode = 24
+        versionName = "3.0.1-native"
 
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
-        buildConfigField("String", "APP_VERSION_NAME", "\"3.0.0-native\"")
+        buildConfigField("String", "APP_VERSION_NAME", "\"3.0.1-native\"")
     }
 
     if (hasKeystore) {

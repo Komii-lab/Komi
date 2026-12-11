@@ -459,7 +459,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val activeSession = sessionStore.getSession() ?: session
                 val fresh = try {
                     repository.fetchSnapshot(activeSession.user)
-                } catch (_: SessionExpiredException) {
+                } catch (e: SessionExpiredException) {
+                    if (sessionStore.getSession() == null) throw e
                     val refreshed = preserveImpersonationIfNeeded(
                         activeSession = activeSession,
                         refreshed = repository.refreshSession()
@@ -1412,7 +1413,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 try {
                     repository.updateSubscriptionStatus(subscriptionId, newStatus, extendDays)
-                } catch (_: SessionExpiredException) {
+                } catch (e: SessionExpiredException) {
+                    if (sessionStore.getSession() == null) throw e
                     val refreshed = preserveImpersonationIfNeeded(
                         activeSession = activeSession,
                         refreshed = repository.refreshSession()

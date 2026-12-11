@@ -1,7 +1,7 @@
 import { MetadataRoute } from 'next';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://komi-com.vercel.app';
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://komi-lab.vercel.app';
   const now = new Date();
 
   return [

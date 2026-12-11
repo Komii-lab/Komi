@@ -1,7 +1,7 @@
 import { MetadataRoute } from 'next';
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://komi-com.vercel.app';
+  const baseUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://komi-lab.vercel.app';
 
   return {
     rules: [
