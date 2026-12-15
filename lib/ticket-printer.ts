@@ -697,10 +697,56 @@ export function openWhatsAppDirect(url: string): void {
 }
 
 /**
+ * Comparte la imagen PNG del comprobante directamente usando la hoja nativa del sistema (móvil/PWA).
+ * Si el navegador no soporta compartir archivos, descarga la imagen PNG.
+ */
+export async function shareTicketFileNative(
+  data: TicketData,
+  storeSettingsInput?: Partial<StoreTicketSettings>
+): Promise<{ success: boolean; mode: "shared" | "downloaded"; message: string }> {
+  const st = { ...getStoreTicketSettings(), ...storeSettingsInput };
+  const blob = await getTicketImageBlob(data, st);
+  const orderIdShort = (data.orderId || "").replace(/^ord_/, "").slice(-8).toUpperCase() || "TICKET";
+  const fileName = `comprobante-${orderIdShort}.png`;
+  const file = new File([blob], fileName, { type: "image/png" });
+
+  if (
+    typeof navigator !== "undefined" &&
+    typeof navigator.share === "function" &&
+    typeof navigator.canShare === "function" &&
+    navigator.canShare({ files: [file] })
+  ) {
+    try {
+      await navigator.share({
+        files: [file],
+        title: `Comprobante #${orderIdShort}`,
+        text: `Comprobante de pago - ${st.nombreComercial || data.restaurantName || "Komi"}`,
+      });
+      return {
+        success: true,
+        mode: "shared",
+        message: "Imagen del comprobante compartida.",
+      };
+    } catch (err: any) {
+      if (err?.name === "AbortError") {
+        return { success: false, mode: "shared", message: "Envío cancelado." };
+      }
+    }
+  }
+
+  await downloadTicketImage(data, st);
+  return {
+    success: true,
+    mode: "downloaded",
+    message: "Tu navegador no soporta adjuntar directo; se descargó el PNG del comprobante.",
+  };
+}
+
+/**
  * Comparte el comprobante por WhatsApp directamente al destinatario especificado:
  * - Abre el chat directo con el número celular del cliente (https://wa.me/51...)
- * - Pre-redacta el comprobante oficial con todos los platos, montos, fecha y restaurante
- * - En segundo plano copia la imagen al portapapeles si está disponible
+ * - Pre-redacta el comprobante oficial con enlace digital para descargar PNG/PDF
+ * - En segundo plano copia la imagen al portapapeles si está disponible (para Ctrl+V en PC)
  */
 export async function shareTicketImageOrWhatsApp(
   data: TicketData,
@@ -714,8 +760,13 @@ export async function shareTicketImageOrWhatsApp(
     cleanPhone = `51${rawPhone}`;
   }
 
-  // Generar mensaje detallado del comprobante
-  const waMessage = generateWhatsAppReceiptMessage(data, st.nombreComercial);
+  const receiptUrl =
+    typeof window !== "undefined" && data.orderId
+      ? `${window.location.origin}/recibo/${encodeURIComponent(data.orderId)}`
+      : undefined;
+
+  // Generar mensaje detallado del comprobante con enlace de descarga PNG/PDF
+  const waMessage = generateWhatsAppReceiptMessage(data, st.nombreComercial, receiptUrl);
   const waText = encodeURIComponent(waMessage);
 
   const waUrl = cleanPhone
@@ -725,9 +776,11 @@ export async function shareTicketImageOrWhatsApp(
   // 1. Abrir de inmediato WhatsApp para que el navegador móvil o WebView no bloquee la acción por espera asíncrona
   openWhatsAppDirect(waUrl);
 
-  // 2. En segundo plano (no bloqueante), intentar copiar la imagen PNG al portapapeles para pegar si se desea
+  // 2. En segundo plano (no bloqueante), intentar copiar la imagen PNG al portapapeles para pegar con Ctrl+V en PC
+  let canCopyClipboard = false;
   try {
     if (typeof navigator !== "undefined" && navigator.clipboard && typeof ClipboardItem !== "undefined") {
+      canCopyClipboard = true;
       getTicketImageBlob(data, st).then((blob) => {
         navigator.clipboard.write([
           new ClipboardItem({ "image/png": blob }),
@@ -740,8 +793,10 @@ export async function shareTicketImageOrWhatsApp(
     success: true,
     mode: cleanPhone ? "shared" : "downloaded",
     message: cleanPhone
-      ? `Abriendo WhatsApp al número +${cleanPhone}...`
-      : "Abriendo WhatsApp con el detalle del comprobante.",
+      ? canCopyClipboard
+        ? `Abriendo WhatsApp (+${cleanPhone}) con enlace del comprobante. Foto copiada: usa Ctrl+V en el chat.`
+        : `Abriendo WhatsApp (+${cleanPhone}) con el enlace del comprobante.`
+      : "Abriendo WhatsApp con el detalle y enlace del comprobante.",
   };
 }
 
@@ -1092,7 +1147,8 @@ export function printThermalTicket(
  */
 export function generateWhatsAppReceiptMessage(
   data: TicketData,
-  restaurantName: string = "Komi Restobar"
+  restaurantName: string = "Komi Restobar",
+  receiptUrl?: string
 ): string {
   const dateObj = data.createdAt ? new Date(data.createdAt) : new Date();
   const dateStr = dateObj.toLocaleDateString("es-PE", {
@@ -1121,6 +1177,16 @@ export function generateWhatsAppReceiptMessage(
     })
     .join("\n");
 
+  const resolvedUrl =
+    receiptUrl ||
+    (typeof window !== "undefined" && data.orderId
+      ? `${window.location.origin}/recibo/${encodeURIComponent(data.orderId)}`
+      : "");
+
+  const linkBlock = resolvedUrl
+    ? `\n*Ver / Descargar comprobante (PNG / PDF):*\n${resolvedUrl}\n━━━━━━━━━━━━━━━━━━━━━━`
+    : "";
+
   return `*COMPROBANTE DE PAGO*
 *${restaurantName.toUpperCase()}*
 ━━━━━━━━━━━━━━━━━━━━━━
@@ -1135,8 +1201,8 @@ ${itemsList}
 ━━━━━━━━━━━━━━━━━━━━━━
 *TOTAL PAGADO: S/ ${Number(data.total).toFixed(2)}*
 *Método de Pago:* ${data.paymentMethod || "Efectivo"}
-━━━━━━━━━━━━━━━━━━━━━━
-¡Muchas gracias por su preferencia! `;
+━━━━━━━━━━━━━━━━━━━━━━${linkBlock}
+¡Muchas gracias por su preferencia!`;
 }
 
 /**

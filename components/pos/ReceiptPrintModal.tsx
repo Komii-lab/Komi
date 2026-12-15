@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from 'react';
 import Image from 'next/image';
-import { X, Printer, CheckCircle, ShieldCheck, Download, Camera } from 'lucide-react';
+import { X, Printer, CheckCircle, ShieldCheck, Download, Camera, MessageCircle } from 'lucide-react';
 import type { IssuedInvoice } from '@/lib/services/billing.service';
 import {
   smartPrintTicket,
@@ -15,6 +15,7 @@ import {
 import {
   downloadTicketImage,
   shareTicketImageOrWhatsApp,
+  shareTicketFileNative,
   TicketData,
 } from '@/lib/ticket-printer';
 
@@ -28,6 +29,7 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
   const ticketRef = useRef<HTMLDivElement>(null);
   const [printerStatus, setPrinterStatus] = useState(() => getPrinterConnectionStatus());
   const [isSharing, setIsSharing] = useState(false);
+  const [whatsappPhone, setWhatsappPhone] = useState('');
 
   if (!isOpen || !invoice) return null;
 
@@ -60,7 +62,16 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
   const handleShareWhatsApp = async () => {
     setIsSharing(true);
     try {
-      await shareTicketImageOrWhatsApp(getTicketData());
+      await shareTicketImageOrWhatsApp(getTicketData(), whatsappPhone);
+    } finally {
+      setIsSharing(false);
+    }
+  };
+
+  const handleSharePhoto = async () => {
+    setIsSharing(true);
+    try {
+      await shareTicketFileNative(getTicketData());
     } finally {
       setIsSharing(false);
     }
@@ -294,42 +305,64 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
           </div>
         </div>
 
-        {/* Botones de Acción (Exacto a Imagen 2) */}
-        <div className="p-3 border-t border-stone-800 bg-stone-950/90 grid grid-cols-4 gap-2 shrink-0">
+        {/* Input rápido de WhatsApp */}
+        <div className="px-4 py-2 border-t border-stone-800 bg-stone-950/80 flex items-center gap-2 shrink-0">
+          <MessageCircle size={14} className="text-emerald-400 shrink-0" />
+          <input
+            type="tel"
+            value={whatsappPhone}
+            onChange={(e) => setWhatsappPhone(e.target.value)}
+            placeholder="N° WhatsApp cliente (ej: 999888777)"
+            className="flex-1 bg-stone-900 border border-stone-800 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-500/50"
+          />
+        </div>
+
+        {/* Botones de Acción */}
+        <div className="p-3 border-t border-stone-800 bg-stone-950/90 grid grid-cols-5 gap-1.5 shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="py-2.5 px-2 bg-white hover:bg-stone-100 text-stone-900 border border-stone-300 font-extrabold text-xs rounded-xl transition-all cursor-pointer text-center"
+            className="py-2.5 px-1.5 bg-white hover:bg-stone-100 text-stone-900 border border-stone-300 font-extrabold text-[11px] rounded-xl transition-all cursor-pointer text-center"
           >
             Cerrar
           </button>
           <button
             type="button"
             onClick={handleDownload}
-            className="py-2.5 px-2 bg-stone-800 hover:bg-stone-700 active:scale-95 text-white border border-stone-700 font-extrabold text-xs rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md"
+            className="py-2.5 px-1.5 bg-stone-800 hover:bg-stone-700 active:scale-95 text-white border border-stone-700 font-extrabold text-[11px] rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md"
             title="Descargar comprobante en imagen PNG"
           >
-            <Download size={14} />
-            <span>Descargar</span>
+            <Download size={13} />
+            <span className="truncate">PNG</span>
           </button>
           <button
             type="button"
             onClick={handlePrint}
-            className="py-2.5 px-2 bg-orange-500 hover:bg-orange-400 active:scale-95 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md shadow-orange-500/25"
+            className="py-2.5 px-1.5 bg-orange-500 hover:bg-orange-400 active:scale-95 text-white font-extrabold text-[11px] rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md shadow-orange-500/25"
             title="Imprimir ticket térmico directo o por sistema"
           >
-            <Printer size={14} />
+            <Printer size={13} />
             <span className="truncate">Imprimir</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSharePhoto}
+            disabled={isSharing}
+            className="py-2.5 px-1.5 bg-sky-600 hover:bg-sky-500 active:scale-95 disabled:opacity-50 text-white font-extrabold text-[11px] rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md"
+            title="Compartir imagen PNG del comprobante"
+          >
+            <Camera size={13} />
+            <span className="truncate">Foto</span>
           </button>
           <button
             type="button"
             onClick={handleShareWhatsApp}
             disabled={isSharing}
-            className="py-2.5 px-2 bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md shadow-emerald-600/25"
-            title="Enviar comprobante a WhatsApp"
+            className="py-2.5 px-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-50 text-white font-extrabold text-[11px] rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md shadow-emerald-600/25"
+            title="Enviar comprobante por WhatsApp al número ingresado"
           >
-            <Camera size={14} />
-            <span>WhatsApp</span>
+            <MessageCircle size={13} />
+            <span className="truncate">WhatsApp</span>
           </button>
         </div>
       </div>

@@ -48,6 +48,7 @@ import {
   CreditCard,
   Building2,
   Gift,
+  MessageCircle,
   MessageSquare,
   Send,
   Smartphone,
@@ -71,6 +72,7 @@ import {
   printThermalTicket,
   sendTicketViaWhatsApp,
   shareTicketImageOrWhatsApp,
+  shareTicketFileNative,
   downloadTicketImage,
   getSavedClientsWithPhone,
   saveClientWithPhone,
@@ -570,13 +572,40 @@ export default function TableOrderSection() {
 
       if (res.mode === "copied") {
         showToast("success", "Imagen copiada al portapapeles. Pega con Ctrl+V en WhatsApp");
-      } else if (res.mode === "shared") {
-        showToast("success", "¡Comprobante compartido correctamente!");
       } else {
         showToast("success", res.message || "Abriendo WhatsApp...");
       }
     } catch {
-      showToast("error", "No se pudo compartir la imagen del comprobante");
+      showToast("error", "No se pudo compartir el comprobante");
+    } finally {
+      setIsSharingReceiptImage(false);
+    }
+  };
+
+  const handleShareReceiptPhoto = async () => {
+    if (!lastCompletedOrder) return;
+    setIsSharingReceiptImage(true);
+    try {
+      const safeTotal = getOrderSafeTotal(lastCompletedOrder);
+      const res = await shareTicketFileNative({
+        orderId: lastCompletedOrder.id,
+        restaurantName: user?.restaurantName || "Komi Restobar",
+        tableNumber: lastCompletedOrder.table_number,
+        orderType: lastCompletedOrder.order_type,
+        customerName: lastCompletedOrder.customer_name,
+        customerPhone: receiptWhatsAppPhone || lastCompletedOrder.customer_phone,
+        customerDoc: lastCompletedOrder.customer_doc,
+        docType: lastCompletedOrder.doc_type,
+        paymentMethod: lastCompletedOrder.payment_method,
+        createdAt: lastCompletedOrder.created_at,
+        items: lastCompletedOrder.items,
+        total: safeTotal,
+        cashReceived: lastCompletedOrder.cash_received,
+        vuelto: lastCompletedOrder.vuelto,
+      });
+      if (res.success) showToast("success", res.message);
+    } catch {
+      showToast("error", "No se pudo compartir la foto del comprobante");
     } finally {
       setIsSharingReceiptImage(false);
     }
@@ -4229,18 +4258,18 @@ export default function TableOrderSection() {
             </div>
 
             {/* BOTONERA INFERIOR FIJA (STICKY FOOTER - SIEMPRE VISIBLE SIN SCROLL) */}
-            <div className="px-5 py-3.5 border-t border-stone-800 bg-stone-950/95 grid grid-cols-2 sm:grid-cols-4 gap-2.5 shrink-0">
+            <div className="px-4 sm:px-5 py-3.5 border-t border-stone-800 bg-stone-950/95 grid grid-cols-2 sm:grid-cols-5 gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setIsReceiptModalOpen(false)}
-                className="py-2.5 px-3 bg-white hover:bg-stone-100 active:scale-98 text-stone-900 border border-stone-300 font-extrabold text-xs rounded-xl transition-all cursor-pointer text-center"
+                className="py-2.5 px-2.5 bg-white hover:bg-stone-100 active:scale-98 text-stone-900 border border-stone-300 font-extrabold text-xs rounded-xl transition-all cursor-pointer text-center"
               >
                 Cerrar
               </button>
               <button
                 type="button"
                 onClick={handleDownloadReceiptPNG}
-                className="py-2.5 px-3 bg-stone-800 hover:bg-stone-700 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700 shadow-sm"
+                className="py-2.5 px-2.5 bg-stone-800 hover:bg-stone-700 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700 shadow-sm"
                 title="Descargar comprobante en imagen PNG"
               >
                 <Download size={14} />
@@ -4249,20 +4278,30 @@ export default function TableOrderSection() {
               <button
                 type="button"
                 onClick={handleTriggerPrint}
-                className="py-2.5 px-3 bg-amber-500 hover:bg-amber-400 active:scale-98 text-black font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-amber-500/25"
+                className="py-2.5 px-2.5 bg-amber-500 hover:bg-amber-400 active:scale-98 text-black font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-amber-500/25"
                 title="Imprimir ticket en tiquetera"
               >
                 <Printer size={15} />
-                <span>Imprimir Ticket</span>
+                <span>Imprimir</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleShareReceiptPhoto}
+                disabled={isSharingReceiptImage}
+                className="py-2.5 px-2.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md"
+                title="Enviar imagen PNG del comprobante (móvil / PWA)"
+              >
+                <Camera size={14} />
+                <span>Enviar Foto</span>
               </button>
               <button
                 type="button"
                 onClick={() => handleShareReceiptImage(receiptWhatsAppPhone)}
                 disabled={isSharingReceiptImage}
-                className="py-2.5 px-3 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-emerald-600/25"
-                title="Enviar comprobante a WhatsApp"
+                className="col-span-2 sm:col-span-1 py-2.5 px-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-emerald-600/25"
+                title="Enviar comprobante con enlace por WhatsApp al número ingresado"
               >
-                <Camera size={14} />
+                <MessageCircle size={14} />
                 <span>{isSharingReceiptImage ? "Abriendo..." : "WhatsApp"}</span>
               </button>
             </div>
