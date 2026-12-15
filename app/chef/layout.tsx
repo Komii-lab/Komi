@@ -587,17 +587,17 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
       <div className="flex-1 flex flex-col min-w-0 h-screen overflow-hidden">
         {/* Header Superior Móvil / Tablet */}
         <header className="h-14 border-b border-stone-800 bg-stone-900/90 backdrop-blur-md px-4 flex items-center justify-between flex-shrink-0 z-20">
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="p-2 -ml-1 text-stone-400 hover:text-white rounded-xl hover:bg-stone-800 md:hidden"
+              className="p-2 -ml-1 text-stone-400 hover:text-white rounded-xl hover:bg-stone-800 md:hidden shrink-0"
               title="Abrir menú"
             >
               <Menu size={20} />
             </button>
-            <div className="flex items-center gap-2">
-              <span className="text-xs sm:text-sm font-bold text-white tracking-tight">
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-xs sm:text-sm font-bold text-white tracking-tight truncate">
                 {getPageTitle()}
               </span>
             </div>
@@ -623,60 +623,9 @@ export default function ChefLayout({ children }: { children: React.ReactNode }) 
         </header>
 
         {/* Contenido de la Página */}
-        <main className="flex-1 min-w-0 h-[calc(100vh-3.5rem)] overflow-y-auto bg-stone-950 relative pb-16 md:pb-0">
+        <main className={`flex-1 min-w-0 min-h-0 h-[calc(100vh-3.5rem)] ${isKdsActive ? "overflow-hidden" : "overflow-y-auto"} bg-stone-950 relative`}>
           {children}
         </main>
-
-        {/* BARRA INFERIOR NATIVA PARA MÓVIL (COCINA / KDS) */}
-        <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-stone-900/95 backdrop-blur-lg border-t border-stone-800/90 px-3 py-1 flex items-center justify-around pb-[max(0.5rem,env(safe-area-inset-bottom))] shadow-2xl">
-          <Link
-            href="/chef"
-            className={`flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl transition-all ${
-              pathname === "/chef" || pathname.startsWith("/waiter/kds")
-                ? "text-amber-400 font-bold bg-amber-500/10"
-                : "text-stone-400 hover:text-stone-200"
-            }`}
-          >
-            <CookingPot size={19} />
-            <span className="text-[10px] font-semibold">Cocina KDS</span>
-          </Link>
-
-          <Link
-            href="/admin/menu"
-            className={`flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl transition-all ${
-              pathname.startsWith("/admin/menu")
-                ? "text-amber-400 font-bold bg-amber-500/10"
-                : "text-stone-400 hover:text-stone-200"
-            }`}
-          >
-            <BookOpen size={19} />
-            <span className="text-[10px] font-semibold">Carta</span>
-          </Link>
-
-          <Link
-            href="/waiter/perfil"
-            className={`flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl transition-all ${
-              pathname.startsWith("/waiter/perfil")
-                ? "text-amber-400 font-bold bg-amber-500/10"
-                : "text-stone-400 hover:text-stone-200"
-            }`}
-          >
-            <User size={19} />
-            <span className="text-[10px] font-semibold">Perfil</span>
-          </Link>
-
-          <button
-            type="button"
-            onClick={() => {
-              logout();
-              router.push("/login");
-            }}
-            className="flex flex-col items-center gap-0.5 px-4 py-1 rounded-xl text-rose-400 hover:text-rose-300 transition-all cursor-pointer"
-          >
-            <LogOut size={19} />
-            <span className="text-[10px] font-semibold">Salir</span>
-          </button>
-        </nav>
       </div>
     </div>
   );

@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function WaiterCajaPage() {
   return (
-    <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-6">
+    <div className="w-full px-3 sm:px-5 py-3.5 sm:py-5">
       <Suspense
         fallback={
           <div className="flex items-center justify-center py-24">

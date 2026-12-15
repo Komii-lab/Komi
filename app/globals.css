@@ -8,6 +8,15 @@
   --color-primary: #ea580c;
   --color-primary-light: #f97316;
   --color-primary-dark: #c2410c;
+
+  --color-stone-950: #0b0d14;
+  --color-stone-900: #11141e;
+  --color-stone-800: #1b2030;
+  --color-stone-700: #272f44;
+  --color-stone-600: #3c4660;
+  --color-stone-500: #64718f;
+  --color-stone-400: #919eb8;
+  --color-stone-300: #c5cedd;
 }
 
 /* ========== Paleta de Colores y Tipografías de ¡Qué Bravazo! ========== */
@@ -17,10 +26,10 @@
   --primary-light: #f97316;
   --primary-dark: #c2410c;
   
-  /* Fondos (Oscuro Urbano / Textura de pizarra) */
-  --bg-dark: #09090b;        /* Negro asfalto profundo */
-  --bg-panel: #121214;       /* Gris oscuro para el sidebar panel */
-  --border-dark: #1f1f23;     /* Bordes sutiles oscuros */
+  /* Fondos (Oscuro Obsidiana / KOMI UI) */
+  --bg-dark: #0b0d14;        /* Negro obsidiana profundo */
+  --bg-panel: #11141e;       /* Azul-gris oscuro para paneles y sidebars */
+  --border-dark: #1b2030;    /* Bordes sutiles */
   
   /* Textos */
   --text-light: #f4f4f5;     /* Blanco brillante */
@@ -75,7 +84,7 @@ h1, h2, h3, h4, h5, h6, .font-title {
   position: sticky;
   top: 0;
   z-index: 40;
-  background-color: rgba(9, 9, 11, 0.85); /* Fondo oscuro translúcido */
+  background-color: rgba(11, 13, 20, 0.88); /* Fondo oscuro translúcido */
   backdrop-filter: blur(12px);             /* Desenfoque de fondo premium */
   -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--border-dark);
@@ -117,7 +126,7 @@ h1, h2, h3, h4, h5, h6, .font-title {
 
 /* ========== Tarjetas de Productos Premium ========== */
 .card-bravazo {
-  background-color: #161619;
+  background-color: #13161f;
   border: 1px solid var(--border-dark);
   border-radius: 1rem;
   overflow: hidden;
@@ -153,7 +162,7 @@ h1, h2, h3, h4, h5, h6, .font-title {
 }
 
 .animate-shimmer {
-  background: linear-gradient(90deg, #161619 25%, #222226 50%, #161619 75%);
+  background: linear-gradient(90deg, #13161f 25%, #1b2030 50%, #13161f 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite linear;
 }
@@ -199,15 +208,15 @@ html {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #0c0c0f;
+  background: #0b0d14;
 }
 ::-webkit-scrollbar-thumb {
-  background: #2a2a2e;
+  background: #272f44;
   border-radius: 3px;
   transition: background 0.2s;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #3a3a3e;
+  background: #3c4660;
 }
 
 /* Mejor renderizado de texto en desktop */
@@ -231,10 +240,10 @@ body {
 
 /* Efecto glass utilitario */
 .glass-panel {
-  background: rgba(18, 18, 20, 0.8);
+  background: rgba(17, 20, 30, 0.85);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(31, 31, 35, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
 /* Sombra cálida para tarjetas destacadas */

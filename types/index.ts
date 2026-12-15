@@ -82,6 +82,14 @@ export interface RestaurantTenant {
   created_at?: string;
 }
 
+export interface TableReservation {
+  time: string;
+  guests: number;
+  customer_name?: string;
+  notes?: string;
+  created_at?: string;
+}
+
 export interface RestaurantTable {
   id: string;
   number: string;
@@ -89,6 +97,7 @@ export interface RestaurantTable {
   capacity: number;
   zone: string;
   is_active: boolean;
+  reservation?: TableReservation | null;
 }
 
 export interface TablesConfig {

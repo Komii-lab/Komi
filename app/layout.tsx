@@ -17,7 +17,7 @@ const fontHeading = Plus_Jakarta_Sans({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#ea580c",
+  themeColor: "#0b0d14",
   viewportFit: "cover",
   width: "device-width",
   initialScale: 1,
@@ -107,12 +107,12 @@ export default function RootLayout({
   return (
     <html lang="es" data-scroll-behavior="smooth">
       <head>
-        <meta name="theme-color" content="#ea580c" />
+        <meta name="theme-color" content="#0b0d14" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
         <meta name="mobile-web-app-capable" content="yes" />
       </head>
       <body
-        className={`${fontSans.variable} ${fontHeading.variable} antialiased bg-gray-50`}
+        className={`${fontSans.variable} ${fontHeading.variable} antialiased bg-[#0b0d14]`}
       >
         <LayoutWrapper>{children}</LayoutWrapper>
         <CookieConsentBanner />

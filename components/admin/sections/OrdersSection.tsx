@@ -30,7 +30,8 @@ import {
   CheckCircle2,
   Clock,
   ChevronDown,
-  Archive
+  Archive,
+  MoreVertical
 } from "lucide-react";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import { useAuthStore } from "@/lib/stores/auth";
@@ -215,6 +216,13 @@ export default function AdminOrdersSection({
   const [dateTo, setDateTo] = useState("");
   const [archiveFilter, setArchiveFilter] = useState<"all" | "active" | "archived">("all");
   const [updatingArchiveId, setUpdatingArchiveId] = useState<string | null>(null);
+  const [showKpis, setShowKpis] = useState(false);
+  const [openActionMenuId, setOpenActionMenuId] = useState<string | null>(null);
+
+  const singleBranchLabel = useMemo(() => {
+    const name = (user?.restaurantName || "").trim();
+    return name || "Sucursal Principal";
+  }, [user?.restaurantName]);
 
   const isOrderArchived = useCallback((order: Order) => {
     return Boolean(order.archived || order.status === "completed");
@@ -604,154 +612,180 @@ export default function AdminOrdersSection({
   };
 
   return (
-    <div className="space-y-6">
-      {/* 1. Encabezado */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-              <History className="w-5 h-5 text-amber-400" />
-            </div>
-            <span>{effectiveTitle}</span>
-          </h1>
-          <p className="text-stone-400 text-xs sm:text-sm mt-1">
-            {effectiveSubtitle}
-          </p>
+    <div className="space-y-4 sm:space-y-5">
+      {/* 1. Botones de acceso rápido (sin repetir título que ya está en el header) */}
+      {showNavButtons && (
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Link
+            href="/waiter"
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-emerald-600/20 active:scale-95"
+            title="Abrir Comandero / Punto de Venta"
+          >
+            <ShoppingBag size={16} />
+            <span>Punto de Venta (POS)</span>
+          </Link>
+
+          <Link
+            href="/chef"
+            className="flex items-center gap-2 px-3.5 py-2.5 bg-orange-600/90 hover:bg-orange-500 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-orange-600/20 active:scale-95"
+            title="Abrir Pantalla KDS de Cocina"
+          >
+            <CookingPot size={16} />
+            <span>Cocina (KDS)</span>
+          </Link>
+
+          {onOpenYape && (
+            <button
+              type="button"
+              onClick={onOpenYape}
+              className="flex items-center gap-2 px-3.5 py-2.5 bg-stone-900 hover:bg-stone-800 text-stone-200 border border-stone-800 rounded-xl text-xs sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer"
+            >
+              <Smartphone size={16} className="text-sky-400" />
+              <span>Configurar Yape</span>
+            </button>
+          )}
         </div>
+      )}
 
-        {showNavButtons && (
-          <div className="flex flex-wrap items-center gap-2.5 self-start sm:self-auto">
-            <Link
-              href="/waiter"
-              className="flex items-center gap-2 px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-emerald-600/20 active:scale-95"
-              title="Abrir Comandero / Punto de Venta"
-            >
-              <ShoppingBag size={16} />
-              <span>Punto de Venta (POS)</span>
-            </Link>
+      {/* 2. Filtros y Búsqueda (1 sola fila compacta en desktop, 2 filas en móvil) */}
+      <div className="bg-stone-900 border border-stone-800 rounded-2xl p-3 sm:p-3.5 shadow-md">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
+          {/* Buscador + acciones rápidas en móvil */}
+          <div className="flex items-center gap-2 lg:flex-1 lg:min-w-[220px]">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Buscar transacciones..."
+                className="w-full pl-9 pr-3 py-2 h-[40px] bg-stone-950 border border-stone-800 rounded-xl text-xs sm:text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500 transition-colors"
+              />
+            </div>
 
-            <Link
-              href="/chef"
-              className="flex items-center gap-2 px-3.5 py-2.5 bg-orange-600/90 hover:bg-orange-500 text-white rounded-xl text-xs sm:text-sm font-bold transition-all shadow-md shadow-orange-600/20 active:scale-95"
-              title="Abrir Pantalla KDS de Cocina"
-            >
-              <CookingPot size={16} />
-              <span>Cocina (KDS)</span>
-            </Link>
-
-            {onOpenYape && (
+            {/* En móvil, los botones de Limpiar y Resumen van junto al buscador */}
+            <div className="flex items-center gap-2 lg:hidden shrink-0">
               <button
                 type="button"
-                onClick={onOpenYape}
-                className="flex items-center gap-2 px-3.5 py-2.5 bg-stone-900 hover:bg-stone-800 text-stone-200 border border-stone-800 rounded-xl text-xs sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer"
+                onClick={handleClearFilters}
+                title="Limpiar filtros"
+                aria-label="Limpiar filtros"
+                className="w-[40px] h-[40px] rounded-xl border bg-stone-950 hover:bg-stone-800 border-stone-800 text-stone-300 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               >
-                <Smartphone size={16} className="text-sky-400" />
-                <span>Configurar Yape</span>
+                <RotateCcw size={15} />
               </button>
-            )}
-          </div>
-        )}
-      </div>
 
-      {/* 2. Filtros y Búsqueda (Estilo idéntico a la referencia en Dark Mode) */}
-      <div className="bg-stone-900 border border-stone-800 rounded-2xl p-4 sm:p-5 space-y-3.5 shadow-md">
-        {/* Filtros: buscador a lo ancho + controles 2x2 en móvil */}
-        <div className="grid grid-cols-2 lg:grid-cols-12 gap-3">
-          {/* Input Buscador */}
-          <div className="col-span-2 lg:col-span-4 relative min-w-0">
-            <Search className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Buscar transacciones..."
-              className="w-full pl-9 pr-3 py-2.5 min-h-[44px] bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500 transition-colors"
-            />
+              <button
+                type="button"
+                onClick={() => setShowKpis((prev) => !prev)}
+                aria-expanded={showKpis}
+                title={showKpis ? "Ocultar resumen de ventas" : "Ver transacciones, ventas y productos"}
+                aria-label="Mostrar u ocultar resumen de ventas"
+                className={`w-[40px] h-[40px] rounded-xl border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                  showKpis
+                    ? "bg-amber-500/15 border-amber-500/40 text-amber-400"
+                    : "bg-stone-950 hover:bg-stone-800 border-stone-800 text-stone-300 hover:text-white"
+                }`}
+              >
+                <ChevronDown
+                  size={16}
+                  className={`transition-transform duration-200 ${showKpis ? "rotate-180" : ""}`}
+                />
+              </button>
+            </div>
           </div>
 
-          {/* Selector de Sucursales / Tipo */}
-          <div className="lg:col-span-3 relative min-w-0">
-            <select
-              value={selectedBranch}
-              onChange={(e) => setSelectedBranch(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors appearance-none cursor-pointer min-h-[44px]"
+          {/* Selectores y Fechas */}
+          <div className="grid grid-cols-2 lg:flex lg:items-center gap-2 shrink-0">
+            <div className="relative min-w-0 lg:w-40 xl:w-44">
+              <select
+                value={selectedBranch}
+                onChange={(e) => setSelectedBranch(e.target.value)}
+                aria-label="Sucursal"
+                className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors appearance-none cursor-pointer h-[40px] pr-7 truncate"
+              >
+                <option value="all">{singleBranchLabel}</option>
+                <option value="mesa">Salón / Mesas</option>
+                <option value="llevar">Para Llevar</option>
+                <option value="delivery">Delivery Online</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-stone-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            <div className="relative min-w-0 lg:w-32 xl:w-36">
+              <select
+                value={selectedMethod}
+                onChange={(e) => setSelectedMethod(e.target.value)}
+                aria-label="Métodos"
+                className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors appearance-none cursor-pointer h-[40px] pr-7 truncate"
+              >
+                <option value="all">Métodos</option>
+                <option value="efectivo">Efectivo</option>
+                <option value="yape">Yape</option>
+                <option value="plin">Plin</option>
+                <option value="tarjeta">Tarjeta</option>
+                <option value="mixto">Mixto</option>
+              </select>
+              <ChevronDown className="w-3.5 h-3.5 text-stone-500 absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            </div>
+
+            <div className="relative min-w-0 lg:w-36">
+              <Calendar className="w-3.5 h-3.5 text-stone-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="date"
+                value={dateFrom}
+                onChange={(e) => setDateFrom(e.target.value)}
+                className="w-full pl-8 pr-2 py-2 h-[40px] bg-stone-950 border border-stone-800 rounded-xl text-xs text-stone-300 focus:outline-none focus:border-amber-500 transition-colors [color-scheme:dark]"
+              />
+            </div>
+
+            <div className="relative min-w-0 lg:w-36">
+              <Calendar className="w-3.5 h-3.5 text-stone-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="date"
+                value={dateTo}
+                onChange={(e) => setDateTo(e.target.value)}
+                className="w-full pl-8 pr-2 py-2 h-[40px] bg-stone-950 border border-stone-800 rounded-xl text-xs text-stone-300 focus:outline-none focus:border-amber-500 transition-colors [color-scheme:dark]"
+              />
+            </div>
+          </div>
+
+          {/* En desktop, Limpiar y Flecha KPIs van al final de la misma fila */}
+          <div className="hidden lg:flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleClearFilters}
+              title="Limpiar filtros"
+              aria-label="Limpiar filtros"
+              className="w-[40px] h-[40px] rounded-xl border bg-stone-950 hover:bg-stone-800 border-stone-800 text-stone-300 hover:text-white flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
-              <option value="all">Todas las sucursales</option>
-              <option value="mesa">Salón / Mesas</option>
-              <option value="llevar">Para Llevar (Takeaway)</option>
-              <option value="delivery">Delivery Online</option>
-            </select>
-            <ChevronDown className="w-4 h-4 text-stone-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
+              <RotateCcw size={15} />
+            </button>
 
-          {/* Selector de Métodos de Pago */}
-          <div className="lg:col-span-3 relative min-w-0">
-            <select
-              value={selectedMethod}
-              onChange={(e) => setSelectedMethod(e.target.value)}
-              className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors appearance-none cursor-pointer min-h-[44px]"
+            <button
+              type="button"
+              onClick={() => setShowKpis((prev) => !prev)}
+              aria-expanded={showKpis}
+              title={showKpis ? "Ocultar resumen de ventas" : "Ver transacciones, ventas y productos"}
+              aria-label="Mostrar u ocultar resumen de ventas"
+              className={`w-[40px] h-[40px] rounded-xl border flex items-center justify-center shrink-0 transition-colors cursor-pointer ${
+                showKpis
+                  ? "bg-amber-500/15 border-amber-500/40 text-amber-400"
+                  : "bg-stone-950 hover:bg-stone-800 border-stone-800 text-stone-300 hover:text-white"
+              }`}
             >
-              <option value="all">Todos los métodos</option>
-              <option value="efectivo">Efectivo</option>
-              <option value="yape">Yape</option>
-              <option value="plin">Plin</option>
-              <option value="tarjeta">Tarjeta</option>
-              <option value="mixto">Mixto</option>
-            </select>
-            <ChevronDown className="w-4 h-4 text-stone-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <ChevronDown
+                size={16}
+                className={`transition-transform duration-200 ${showKpis ? "rotate-180" : ""}`}
+              />
+            </button>
           </div>
-
-          {/* Selector de Ordenamiento */}
-          <div className="lg:col-span-2 relative min-w-0">
-            <select
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as any)}
-              className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors appearance-none cursor-pointer min-h-[44px]"
-            >
-              <option value="recent">⇅ Más recientes</option>
-              <option value="oldest">⇅ Más antiguos</option>
-              <option value="highest">⇅ Mayor monto</option>
-              <option value="lowest">⇅ Menor monto</option>
-            </select>
-            <ChevronDown className="w-4 h-4 text-stone-500 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          </div>
-
-          {/* Desde fecha */}
-          <div className="lg:col-span-4 relative min-w-0">
-            <Calendar className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 min-h-[44px] bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors [color-scheme:dark]"
-            />
-          </div>
-
-          {/* Hasta fecha */}
-          <div className="lg:col-span-4 relative min-w-0">
-            <Calendar className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 min-h-[44px] bg-stone-950 border border-stone-800 rounded-xl text-base sm:text-sm text-stone-300 focus:outline-none focus:border-amber-500 transition-colors [color-scheme:dark]"
-            />
-          </div>
-
-          {/* Botón Limpiar */}
-          <button
-            type="button"
-            onClick={handleClearFilters}
-            className="w-full col-span-2 lg:col-span-4 flex items-center justify-center gap-1.5 px-4 py-2 min-h-[44px] bg-stone-950 hover:bg-stone-800 border border-stone-800 rounded-xl text-xs sm:text-sm font-semibold text-stone-400 hover:text-white transition-colors cursor-pointer"
-          >
-            <RotateCcw size={14} />
-            <span>Limpiar</span>
-          </button>
         </div>
       </div>
 
-      {/* 3. Tarjetas KPI (DESPACHOS / VENTAS / PLATOS) */}
-      <div className={`grid grid-cols-1 ${shouldHideFinancials ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3"} gap-3 sm:gap-4`}>
+      {/* 3. Tarjetas KPI (DESPACHOS / VENTAS / PLATOS — visibles solo al desplegar) */}
+      {showKpis && (
+      <div className={`grid grid-cols-1 ${shouldHideFinancials ? "sm:grid-cols-2" : "sm:grid-cols-2 lg:grid-cols-3"} gap-3 sm:gap-4 animate-in fade-in slide-in-from-top-2 duration-150`}>
         {/* TRANSACCIONES / DESPACHOS */}
         <div className="bg-stone-900 border border-stone-800 rounded-2xl p-4 sm:p-5 flex items-center justify-between shadow-md">
           <div>
@@ -804,14 +838,15 @@ export default function AdminOrdersSection({
           </div>
         </div>
       </div>
+      )}
 
-      {/* 3.5. Filtro de Pestañas: Todos / Activos / Archivados (sin scroll lateral) */}
-      <div className="bg-stone-900/90 border border-stone-800 p-2 sm:p-2.5 rounded-2xl space-y-2">
-        <div className="grid grid-cols-3 gap-1.5">
+      {/* 3.5. Filtro de Pestañas: Todos / Activos / Archivados */}
+      <div className="bg-stone-900/90 border border-stone-800 p-2 sm:px-3 sm:py-2 rounded-2xl flex flex-col md:flex-row md:items-center md:justify-between gap-2">
+        <div className="grid grid-cols-3 md:flex md:items-center gap-1.5">
           <button
             type="button"
             onClick={() => setArchiveFilter("all")}
-            className={`min-w-0 w-full px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`min-w-0 w-full md:w-auto px-2 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               archiveFilter === "all"
                 ? "bg-amber-500 text-stone-950 shadow-sm shadow-amber-500/20"
                 : "bg-stone-950 text-stone-400 hover:text-white hover:bg-stone-800"
@@ -826,7 +861,7 @@ export default function AdminOrdersSection({
           <button
             type="button"
             onClick={() => setArchiveFilter("active")}
-            className={`min-w-0 w-full px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`min-w-0 w-full md:w-auto px-2 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               archiveFilter === "active"
                 ? "bg-amber-500 text-stone-950 shadow-sm shadow-amber-500/20"
                 : "bg-stone-950 text-stone-400 hover:text-white hover:bg-stone-800"
@@ -843,7 +878,7 @@ export default function AdminOrdersSection({
           <button
             type="button"
             onClick={() => setArchiveFilter("archived")}
-            className={`min-w-0 w-full px-2 sm:px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+            className={`min-w-0 w-full md:w-auto px-2 sm:px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
               archiveFilter === "archived"
                 ? "bg-purple-600 text-white shadow-sm shadow-purple-600/30"
                 : "bg-stone-950 text-stone-400 hover:text-white hover:bg-stone-800"
@@ -858,7 +893,7 @@ export default function AdminOrdersSection({
           </button>
         </div>
 
-        <div className="text-[11px] text-stone-400 text-center sm:text-left sm:pl-2 font-medium">
+        <div className="text-[11px] text-stone-400 text-center md:text-right md:pr-1 font-medium">
           {archiveFilter === "archived"
             ? "Mostrando comandas archivadas o finalizadas de cocina"
             : archiveFilter === "active"
@@ -879,7 +914,7 @@ export default function AdminOrdersSection({
                 <th className="px-4 py-3.5">Método</th>
                 <th className="px-4 py-3.5">Fecha</th>
                 <th className="px-4 py-3.5">Estado (Pago / Cocina)</th>
-                <th className="px-4 py-3.5 text-center">Acciones</th>
+                <th className="px-4 py-3.5 text-right">Acciones</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-stone-800/60">
@@ -1011,105 +1046,187 @@ export default function AdminOrdersSection({
                         </div>
                       </td>
 
-                      {/* Botones de Acción */}
-                      <td className="px-4 py-3.5 text-center">
-                        <div className="flex items-center justify-center gap-1.5">
-                          {/* Ver */}
-                          <button
-                            type="button"
-                            onClick={() => setViewingOrder(order)}
-                            title="Ver detalles de la orden"
-                            className="px-2.5 py-1.5 rounded-xl border border-stone-800 hover:border-stone-700 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                          >
-                            <Eye size={13} />
-                            <span>Ver</span>
-                          </button>
+                      {/* Botones de Acción (2 principales + menú de 3 puntitos) */}
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5 relative">
+                          {!isPaid && !isRefunded ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  setPayingOrder(order);
+                                }}
+                                title="Cobrar pedido pendiente"
+                                className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold inline-flex items-center gap-1 transition-colors shadow-sm shadow-emerald-600/25 cursor-pointer whitespace-nowrap"
+                              >
+                                <DollarSign size={13} />
+                                <span>Cobrar</span>
+                              </button>
 
-                          {/* Recibo */}
-                          <button
-                            type="button"
-                            onClick={() => setReceiptOrder(order)}
-                            title="Ver e imprimir ticket POS"
-                            className="px-2.5 py-1.5 rounded-xl border border-stone-800 hover:border-stone-700 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                          >
-                            <Receipt size={13} />
-                            <span>Recibo</span>
-                          </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  setRefundOrder(order);
+                                }}
+                                title="Procesar devolución"
+                                className="px-3 py-1.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-bold inline-flex items-center gap-1 transition-colors shadow-sm shadow-rose-600/25 cursor-pointer whitespace-nowrap"
+                              >
+                                <Undo2 size={13} />
+                                <span>Devolución</span>
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  setViewingOrder(order);
+                                }}
+                                title="Ver detalles de la orden"
+                                className="px-3 py-1.5 rounded-xl border border-stone-800 hover:border-stone-700 bg-stone-950/80 hover:bg-stone-800 text-stone-200 hover:text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <Eye size={13} />
+                                <span>Ver</span>
+                              </button>
 
-                          {/* Copiar */}
-                          <button
-                            type="button"
-                            onClick={() => handleCopyTransaction(order)}
-                            title="Copiar información de la transacción"
-                            className="px-2.5 py-1.5 rounded-xl border border-stone-800 hover:border-stone-700 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
-                          >
-                            {copiedId === order.id ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  setReceiptOrder(order);
+                                }}
+                                title="Ver e imprimir ticket POS"
+                                className="px-3 py-1.5 rounded-xl border border-stone-800 hover:border-stone-700 bg-stone-950/80 hover:bg-stone-800 text-stone-200 hover:text-white text-xs font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap"
+                              >
+                                <Receipt size={13} />
+                                <span>Recibo</span>
+                              </button>
+                            </>
+                          )}
+
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setOpenActionMenuId((prev) =>
+                                  prev === `dt_${order.id}` ? null : `dt_${order.id}`
+                                )
+                              }
+                              aria-expanded={openActionMenuId === `dt_${order.id}`}
+                              aria-label="Más acciones"
+                              title="Más acciones"
+                              className={`w-8 h-8 rounded-xl border inline-flex items-center justify-center transition-colors cursor-pointer ${
+                                openActionMenuId === `dt_${order.id}`
+                                  ? "bg-amber-500/15 border-amber-500/40 text-amber-400"
+                                  : "bg-stone-950/80 hover:bg-stone-800 border-stone-800 text-stone-300 hover:text-white"
+                              }`}
+                            >
+                              <MoreVertical size={15} />
+                            </button>
+
+                            {openActionMenuId === `dt_${order.id}` && (
                               <>
-                                <Check size={13} className="text-emerald-400" />
-                                <span className="text-emerald-400">Listo</span>
-                              </>
-                            ) : (
-                              <>
-                                <Copy size={13} />
-                                <span>Copiar</span>
+                                <div
+                                  className="fixed inset-0 z-30"
+                                  onClick={() => setOpenActionMenuId(null)}
+                                />
+                                <div className="absolute right-0 top-full mt-1.5 w-44 rounded-2xl bg-stone-900 border border-stone-700/80 shadow-2xl p-1.5 z-40 space-y-0.5 text-left animate-in fade-in zoom-in-95 duration-150">
+                                  {!isPaid && !isRefunded ? (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          setViewingOrder(order);
+                                        }}
+                                        className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-200 hover:bg-stone-800 flex items-center gap-2 cursor-pointer"
+                                      >
+                                        <Eye size={13} className="text-stone-400" />
+                                        <span>Ver detalle</span>
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          setReceiptOrder(order);
+                                        }}
+                                        className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-200 hover:bg-stone-800 flex items-center gap-2 cursor-pointer"
+                                      >
+                                        <Receipt size={13} className="text-stone-400" />
+                                        <span>Recibo</span>
+                                      </button>
+                                    </>
+                                  ) : (
+                                    !isRefunded && (
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          setOpenActionMenuId(null);
+                                          setRefundOrder(order);
+                                        }}
+                                        className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 hover:bg-rose-500/15 flex items-center gap-2 cursor-pointer"
+                                      >
+                                        <Undo2 size={13} />
+                                        <span>Devolución</span>
+                                      </button>
+                                    )
+                                  )}
+
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenActionMenuId(null);
+                                      handleCopyTransaction(order);
+                                    }}
+                                    className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-200 hover:bg-stone-800 flex items-center gap-2 cursor-pointer"
+                                  >
+                                    {copiedId === order.id ? (
+                                      <>
+                                        <Check size={13} className="text-emerald-400" />
+                                        <span className="text-emerald-400">Copiado</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy size={13} className="text-stone-400" />
+                                        <span>Copiar resumen</span>
+                                      </>
+                                    )}
+                                  </button>
+
+                                  {isArchived ? (
+                                    <button
+                                      type="button"
+                                      disabled={updatingArchiveId === order.id}
+                                      onClick={() => {
+                                        setOpenActionMenuId(null);
+                                        handleToggleArchiveOrder(order, false);
+                                      }}
+                                      className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-purple-300 hover:bg-purple-500/15 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                    >
+                                      <RotateCcw size={13} />
+                                      <span>Reactivar (KDS)</span>
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      disabled={updatingArchiveId === order.id}
+                                      onClick={() => {
+                                        setOpenActionMenuId(null);
+                                        handleToggleArchiveOrder(order, true);
+                                      }}
+                                      className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-300 hover:bg-stone-800 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                    >
+                                      <Archive size={13} className="text-stone-400" />
+                                      <span>Archivar</span>
+                                    </button>
+                                  )}
+                                </div>
                               </>
                             )}
-                          </button>
-
-                          {/* Reactivar (KDS) o Archivar */}
-                          {isArchived ? (
-                            <button
-                              type="button"
-                              disabled={updatingArchiveId === order.id}
-                              onClick={() => handleToggleArchiveOrder(order, false)}
-                              title="Reactivar comanda y enviarla de nuevo a Cocina (KDS)"
-                              className="px-2.5 py-1.5 rounded-xl border border-purple-500/40 bg-purple-500/10 hover:bg-purple-500/20 text-purple-300 hover:text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              <RotateCcw size={13} className={updatingArchiveId === order.id ? "animate-spin" : ""} />
-                              <span>Reactivar (KDS)</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={updatingArchiveId === order.id}
-                              onClick={() => handleToggleArchiveOrder(order, true)}
-                              title="Archivar comanda de la vista activa de cocina"
-                              className="px-2.5 py-1.5 rounded-xl border border-stone-800 hover:border-stone-700 bg-stone-950/80 hover:bg-stone-800 text-stone-400 hover:text-stone-200 text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
-                            >
-                              <Archive size={13} />
-                              <span>Archivar</span>
-                            </button>
-                          )}
-
-                          {/* Cobrar (si está pendiente) */}
-                          {!isPaid && !isRefunded && (
-                            <button
-                              type="button"
-                              onClick={() => setPayingOrder(order)}
-                              title="Cobrar pedido pendiente"
-                              className="px-2.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1 transition-colors shadow-sm shadow-emerald-600/30 cursor-pointer"
-                            >
-                              <DollarSign size={13} />
-                              <span>Cobrar</span>
-                            </button>
-                          )}
-
-                          {/* Devolución */}
-                          {!isRefunded ? (
-                            <button
-                              type="button"
-                              onClick={() => setRefundOrder(order)}
-                              title="Procesar devolución"
-                              className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-semibold flex items-center gap-1 transition-colors shadow-sm shadow-rose-600/30 cursor-pointer"
-                            >
-                              <Undo2 size={13} />
-                              <span>Devolución</span>
-                            </button>
-                          ) : (
-                            <span className="px-2.5 py-1.5 rounded-xl bg-stone-800/40 text-stone-500 text-xs font-medium cursor-not-allowed">
-                              Devuelto
-                            </span>
-                          )}
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -1255,76 +1372,160 @@ export default function AdminOrdersSection({
                   </button>
                 </div>
 
-                {/* Botones de acción móviles */}
-                <div className="flex items-center gap-1.5 pt-2 border-t border-stone-800/60 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => setViewingOrder(order)}
-                    className="flex-1 py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer min-w-[60px] min-h-[44px]"
-                  >
-                    <Eye size={12} />
-                    <span>Ver</span>
-                  </button>
+                {/* Botones de acción móviles: 2 botones principales + menú de 3 puntitos */}
+                <div className="flex items-center gap-2 pt-2 border-t border-stone-800/60 relative">
+                  {!isPaid && !isRefunded ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenActionMenuId(null);
+                          setPayingOrder(order);
+                        }}
+                        className="flex-1 py-2 px-3 min-h-[42px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        <DollarSign size={13} />
+                        <span>Cobrar</span>
+                      </button>
 
-                  <button
-                    type="button"
-                    onClick={() => setReceiptOrder(order)}
-                    className="flex-1 py-1.5 px-2 rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-300 hover:text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer min-w-[60px] min-h-[44px]"
-                  >
-                    <Receipt size={12} />
-                    <span>Recibo</span>
-                  </button>
-
-                  {/* Reactivar (KDS) o Archivar en móvil */}
-                  {isArchived ? (
-                    <button
-                      type="button"
-                      disabled={updatingArchiveId === order.id}
-                      onClick={() => handleToggleArchiveOrder(order, false)}
-                      title="Reactivar comanda en Cocina (KDS)"
-                      className="py-1.5 px-2.5 min-h-[44px] rounded-xl border border-purple-500/40 bg-purple-500/15 text-purple-300 hover:text-white text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <RotateCcw size={12} className={updatingArchiveId === order.id ? "animate-spin" : ""} />
-                      <span>KDS</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenActionMenuId(null);
+                          setRefundOrder(order);
+                        }}
+                        className="flex-1 py-2 px-3 min-h-[42px] rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        <Undo2 size={13} />
+                        <span>Devolución</span>
+                      </button>
+                    </>
                   ) : (
-                    <button
-                      type="button"
-                      disabled={updatingArchiveId === order.id}
-                      onClick={() => handleToggleArchiveOrder(order, true)}
-                      title="Archivar comanda de la pantalla de cocina"
-                      className="py-1.5 px-2 min-h-[44px] rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-400 hover:text-stone-200 text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer disabled:opacity-50"
-                    >
-                      <Archive size={12} />
-                    </button>
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenActionMenuId(null);
+                          setViewingOrder(order);
+                        }}
+                        className="flex-1 py-2 px-3 min-h-[42px] rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        <Eye size={13} />
+                        <span>Ver</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setOpenActionMenuId(null);
+                          setReceiptOrder(order);
+                        }}
+                        className="flex-1 py-2 px-3 min-h-[42px] rounded-xl border border-stone-800 bg-stone-950/80 hover:bg-stone-800 text-stone-200 hover:text-white text-xs font-semibold flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors cursor-pointer"
+                      >
+                        <Receipt size={13} />
+                        <span>Recibo</span>
+                      </button>
+                    </>
                   )}
 
-                  {!isPaid && !isRefunded && (
+                  {/* Botón de 3 puntitos para las demás acciones */}
+                  <div className="relative shrink-0">
                     <button
                       type="button"
-                      onClick={() => setPayingOrder(order)}
-                      className="py-1.5 px-3 min-h-[44px] rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                      onClick={() =>
+                        setOpenActionMenuId((prev) => (prev === order.id ? null : order.id))
+                      }
+                      aria-expanded={openActionMenuId === order.id}
+                      aria-label="Más acciones"
+                      title="Más acciones"
+                      className={`w-[42px] h-[42px] rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                        openActionMenuId === order.id
+                          ? "bg-amber-500/15 border-amber-500/40 text-amber-400"
+                          : "bg-stone-950/80 hover:bg-stone-800 border-stone-800 text-stone-300 hover:text-white"
+                      }`}
                     >
-                      <DollarSign size={12} />
-                      <span>Cobrar</span>
+                      <MoreVertical size={16} />
                     </button>
-                  )}
 
-                  {!isRefunded ? (
-                    <button
-                      type="button"
-                      onClick={() => setRefundOrder(order)}
-                      className="py-1.5 px-2.5 min-h-[44px] rounded-xl bg-rose-600/90 hover:bg-rose-600 text-white text-xs font-semibold flex items-center justify-center gap-1 transition-colors cursor-pointer"
-                      title="Devolución"
-                    >
-                      <Undo2 size={12} />
-                      <span>Devolución</span>
-                    </button>
-                  ) : (
-                    <span className="py-1.5 px-2.5 rounded-xl bg-stone-800/40 text-stone-500 text-xs font-medium">
-                      Devuelto
-                    </span>
-                  )}
+                    {openActionMenuId === order.id && (
+                      <>
+                        <div
+                          className="fixed inset-0 z-30"
+                          onClick={() => setOpenActionMenuId(null)}
+                        />
+                        <div className="absolute right-0 bottom-full mb-2 w-44 rounded-2xl bg-stone-900 border border-stone-700/80 shadow-2xl p-1.5 z-40 space-y-0.5 animate-in fade-in zoom-in-95 duration-150">
+                          {!isPaid && !isRefunded ? (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  setViewingOrder(order);
+                                }}
+                                className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-200 hover:bg-stone-800 flex items-center gap-2 text-left cursor-pointer"
+                              >
+                                <Eye size={13} className="text-stone-400" />
+                                <span>Ver detalle</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  setReceiptOrder(order);
+                                }}
+                                className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-200 hover:bg-stone-800 flex items-center gap-2 text-left cursor-pointer"
+                              >
+                                <Receipt size={13} className="text-stone-400" />
+                                <span>Recibo</span>
+                              </button>
+                            </>
+                          ) : (
+                            !isRefunded && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setOpenActionMenuId(null);
+                                  setRefundOrder(order);
+                                }}
+                                className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-rose-400 hover:bg-rose-500/15 flex items-center gap-2 text-left cursor-pointer"
+                              >
+                                <Undo2 size={13} />
+                                <span>Devolución</span>
+                              </button>
+                            )
+                          )}
+
+                          {isArchived ? (
+                            <button
+                              type="button"
+                              disabled={updatingArchiveId === order.id}
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                handleToggleArchiveOrder(order, false);
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-purple-300 hover:bg-purple-500/15 flex items-center gap-2 text-left cursor-pointer disabled:opacity-50"
+                            >
+                              <RotateCcw size={13} />
+                              <span>Reactivar (KDS)</span>
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              disabled={updatingArchiveId === order.id}
+                              onClick={() => {
+                                setOpenActionMenuId(null);
+                                handleToggleArchiveOrder(order, true);
+                              }}
+                              className="w-full px-3 py-2 rounded-xl text-xs font-semibold text-stone-300 hover:bg-stone-800 flex items-center gap-2 text-left cursor-pointer disabled:opacity-50"
+                            >
+                              <Archive size={13} className="text-stone-400" />
+                              <span>Archivar</span>
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
             );

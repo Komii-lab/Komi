@@ -448,7 +448,7 @@ export default function CashRegisterSection() {
   }, [egresosList, historyFilter]);
 
   return (
-    <div className="space-y-6 w-full pb-16 text-stone-200">
+    <div className="space-y-4 sm:space-y-6 w-full pb-12 sm:pb-16 text-stone-200">
       {/* ========================================================================= */}
       {/* 1. TOP HEADER (SIN PESTAÑAS DUPLICADAS; CONTROLADO POR EL MENÚ LATERAL)   */}
       {/* ========================================================================= */}
@@ -515,15 +515,27 @@ export default function CashRegisterSection() {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-1">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 pb-1">
           {/* Título y Descripción de la Sección Activa */}
-          <div>
-            <h2 className="text-lg sm:text-xl font-black text-white tracking-tight flex items-center gap-2">
-              {activeTab === "cierres" && <span>Informes y Cierres de Turno</span>}
-              {activeTab === "ventas" && <span>Historial de Ventas del Turno</span>}
-              {activeTab === "dashboard" && <span>Control de Caja y Finanzas</span>}
-            </h2>
-            <p className="text-xs text-stone-400 mt-0.5">
+          <div className="min-w-0">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base sm:text-xl font-black text-white tracking-tight flex items-center gap-2 truncate">
+                {activeTab === "cierres" && <span>Informes y Cierres de Turno</span>}
+                {activeTab === "ventas" && <span>Historial de Ventas del Turno</span>}
+                {activeTab === "dashboard" && <span>Control de Caja y Finanzas</span>}
+              </h2>
+              <span
+                className={`inline-flex sm:hidden items-center gap-1.5 px-2.5 py-0.5 rounded-full border text-[10px] font-bold shrink-0 ${
+                  isOpen
+                    ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                    : "bg-rose-500/10 border-rose-500/30 text-rose-400"
+                }`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${isOpen ? "bg-emerald-400 animate-pulse" : "bg-rose-400"}`} />
+                {isOpen ? "Abierta" : "Cerrada"}
+              </span>
+            </div>
+            <p className="text-[11px] sm:text-xs text-stone-400 mt-0.5 line-clamp-1">
               {activeTab === "cierres" && "Auditoría de turnos cerrados, arqueos y diferencias"}
               {activeTab === "ventas" && "Listado en vivo de todas las transacciones cobradas"}
               {activeTab === "dashboard" && "Monitoreo en tiempo real de efectivo en gaveta, ventas y métodos de pago"}
@@ -531,8 +543,8 @@ export default function CashRegisterSection() {
           </div>
 
           {/* Acciones Rápidas de Caja */}
-          <div className="flex items-center gap-2">
-            {/* Indicador de Estado en Vivo */}
+          <div className="flex items-center justify-between sm:justify-end gap-2">
+            {/* Indicador de Estado en Vivo (Desktop) */}
             <div
               className={`hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-xl border text-xs font-bold ${
                 isOpen
@@ -548,7 +560,7 @@ export default function CashRegisterSection() {
               type="button"
               onClick={fetchCashData}
               title="Refrescar datos"
-              className="p-2.5 rounded-xl bg-stone-900 border border-stone-800 hover:bg-stone-800 text-stone-400 hover:text-white transition-colors"
+              className="p-2 sm:p-2.5 rounded-xl bg-stone-900 border border-stone-800 hover:bg-stone-800 text-stone-400 hover:text-white transition-colors"
             >
               <RefreshCw size={15} className={loading ? "animate-spin" : ""} />
             </button>
@@ -557,7 +569,7 @@ export default function CashRegisterSection() {
               <button
                 type="button"
                 onClick={() => setShowOpenModal(true)}
-                className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-emerald-900/30 transition-all cursor-pointer"
+                className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2 sm:py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white rounded-xl text-xs font-bold shadow-lg shadow-emerald-900/30 transition-all cursor-pointer"
               >
                 <Unlock size={15} />
                 <span>Abrir Caja</span>
@@ -570,7 +582,7 @@ export default function CashRegisterSection() {
                   setCloseModalTab("arqueo");
                   setShowCloseModal(true);
                 }}
-                className="flex items-center gap-2 px-3.5 py-2 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-900/30 transition-all cursor-pointer"
+                className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3.5 py-2 bg-gradient-to-r from-rose-600 to-pink-600 hover:from-rose-500 hover:to-pink-500 text-white rounded-xl text-xs font-bold shadow-md shadow-rose-900/30 transition-all cursor-pointer"
                 title="Arqueo de efectivo y cierre del turno"
               >
                 <Lock size={14} />
@@ -584,163 +596,163 @@ export default function CashRegisterSection() {
       {activeTab === "dashboard" && (
         isOpen ? (
           <>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
           {/* CARD 1: TOTAL EN CAJA */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-emerald-500/40 transition-all">
-            <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-emerald-500/40 transition-all">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[9px] sm:text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Total en Caja
               </span>
-              <div className="w-8 h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20">
-                <Wallet size={16} />
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center border border-emerald-500/20 shrink-0">
+                <Wallet size={14} />
               </div>
             </div>
-            <div className="mt-3">
-              <div className="text-2xl sm:text-3xl font-black text-emerald-400 font-mono tracking-tight">
+            <div className="mt-2 sm:mt-3">
+              <div className="text-lg sm:text-2xl lg:text-3xl font-black text-emerald-400 font-mono tracking-tight truncate">
                 S/{summary.totalInCash.toFixed(2)}
               </div>
-              <div className="mt-1 text-xs text-stone-400 font-mono">
+              <div className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-stone-400 font-mono truncate">
                 Inicial: S/{summary.initialAmount.toFixed(2)}
               </div>
             </div>
           </div>
 
           {/* CARD 2: VENTAS TOTALES */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-amber-500/40 transition-all">
-            <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-amber-500/40 transition-all">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[9px] sm:text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Ventas Totales
               </span>
-              <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20">
-                <ShoppingBag size={16} />
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20 shrink-0">
+                <ShoppingBag size={14} />
               </div>
             </div>
-            <div className="mt-3">
-              <div className="text-2xl sm:text-3xl font-black text-white font-mono tracking-tight">
+            <div className="mt-2 sm:mt-3">
+              <div className="text-lg sm:text-2xl lg:text-3xl font-black text-white font-mono tracking-tight truncate">
                 S/{summary.totalSales.toFixed(2)}
               </div>
-              <div className="mt-1 flex items-center gap-1 text-xs text-emerald-400 font-semibold">
-                <ArrowUpRight size={13} />
+              <div className="mt-0.5 sm:mt-1 flex items-center gap-1 text-[10px] sm:text-xs text-emerald-400 font-semibold">
+                <ArrowUpRight size={12} />
                 <span>+15.2% vs ayer</span>
               </div>
             </div>
           </div>
 
           {/* CARD 3: VENTAS DE HOY */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-teal-500/40 transition-all">
-            <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-teal-500/40 transition-all">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[9px] sm:text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Ventas de Hoy
               </span>
-              <div className="w-8 h-8 rounded-lg bg-teal-500/10 text-teal-400 flex items-center justify-center border border-teal-500/20">
-                <CheckCircle2 size={16} />
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-teal-500/10 text-teal-400 flex items-center justify-center border border-teal-500/20 shrink-0">
+                <CheckCircle2 size={14} />
               </div>
             </div>
-            <div className="mt-3">
-              <div className="text-2xl sm:text-3xl font-black text-teal-400 font-mono tracking-tight">
+            <div className="mt-2 sm:mt-3">
+              <div className="text-lg sm:text-2xl lg:text-3xl font-black text-teal-400 font-mono tracking-tight">
                 {summary.salesCount}
               </div>
-              <div className="mt-1 text-xs text-stone-400">
+              <div className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-stone-400">
                 0 devoluciones
               </div>
             </div>
           </div>
 
           {/* CARD 4: TICKET PROMEDIO */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-orange-500/40 transition-all">
-            <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-orange-500/40 transition-all">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[9px] sm:text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Ticket Promedio
               </span>
-              <div className="w-8 h-8 rounded-lg bg-orange-500/10 text-orange-400 flex items-center justify-center border border-orange-500/20">
-                <Receipt size={16} />
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-orange-500/10 text-orange-400 flex items-center justify-center border border-orange-500/20 shrink-0">
+                <Receipt size={14} />
               </div>
             </div>
-            <div className="mt-3">
-              <div className="text-2xl sm:text-3xl font-black text-white font-mono tracking-tight">
+            <div className="mt-2 sm:mt-3">
+              <div className="text-lg sm:text-2xl lg:text-3xl font-black text-white font-mono tracking-tight truncate">
                 S/{summary.avgTicket.toFixed(2)}
               </div>
-              <div className="mt-1 text-xs text-stone-400">
+              <div className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-stone-400">
                 {summary.salesCount} transacciones
               </div>
             </div>
           </div>
 
           {/* CARD 5: TIEMPO ACTIVO */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-purple-500/40 transition-all">
-            <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-purple-500/40 transition-all">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[9px] sm:text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Tiempo Activo
               </span>
-              <div className="w-8 h-8 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/20">
-                <Clock size={16} />
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-purple-500/10 text-purple-400 flex items-center justify-center border border-purple-500/20 shrink-0">
+                <Clock size={14} />
               </div>
             </div>
-            <div className="mt-3">
-              <div className="text-2xl sm:text-3xl font-black text-white font-mono tracking-tight">
+            <div className="mt-2 sm:mt-3">
+              <div className="text-lg sm:text-2xl lg:text-3xl font-black text-white font-mono tracking-tight">
                 {summary.hoursActive}h {summary.minsActive}m
               </div>
-              <div className="mt-1 text-xs text-stone-400">
+              <div className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-stone-400">
                 Desde {summary.startTimeFormatted}
               </div>
             </div>
           </div>
 
           {/* CARD 6: RESERVAS HOY */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-amber-500/40 transition-all">
-            <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-amber-500/40 transition-all">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[9px] sm:text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Reservas Hoy
               </span>
-              <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20">
-                <Calendar size={16} />
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20 shrink-0">
+                <Calendar size={14} />
               </div>
             </div>
-            <div className="mt-3">
-              <div className="text-2xl sm:text-3xl font-black text-white font-mono tracking-tight">
+            <div className="mt-2 sm:mt-3">
+              <div className="text-lg sm:text-2xl lg:text-3xl font-black text-white font-mono tracking-tight">
                 {summary.reservasCount}
               </div>
-              <div className="mt-1 text-xs text-rose-400">
+              <div className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-rose-400">
                 -12.1% vs ayer
               </div>
             </div>
           </div>
 
           {/* CARD 7: DEPÓSITOS RESERVAS */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-orange-500/40 transition-all">
-            <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-orange-500/40 transition-all">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[9px] sm:text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Depósitos Reservas
               </span>
-              <div className="w-8 h-8 rounded-lg bg-orange-500/10 text-orange-400 flex items-center justify-center border border-orange-500/20">
-                <Calendar size={16} />
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-orange-500/10 text-orange-400 flex items-center justify-center border border-orange-500/20 shrink-0">
+                <Calendar size={14} />
               </div>
             </div>
-            <div className="mt-3">
-              <div className="text-2xl sm:text-3xl font-black text-white font-mono tracking-tight">
+            <div className="mt-2 sm:mt-3">
+              <div className="text-lg sm:text-2xl lg:text-3xl font-black text-white font-mono tracking-tight truncate">
                 S/{summary.depositosReservas.toFixed(2)}
               </div>
-              <div className="mt-1 text-xs text-stone-400">
+              <div className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-stone-400">
                 0 reservas con anticipo
               </div>
             </div>
           </div>
 
           {/* CARD 8: DEPÓSITOS PEDIDOS */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-orange-500/40 transition-all">
-            <div className="flex items-start justify-between">
-              <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-3.5 sm:p-5 flex flex-col justify-between shadow-sm relative overflow-hidden group hover:border-orange-500/40 transition-all">
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-[9px] sm:text-[10px] font-bold text-stone-400 uppercase tracking-wider">
                 Depósitos Pedidos
               </span>
-              <div className="w-8 h-8 rounded-lg bg-orange-500/10 text-orange-400 flex items-center justify-center border border-orange-500/20">
-                <DollarSign size={16} />
+              <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-orange-500/10 text-orange-400 flex items-center justify-center border border-orange-500/20 shrink-0">
+                <DollarSign size={14} />
               </div>
             </div>
-            <div className="mt-3">
-              <div className="text-2xl sm:text-3xl font-black text-orange-400 font-mono tracking-tight">
+            <div className="mt-2 sm:mt-3">
+              <div className="text-lg sm:text-2xl lg:text-3xl font-black text-orange-400 font-mono tracking-tight truncate">
                 S/{summary.depositosPedidos.toFixed(2)}
               </div>
-              <div className="mt-1 text-xs text-stone-400">
+              <div className="mt-0.5 sm:mt-1 text-[10px] sm:text-xs text-stone-400">
                 0 pedidos con anticipo
               </div>
             </div>
@@ -748,9 +760,9 @@ export default function CashRegisterSection() {
         </div>
 
         {/* COLUMNAS DE MÉTODOS DE PAGO Y EGRESOS DEL TURNO */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
           {/* COLUMNA IZQUIERDA: MÉTODOS DE PAGO */}
-          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-6 shadow-sm space-y-6">
+          <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4 sm:space-y-6">
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-lg bg-stone-800 text-stone-300 flex items-center justify-center">
                 <CreditCard size={16} />
@@ -808,12 +820,12 @@ export default function CashRegisterSection() {
           </div>
 
           {/* COLUMNA DERECHA: EGRESOS Y ÚLTIMAS VENTAS */}
-          <div className="space-y-6">
+          <div className="space-y-4 sm:space-y-6">
             {/* BLOQUE: EGRESOS Y ADELANTOS */}
-            <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-6 shadow-sm space-y-3">
+            <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-4 sm:p-6 shadow-sm space-y-3">
               <div className="flex items-start justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center">
+                  <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-rose-400 flex items-center justify-center shrink-0">
                     <ArrowDownRight size={18} />
                   </div>
                   <div>
@@ -825,7 +837,7 @@ export default function CashRegisterSection() {
                 </div>
               </div>
 
-              <div className="pt-2 flex items-center gap-3">
+              <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
                 <button
                   type="button"
                   onClick={() => handleGoToEgresos("egreso")}
@@ -845,7 +857,7 @@ export default function CashRegisterSection() {
             </div>
 
             {/* BLOQUE: ÚLTIMAS VENTAS */}
-            <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-6 shadow-sm space-y-4">
+            <div className="bg-[#121721] border border-stone-800/80 rounded-2xl p-4 sm:p-6 shadow-sm space-y-4">
               <div className="flex items-center justify-between">
                 <div>
                   <div className="flex items-center gap-2">

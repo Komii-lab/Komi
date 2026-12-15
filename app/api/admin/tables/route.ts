@@ -32,7 +32,7 @@ const NO_CACHE_HEADERS = {
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+  'Access-Control-Allow-Methods': 'GET, POST, PATCH, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, Authorization, x-restaurant-id',
 };
 
@@ -165,6 +165,23 @@ export async function POST(req: Request) {
         capacity: Number(t.capacity) > 0 ? Number(t.capacity) : 4,
         zone: t.zone ? String(t.zone).trim() : "Salón Principal",
         is_active: t.is_active !== false,
+        reservation:
+          t.reservation && typeof t.reservation === 'object' && t.reservation.time
+            ? {
+                time: String(t.reservation.time).trim(),
+                guests:
+                  Number(t.reservation.guests) > 0
+                    ? Number(t.reservation.guests)
+                    : Number(t.capacity) > 0
+                    ? Number(t.capacity)
+                    : 4,
+                customer_name: t.reservation.customer_name
+                  ? String(t.reservation.customer_name).trim()
+                  : undefined,
+                notes: t.reservation.notes ? String(t.reservation.notes).trim() : undefined,
+                created_at: t.reservation.created_at || new Date().toISOString(),
+              }
+            : null,
       })),
     };
 
@@ -217,6 +234,160 @@ export async function POST(req: Request) {
     return NextResponse.json(
       { error: err.message || 'Error al guardar mesas' },
       { status: 500, headers: NO_CACHE_HEADERS }
+    );
+  }
+}
+
+export async function PATCH(req: Request) {
+  const auth = await verifyAdminAuth(req, {
+    allowedRoles: ['owner', 'admin', 'superadmin', 'cashier', 'staff'],
+  });
+  if (!auth.authorized) {
+    return unauthorizedAdminResponse(auth.error);
+  }
+  try {
+    const tenant = await resolveTenantFromRequest(req);
+    const planInfo = await getTenantPlanLimits(tenant);
+    if (planInfo.subscription?.isBlocked && !auth.user?.isSuperAdmin) {
+      return NextResponse.json(
+        {
+          error:
+            planInfo.subscription.message ||
+            'La suscripción del restaurante no está activa. Regulariza tu membresía para continuar.',
+          subscription_blocked: true,
+        },
+        { status: 403, headers: { ...NO_CACHE_HEADERS, ...corsHeaders } }
+      );
+    }
+
+    const isDefault = Boolean(tenant.is_default || tenant.slug === 'quebravazo');
+    const settingsKey = isDefault ? 'restaurant_tables' : `restaurant_tables_${tenant.slug}`;
+
+    let body = await req.json();
+    if (typeof body === 'string') {
+      try {
+        body = JSON.parse(body);
+      } catch {}
+    }
+
+    const { tableId, tableNumber, reservation } = body || {};
+    if (!tableId && !tableNumber) {
+      return NextResponse.json(
+        { error: 'Se requiere tableId o tableNumber para actualizar la reserva.' },
+        { status: 400, headers: { ...NO_CACHE_HEADERS, ...corsHeaders } }
+      );
+    }
+
+    const supabase = createAdminClient();
+    const { data: existing, error: readError } = await supabase
+      .from('site_settings')
+      .select('id, value')
+      .eq('key', settingsKey)
+      .maybeSingle();
+
+    if (readError && readError.code !== 'PGRST116') {
+      return NextResponse.json(
+        { error: readError.message },
+        { status: 500, headers: { ...NO_CACHE_HEADERS, ...corsHeaders } }
+      );
+    }
+
+    let currentConfig: TablesConfig = DEFAULT_TABLES_CONFIG;
+    let parsed = existing?.value;
+    if (typeof parsed === 'string') {
+      try {
+        parsed = JSON.parse(parsed);
+      } catch {
+        parsed = null;
+      }
+    }
+    if (parsed && Array.isArray((parsed as TablesConfig).tables)) {
+      currentConfig = parsed as TablesConfig;
+    }
+
+    let matched = false;
+    const updatedTables: RestaurantTable[] = currentConfig.tables.map((t) => {
+      const isMatch =
+        (tableId && String(t.id) === String(tableId)) ||
+        (tableNumber !== undefined && tableNumber !== null && String(t.number) === String(tableNumber));
+      if (!isMatch) return t;
+      matched = true;
+      const sanitizedReservation =
+        reservation && typeof reservation === 'object' && reservation.time
+          ? {
+              time: String(reservation.time).trim(),
+              guests:
+                Number(reservation.guests) > 0
+                  ? Number(reservation.guests)
+                  : Number(t.capacity) > 0
+                  ? Number(t.capacity)
+                  : 4,
+              customer_name: reservation.customer_name
+                ? String(reservation.customer_name).trim()
+                : undefined,
+              notes: reservation.notes ? String(reservation.notes).trim() : undefined,
+              created_at: reservation.created_at || new Date().toISOString(),
+            }
+          : null;
+
+      return {
+        ...t,
+        reservation: sanitizedReservation,
+      };
+    });
+
+    if (!matched) {
+      return NextResponse.json(
+        { error: 'No se encontró la mesa especificada.' },
+        { status: 404, headers: { ...NO_CACHE_HEADERS, ...corsHeaders } }
+      );
+    }
+
+    const updatedConfig: TablesConfig = {
+      ...currentConfig,
+      tables: updatedTables,
+    };
+
+    let saveError;
+    if (existing?.id) {
+      const { error } = await supabase
+        .from('site_settings')
+        .update({
+          value: updatedConfig,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', existing.id);
+      saveError = error;
+    } else {
+      const { error } = await supabase
+        .from('site_settings')
+        .insert({
+          key: settingsKey,
+          value: updatedConfig,
+          updated_at: new Date().toISOString(),
+        });
+      saveError = error;
+    }
+
+    if (saveError) {
+      return NextResponse.json(
+        { error: saveError.message },
+        { status: 500, headers: { ...NO_CACHE_HEADERS, ...corsHeaders } }
+      );
+    }
+
+    memoryCache.invalidate(`tenant:tables:${settingsKey}`);
+
+    return NextResponse.json(
+      { success: true, data: updatedConfig },
+      { headers: { ...NO_CACHE_HEADERS, ...corsHeaders } }
+    );
+  } catch (err: unknown) {
+    console.error('API /api/admin/tables PATCH error:', err);
+    const msg = err instanceof Error ? err.message : 'Error al actualizar reserva de mesa';
+    return NextResponse.json(
+      { error: msg },
+      { status: 500, headers: { ...NO_CACHE_HEADERS, ...corsHeaders } }
     );
   }
 }

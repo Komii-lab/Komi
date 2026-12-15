@@ -10,8 +10,15 @@ import { useProductStore } from "@/lib/stores/products";
 import { useOpsNotificationStore } from "@/lib/stores/ops-notifications";
 import { useCashShiftStore } from "@/lib/stores/cash-shift";
 import { subscribeToRestaurantOps, broadcastRestaurantEvent } from "@/lib/realtime/restaurant-realtime";
-import { Product, RestaurantTable } from "@/types";
+import { Product, RestaurantTable, TableReservation } from "@/types";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
+import TableCard from "./tables/TableCard";
+import TablesSidebarPanel from "./tables/TablesSidebarPanel";
+import {
+  QuickNewTableModal,
+  TableReservationModal,
+  QuickOrderTypeModal,
+} from "./tables/QuickTableModals";
 import {
   Lock,
   Utensils,
@@ -53,6 +60,10 @@ import {
   Loader2,
   UserRound,
   UserMinus,
+  Bike,
+  RefreshCw,
+  Eye,
+  ChevronDown,
 } from "lucide-react";
 import { komiConfirm } from "@/lib/stores/dialog";
 import { shouldOptimizeImage } from "@/lib/image-utils";
@@ -262,6 +273,40 @@ export interface ActiveOrder {
 export type DocumentType = "NTV" | "BOLETA" | "FACTURA";
 export type PaymentMethod = "Efectivo" | "Yape" | "Plin" | "Tarjeta" | "Transferencia" | "Mixto";
 
+function normalizeSearchText(value?: string | null): string {
+  return String(value || "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+function matchesSearchTokens(haystackParts: Array<string | null | undefined>, query: string): boolean {
+  const normQuery = normalizeSearchText(query);
+  if (!normQuery) return true;
+  const tokens = normQuery.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return true;
+  const fullText = normalizeSearchText(haystackParts.filter(Boolean).join(" "));
+  return tokens.every((tk) => fullText.includes(tk));
+}
+
+function getOrderMatchHint(order: ActiveOrder | undefined, query: string): string | null {
+  const normQuery = normalizeSearchText(query);
+  if (!order || !normQuery) return null;
+  const tokens = normQuery.split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return null;
+
+  const matchedItems = (order.items || []).filter((it) => {
+    const itemText = normalizeSearchText(`${it.title} ${it.notes || ""}`);
+    return tokens.some((tk) => itemText.includes(tk));
+  });
+
+  if (matchedItems.length > 0) {
+    return matchedItems.map((it) => `${it.quantity}x ${it.title}`).join(", ");
+  }
+  return null;
+}
+
 function timeSince(dateStr: string): string {
   const diff = Date.now() - new Date(dateStr).getTime();
   const min = Math.floor(diff / 60000);
@@ -381,9 +426,25 @@ export default function TableOrderSection() {
     }
   }, [recentlyAddedId]);
 
-  // Modals
-  const [isTakeawayModalOpen, setIsTakeawayModalOpen] = useState(false);
-  const [takeawayClientInput, setTakeawayClientInput] = useState("");
+  // Modals & New Map View State
+  const [tableSearch, setTableSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "free" | "occupied" | "reserved">("all");
+  const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
+  const [activeViewTab, setActiveViewTab] = useState<string>("all");
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [nowTick, setNowTick] = useState<number>(0);
+
+  const [isNewTableModalOpen, setIsNewTableModalOpen] = useState(false);
+  const [savingNewTable, setSavingNewTable] = useState(false);
+  const [reservationModalTable, setReservationModalTable] = useState<RestaurantTable | null>(null);
+  const [savingReservation, setSavingReservation] = useState(false);
+  const [quickOrderModalMode, setQuickOrderModalMode] = useState<"llevar" | "delivery" | null>(null);
+
+  useEffect(() => {
+    setNowTick(Date.now());
+    const timer = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   // Modal de opciones para mesa ocupada (Editar comanda o Cobrar cuenta)
   const [isOccupiedModalOpen, setIsOccupiedModalOpen] = useState(false);
@@ -650,16 +711,30 @@ export default function TableOrderSection() {
 
   // Dynamic Restaurant Tables configured by Admin
   const [restaurantTables, setRestaurantTables] = useState<RestaurantTable[]>([]);
-  const [selectedTableZone, setSelectedTableZone] = useState<string>("all");
+  const allTablesConfigRef = useRef<{ total_tables: number; default_capacity: number; tables: RestaurantTable[] }>({
+    total_tables: 12,
+    default_capacity: 4,
+    tables: [],
+  });
+  const tablesStorageKey = tenantTarget
+    ? `restaurant_tables_config_${tenantTarget}`
+    : "restaurant_tables_config";
 
   const loadTablesConfig = useCallback(async () => {
     // 1. Instant local storage hydration
     if (typeof window !== "undefined") {
       try {
-        const local = localStorage.getItem("restaurant_tables_config");
+        const local =
+          localStorage.getItem(tablesStorageKey) ||
+          localStorage.getItem("restaurant_tables_config");
         if (local) {
           const parsed = JSON.parse(local);
           if (parsed && Array.isArray(parsed.tables) && parsed.tables.length > 0) {
+            allTablesConfigRef.current = {
+              total_tables: parsed.total_tables || parsed.tables.length,
+              default_capacity: parsed.default_capacity || 4,
+              tables: parsed.tables,
+            };
             setRestaurantTables(parsed.tables.filter((t: RestaurantTable) => t.is_active !== false));
           }
         }
@@ -668,62 +743,61 @@ export default function TableOrderSection() {
 
     // 2. Fetch from server API with cache buster
     try {
-      const res = await fetch(`/api/admin/tables?_t=${Date.now()}`, { cache: "no-store" });
+      const qsSep = tenantQs ? `${tenantQs}&_t=${Date.now()}` : `?_t=${Date.now()}`;
+      const res = await fetch(`/api/admin/tables${qsSep}`, {
+        cache: "no-store",
+        headers: tenantHeaders,
+      });
       const json = await res.json();
       if (json.data && Array.isArray(json.data.tables) && json.data.tables.length > 0) {
+        allTablesConfigRef.current = {
+          total_tables: json.data.total_tables || json.data.tables.length,
+          default_capacity: json.data.default_capacity || 4,
+          tables: json.data.tables,
+        };
         const active = json.data.tables.filter((t: RestaurantTable) => t.is_active !== false);
         setRestaurantTables(active);
         if (typeof window !== "undefined") {
+          localStorage.setItem(tablesStorageKey, JSON.stringify(json.data));
           localStorage.setItem("restaurant_tables_config", JSON.stringify(json.data));
         }
       }
     } catch {}
-  }, []);
+  }, [tablesStorageKey, tenantQs, tenantHeaders]);
 
   useEffect(() => {
     loadTablesConfig();
 
-    const handleUpdate = (e: any) => {
-      if (e.detail && Array.isArray(e.detail.tables)) {
-        setRestaurantTables(e.detail.tables.filter((t: RestaurantTable) => t.is_active !== false));
+    const handleUpdate = (e: Event) => {
+      const detail = (e as CustomEvent<{ total_tables?: number; default_capacity?: number; tables?: RestaurantTable[] }>).detail;
+      if (detail && Array.isArray(detail.tables)) {
+        allTablesConfigRef.current = {
+          total_tables: detail.total_tables || detail.tables.length,
+          default_capacity: detail.default_capacity || 4,
+          tables: detail.tables,
+        };
+        setRestaurantTables(detail.tables.filter((t: RestaurantTable) => t.is_active !== false));
       } else {
         loadTablesConfig();
       }
     };
 
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === tablesStorageKey || e.key === "restaurant_tables_config") {
+        loadTablesConfig();
+      }
+    };
+
     window.addEventListener("restaurant_tables_updated", handleUpdate);
-    window.addEventListener("storage", (e) => {
-      if (e.key === "restaurant_tables_config") loadTablesConfig();
-    });
+    window.addEventListener("storage", handleStorage);
     window.addEventListener("focus", loadTablesConfig);
 
     return () => {
       window.removeEventListener("restaurant_tables_updated", handleUpdate);
+      window.removeEventListener("storage", handleStorage);
       window.removeEventListener("focus", loadTablesConfig);
     };
-  }, [loadTablesConfig]);
-
-  // Detect Tablet Horizontal (Landscape), Laptop, or Desktop (width >= 1000 AND width > height)
-  // Tablet Vertical / Portrait / Mobile remains in the original vertical layout
-  const [isLandscapeWide, setIsLandscapeWide] = useState(false);
-
-  useEffect(() => {
-    const checkOrientation = () => {
-      if (typeof window === "undefined") return;
-      const isLandscape = window.innerWidth > window.innerHeight;
-      const isWideEnough = window.innerWidth >= 900;
-      setIsLandscapeWide(isLandscape && isWideEnough);
-    };
-
-    checkOrientation();
-    window.addEventListener("resize", checkOrientation);
-    window.addEventListener("orientationchange", checkOrientation);
-
-    return () => {
-      window.removeEventListener("resize", checkOrientation);
-      window.removeEventListener("orientationchange", checkOrientation);
-    };
-  }, []);
+  }, [loadTablesConfig, tablesStorageKey]);
 
   const effectiveTables = useMemo(() => {
     if (restaurantTables.length > 0) {
@@ -736,6 +810,7 @@ export default function TableOrderSection() {
       capacity: 4,
       zone: "Salón Principal",
       is_active: true,
+      reservation: null,
     }));
   }, [restaurantTables]);
 
@@ -747,10 +822,13 @@ export default function TableOrderSection() {
     return Array.from(set);
   }, [effectiveTables]);
 
-  const displayedTables = useMemo(() => {
-    if (selectedTableZone === "all") return effectiveTables;
-    return effectiveTables.filter((t) => t.zone === selectedTableZone);
-  }, [effectiveTables, selectedTableZone]);
+  const canManageTables = useMemo(() => {
+    if (!user) return false;
+    return (
+      ["owner", "admin", "superadmin"].includes(user.role) ||
+      Boolean(user.permissions?.includes("admin.tables.manage"))
+    );
+  }, [user]);
 
   const { notify } = useOpsNotificationStore();
   const prevOrdersStatusMapRef = useRef<Map<string, string>>(new Map());
@@ -1071,8 +1149,12 @@ export default function TableOrderSection() {
           setIsPaymentModalOpen(false);
         } else if (isOccupiedModalOpen) {
           setIsOccupiedModalOpen(false);
-        } else if (isTakeawayModalOpen) {
-          setIsTakeawayModalOpen(false);
+        } else if (quickOrderModalMode) {
+          setQuickOrderModalMode(null);
+        } else if (isNewTableModalOpen) {
+          setIsNewTableModalOpen(false);
+        } else if (reservationModalTable) {
+          setReservationModalTable(null);
         } else if (viewMode === "order") {
           handleCloseOrderModal();
         }
@@ -1081,47 +1163,375 @@ export default function TableOrderSection() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isReceiptModalOpen, isPaymentModalOpen, isOccupiedModalOpen, isTakeawayModalOpen, viewMode, handleCloseOrderModal]);
+  }, [
+    isReceiptModalOpen,
+    isPaymentModalOpen,
+    isOccupiedModalOpen,
+    quickOrderModalMode,
+    isNewTableModalOpen,
+    reservationModalTable,
+    viewMode,
+    handleCloseOrderModal,
+  ]);
 
   // --- ACTIONS ---
 
-  // Select a table (Mesa Libre -> Abre modal de pedido; Mesa Ocupada -> Abre modal con opciones de Editar o Cobrar)
-  const handleSelectTable = (tableNum: string) => {
-    const existing = tableOrderMap.get(tableNum) || null;
-    if (existing) {
-      // Mesa Ocupada: abre modal emergente de opciones (Editar comanda o Cobrar cuenta)
-      setOccupiedModalTable(tableNum);
-      setOccupiedModalOrder(existing);
-      setIsOccupiedModalOpen(true);
-    } else {
-      // Mesa Libre: abre modal de pedido para tomar comanda
-      setSelectedTable(tableNum);
-      setOrderType("mesa");
-      setExistingOrder(null);
-      setCustomerName("");
-      setCustomerPhone("");
-      setCustomerDoc("");
-      setCustomerDocType("");
-      setCustomerId("");
-      setCart([]);
-      setOrderNotes("");
-      setViewMode("order");
-    }
-  };
+  // Computed table map metrics & filters
+  const zoneCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    effectiveTables.forEach((t) => {
+      const z = (t.zone || "Salón Principal").trim();
+      counts[z] = (counts[z] || 0) + 1;
+    });
+    return counts;
+  }, [effectiveTables]);
 
-  // Start a new takeaway order
-  const handleStartTakeaway = (name: string) => {
-    setSelectedTable("");
-    setOrderType("llevar");
+  const tablesInZone = useMemo(() => {
+    if (activeViewTab === "all" || activeViewTab === "__takeaway__") {
+      return effectiveTables;
+    }
+    return effectiveTables.filter(
+      (t) => (t.zone || "Salón Principal").trim() === activeViewTab
+    );
+  }, [effectiveTables, activeViewTab]);
+
+  const {
+    freeCount,
+    occupiedCount,
+    reservedCount,
+    globalOccupiedCount,
+    globalFreeCount,
+    occupancyPct,
+  } = useMemo(() => {
+    let zoneFree = 0;
+    let zoneOcc = 0;
+    let zoneRes = 0;
+    tablesInZone.forEach((t) => {
+      if (tableOrderMap.has(t.number)) {
+        zoneOcc += 1;
+      } else if (t.reservation && t.reservation.time) {
+        zoneRes += 1;
+      } else {
+        zoneFree += 1;
+      }
+    });
+
+    let gOcc = 0;
+    let gFree = 0;
+    effectiveTables.forEach((t) => {
+      if (tableOrderMap.has(t.number)) {
+        gOcc += 1;
+      } else if (!t.reservation || !t.reservation.time) {
+        gFree += 1;
+      }
+    });
+
+    const total = effectiveTables.length;
+    const pct = total > 0 ? Math.round((gOcc / total) * 100) : 0;
+    return {
+      freeCount: zoneFree,
+      occupiedCount: zoneOcc,
+      reservedCount: zoneRes,
+      globalOccupiedCount: gOcc,
+      globalFreeCount: gFree,
+      occupancyPct: pct,
+    };
+  }, [tablesInZone, effectiveTables, tableOrderMap]);
+
+  const isSearching = tableSearch.trim().length > 0;
+
+  const filteredTables = useMemo(() => {
+    const q = tableSearch.trim();
+    const baseTables = q ? effectiveTables : tablesInZone;
+    return baseTables.filter((table) => {
+      const active = tableOrderMap.get(table.number);
+      const isOccupied = Boolean(active);
+      const isReserved = !isOccupied && Boolean(table.reservation && table.reservation.time);
+
+      if (statusFilter === "free" && (isOccupied || isReserved)) return false;
+      if (statusFilter === "occupied" && !isOccupied) return false;
+      if (statusFilter === "reserved" && !isReserved) return false;
+
+      if (!q) return true;
+      return matchesSearchTokens(
+        [
+          table.number,
+          `mesa ${table.number}`,
+          table.label,
+          table.zone,
+          active?.waiter_name,
+          active?.customer_name,
+          active?.customer_phone,
+          active?.customer_doc,
+          active?.notes,
+          active?.id,
+          ...(active?.items || []).flatMap((it) => [it.title, it.notes]),
+          table.reservation?.customer_name,
+          table.reservation?.notes,
+          table.reservation?.time,
+        ],
+        q
+      );
+    });
+  }, [effectiveTables, tablesInZone, tableOrderMap, statusFilter, tableSearch]);
+
+  const filteredTakeaways = useMemo(() => {
+    const q = tableSearch.trim();
+    if (!q) return activeTakeaways;
+    return activeTakeaways.filter((ord) => {
+      const shortCode = String(ord.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(-4);
+      return matchesSearchTokens(
+        [
+          ord.id,
+          shortCode,
+          `#${shortCode}`,
+          ord.customer_name,
+          ord.customer_phone,
+          ord.customer_doc,
+          ord.waiter_name,
+          ord.notes,
+          ord.order_type === "delivery" ? "delivery reparto envio" : "para llevar recojo",
+          ...(ord.items || []).flatMap((it) => [it.title, it.notes]),
+        ],
+        q
+      );
+    });
+  }, [activeTakeaways, tableSearch]);
+
+  const suggestedNextTableNumber = useMemo(() => {
+    const numeric = effectiveTables
+      .map((t) => parseInt(t.number, 10))
+      .filter((n) => !Number.isNaN(n));
+    const maxNum = numeric.length > 0 ? Math.max(...numeric) : effectiveTables.length;
+    return String(maxNum + 1);
+  }, [effectiveTables]);
+
+  const { shiftLabel, liveTimeStr } = useMemo(() => {
+    if (!nowTick) {
+      return { shiftLabel: "Turno: Día", liveTimeStr: "--:--" };
+    }
+    const d = new Date(nowTick);
+    const hr = d.getHours();
+    const sLabel =
+      hr < 12 ? "Turno: Mañana" : hr < 18 ? "Turno: Almuerzo" : "Turno: Cena";
+    const tStr = `${String(hr).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    return { shiftLabel: sLabel, liveTimeStr: tStr };
+  }, [nowTick]);
+
+  // Select a free table directly
+  const handleSelectFreeTable = (table: RestaurantTable) => {
+    setSelectedTable(table.number);
+    setOrderType("mesa");
     setExistingOrder(null);
-    setCustomerName(name.trim() || "Cliente para llevar");
+    setCustomerName("");
     setCustomerPhone("");
     setCustomerDoc("");
     setCustomerDocType("");
     setCustomerId("");
     setCart([]);
     setOrderNotes("");
-    setIsTakeawayModalOpen(false);
+    setViewMode("order");
+  };
+
+  // Open occupied table summary modal (Ver / Cobrar / Cancelar)
+  const handleViewTableOrder = (tableNum: string, existing: ActiveOrder) => {
+    setOccupiedModalTable(tableNum);
+    setOccupiedModalOrder(existing);
+    setIsOccupiedModalOpen(true);
+  };
+
+  // Direct + Añadir flow for an occupied table or active takeaway
+  const handleDirectAddItems = (tableNum: string, existing: ActiveOrder) => {
+    if (tableNum) {
+      setSelectedTable(tableNum);
+      setOrderType("mesa");
+    } else {
+      setSelectedTable("");
+      setOrderType(existing.order_type === "delivery" ? "delivery" : "llevar");
+    }
+    setExistingOrder(existing);
+    setCustomerName(existing.customer_name || "");
+    setCustomerPhone(existing.customer_phone || "");
+    setCustomerDoc(existing.customer_doc || "");
+    setCustomerDocType(existing.customer_doc_type || "");
+    setCustomerId(existing.customer_id || "");
+    setCart([]);
+    setOrderNotes("");
+    setViewMode("order");
+  };
+
+  // Start takeaway or delivery order from QuickOrderTypeModal
+  const handleConfirmQuickOrder = (data: {
+    mode: "llevar" | "delivery";
+    customerName: string;
+    customerPhone: string;
+    notes: string;
+  }) => {
+    setSelectedTable("");
+    setOrderType(data.mode);
+    setExistingOrder(null);
+    setCustomerName(
+      data.customerName || (data.mode === "delivery" ? "Cliente Delivery" : "Cliente para llevar")
+    );
+    setCustomerPhone(data.customerPhone || "");
+    setCustomerDoc("");
+    setCustomerDocType("");
+    setCustomerId("");
+    setCart([]);
+    setOrderNotes(data.notes || "");
+    setShowNotesInput(Boolean(data.notes));
+    setQuickOrderModalMode(null);
+    setViewMode("order");
+  };
+
+  const handleManualRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      await Promise.all([loadTablesConfig(), fetchActiveOrders(false)]);
+      showToast("info", "Mesas y comandas actualizadas.");
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const handleCreateNewTable = async (tableData: {
+    number: string;
+    label: string;
+    capacity: number;
+    zone: string;
+  }) => {
+    const duplicate = effectiveTables.some(
+      (t) => t.number.trim().toLowerCase() === tableData.number.trim().toLowerCase()
+    );
+    if (duplicate) {
+      showToast("error", `Ya existe una mesa con el número "${tableData.number}".`);
+      return;
+    }
+
+    setSavingNewTable(true);
+    try {
+      const baseTables =
+        allTablesConfigRef.current.tables.length > 0
+          ? allTablesConfigRef.current.tables
+          : effectiveTables;
+
+      const newTable: RestaurantTable = {
+        id: `table_${Date.now()}`,
+        number: tableData.number,
+        label: tableData.label,
+        capacity: tableData.capacity,
+        zone: tableData.zone,
+        is_active: true,
+        reservation: null,
+      };
+
+      const nextTables = [...baseTables, newTable];
+      const payload = {
+        total_tables: nextTables.length,
+        default_capacity: allTablesConfigRef.current.default_capacity || 4,
+        tables: nextTables,
+      };
+
+      const res = await fetch(`/api/admin/tables${tenantQs}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || "No se pudo crear la mesa");
+      }
+
+      const savedData = json.data || payload;
+      allTablesConfigRef.current = savedData;
+      setRestaurantTables(savedData.tables.filter((t: RestaurantTable) => t.is_active !== false));
+
+      if (typeof window !== "undefined") {
+        localStorage.setItem(tablesStorageKey, JSON.stringify(savedData));
+        localStorage.setItem("restaurant_tables_config", JSON.stringify(savedData));
+        window.dispatchEvent(new CustomEvent("restaurant_tables_updated", { detail: savedData }));
+      }
+
+      setIsNewTableModalOpen(false);
+      showToast("success", `Mesa ${tableData.number} creada en ${tableData.zone}.`);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error al crear la nueva mesa.";
+      showToast("error", msg);
+    } finally {
+      setSavingNewTable(false);
+    }
+  };
+
+  const handleSaveReservation = async (
+    table: RestaurantTable,
+    reservation: TableReservation | null
+  ) => {
+    setSavingReservation(true);
+    const prevTables = restaurantTables;
+
+    // Actualización optimista
+    const optimistic = effectiveTables.map((t) =>
+      t.id === table.id || t.number === table.number ? { ...t, reservation } : t
+    );
+    setRestaurantTables(optimistic);
+
+    try {
+      const res = await fetch(`/api/admin/tables${tenantQs}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
+        body: JSON.stringify({
+          tableId: table.id,
+          tableNumber: table.number,
+          reservation,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json?.error || "Error al guardar la reserva");
+      }
+
+      const savedData = json.data;
+      if (savedData && Array.isArray(savedData.tables)) {
+        allTablesConfigRef.current = savedData;
+        setRestaurantTables(savedData.tables.filter((t: RestaurantTable) => t.is_active !== false));
+        if (typeof window !== "undefined") {
+          localStorage.setItem(tablesStorageKey, JSON.stringify(savedData));
+          localStorage.setItem("restaurant_tables_config", JSON.stringify(savedData));
+          window.dispatchEvent(new CustomEvent("restaurant_tables_updated", { detail: savedData }));
+        }
+      }
+
+      setReservationModalTable(null);
+      showToast(
+        "success",
+        reservation
+          ? `Reserva guardada para Mesa ${table.number} (${reservation.time}).`
+          : `Reserva liberada en Mesa ${table.number}.`
+      );
+    } catch (err: unknown) {
+      setRestaurantTables(prevTables);
+      const msg = err instanceof Error ? err.message : "No se pudo actualizar la reserva.";
+      showToast("error", msg);
+    } finally {
+      setSavingReservation(false);
+    }
+  };
+
+  const handleSeatReservation = async (table: RestaurantTable) => {
+    const resCustomer = table.reservation?.customer_name || "";
+    const resNotes = table.reservation?.notes || "";
+    await handleSaveReservation(table, null);
+    setSelectedTable(table.number);
+    setOrderType("mesa");
+    setExistingOrder(null);
+    setCustomerName(resCustomer);
+    setCustomerPhone("");
+    setCustomerDoc("");
+    setCustomerDocType("");
+    setCustomerId("");
+    setCart([]);
+    setOrderNotes(resNotes);
+    setShowNotesInput(Boolean(resNotes));
     setViewMode("order");
   };
 
@@ -1406,6 +1816,8 @@ export default function TableOrderSection() {
           "success",
           orderType === "mesa"
             ? `¡Comanda enviada a cocina para Mesa ${selectedTable}!`
+            : orderType === "delivery"
+            ? "¡Comanda de delivery enviada a cocina!"
             : "¡Comanda para llevar enviada a cocina!"
         );
       }
@@ -1617,6 +2029,8 @@ export default function TableOrderSection() {
         "success",
         orderType === "mesa"
           ? `¡Mesa ${selectedTable} pagada y liberada con éxito!`
+          : orderType === "delivery"
+          ? "¡Pedido delivery cobrado con éxito!"
           : "¡Pedido para llevar cobrado con éxito!"
       );
     } catch (err) {
@@ -1779,656 +2193,629 @@ export default function TableOrderSection() {
       )}
 
       {/* ========================================================================= */}
-      {/* --- VISTA BASE: MAPA DE MESAS (SELECCIÓN DE MESA O PARA LLEVAR) --- */}
+      {/* --- VISTA BASE: MAPA DE MESAS UNIFICADO (DESKTOP + MÓVIL RESPONSIVO) --- */}
       {/* ========================================================================= */}
-      {!isLandscapeWide ? (
-          /* ========================================================================= */
-          /* --- MODO VERTICAL (TABLET VERTICAL, MÓVIL Y PANTALLAS EN PORTRAIT) --- */
-          /* --- (EXACTAMENTE COMO ESTABA ORIGINALMENTE) --- */
-          /* ========================================================================= */
-          <div className="flex-1 flex flex-col h-full overflow-y-auto p-4 sm:p-6 lg:p-8 space-y-6">
-            {/* Header Bar Superior */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-stone-900/60 border border-stone-800/80 p-5 rounded-3xl backdrop-blur-md">
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20">
-                    <Utensils size={20} />
-                  </div>
-                  <div>
-                    <h1 className="text-lg font-bold text-white tracking-tight">Tomar Pedido</h1>
-                    <p className="text-xs text-stone-400">
-                      Selecciona una mesa o genera un pedido para llevar
-                    </p>
-                  </div>
-                </div>
+      <div className="flex-1 flex flex-col lg:flex-row h-full min-h-0 overflow-hidden bg-[#0b0d14]">
+        {/* COLUMNA IZQUIERDA: BUSCADOR, TABS DE ZONA, FILTROS Y GRILLA DE MESAS */}
+        <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden">
+          {/* 1. Barra Superior: Buscador + Desplegable Disponibilidad (Móvil) + Meta (Desktop) */}
+          <div className="px-3 sm:px-5 pt-3 pb-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-white/[0.06] bg-[#0e1017]/90 shrink-0">
+            <div className="flex items-center gap-2 flex-1 md:max-w-sm">
+              <div className="relative flex-1 min-w-0">
+                <Search size={15} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-500" />
+                <input
+                  type="text"
+                  value={tableSearch}
+                  onChange={(e) => setTableSearch(e.target.value)}
+                  placeholder="Buscar mesa, cliente, plato o pedido..."
+                  className="w-full pl-9 pr-8 py-2 bg-[#13161f] border border-white/[0.09] focus:border-amber-500/50 rounded-xl text-xs sm:text-sm text-white placeholder:text-stone-500 focus:outline-none transition-colors"
+                />
+                {tableSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setTableSearch("")}
+                    aria-label="Limpiar búsqueda"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-500 hover:text-stone-200 p-0.5 cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                )}
               </div>
 
-              {/* Quick Stats & Takeaway Button */}
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
-                <div className="flex items-center justify-center gap-2 px-3.5 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs font-semibold">
-                  <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                  <span className="text-stone-300">
-                    {tableOrderMap.size} {tableOrderMap.size === 1 ? "Mesa ocupada" : "Mesas ocupadas"}
-                  </span>
-                </div>
+              {/* Botón compacto con flecha para abrir disponibilidad solo cuando se presiona (Móvil) */}
+              <button
+                type="button"
+                onClick={() => setMobileFilterOpen((prev) => !prev)}
+                aria-expanded={mobileFilterOpen}
+                className={`md:hidden inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border text-[11px] font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                  statusFilter === "free"
+                    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+                    : statusFilter === "occupied"
+                    ? "bg-amber-500/15 text-amber-300 border-amber-500/40"
+                    : statusFilter === "reserved"
+                    ? "bg-purple-500/15 text-purple-300 border-purple-500/40"
+                    : mobileFilterOpen
+                    ? "bg-white/10 text-white border-white/25"
+                    : "bg-[#13161f] text-stone-300 border-white/[0.09]"
+                }`}
+                title="Ver disponibilidad de mesas"
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                    statusFilter === "free"
+                      ? "bg-emerald-400"
+                      : statusFilter === "occupied"
+                      ? "bg-amber-400"
+                      : statusFilter === "reserved"
+                      ? "bg-purple-400"
+                      : "bg-stone-400"
+                  }`}
+                />
+                <span>
+                  {statusFilter === "free"
+                    ? `${freeCount} Libres`
+                    : statusFilter === "occupied"
+                    ? `${occupiedCount} Ocup.`
+                    : statusFilter === "reserved"
+                    ? `${reservedCount} Res.`
+                    : "Estado"}
+                </span>
+                <ChevronDown
+                  size={13}
+                  className={`transition-transform duration-200 ${
+                    mobileFilterOpen ? "rotate-180" : ""
+                  }`}
+                />
+              </button>
+            </div>
 
-                {/* Botón Para Llevar: En móvil más grande y letras grandes */}
+            {/* Panel desplegable de disponibilidad en 1 sola fila horizontal (Solo si se presiona en Móvil) */}
+            {mobileFilterOpen && (
+              <div className="md:hidden grid grid-cols-4 gap-1.5 pt-0.5 animate-in fade-in slide-in-from-top-1 duration-150">
                 <button
                   type="button"
                   onClick={() => {
-                    setTakeawayClientInput("");
-                    setIsTakeawayModalOpen(true);
+                    if (activeViewTab === "__takeaway__") setActiveViewTab("all");
+                    setStatusFilter("all");
+                    setMobileFilterOpen(false);
                   }}
-                  className="w-full sm:w-auto py-3.5 sm:py-2.5 px-6 sm:px-4 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-black font-black text-base sm:text-xs rounded-2xl sm:rounded-xl flex items-center justify-center gap-2.5 shadow-xl shadow-amber-500/25 active:scale-[0.98] transition-all cursor-pointer"
+                  className={`py-1.5 px-1 rounded-lg text-[10.5px] font-bold border text-center whitespace-nowrap transition-all cursor-pointer ${
+                    statusFilter === "all" && activeViewTab !== "__takeaway__"
+                      ? "bg-white/15 text-white border-white/30"
+                      : "bg-[#13161f] text-stone-400 border-white/[0.08]"
+                  }`}
                 >
-                  <ShoppingBag size={20} className="stroke-[2.5] sm:w-4 sm:h-4" />
-                  <span className="tracking-wide">Para Llevar</span>
+                  Todas ({tablesInZone.length})
                 </button>
-              </div>
-            </div>
 
-            {/* Active Takeaways (if any pending) */}
-            {activeTakeaways.length > 0 && (
-              <div className="space-y-3">
-                <h2 className="text-xs font-bold text-stone-400 uppercase tracking-wider flex items-center gap-2">
-                  <span>Pedidos Para Llevar Activos ({activeTakeaways.length})</span>
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                  {activeTakeaways.map((ord) => {
-                    const isServed = ord.status === "served";
-                    const isCompleted = ord.status === "completed";
-                    const isReady = isServed || isCompleted;
-                    const isPreparing = ord.status === "preparing";
-                    const isDelivery = ord.order_type === "delivery";
-                    const isOnlineStore = ord.table_number === "Delivery Web" || ord.table_number === "Retiro Web" || isDelivery;
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeViewTab === "__takeaway__") setActiveViewTab("all");
+                    setStatusFilter((prev) => (prev === "free" ? "all" : "free"));
+                    setMobileFilterOpen(false);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-[10.5px] font-bold border whitespace-nowrap transition-all cursor-pointer ${
+                    statusFilter === "free"
+                      ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50"
+                      : "bg-emerald-500/[0.08] text-emerald-400 border-emerald-500/25"
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                  <span>{freeCount} Libres</span>
+                </button>
 
-                    return (
-                      <div
-                        key={ord.id}
-                        onClick={() => handleSelectExistingTakeaway(ord)}
-                        className={`p-4 rounded-2xl flex items-center justify-between transition-all cursor-pointer group shadow-sm ${
-                          isReady
-                            ? "bg-emerald-950/40 border-2 border-emerald-500/80 hover:border-emerald-400 ring-1 ring-emerald-500/30 shadow-emerald-500/10"
-                            : isDelivery
-                            ? "bg-stone-900 border border-sky-500/40 hover:border-sky-400"
-                            : "bg-stone-900 border border-amber-500/30 hover:border-amber-500"
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className={`text-sm font-bold transition-colors ${
-                              isReady
-                                ? "text-emerald-300 group-hover:text-emerald-200"
-                                : isDelivery
-                                ? "text-sky-300 group-hover:text-sky-200"
-                                : "text-white group-hover:text-amber-400"
-                            }`}>
-                              {ord.customer_name || (isDelivery ? "Cliente Delivery" : "Cliente Llevar")}
-                            </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeViewTab === "__takeaway__") setActiveViewTab("all");
+                    setStatusFilter((prev) => (prev === "occupied" ? "all" : "occupied"));
+                    setMobileFilterOpen(false);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-[10.5px] font-bold border whitespace-nowrap transition-all cursor-pointer ${
+                    statusFilter === "occupied"
+                      ? "bg-amber-500/25 text-amber-200 border-amber-500/60"
+                      : "bg-amber-500/[0.08] text-amber-400 border-amber-500/25"
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
+                  <span>{occupiedCount} Ocup.</span>
+                </button>
 
-                            {isDelivery ? (
-                              <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg border bg-sky-500/15 text-sky-300 border-sky-500/30">
-                                Delivery Web
-                              </span>
-                            ) : isOnlineStore ? (
-                              <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg border bg-amber-500/15 text-amber-300 border-amber-500/30">
-                                Recojo en Local
-                              </span>
-                            ) : (
-                              <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg border bg-amber-500/10 text-amber-400 border-amber-500/20">
-                                Para Llevar
-                              </span>
-                            )}
-
-                            <span className="px-2 py-0.5 text-[10px] font-bold rounded-lg border bg-stone-800 text-stone-300 border-stone-700">
-                              {ord.items.length} platos
-                            </span>
-
-                            {ord.payment_status === "paid" ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                                PAGADO
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500/15 text-amber-400 border border-amber-500/30">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                                POR COBRAR
-                              </span>
-                            )}
-
-                            {isServed ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black border border-emerald-400 animate-pulse shadow-md shadow-emerald-500/20">
-                                <span className="w-1.5 h-1.5 rounded-full bg-black" />
-                                ¡LISTO!
-                              </span>
-                            ) : isCompleted ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                                ¡LISTO! (Despachado)
-                              </span>
-                            ) : isPreparing ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse" />
-                                En Cocina
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-800 text-stone-400 border border-stone-700">
-                                En Espera
-                              </span>
-                            )}
-                          </div>
-                          <span className="text-xs text-stone-400 mt-1 block font-mono">
-                            Total: S/{ord.total.toFixed(2)} • {timeSince(ord.created_at)}
-                          </span>
-                        </div>
-
-                        <div className={`w-8 h-8 rounded-xl flex items-center justify-center transition-all ${
-                          isReady
-                            ? "bg-emerald-500/20 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black"
-                            : "bg-stone-800 text-stone-300 group-hover:bg-amber-500 group-hover:text-black"
-                        }`}>
-                          <ChevronRight size={16} />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (activeViewTab === "__takeaway__") setActiveViewTab("all");
+                    setStatusFilter((prev) => (prev === "reserved" ? "all" : "reserved"));
+                    setMobileFilterOpen(false);
+                  }}
+                  className={`inline-flex items-center justify-center gap-1 py-1.5 px-1 rounded-lg text-[10.5px] font-bold border whitespace-nowrap transition-all cursor-pointer ${
+                    statusFilter === "reserved"
+                      ? "bg-purple-500/25 text-purple-200 border-purple-500/60"
+                      : "bg-purple-500/[0.08] text-purple-300 border-purple-500/25"
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-purple-400 shrink-0" />
+                  <span>{reservedCount} Res.</span>
+                </button>
               </div>
             )}
 
-            {/* Grilla de Mesas del Salón */}
-            <div className="space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <h2 className="text-xs font-bold text-stone-400 uppercase tracking-wider flex items-center gap-2">
-                    <span>Mesas del Restaurante</span>
-                    <span className="px-2 py-0.5 rounded-full bg-stone-800 text-stone-300 font-mono text-[11px]">
-                      {effectiveTables.length}
-                    </span>
-                  </h2>
+            {/* Meta info en Desktop */}
+            <div className="hidden md:flex items-center gap-3 text-xs text-stone-300 shrink-0">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#13161f] border border-white/[0.07] font-medium">
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    isCashOpen ? "bg-emerald-400" : "bg-rose-400"
+                  }`}
+                />
+                <span>{shiftLabel}</span>
+                {!isCashOpen && (
+                  <span className="text-[10px] text-rose-400 font-bold ml-1">(Caja Cerrada)</span>
+                )}
+              </span>
 
-                  {/* Filtro de Zonas si hay más de 1 zona */}
-                  {availableTableZones.length > 1 && (
-                    <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedTableZone("all")}
-                        className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                          selectedTableZone === "all"
-                            ? "bg-amber-500 text-stone-950 shadow-sm"
-                            : "bg-stone-900 border border-stone-800 text-stone-400 hover:text-white"
-                        }`}
-                      >
-                        Todas ({effectiveTables.length})
-                      </button>
-                      {availableTableZones.map((z) => (
-                        <button
-                          key={z}
-                          type="button"
-                          onClick={() => setSelectedTableZone(z)}
-                          className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                            selectedTableZone === z
-                              ? "bg-amber-500 text-stone-950 shadow-sm"
-                              : "bg-stone-900 border border-stone-800 text-stone-400 hover:text-white"
-                          }`}
-                        >
-                          {z}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
+              <button
+                type="button"
+                onClick={handleManualRefresh}
+                disabled={isRefreshing}
+                title="Actualizar mesas y comandas"
+                className="p-2 rounded-lg bg-[#13161f] hover:bg-[#1a1e29] border border-white/[0.08] text-stone-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw size={14} className={isRefreshing ? "animate-spin text-amber-400" : ""} />
+              </button>
 
-                <div className="flex items-center gap-4 text-xs">
-                  <span className="flex items-center gap-1.5 text-stone-400">
-                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                    <span>Disponible</span>
-                  </span>
-                  <span className="flex items-center gap-1.5 text-stone-400">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                    <span>Con Comanda</span>
-                  </span>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-3.5 sm:gap-4 pb-12">
-                {displayedTables.map((table) => {
-                  const tableNum = table.number;
-                  const active = tableOrderMap.get(tableNum);
-                  const isOccupied = !!active;
-
-                  return (
-                    <div
-                      key={table.id || tableNum}
-                      onClick={() => handleSelectTable(tableNum)}
-                      className={`relative p-4 rounded-3xl border transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[140px] group shadow-sm active:scale-[0.98] ${
-                        isOccupied
-                          ? active?.status === "served" || active?.status === "completed"
-                            ? "bg-emerald-500/10 border-emerald-500/60 ring-1 ring-emerald-500/30 hover:border-emerald-400 hover:shadow-lg hover:shadow-emerald-500/10"
-                            : "bg-amber-500/10 border-amber-500/40 hover:border-amber-500 hover:shadow-lg hover:shadow-amber-500/10"
-                          : "bg-stone-900/80 border-stone-800/80 hover:border-stone-700 hover:bg-stone-900"
-                      }`}
-                    >
-                      {/* Top Row: Table Name + Status Dot */}
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[11px] font-semibold text-stone-400 uppercase tracking-wider block">
-                              Mesa
-                            </span>
-                            {table.capacity && (
-                              <span className="px-1.5 py-0.2 rounded bg-stone-800 text-stone-400 text-[10px] font-medium">
-                                {table.capacity}p
-                              </span>
-                            )}
-                          </div>
-                          <h3 className="text-2xl font-black text-white group-hover:text-amber-400 transition-colors">
-                            {tableNum}
-                          </h3>
-                          {table.label && table.label !== `Mesa ${tableNum}` && (
-                            <span className="text-[11px] text-stone-400 truncate max-w-[90px] block">
-                              {table.label}
-                            </span>
-                          )}
-                        </div>
-
-                        {/* Indicador de Estado: Libre, Ocupada o ¡Listo en Cocina! */}
-                        {isOccupied && active.status === "served" ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black border border-emerald-400 animate-bounce shadow-md shadow-emerald-500/20">
-                            <span className="w-1.5 h-1.5 rounded-full bg-black" />
-                            ¡LISTO!
-                          </span>
-                        ) : isOccupied && active.status === "completed" ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                            Por Cobrar
-                          </span>
-                        ) : (
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              isOccupied
-                                ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
-                                : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                            }`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                isOccupied ? "bg-amber-400 animate-pulse" : "bg-emerald-400"
-                              }`}
-                            />
-                            {isOccupied ? "Ocupada" : "Libre"}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Bottom Row: Info or Action */}
-                      <div className="mt-3 pt-2.5 border-t border-stone-800/60">
-                        {isOccupied ? (
-                          <div className="space-y-1">
-                            {active.customer_name && (
-                              <p className="text-[11px] text-amber-300 font-bold truncate flex items-center gap-1">
-                                <Users size={11} className="shrink-0" />
-                                <span className="truncate">{active.customer_name}</span>
-                              </p>
-                            )}
-                            <div className="flex items-center justify-between text-xs">
-                              <span className="text-stone-400">Total:</span>
-                              <span className="font-extrabold text-amber-400 font-mono">
-                                S/{active.total.toFixed(2)}
-                              </span>
-                            </div>
-                            <div className="flex items-center justify-between text-[10px] text-stone-400">
-                              <span>{active.items.length} platos</span>
-                              <span>{timeSince(active.created_at)}</span>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="flex items-center justify-between text-xs text-stone-500 group-hover:text-stone-300 transition-colors">
-                            <span>Abrir Comanda</span>
-                            <Plus size={14} className="group-hover:translate-x-0.5 transition-transform" />
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
+              <span className="font-mono font-bold text-stone-300 tabular-nums px-1">
+                {liveTimeStr}
+              </span>
             </div>
           </div>
-        ) : (
-          /* ========================================================================= */
-          /* --- MODO HORIZONTAL (DESKTOP, LAPTOP O TABLET EN HORIZONTAL / LANDSCAPE) --- */
-          /* --- (PANEL DE DESPACHO Y CONTROL DE PEDIDOS AL LADO DERECHO) --- */
-          /* ========================================================================= */
-          <div className="flex-1 flex flex-row h-full min-h-0 overflow-hidden">
-            {/* LADO IZQUIERDO: SALÓN DE MESAS */}
-            <div className="flex-1 h-full overflow-y-auto p-4 sm:p-6 lg:p-6 space-y-4">
-              <div className="space-y-3">
-                <div className="flex items-center justify-between gap-3 bg-stone-900/60 border border-stone-800/80 p-4 rounded-3xl">
-                  <div className="flex items-center gap-3">
-                    <h2 className="text-xs font-bold text-stone-400 uppercase tracking-wider flex items-center gap-2">
-                      <span>Mesas del Salón</span>
-                      <span className="px-2.5 py-0.5 rounded-full bg-stone-800 text-amber-400 font-mono text-xs font-bold border border-stone-700/60">
-                        {effectiveTables.length} mesas
-                      </span>
-                    </h2>
 
-                    {availableTableZones.length > 1 && (
-                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
-                        <button
-                          type="button"
-                          onClick={() => setSelectedTableZone("all")}
-                          className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                            selectedTableZone === "all"
-                              ? "bg-amber-500 text-stone-950 shadow-sm"
-                              : "bg-stone-900 border border-stone-800 text-stone-400 hover:text-white"
-                          }`}
-                        >
-                          Todas ({effectiveTables.length})
-                        </button>
-                        {availableTableZones.map((z) => (
-                          <button
-                            key={z}
-                            type="button"
-                            onClick={() => setSelectedTableZone(z)}
-                            className={`px-2.5 py-1 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
-                              selectedTableZone === z
-                                ? "bg-amber-500 text-stone-950 shadow-sm"
-                                : "bg-stone-900 border border-stone-800 text-stone-400 hover:text-white"
-                            }`}
-                          >
-                            {z}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-4 text-xs">
-                    <span className="flex items-center gap-1.5 text-stone-400">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />
-                      <span>Disponible</span>
-                    </span>
-                    <span className="flex items-center gap-1.5 text-stone-400">
-                      <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                      <span>Con Comanda</span>
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5 sm:gap-4 pb-12">
-                  {displayedTables.map((table) => {
-                    const tableNum = table.number;
-                    const active = tableOrderMap.get(tableNum);
-                    const isOccupied = !!active;
-
-                    return (
-                      <div
-                        key={table.id || tableNum}
-                        onClick={() => handleSelectTable(tableNum)}
-                        className={`relative p-4 rounded-3xl border transition-all duration-200 cursor-pointer flex flex-col justify-between min-h-[140px] group shadow-sm active:scale-[0.98] ${
-                          isOccupied
-                            ? active?.status === "served" || active?.status === "completed"
-                              ? "bg-emerald-500/10 border-emerald-500/60 ring-1 ring-emerald-500/30 hover:border-emerald-400 hover:shadow-lg hover:shadow-emerald-500/10"
-                              : "bg-amber-500/10 border-amber-500/40 hover:border-amber-500 hover:shadow-lg hover:shadow-amber-500/10"
-                            : "bg-stone-900/80 border-stone-800/80 hover:border-stone-700 hover:bg-stone-900"
-                        }`}
-                      >
-                        <div className="flex items-start justify-between">
-                          <div>
-                            <div className="flex items-center gap-1.5">
-                              <span className="text-[11px] font-semibold text-stone-400 uppercase tracking-wider block">
-                                Mesa
-                              </span>
-                              {table.capacity && (
-                                <span className="px-1.5 py-0.2 rounded bg-stone-800 text-stone-400 text-[10px] font-medium">
-                                  {table.capacity}p
-                                </span>
-                              )}
-                            </div>
-                            <h3 className="text-2xl font-black text-white group-hover:text-amber-400 transition-colors">
-                              {tableNum}
-                            </h3>
-                            {table.label && table.label !== `Mesa ${tableNum}` && (
-                              <span className="text-[11px] text-stone-400 truncate max-w-[90px] block">
-                                {table.label}
-                              </span>
-                            )}
-                          </div>
-
-                        {/* Indicador de Estado: Libre, Ocupada o ¡Listo en Cocina! */}
-                        {isOccupied && active.status === "served" ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-black border border-emerald-400 animate-bounce shadow-md shadow-emerald-500/20">
-                            <span className="w-1.5 h-1.5 rounded-full bg-black" />
-                            ¡LISTO!
-                          </span>
-                        ) : isOccupied && active.status === "completed" ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                            Por Cobrar
-                          </span>
-                        ) : (
-                          <span
-                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                              isOccupied
-                                ? "bg-amber-500/20 text-amber-400 border border-amber-500/30"
-                                : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
-                            }`}
-                          >
-                            <span
-                              className={`w-1.5 h-1.5 rounded-full ${
-                                isOccupied ? "bg-amber-400 animate-pulse" : "bg-emerald-400"
-                              }`}
-                            />
-                            {isOccupied ? "Ocupada" : "Libre"}
-                          </span>
-                        )}
-                      </div>
-
-                        <div className="mt-3 pt-2.5 border-t border-stone-800/60">
-                          {isOccupied ? (
-                            <div className="space-y-1">
-                              {active.customer_name && (
-                                <p className="text-[11px] text-amber-300 font-bold truncate flex items-center gap-1">
-                                  <Users size={11} className="shrink-0" />
-                                  <span className="truncate">{active.customer_name}</span>
-                                </p>
-                              )}
-                              <div className="flex items-center justify-between text-xs">
-                                <span className="text-stone-400">Total:</span>
-                                <span className="font-extrabold text-amber-400 font-mono">
-                                  S/{active.total.toFixed(2)}
-                                </span>
-                              </div>
-                              <div className="flex items-center justify-between text-[10px] text-stone-400">
-                                <span>{active.items.length} platos</span>
-                                <span>{timeSince(active.created_at)}</span>
-                              </div>
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-between text-xs text-stone-500 group-hover:text-stone-300 transition-colors">
-                              <span>Abrir Comanda</span>
-                              <Plus size={14} className="group-hover:translate-x-0.5 transition-transform" />
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            </div>
-
-            {/* LADO DERECHO: PANEL DE CONTROL DE PEDIDOS */}
-            <div className="flex flex-col w-80 xl:w-96 border-l border-stone-800/80 bg-stone-900/60 p-5 space-y-5 h-full overflow-y-auto shrink-0 backdrop-blur-md select-none">
-              <div className="flex items-center gap-3 pb-4 border-b border-stone-800/80">
-                <div className="w-11 h-11 rounded-2xl bg-amber-500/10 text-amber-400 flex items-center justify-center border border-amber-500/20 shrink-0">
-                  <Utensils size={22} />
-                </div>
-                <div>
-                  <h2 className="text-base font-black text-white tracking-tight">Tomar Pedido</h2>
-                  <p className="text-xs text-stone-400">
-                    Selecciona una mesa o genera un pedido para llevar
-                  </p>
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider block">
-                  Atención Rápida
-                </span>
+          {/* 3. Fila de Pestañas por Zona + Para Llevar + (+ Nueva Mesa en Desktop) */}
+          <div className="px-3 sm:px-5 border-b border-white/[0.07] flex items-center gap-4 sm:gap-6 overflow-x-auto no-scrollbar shrink-0">
+            {availableTableZones.length > 1 ? (
+              <>
                 <button
                   type="button"
-                  onClick={() => {
-                    setTakeawayClientInput("");
-                    setIsTakeawayModalOpen(true);
-                  }}
-                  className="w-full py-4 px-4 bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-black font-black text-sm rounded-2xl flex items-center justify-center gap-2.5 shadow-xl shadow-amber-500/20 transition-all active:scale-[0.98] cursor-pointer"
+                  onClick={() => setActiveViewTab("all")}
+                  className={`py-2.5 text-xs sm:text-[13px] font-bold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                    activeViewTab === "all"
+                      ? "border-amber-400 text-amber-400"
+                      : "border-transparent text-stone-400 hover:text-stone-200"
+                  }`}
                 >
-                  <ShoppingBag size={18} className="stroke-[2.5]" />
-                  <span>Para Llevar</span>
+                  Todas ({effectiveTables.length})
                 </button>
-              </div>
+                {availableTableZones.map((zone) => (
+                  <button
+                    key={zone}
+                    type="button"
+                    onClick={() => setActiveViewTab(zone)}
+                    className={`py-2.5 text-xs sm:text-[13px] font-bold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                      activeViewTab === zone
+                        ? "border-amber-400 text-amber-400"
+                        : "border-transparent text-stone-400 hover:text-stone-200"
+                    }`}
+                  >
+                    {zone} ({zoneCounts[zone] || 0})
+                  </button>
+                ))}
+              </>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setActiveViewTab("all")}
+                className={`py-2.5 text-xs sm:text-[13px] font-bold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                  activeViewTab !== "__takeaway__"
+                    ? "border-amber-400 text-amber-400"
+                    : "border-transparent text-stone-400 hover:text-stone-200"
+                }`}
+              >
+                {availableTableZones[0] || "Salón Principal"} ({effectiveTables.length})
+              </button>
+            )}
 
-              <div className="space-y-2.5">
-                <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider block">
-                  Estado del Restaurante
-                </span>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div className="p-3.5 bg-stone-950/80 border border-stone-800 rounded-2xl">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] text-stone-400 font-semibold uppercase">Ocupadas</span>
-                      <span className="w-2 h-2 rounded-full bg-amber-400 animate-pulse" />
-                    </div>
-                    <span className="text-2xl font-black text-amber-400 font-mono block mt-1">
-                      {tableOrderMap.size}
+            <button
+              type="button"
+              onClick={() => setActiveViewTab("__takeaway__")}
+              className={`py-2.5 text-xs sm:text-[13px] font-bold whitespace-nowrap border-b-2 transition-colors cursor-pointer ${
+                activeViewTab === "__takeaway__"
+                  ? "border-amber-400 text-amber-400"
+                  : "border-transparent text-stone-400 hover:text-stone-200"
+              }`}
+            >
+              Para Llevar ({activeTakeaways.length})
+            </button>
+
+            {canManageTables && (
+              <button
+                type="button"
+                onClick={() => setIsNewTableModalOpen(true)}
+                className="inline-flex items-center gap-1 py-2 text-xs font-semibold text-stone-400 hover:text-amber-400 whitespace-nowrap transition-colors cursor-pointer ml-auto"
+              >
+                <Plus size={13} />
+                <span className="md:hidden">Mesa</span>
+                <span className="hidden md:inline">Nueva Mesa</span>
+              </button>
+            )}
+          </div>
+
+          {/* 4. Pills de Filtro de Estado en Desktop */}
+          {activeViewTab !== "__takeaway__" && (
+            <div className="hidden md:flex items-center gap-2 px-5 pt-3.5 pb-1 shrink-0 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setStatusFilter("all")}
+                className={`px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                  statusFilter === "all"
+                    ? "bg-white/10 text-white border-white/25"
+                    : "bg-[#13161f] text-stone-400 border-white/[0.08] hover:text-white"
+                }`}
+              >
+                Ver todas ({tablesInZone.length})
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStatusFilter((prev) => (prev === "free" ? "all" : "free"))}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                  statusFilter === "free"
+                    ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/50"
+                    : "bg-emerald-500/[0.08] text-emerald-400 border-emerald-500/25 hover:border-emerald-500/45"
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                <span>{freeCount} Libres</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStatusFilter((prev) => (prev === "occupied" ? "all" : "occupied"))}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                  statusFilter === "occupied"
+                    ? "bg-amber-500/25 text-amber-200 border-amber-500/60"
+                    : "bg-amber-500/[0.08] text-amber-400 border-amber-500/25 hover:border-amber-500/45"
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-amber-400" />
+                <span>{occupiedCount} Ocupadas</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setStatusFilter((prev) => (prev === "reserved" ? "all" : "reserved"))}
+                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border transition-all cursor-pointer ${
+                  statusFilter === "reserved"
+                    ? "bg-purple-500/25 text-purple-200 border-purple-500/60"
+                    : "bg-purple-500/[0.08] text-purple-300 border-purple-500/25 hover:border-purple-500/45"
+                }`}
+              >
+                <span className="w-2 h-2 rounded-full bg-purple-400" />
+                <span>{reservedCount} Reservadas</span>
+              </button>
+            </div>
+          )}
+
+          {/* 5. Contenido Principal Scrolleable (Búsqueda Global Unificada / Pestaña Para Llevar / Grilla de Mesas) */}
+          <div className="flex-1 overflow-y-auto p-3 sm:p-5">
+            {isSearching ? (
+              <div className="space-y-5 pb-4">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-stone-300">
+                    Resultados para &ldquo;{tableSearch.trim()}&rdquo;:{" "}
+                    <span className="text-amber-400">
+                      {filteredTables.length + filteredTakeaways.length}
                     </span>
-                    <span className="text-[10px] text-stone-500">Con comanda</span>
-                  </div>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setTableSearch("")}
+                    className="text-xs font-semibold text-stone-400 hover:text-white underline cursor-pointer"
+                  >
+                    Limpiar búsqueda
+                  </button>
+                </div>
 
-                  <div className="p-3.5 bg-stone-950/80 border border-stone-800 rounded-2xl">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] text-stone-400 font-semibold uppercase">Libres</span>
-                      <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                {filteredTables.length === 0 && filteredTakeaways.length === 0 ? (
+                  <div className="py-16 text-center rounded-2xl bg-[#13161f]/60 border border-white/[0.06] space-y-3">
+                    <Search size={30} className="mx-auto text-stone-600" />
+                    <div>
+                      <p className="text-sm font-bold text-stone-300">
+                        Sin resultados para &ldquo;{tableSearch.trim()}&rdquo;
+                      </p>
+                      <p className="text-xs text-stone-500 mt-0.5">
+                        Prueba buscando otro nombre de cliente, número de mesa o plato.
+                      </p>
                     </div>
-                    <span className="text-2xl font-black text-emerald-400 font-mono block mt-1">
-                      {Math.max(0, effectiveTables.length - tableOrderMap.size)}
-                    </span>
-                    <span className="text-[10px] text-stone-500">Disponibles</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex-1 space-y-2.5 min-h-0 flex flex-col">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
-                    Para Llevar Activos
-                  </span>
-                  <span className="px-2 py-0.5 rounded-full bg-stone-800 text-stone-300 text-[10px] font-bold font-mono">
-                    {activeTakeaways.length}
-                  </span>
-                </div>
-
-                {activeTakeaways.length === 0 ? (
-                  <div className="p-5 rounded-2xl bg-stone-950/40 border border-stone-800/60 text-center space-y-1">
-                    <ShoppingBag size={20} className="mx-auto text-stone-600 mb-1" />
-                    <p className="text-xs font-semibold text-stone-400">Sin pedidos para llevar</p>
-                    <p className="text-[10px] text-stone-600">Presiona el botón arriba para crear uno</p>
                   </div>
                 ) : (
-                  <div className="space-y-2 overflow-y-auto no-scrollbar max-h-[320px] flex-1">
-                    {activeTakeaways.map((ord) => {
+                  <>
+                    {filteredTakeaways.length > 0 && (
+                      <div className="space-y-2.5">
+                        <h3 className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
+                          Para Llevar y Delivery ({filteredTakeaways.length})
+                        </h3>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                          {filteredTakeaways.map((ord) => {
+                            const isServed = ord.status === "served";
+                            const isCompleted = ord.status === "completed";
+                            const isReady = isServed || isCompleted;
+                            const isPreparing = ord.status === "preparing";
+                            const isDelivery = ord.order_type === "delivery";
+                            const safeTotal = getOrderSafeTotal(ord);
+                            const shortCode =
+                              String(ord.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(-4).toUpperCase() ||
+                              "0000";
+                            const matchHint = getOrderMatchHint(ord, tableSearch);
+
+                            return (
+                              <div
+                                key={ord.id}
+                                role="button"
+                                tabIndex={0}
+                                onClick={() => handleSelectExistingTakeaway(ord)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter" || e.key === " ") {
+                                    e.preventDefault();
+                                    handleSelectExistingTakeaway(ord);
+                                  }
+                                }}
+                                className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+                                  isReady
+                                    ? "bg-emerald-950/35 border-emerald-500/60 hover:border-emerald-400"
+                                    : isDelivery
+                                    ? "bg-[#13161f] border-sky-500/35 hover:border-sky-400"
+                                    : "bg-[#13161f] border-amber-500/35 hover:border-amber-400"
+                                }`}
+                              >
+                                <div className="space-y-1.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="text-sm font-extrabold text-white truncate">
+                                      #{shortCode} •{" "}
+                                      {ord.customer_name ||
+                                        (isDelivery ? "Cliente Delivery" : "Para Llevar")}
+                                    </span>
+                                    {isReady ? (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-stone-950 shrink-0">
+                                        ¡LISTO!
+                                      </span>
+                                    ) : isPreparing ? (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/35 shrink-0">
+                                        Preparando
+                                      </span>
+                                    ) : (
+                                      <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-800 text-stone-300 border border-white/10 shrink-0">
+                                        En espera
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {matchHint && (
+                                    <p className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-[10px] font-bold text-amber-200 truncate">
+                                      {matchHint}
+                                    </p>
+                                  )}
+
+                                  <div className="flex items-center justify-between text-xs text-stone-400">
+                                    <span>
+                                      {isDelivery ? "Delivery" : "Para Llevar"} •{" "}
+                                      {ord.items.reduce(
+                                        (s, it) => s + (Number(it.quantity) || 1),
+                                        0
+                                      )}{" "}
+                                      platos
+                                    </span>
+                                    <span className="font-mono font-bold text-amber-400">
+                                      S/ {safeTotal.toFixed(2)}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between gap-2">
+                                  <span
+                                    className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                      ord.payment_status === "paid"
+                                        ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                        : "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                                    }`}
+                                  >
+                                    {ord.payment_status === "paid" ? "PAGADO" : "POR COBRAR"}
+                                  </span>
+
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleSelectExistingTakeaway(ord);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-semibold text-stone-200 cursor-pointer"
+                                    >
+                                      <Eye size={11} />
+                                      <span>Ver</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleDirectAddItems("", ord);
+                                      }}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-bold text-amber-300 cursor-pointer"
+                                    >
+                                      <Plus size={11} />
+                                      <span>Añadir</span>
+                                    </button>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
+                    {filteredTables.length > 0 && (
+                      <div className="space-y-2.5">
+                        <h3 className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
+                          Mesas ({filteredTables.length})
+                        </h3>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3.5">
+                          {filteredTables.map((table) => {
+                            const active = tableOrderMap.get(table.number);
+                            return (
+                              <TableCard
+                                key={table.id || table.number}
+                                table={table}
+                                activeOrder={active}
+                                searchMatchHint={getOrderMatchHint(active, tableSearch)}
+                                onSelectFreeTable={handleSelectFreeTable}
+                                onViewOrder={handleViewTableOrder}
+                                onAddItems={handleDirectAddItems}
+                                onOpenReservation={(tbl) => setReservationModalTable(tbl)}
+                              />
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            ) : activeViewTab === "__takeaway__" ? (
+              <div className="space-y-4 pb-4">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-xs font-bold text-stone-400 uppercase tracking-wider">
+                    Pedidos Para Llevar y Delivery ({filteredTakeaways.length})
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setQuickOrderModalMode("llevar")}
+                      className="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-extrabold text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ShoppingBag size={13} />
+                      <span>Nuevo Para Llevar</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setQuickOrderModalMode("delivery")}
+                      className="px-3 py-1.5 rounded-xl bg-[#13161f] hover:bg-[#1a1f2c] border border-white/10 text-stone-200 font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Bike size={13} />
+                      <span>Nuevo Delivery</span>
+                    </button>
+                  </div>
+                </div>
+
+                {filteredTakeaways.length === 0 ? (
+                  <div className="py-16 text-center rounded-2xl bg-[#13161f]/60 border border-white/[0.06] space-y-2">
+                    <ShoppingBag size={30} className="mx-auto text-stone-600" />
+                    <p className="text-sm font-bold text-stone-300">
+                      {tableSearch
+                        ? "No se encontraron pedidos para llevar con esa búsqueda"
+                        : "No hay pedidos para llevar o delivery activos"}
+                    </p>
+                    <p className="text-xs text-stone-500">
+                      Genera uno nuevo con los botones superiores o desde Atención Rápida.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                    {filteredTakeaways.map((ord) => {
                       const isServed = ord.status === "served";
                       const isCompleted = ord.status === "completed";
                       const isReady = isServed || isCompleted;
                       const isPreparing = ord.status === "preparing";
                       const isDelivery = ord.order_type === "delivery";
-                      const isOnlineStore = ord.table_number === "Delivery Web" || ord.table_number === "Retiro Web" || isDelivery;
+                      const safeTotal = getOrderSafeTotal(ord);
+                      const shortCode = String(ord.id || "").replace(/[^a-zA-Z0-9]/g, "").slice(-4).toUpperCase() || "0000";
 
                       return (
                         <div
                           key={ord.id}
+                          role="button"
+                          tabIndex={0}
                           onClick={() => handleSelectExistingTakeaway(ord)}
-                          className={`p-3 rounded-2xl flex items-center justify-between transition-all cursor-pointer group shadow-sm ${
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              handleSelectExistingTakeaway(ord);
+                            }
+                          }}
+                          className={`p-3.5 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                             isReady
-                              ? "bg-emerald-950/40 border-2 border-emerald-500/80 hover:border-emerald-400 ring-1 ring-emerald-500/30 shadow-emerald-500/10"
+                              ? "bg-emerald-950/35 border-emerald-500/60 hover:border-emerald-400"
                               : isDelivery
-                              ? "bg-stone-950 border border-sky-500/40 hover:border-sky-400"
-                              : "bg-stone-950 border border-amber-500/30 hover:border-amber-500"
+                              ? "bg-[#13161f] border-sky-500/35 hover:border-sky-400"
+                              : "bg-[#13161f] border-amber-500/35 hover:border-amber-400"
                           }`}
                         >
-                          <div className="min-w-0 flex-1 pr-2">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className={`text-xs font-bold transition-colors truncate ${
-                                isReady
-                                  ? "text-emerald-300 group-hover:text-emerald-200"
-                                  : isDelivery
-                                  ? "text-sky-300 group-hover:text-sky-200"
-                                  : "text-white group-hover:text-amber-400"
-                              }`}>
-                                {ord.customer_name || (isDelivery ? "Cliente Delivery" : "Cliente Llevar")}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-sm font-extrabold text-white truncate">
+                                #{shortCode} • {ord.customer_name || (isDelivery ? "Cliente Delivery" : "Para Llevar")}
                               </span>
-
-                              {isDelivery ? (
-                                <span className="px-1.5 py-0.2 text-[9px] font-bold rounded border bg-sky-500/15 text-sky-300 border-sky-500/30 shrink-0">
-                                  Delivery
-                                </span>
-                              ) : isOnlineStore ? (
-                                <span className="px-1.5 py-0.2 text-[9px] font-bold rounded border bg-amber-500/15 text-amber-300 border-amber-500/30 shrink-0">
-                                  Recojo
-                                </span>
-                              ) : null}
-
-                              <span className={`px-1.5 py-0.2 text-[10px] font-bold rounded border shrink-0 ${
-                                isReady
-                                  ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/30"
-                                  : "bg-stone-800 text-stone-300 border-stone-700"
-                              }`}>
-                                {ord.items.length}p
-                              </span>
-
-                              {ord.payment_status === "paid" ? (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 shrink-0">
-                                  <span className="w-1 h-1 rounded-full bg-emerald-400" />
-                                  PAGADO
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
-                                  <span className="w-1 h-1 rounded-full bg-amber-400 animate-pulse" />
-                                  POR COBRAR
-                                </span>
-                              )}
-
-                              {isServed ? (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-black bg-emerald-500 text-black border border-emerald-400 animate-pulse shadow-sm shadow-emerald-500/20 shrink-0">
-                                  <span className="w-1 h-1 rounded-full bg-black" />
+                              {isReady ? (
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-500 text-stone-950 shrink-0">
                                   ¡LISTO!
                                 </span>
-                              ) : isCompleted ? (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-black bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shrink-0">
-                                  <span className="w-1 h-1 rounded-full bg-emerald-400" />
-                                  ¡LISTO! (Despachado)
-                                </span>
                               ) : isPreparing ? (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/30 shrink-0">
-                                  En Cocina
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/35 shrink-0">
+                                  Preparando
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-stone-800 text-stone-400 border border-stone-700 shrink-0">
-                                  En Espera
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-stone-800 text-stone-300 border border-white/10 shrink-0">
+                                  En espera
                                 </span>
                               )}
                             </div>
-                            <span className="text-[11px] text-stone-400 mt-0.5 block font-mono">
-                              Total: S/{ord.total.toFixed(2)} • {timeSince(ord.created_at)}
-                            </span>
+
+                            <div className="flex items-center justify-between text-xs text-stone-400">
+                              <span>
+                                {isDelivery ? "Delivery" : "Para Llevar"} •{" "}
+                                {ord.items.reduce((s, it) => s + (Number(it.quantity) || 1), 0)} platos
+                              </span>
+                              <span className="font-mono font-bold text-amber-400">
+                                S/ {safeTotal.toFixed(2)}
+                              </span>
+                            </div>
                           </div>
-                          <div className={`w-7 h-7 rounded-lg flex items-center justify-center transition-all shrink-0 ${
-                            isReady
-                              ? "bg-emerald-500/20 text-emerald-400 group-hover:bg-emerald-500 group-hover:text-black"
-                              : "bg-stone-800 text-stone-300 group-hover:bg-amber-500 group-hover:text-black"
-                          }`}>
-                            <ChevronRight size={14} />
+
+                          <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between gap-2">
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                                ord.payment_status === "paid"
+                                  ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30"
+                                  : "bg-amber-500/15 text-amber-400 border-amber-500/30"
+                              }`}
+                            >
+                              {ord.payment_status === "paid" ? "PAGADO" : "POR COBRAR"}
+                            </span>
+
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleSelectExistingTakeaway(ord);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] border border-white/10 text-[11px] font-semibold text-stone-200 cursor-pointer"
+                              >
+                                <Eye size={11} />
+                                <span>Ver</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleDirectAddItems("", ord);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-[11px] font-bold text-amber-300 cursor-pointer"
+                              >
+                                <Plus size={11} />
+                                <span>Añadir</span>
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );
@@ -2436,20 +2823,129 @@ export default function TableOrderSection() {
                   </div>
                 )}
               </div>
-
-              <div className="pt-3 border-t border-stone-800/80 text-[11px] text-stone-500 space-y-1">
-                <p className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                  <span>Verde: Mesa vacía y disponible</span>
-                </p>
-                <p className="flex items-center gap-2">
-                  <span className="w-2 h-2 rounded-full bg-amber-500" />
-                  <span>Ámbar: Comanda abierta en atención</span>
-                </p>
+            ) : filteredTables.length === 0 ? (
+              <div className="py-16 text-center rounded-2xl bg-[#13161f]/60 border border-white/[0.06] space-y-3">
+                <Utensils size={30} className="mx-auto text-stone-600" />
+                <div>
+                  <p className="text-sm font-bold text-stone-300">
+                    No se encontraron mesas con los filtros actuales
+                  </p>
+                  <p className="text-xs text-stone-500 mt-0.5">
+                    Prueba limpiando la búsqueda o cambiando el filtro de estado.
+                  </p>
+                </div>
+                {(tableSearch || statusFilter !== "all") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTableSearch("");
+                      setStatusFilter("all");
+                    }}
+                    className="px-4 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold cursor-pointer"
+                  >
+                    Limpiar filtros
+                  </button>
+                )}
               </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 sm:gap-3.5 pb-4">
+                {filteredTables.map((table) => (
+                  <TableCard
+                    key={table.id || table.number}
+                    table={table}
+                    activeOrder={tableOrderMap.get(table.number)}
+                    onSelectFreeTable={handleSelectFreeTable}
+                    onViewOrder={handleViewTableOrder}
+                    onAddItems={handleDirectAddItems}
+                    onOpenReservation={(tbl) => setReservationModalTable(tbl)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 6. Barra Inferior de Leyenda (Solo Desktop) */}
+          <div className="hidden lg:flex items-center gap-6 px-5 py-2.5 border-t border-white/[0.06] bg-[#0e1017] text-[11px] text-stone-400 shrink-0">
+            <span className="inline-flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-emerald-400" />
+              <span>Verde: Mesa vacía y disponible</span>
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-amber-400" />
+              <span>Ámbar: Comanda abierta en atención</span>
+            </span>
+            <span className="inline-flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full bg-purple-400" />
+              <span>Morado: Mesa reservada</span>
+            </span>
+          </div>
+
+          {/* 7. Barra Sticky Inferior Móvil (Resumen + Acciones Rápidas en Grid 2 cols) */}
+          <div className="lg:hidden shrink-0 border-t border-white/[0.08] bg-[#10121a]/95 backdrop-blur-md px-3 pt-2 pb-[max(0.65rem,env(safe-area-inset-bottom))] space-y-2">
+            <div className="grid grid-cols-3 pb-1.5 border-b border-white/[0.06] text-center text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveViewTab("all");
+                  setStatusFilter((prev) => (prev === "occupied" ? "all" : "occupied"));
+                }}
+                className="text-amber-400 tabular-nums py-0.5 cursor-pointer"
+              >
+                Ocupadas: {globalOccupiedCount}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveViewTab("all");
+                  setStatusFilter((prev) => (prev === "free" ? "all" : "free"));
+                }}
+                className="text-emerald-400 tabular-nums py-0.5 border-x border-white/[0.06] cursor-pointer"
+              >
+                Libres: {globalFreeCount}
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveViewTab("__takeaway__")}
+                className={`tabular-nums py-0.5 cursor-pointer ${
+                  activeViewTab === "__takeaway__" ? "text-amber-300 underline" : "text-stone-300"
+                }`}
+              >
+                Activos: {activeTakeaways.length}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => setQuickOrderModalMode("llevar")}
+                className="w-full py-2.5 px-3 bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 text-stone-950 font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap shadow-md shadow-amber-500/20 active:scale-[0.98] cursor-pointer"
+              >
+                <ShoppingBag size={14} className="stroke-[2.5] shrink-0" />
+                <span>Para Llevar</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickOrderModalMode("delivery")}
+                className="w-full py-2.5 px-3 bg-[#161923] hover:bg-[#1e2230] border border-white/10 text-stone-200 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 whitespace-nowrap active:scale-[0.98] cursor-pointer"
+              >
+                <Bike size={14} className="shrink-0" />
+                <span>Delivery</span>
+              </button>
             </div>
           </div>
-        )}
+        </div>
+
+        {/* COLUMNA DERECHA: PANEL DE CONTROL DE PEDIDOS (SOLO DESKTOP) */}
+        <TablesSidebarPanel
+          occupiedCount={globalOccupiedCount}
+          freeCount={globalFreeCount}
+          occupancyPct={occupancyPct}
+          activeTakeaways={activeTakeaways}
+          onStartTakeaway={() => setQuickOrderModalMode("llevar")}
+          onStartDelivery={() => setQuickOrderModalMode("delivery")}
+          onSelectTakeaway={handleSelectExistingTakeaway}
+        />
+      </div>
 
       {/* ========================================================================= */}
       {/* --- MODAL: VISTA DE COMANDA Y CATÁLOGO DE PLATILLOS (VENTANA EMERGENTE) --- */}
@@ -2487,6 +2983,11 @@ export default function TableOrderSection() {
                       <>
                         <Utensils size={14} className="stroke-[2.5]" />
                         <span>MESA {selectedTable}</span>
+                      </>
+                    ) : orderType === "delivery" ? (
+                      <>
+                        <Bike size={14} className="stroke-[2.5]" />
+                        <span>DELIVERY</span>
                       </>
                     ) : (
                       <>
@@ -2715,7 +3216,11 @@ export default function TableOrderSection() {
                 </div>
                 <div>
                   <h3 className="text-sm font-bold text-white tracking-tight">
-                    {orderType === "mesa" ? `Comanda Mesa ${selectedTable}` : "Comanda Para Llevar"}
+                    {orderType === "mesa"
+                      ? `Comanda Mesa ${selectedTable}`
+                      : orderType === "delivery"
+                      ? "Comanda Delivery"
+                      : "Comanda Para Llevar"}
                   </h3>
                   <span className="text-[10px] text-stone-400 block">
                     {totalUnits} plato{totalUnits !== 1 ? "s" : ""} en total
@@ -2923,7 +3428,13 @@ export default function TableOrderSection() {
                   </div>
                 )}
                 <div className="flex items-center justify-between text-base font-extrabold text-white pt-1 border-t border-stone-800">
-                  <span>Total Mesa:</span>
+                  <span>
+                    {orderType === "mesa"
+                      ? "Total Mesa:"
+                      : orderType === "delivery"
+                      ? "Total Delivery:"
+                      : "Total Para Llevar:"}
+                  </span>
                   <span className="text-lg text-amber-400 font-mono">
                     S/{totalCalculated.toFixed(2)}
                   </span>
@@ -2988,7 +3499,12 @@ export default function TableOrderSection() {
                     {totalUnits}
                   </span>
                   <span className="text-xs">
-                    Ver Comanda {orderType === "mesa" ? `Mesa ${selectedTable}` : "Llevar"}
+                    Ver Comanda{" "}
+                    {orderType === "mesa"
+                      ? `Mesa ${selectedTable}`
+                      : orderType === "delivery"
+                      ? "Delivery"
+                      : "Llevar"}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
@@ -3458,73 +3974,32 @@ export default function TableOrderSection() {
       )}
 
       {/* ========================================================================= */}
-      {/* --- MODAL: NUEVO PEDIDO PARA LLEVAR --- */}
+      {/* --- MODALES RÁPIDOS: NUEVA MESA, RESERVA Y PARA LLEVAR / DELIVERY --- */}
       {/* ========================================================================= */}
-      {isTakeawayModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-sm p-5 sm:p-6 shadow-2xl space-y-4 my-auto">
-            <div className="flex items-center justify-between border-b border-stone-800 pb-3">
-              <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                <ShoppingBag size={16} className="text-amber-400" />
-                <span>Pedido Para Llevar</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setIsTakeawayModalOpen(false)}
-                className="text-stone-400 hover:text-white cursor-pointer"
-              >
-                <X size={16} />
-              </button>
-            </div>
+      <QuickNewTableModal
+        isOpen={isNewTableModalOpen}
+        onClose={() => setIsNewTableModalOpen(false)}
+        existingZones={availableTableZones}
+        suggestedNumber={suggestedNextTableNumber}
+        defaultCapacity={allTablesConfigRef.current.default_capacity || 4}
+        saving={savingNewTable}
+        onSubmit={handleCreateNewTable}
+      />
 
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                handleStartTakeaway(takeawayClientInput);
-              }}
-              className="space-y-4"
-            >
-              <div>
-                <label className="block text-xs font-semibold text-stone-300 mb-1.5">
-                  Nombre del Cliente (Opcional)
-                </label>
-                <input
-                  type="text"
-                  value={takeawayClientInput}
-                  onChange={(e) => setTakeawayClientInput(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleStartTakeaway(takeawayClientInput);
-                    }
-                  }}
-                  enterKeyHint="go"
-                  placeholder="Ej: Marlon o Cliente General"
-                  className="w-full px-3.5 py-3 bg-stone-950 border border-stone-800 focus:border-amber-500/60 rounded-2xl text-sm text-white focus:outline-none placeholder:text-stone-600 font-medium"
-                  autoFocus
-                />
-              </div>
+      <TableReservationModal
+        table={reservationModalTable}
+        saving={savingReservation}
+        onClose={() => setReservationModalTable(null)}
+        onSave={handleSaveReservation}
+        onCancelReservation={(tbl) => handleSaveReservation(tbl, null)}
+        onSeatAndOpenOrder={handleSeatReservation}
+      />
 
-              <div className="flex items-center justify-end gap-2.5 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setIsTakeawayModalOpen(false)}
-                  className="px-4 py-2.5 text-xs font-semibold text-stone-400 hover:text-white rounded-xl bg-stone-800 hover:bg-stone-700 cursor-pointer transition-colors"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  className="px-5 py-2.5 bg-amber-500 hover:bg-amber-400 active:scale-95 text-black font-black text-xs rounded-xl shadow-lg shadow-amber-500/20 cursor-pointer flex items-center gap-1.5 transition-all"
-                >
-                  <span>Continuar al Menú</span>
-                  <span>➔</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
+      <QuickOrderTypeModal
+        mode={quickOrderModalMode}
+        onClose={() => setQuickOrderModalMode(null)}
+        onConfirm={handleConfirmQuickOrder}
+      />
 
       {/* ========================================================================= */}
       {/* --- MODAL: PAGAR / COBRAR CUENTA --- */}

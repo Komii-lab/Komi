@@ -4,27 +4,21 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useAuthStore, syncKomiNativeSession } from "@/lib/stores/auth";
 import { shouldPausePolling, IDLE_TIMEOUTS } from "@/lib/hooks/usePollingGuard";
 import { useOpsNotificationStore } from "@/lib/stores/ops-notifications";
-import { subscribeToRestaurantOps, broadcastRestaurantEvent } from "@/lib/realtime/restaurant-realtime";
-import Image from "next/image";
+import { komiConfirm } from "@/lib/stores/dialog";
 import {
-  Clock,
+  subscribeToRestaurantOps,
+  broadcastRestaurantEvent,
+} from "@/lib/realtime/restaurant-realtime";
+import {
   CheckCircle,
-  CookingPot,
-  Check,
-  ChevronRight,
-  Flame,
   Volume2,
   VolumeX,
-  X,
-  AlertTriangle,
-  RotateCcw,
-  Layers,
-  Utensils,
-  Play,
-  Trash2,
-  Zap,
-  RefreshCw
+  RefreshCw,
+  ArrowLeft,
+  Clock,
 } from "lucide-react";
+import KDSPreparingCard, { type IndexedOrderItem } from "./kds/KDSPreparingCard";
+import KDSPendingCard from "./kds/KDSPendingCard";
 
 export interface OrderItem {
   product_id: string;
@@ -57,17 +51,23 @@ export interface WaiterOrder {
   customer_name?: string;
 }
 
-function timeSince(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const min = Math.floor(diff / 60000);
-  if (min < 1) return "Ahora";
-  if (min < 60) return `${min}m`;
-  const hr = Math.floor(min / 60);
-  return `${hr}h ${min % 60}m`;
+function isKitchenItem(item: OrderItem): boolean {
+  if (item.skip_kitchen === true) return false;
+  const isDirectDispatch =
+    /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina|cuzque[ñn]a|cusque[ñn]a|pilsen|cristal|corona|heineken|trident|chicle|sublime|triangulo|inka corn|inka chips|lays|pringles|doritos?|chizitos?|tortees|fanta|sprite|coca|inka kola|monster|red bull|powerade|gatorade|san mateo|san luis|cielo|socosani|whisky|ron|vodka|tequila|pisco/i.test(
+      String(item.title || "")
+    );
+  if (isDirectDispatch) return false;
+  return true;
 }
 
-function getMinutesElapsed(dateStr: string): number {
-  return Math.floor((Date.now() - new Date(dateStr).getTime()) / 60000);
+function isNoKitchenOrder(order: WaiterOrder): boolean {
+  return order.items.filter(isKitchenItem).length === 0;
+}
+
+function getMinutesElapsed(dateStr: string, nowMs: number | null): number {
+  if (!nowMs) return 0;
+  return Math.max(0, Math.floor((nowMs - new Date(dateStr).getTime()) / 60000));
 }
 
 export default function KDSSection() {
@@ -80,104 +80,135 @@ export default function KDSSection() {
     }
   }, [user]);
 
-  const tenantTarget = user?.storeSlug || (user as any)?.restaurantId || (user as any)?.accountId || '';
+  const userExtras = user as { restaurantId?: string; accountId?: string } | null;
+  const tenantTarget =
+    user?.storeSlug || userExtras?.restaurantId || userExtras?.accountId || "";
   const tenantHeaders = useMemo(() => {
     const id = tenantTarget ? String(tenantTarget).trim() : "";
-    return id ? { "x-restaurant-id": id } as Record<string, string> : ({} as Record<string, string>);
+    return id
+      ? ({ "x-restaurant-id": id } as Record<string, string>)
+      : ({} as Record<string, string>);
   }, [tenantTarget]);
-  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
+  const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : "";
 
   const [orders, setOrders] = useState<WaiterOrder[]>([]);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<"all" | "new" | "preparing" | "served">("all");
+  const [refreshing, setRefreshing] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  const [leftView, setLeftView] = useState<"preparing" | "served">("preparing");
+  const [mobilePane, setMobilePane] = useState<"preparing" | "pending" | "served">(
+    "preparing"
+  );
+  const [nowTick, setNowTick] = useState<number | null>(null);
+
+  useEffect(() => {
+    const initTimer = setTimeout(() => setNowTick(Date.now()), 0);
+    const interval = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => {
+      clearTimeout(initTimer);
+      clearInterval(interval);
+    };
+  }, []);
 
   // Registro de órdenes conocidas para disparar aviso cuando entra una NUEVA orden
   const prevOrderIdsRef = useRef<Set<string>>(new Set());
   const isFirstLoadRef = useRef(true);
-  // Espejo de órdenes + marca de última sincronización para polling
-  // incremental (solo trae filas creadas/actualizadas desde esa marca)
   const ordersRef = useRef<WaiterOrder[]>([]);
   const lastSyncRef = useRef<string | null>(null);
 
-  function isKitchenItem(item: OrderItem): boolean {
-    if (item.skip_kitchen === true) return false;
-    const isDirectDispatch = /bebida|gaseosa|refresco|cerveza|trago|coctel|jugo|agua|vino|snack|papas?|papitas|cuates|chifle|galleta|cigarro|golosina|cuzque[ñn]a|cusque[ñn]a|pilsen|cristal|corona|heineken|trident|chicle|sublime|triangulo|inka corn|inka chips|lays|pringles|doritos?|chizitos?|tortees|fanta|sprite|coca|inka kola|monster|red bull|powerade|gatorade|san mateo|san luis|cielo|socosani|whisky|ron|vodka|tequila|pisco/i.test(
-      String(item.title || '')
-    );
-    if (isDirectDispatch) return false;
-    return true;
-  }
-
-  function isNoKitchenOrder(order: WaiterOrder): boolean {
-    const kitchenItems = order.items.filter(isKitchenItem);
-    return kitchenItems.length === 0;
-  }
-
-  const fetchOrders = useCallback(async (incremental = false) => {
-    try {
-      const useIncremental = incremental && lastSyncRef.current;
-      const sinceParam = useIncremental
-        ? `&updated_since=${encodeURIComponent(lastSyncRef.current as string)}`
-        : "";
-      const activeQs = tenantQs ? `${tenantQs}&active_only=true${sinceParam}` : `?active_only=true${sinceParam}`;
-      const res = await fetch(`/api/waiter/orders${activeQs}`, { headers: tenantHeaders });
-      const json = await res.json();
-      const all = (json.data || []) as WaiterOrder[];
-      const validStatuses = ["pending", "confirmed", "preparing", "served"];
-
-      // En incremental se fusiona con lo ya conocido (upsert por id y se
-      // re-aplica el filtro, así las comandas canceladas/finalizadas salen
-      // solas al llegar su actualización). En carga completa se reemplaza.
-      let merged: WaiterOrder[];
-      if (useIncremental) {
-        const map = new Map(ordersRef.current.map((o) => [o.id, o] as [string, WaiterOrder]));
-        all.forEach((o) => {
-          if (o.archived || o.status === "cancelled" || o.status === "completed" || !validStatuses.includes(o.status) || isNoKitchenOrder(o)) {
-            map.delete(o.id);
-          } else {
-            map.set(o.id, o);
-          }
+  const fetchOrders = useCallback(
+    async (incremental = false) => {
+      try {
+        const useIncremental = incremental && lastSyncRef.current;
+        const sinceParam = useIncremental
+          ? `&updated_since=${encodeURIComponent(lastSyncRef.current as string)}`
+          : "";
+        const activeQs = tenantQs
+          ? `${tenantQs}&active_only=true${sinceParam}`
+          : `?active_only=true${sinceParam}`;
+        const res = await fetch(`/api/waiter/orders${activeQs}`, {
+          headers: tenantHeaders,
         });
-        merged = [...map.values()]
-          .filter((o) => !o.archived && validStatuses.includes(o.status) && !isNoKitchenOrder(o));
-      } else {
-        merged = all
-          .filter((o) => !o.archived && validStatuses.includes(o.status) && !isNoKitchenOrder(o));
+        const json = await res.json();
+        const all = (json.data || []) as WaiterOrder[];
+        const validStatuses = ["pending", "confirmed", "preparing", "served"];
+
+        let merged: WaiterOrder[];
+        if (useIncremental) {
+          const map = new Map(
+            ordersRef.current.map((o) => [o.id, o] as [string, WaiterOrder])
+          );
+          all.forEach((o) => {
+            if (
+              o.archived ||
+              o.status === "cancelled" ||
+              o.status === "completed" ||
+              !validStatuses.includes(o.status) ||
+              isNoKitchenOrder(o)
+            ) {
+              map.delete(o.id);
+            } else {
+              map.set(o.id, o);
+            }
+          });
+          merged = [...map.values()].filter(
+            (o) =>
+              !o.archived &&
+              validStatuses.includes(o.status) &&
+              !isNoKitchenOrder(o)
+          );
+        } else {
+          merged = all.filter(
+            (o) =>
+              !o.archived &&
+              validStatuses.includes(o.status) &&
+              !isNoKitchenOrder(o)
+          );
+        }
+
+        // Detección de nuevos pedidos en tiempo real para notificar al cocinero
+        if (!isFirstLoadRef.current) {
+          merged.forEach((o) => {
+            if (
+              !prevOrderIdsRef.current.has(o.id) &&
+              (o.status === "pending" || o.status === "confirmed")
+            ) {
+              const tableStr =
+                o.order_type === "mesa"
+                  ? `Mesa ${o.table_number || "?"}`
+                  : o.order_type === "delivery"
+                  ? "Delivery"
+                  : "Para Llevar";
+              const kItems = o.items.filter(isKitchenItem);
+              notify({
+                type: "new_order",
+                title: `Nueva Comanda: ${tableStr}`,
+                subtitle: `${kItems.length} plato(s) a preparar • ${
+                  o.waiter_name || "Mesero"
+                }`,
+                tableNumber: o.table_number,
+                orderType: o.order_type,
+              });
+            }
+          });
+        }
+
+        isFirstLoadRef.current = false;
+        merged.forEach((o) => prevOrderIdsRef.current.add(o.id));
+        ordersRef.current = merged;
+        setOrders(merged);
+        lastSyncRef.current = new Date(Date.now() - 30000).toISOString();
+      } catch {
+        // Silencioso para no romper polling
+      } finally {
+        setLoading(false);
       }
+    },
+    [tenantQs, tenantHeaders, notify]
+  );
 
-      // Detección de nuevos pedidos en tiempo real para notificar al cocinero
-      if (!isFirstLoadRef.current) {
-        merged.forEach((o) => {
-          if (!prevOrderIdsRef.current.has(o.id) && (o.status === "pending" || o.status === "confirmed")) {
-            const tableStr = o.order_type === "mesa" ? `Mesa ${o.table_number || "?"}` : "Para Llevar";
-            const kItems = o.items.filter(isKitchenItem);
-            notify({
-              type: "new_order",
-              title: `Nueva Comanda: ${tableStr}`,
-              subtitle: `${kItems.length} plato(s) a preparar • ${o.waiter_name || "Mesero"}`,
-              tableNumber: o.table_number,
-              orderType: o.order_type,
-            });
-          }
-        });
-      }
-
-      isFirstLoadRef.current = false;
-      merged.forEach((o) => prevOrderIdsRef.current.add(o.id));
-      ordersRef.current = merged;
-      setOrders(merged);
-      // Margen de 30s para no perder actualizaciones que lleguen durante el fetch
-      lastSyncRef.current = new Date(Date.now() - 30000).toISOString();
-    } catch {
-      // Silencioso para no romper polling
-    } finally {
-      setLoading(false);
-    }
-  }, [tenantQs, tenantHeaders, notify]);
-
-  // Polling ágil que se pausa automáticamente si la pantalla o pestaña está inactiva
   useEffect(() => {
     fetchOrders();
 
@@ -188,7 +219,6 @@ export default function KDSSection() {
 
     // 2. Polling de respaldo secundario (cada 10s)
     const interval = setInterval(() => {
-      // KDS: pantalla que se mira sin tocar → tolerancia de 30 min inactivo
       if (shouldPausePolling(IDLE_TIMEOUTS.kitchen)) return;
       fetchOrders(true);
     }, 10000);
@@ -217,13 +247,28 @@ export default function KDSSection() {
       unsubscribeOps();
       clearInterval(interval);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
-      window.removeEventListener("komi_new_order_created", handleImmediateOrderArrival);
+      window.removeEventListener(
+        "komi_new_order_created",
+        handleImmediateOrderArrival
+      );
       window.removeEventListener("storage", handleStorageChange);
     };
   }, [fetchOrders, tenantTarget]);
 
+  const handleManualRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await fetchOrders(false);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
   // Actualizar estado de comanda con 1 solo toque
-  async function handleQuickStatus(orderId: string, newStatus: "preparing" | "served" | "completed") {
+  async function handleQuickStatus(
+    orderId: string,
+    newStatus: "preparing" | "served" | "completed"
+  ) {
     setUpdatingId(orderId);
     const targetOrder = orders.find((o) => o.id === orderId);
 
@@ -251,17 +296,22 @@ export default function KDSSection() {
       });
       if (!res.ok) throw new Error();
 
-      // Si se marca como listo para servir, emitir aviso en el sistema
       if (newStatus === "served" && targetOrder) {
-        const isTakeaway = targetOrder.order_type === "llevar" || targetOrder.order_type === "delivery";
+        const isTakeaway =
+          targetOrder.order_type === "llevar" ||
+          targetOrder.order_type === "delivery";
         const custName = targetOrder.customer_name?.trim() || "";
         const tableStr = `Mesa ${targetOrder.table_number || "1"}`;
         const title = isTakeaway
           ? `¡Pedido Listo! Para Llevar`
           : `¡Plato Listo! ${tableStr}`;
         const subtitle = isTakeaway
-          ? `Pedido para: ${custName || "Cliente"} • Mozo: ${targetOrder.waiter_name || "Mesero"}`
-          : `${tableStr}${custName ? ` (Cliente: ${custName})` : ""} • Mozo: ${targetOrder.waiter_name || "Mesero"}`;
+          ? `Pedido para: ${custName || "Cliente"} • Mozo: ${
+              targetOrder.waiter_name || "Mesero"
+            }`
+          : `${tableStr}${custName ? ` (Cliente: ${custName})` : ""} • Mozo: ${
+              targetOrder.waiter_name || "Mesero"
+            }`;
 
         notify({
           type: "order_ready",
@@ -272,7 +322,6 @@ export default function KDSSection() {
         });
       }
 
-      // Notificar a los teléfonos de los mozos y cajeros al instante vía WebSocket
       broadcastRestaurantEvent(tenantTarget, "order_status_updated", {
         orderId,
         status: newStatus,
@@ -286,49 +335,65 @@ export default function KDSSection() {
         await fetchOrders(true);
       }
     } catch {
-      alert("Error al actualizar la comanda");
+      notify({
+        type: "info",
+        title: "Error de sincronización",
+        subtitle: "No se pudo actualizar la comanda. Reintentando...",
+      });
       await fetchOrders(false);
     } finally {
       setUpdatingId(null);
     }
   }
 
-  // Marcar/Desmarcar plato individual listo dentro de una comanda
-  async function handleToggleItemReady(orderId: string, itemIndex: number) {
+  // Marcar/Desmarcar plato individual usando su índice real en order.items
+  async function handleToggleItemReady(
+    orderId: string,
+    originalItemIndex: number
+  ) {
     const order = orders.find((o) => o.id === orderId);
     if (!order) return;
 
-    // VALIDACIÓN: No se puede tachar platos si la comanda aún no ha iniciado preparación
     if (order.status === "pending" || order.status === "confirmed") {
       notify({
         type: "info",
-        title: "Inicia la cocina primero",
-        subtitle: "Debes presionar 'Iniciar Cocina' antes de marcar los platos.",
+        title: "Toma el pedido primero",
+        subtitle:
+          "Presiona 'Tomar Pedido' en la cola antes de tachar los platos.",
       });
       return;
     }
 
-    const newItems = [...order.items];
-    const targetItem = newItems[itemIndex];
+    const targetItem = order.items[originalItemIndex];
     if (!targetItem) return;
 
     const newReadyState = !targetItem.ready;
-    targetItem.ready = newReadyState;
+    const newItems = order.items.map((it, idx) =>
+      idx === originalItemIndex ? { ...it, ready: newReadyState } : it
+    );
 
-    // Optimistic UI update
+    ordersRef.current = ordersRef.current.map((o) =>
+      o.id === orderId ? { ...o, items: newItems } : o
+    );
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, items: newItems } : o))
     );
 
     try {
-      await fetch(`/api/waiter/orders/${orderId}`, {
+      const res = await fetch(`/api/waiter/orders/${orderId}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...tenantHeaders },
         body: JSON.stringify({ items: newItems }),
       });
+      if (!res.ok) throw new Error();
 
       if (newReadyState) {
-        const tableStr = order.order_type === "mesa" ? `Mesa ${order.table_number || "?"}` : "Para Llevar";
+        const tableStr =
+          order.order_type === "mesa"
+            ? `Mesa ${order.table_number || "?"}`
+            : order.order_type === "delivery"
+            ? "Delivery"
+            : "Para Llevar";
         notify({
           type: "item_ready",
           title: `Plato listo: ${targetItem.title} (${tableStr})`,
@@ -337,7 +402,6 @@ export default function KDSSection() {
           orderType: order.order_type,
         });
 
-        // Difundir al mozo que su plato específico ya salió
         broadcastRestaurantEvent(tenantTarget, "order_item_ready", {
           orderId,
           tableNumber: order.table_number,
@@ -347,432 +411,460 @@ export default function KDSSection() {
         });
       }
     } catch {
-      // Revertir si falla
-      await fetchOrders();
+      await fetchOrders(false);
     }
   }
 
   const handleClearOrders = async () => {
-    if (!confirm("¿Deseas limpiar y despachar todas las comandas de la pantalla de cocina?")) return;
+    const confirmed = await komiConfirm({
+      title: "Despachar todas las comandas",
+      message:
+        "¿Deseas despachar y limpiar todas las comandas activas de la pantalla de cocina?",
+      badge: "DESPACHO MASIVO KDS",
+      type: "warning",
+      confirmText: "Sí, Despachar Todo",
+      cancelText: "Cancelar",
+    });
+    if (!confirmed) return;
+
     setClearing(true);
     try {
-      const res = await fetch(`/api/chef/clear-orders${tenantQs}`, { method: "POST", headers: tenantHeaders });
+      const res = await fetch(`/api/chef/clear-orders${tenantQs}`, {
+        method: "POST",
+        headers: tenantHeaders,
+      });
       if (!res.ok) throw new Error();
-      await fetchOrders();
+
+      ordersRef.current = [];
+      setOrders([]);
+      broadcastRestaurantEvent(tenantTarget, "order_status_updated", {
+        cleared: true,
+      });
+      await fetchOrders(false);
     } catch {
-      alert("Error al limpiar las comandas");
+      notify({
+        type: "info",
+        title: "No se pudo limpiar",
+        subtitle: "Ocurrió un error al despachar las comandas.",
+      });
     } finally {
       setClearing(false);
     }
   };
 
-  // Filtrado según la pestaña activa
-  const filteredOrders = useMemo(() => {
-    const sorted = [...orders].sort(
-      (a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
-    );
+  // Separar comandas en orden cronológico estricto (más antiguos primero)
+  const { pendingOrders, preparingOrders, servedOrders, avgPrepMinutes } =
+    useMemo(() => {
+      const sorted = [...orders].sort(
+        (a, b) =>
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+      );
 
-    if (activeTab === "all") return sorted;
-    if (activeTab === "new") return sorted.filter((o) => o.status === "pending" || o.status === "confirmed");
-    if (activeTab === "preparing") return sorted.filter((o) => o.status === "preparing");
-    if (activeTab === "served") return sorted.filter((o) => o.status === "served");
-    return sorted;
-  }, [orders, activeTab]);
+      const pending = sorted.filter(
+        (o) => o.status === "pending" || o.status === "confirmed"
+      );
+      const preparing = sorted.filter((o) => o.status === "preparing");
+      const served = sorted.filter((o) => o.status === "served");
 
-  // Contadores en vivo
-  const counts = useMemo(() => {
-    return {
-      all: orders.length,
-      new: orders.filter((o) => o.status === "pending" || o.status === "confirmed").length,
-      preparing: orders.filter((o) => o.status === "preparing").length,
-      served: orders.filter((o) => o.status === "served").length,
-    };
-  }, [orders]);
+      const totalMins = preparing.reduce(
+        (acc, o) => acc + getMinutesElapsed(o.created_at, nowTick),
+        0
+      );
+      const avg =
+        preparing.length > 0 ? Math.round(totalMins / preparing.length) : 0;
+
+      return {
+        pendingOrders: pending,
+        preparingOrders: preparing,
+        servedOrders: served,
+        avgPrepMinutes: avg,
+      };
+    }, [orders, nowTick]);
+
+  const { shiftLabel, liveTimeStr } = useMemo(() => {
+    if (!nowTick) {
+      return { shiftLabel: "Turno: Día", liveTimeStr: "--:--" };
+    }
+    const d = new Date(nowTick);
+    const hr = d.getHours();
+    const sLabel =
+      hr < 12 ? "Turno: Mañana" : hr < 18 ? "Turno: Almuerzo" : "Turno: Cena";
+    const tStr = `${String(hr).padStart(2, "0")}:${String(
+      d.getMinutes()
+    ).padStart(2, "0")}`;
+    return { shiftLabel: sLabel, liveTimeStr: tStr };
+  }, [nowTick]);
+
+  const showServedInLeft = leftView === "served";
+  const leftOrders = showServedInLeft ? servedOrders : preparingOrders;
 
   return (
-    <div className="w-full min-h-screen bg-stone-950 text-white p-3 sm:p-5 lg:p-6 select-none">
+    <div className="flex-1 flex flex-col h-full min-h-0 bg-[#0b0d14] text-white overflow-hidden select-none">
       {/* ========================================================================= */}
+      {/* 1. BARRA SUPERIOR KDS                                                     */}
       {/* ========================================================================= */}
-      {/* 1. BARRA SUPERIOR DE COCINA: ESTADO, AUDIO, RECARGA Y LIMPIEZA */}
-      {/* ========================================================================= */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3 sm:mb-4 pb-2.5 border-b border-stone-800/80">
-        <div className="flex items-center justify-between sm:justify-start gap-2.5">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center text-amber-400 shrink-0">
-              <CookingPot size={20} className="stroke-[2.2]" />
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <h1 className="text-base sm:text-lg font-black text-white tracking-tight">
-                  Cocina (KDS)
-                </h1>
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" title="En vivo" />
-              </div>
-              <p className="text-[11px] text-stone-400 leading-tight">
-                Comandas en tiempo real
-              </p>
-            </div>
-          </div>
-
-          {/* En móvil: Acciones rápidas (Timbre y Limpiar pantalla) */}
-          <div className="flex items-center gap-1.5 sm:hidden">
-            <button
-              type="button"
-              onClick={() => setSoundEnabled(!soundEnabled)}
-              className={`p-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
-                soundEnabled
-                  ? "bg-stone-900 border-amber-500/40 text-amber-400"
-                  : "bg-stone-900 border-stone-800 text-stone-500"
-              }`}
-              title={soundEnabled ? "Timbre activo" : "Silenciado"}
-            >
-              {soundEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-            </button>
-            <button
-              type="button"
-              onClick={handleClearOrders}
-              disabled={clearing || orders.length === 0}
-              className="p-2 bg-stone-900 hover:bg-rose-950/40 text-stone-300 hover:text-rose-400 border border-stone-800 rounded-xl transition-colors cursor-pointer disabled:opacity-40"
-              title="Limpiar pantalla"
-            >
-              <Trash2 size={15} />
-            </button>
-          </div>
+      <div className="px-3 sm:px-5 py-2.5 border-b border-white/[0.07] bg-[#0e1017]/95 flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-xs font-semibold text-stone-400 truncate">
+            Panel de Trabajo
+          </span>
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            disabled={refreshing}
+            title="Actualizar comandas"
+            className="p-1.5 rounded-lg bg-[#13161f] hover:bg-[#1a1f2d] border border-white/[0.08] text-stone-400 hover:text-white transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+          >
+            <RefreshCw
+              size={13}
+              className={refreshing ? "animate-spin text-sky-400" : ""}
+            />
+          </button>
         </div>
 
-        {/* En tablet y desktop: Botones con texto conciso */}
-        <div className="hidden sm:flex items-center gap-2">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-stone-900 border border-stone-800 text-[11px] text-stone-400 font-semibold">
+        <div className="flex items-center gap-1.5 sm:gap-3.5 text-[11px] sm:text-xs shrink-0">
+          <span className="hidden sm:inline-flex items-center gap-1.5 text-stone-300 font-medium">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
             <span>Auto-sincronizado</span>
-          </div>
+          </span>
 
           <button
             type="button"
             onClick={() => setSoundEnabled(!soundEnabled)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors flex items-center gap-1.5 cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1 rounded-lg border transition-colors cursor-pointer font-semibold whitespace-nowrap ${
               soundEnabled
-                ? "bg-stone-900 border-amber-500/40 text-amber-400"
-                : "bg-stone-900 border-stone-800 text-stone-500"
+                ? "bg-[#13161f] border-amber-500/35 text-amber-300 hover:border-amber-400"
+                : "bg-[#13161f] border-white/[0.08] text-stone-400 hover:text-white"
             }`}
+            title={soundEnabled ? "Silenciar alerta sonora" : "Activar alerta sonora"}
           >
-            {soundEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-            <span>{soundEnabled ? "Timbre" : "Silencio"}</span>
+            {soundEnabled ? <Volume2 size={13} /> : <VolumeX size={13} />}
+            <span className="hidden sm:inline">Alerta Sonora</span>
           </button>
 
           <button
             type="button"
             onClick={handleClearOrders}
             disabled={clearing || orders.length === 0}
-            className="px-3 py-1.5 bg-stone-900 hover:bg-rose-950/40 text-stone-300 hover:text-rose-400 border border-stone-800 hover:border-rose-500/30 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-40"
+            className="px-2 sm:px-2.5 py-1 rounded-lg bg-[#13161f] hover:bg-rose-950/50 border border-white/[0.08] hover:border-rose-500/40 text-stone-200 hover:text-rose-300 font-semibold whitespace-nowrap transition-colors cursor-pointer disabled:opacity-40"
           >
-            <Trash2 size={13} />
-            <span>{clearing ? "Limpiando..." : "Limpiar"}</span>
+            {clearing ? "Despachando..." : "Despachar Todo"}
           </button>
+
+          <span className="hidden lg:inline text-stone-400 font-medium pl-1 border-l border-white/[0.08]">
+            {shiftLabel}
+          </span>
+
+          <span className="hidden sm:inline font-mono font-bold text-stone-200 tabular-nums">
+            {liveTimeStr}
+          </span>
         </div>
       </div>
 
       {/* ========================================================================= */}
-      {/* 2. PESTAÑAS RESPONSIVAS: GRID 4 COLUMNAS EN MÓVIL (TODAS 100% VISIBLES) */}
+      {/* 2. CONMUTADOR MÓVIL / TABLET PORTRAIT (< lg)                              */}
       {/* ========================================================================= */}
-      <div className="grid grid-cols-4 sm:flex sm:items-center gap-1.5 sm:gap-2 mb-4">
-        {/* Pestaña: Todos */}
+      <div className="lg:hidden px-3 py-2 border-b border-white/[0.07] bg-[#0e1017]/80 grid grid-cols-3 gap-1.5 shrink-0">
         <button
           type="button"
-          onClick={() => setActiveTab("all")}
-          className={`py-2 px-1.5 sm:px-3 sm:py-1.5 rounded-xl text-center sm:text-left transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 ${
-            activeTab === "all"
-              ? "bg-white text-stone-950 font-black shadow-md scale-[1.01]"
-              : "bg-stone-900 border border-stone-800 text-stone-400 hover:text-white"
+          onClick={() => {
+            setMobilePane("preparing");
+            setLeftView("preparing");
+          }}
+          className={`py-1.5 px-1.5 sm:px-2 rounded-xl text-[11px] font-bold border whitespace-nowrap transition-all cursor-pointer ${
+            mobilePane === "preparing"
+              ? "bg-sky-500/20 text-sky-300 border-sky-500/45"
+              : "bg-[#13161f] text-stone-400 border-white/[0.07]"
           }`}
         >
-          <span className="text-[11px] sm:text-xs font-bold leading-tight">Todos</span>
-          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black leading-none ${
-            activeTab === "all" ? "bg-stone-200 text-stone-950" : "bg-stone-800 text-stone-300"
-          }`}>
-            {counts.all}
-          </span>
+          <span className="sm:hidden">Cocina ({preparingOrders.length})</span>
+          <span className="hidden sm:inline">En Preparación ({preparingOrders.length})</span>
         </button>
 
-        {/* Pestaña: Nuevos */}
         <button
           type="button"
-          onClick={() => setActiveTab("new")}
-          className={`py-2 px-1.5 sm:px-3 sm:py-1.5 rounded-xl text-center sm:text-left transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 ${
-            activeTab === "new"
-              ? "bg-amber-500 text-black font-black shadow-md scale-[1.01]"
-              : "bg-stone-900 border border-stone-800 text-stone-400 hover:text-amber-400"
+          onClick={() => setMobilePane("pending")}
+          className={`py-1.5 px-1.5 sm:px-2 rounded-xl text-[11px] font-bold border whitespace-nowrap transition-all cursor-pointer ${
+            mobilePane === "pending"
+              ? "bg-amber-500/20 text-amber-300 border-amber-500/45"
+              : "bg-[#13161f] text-stone-400 border-white/[0.07]"
           }`}
         >
-          <span className="text-[11px] sm:text-xs font-bold leading-tight">Nuevos</span>
-          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black leading-none ${
-            activeTab === "new" ? "bg-black/20 text-black" : "bg-stone-800 text-amber-400"
-          }`}>
-            {counts.new}
-          </span>
+          En Cola ({pendingOrders.length})
         </button>
 
-        {/* Pestaña: En Preparación */}
         <button
           type="button"
-          onClick={() => setActiveTab("preparing")}
-          className={`py-2 px-1.5 sm:px-3 sm:py-1.5 rounded-xl text-center sm:text-left transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 ${
-            activeTab === "preparing"
-              ? "bg-orange-500 text-white font-black shadow-md scale-[1.01]"
-              : "bg-stone-900 border border-stone-800 text-stone-400 hover:text-orange-400"
+          onClick={() => {
+            setMobilePane("served");
+            setLeftView("served");
+          }}
+          className={`py-1.5 px-1.5 sm:px-2 rounded-xl text-[11px] font-bold border whitespace-nowrap transition-all cursor-pointer ${
+            mobilePane === "served"
+              ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/45"
+              : "bg-[#13161f] text-stone-400 border-white/[0.07]"
           }`}
         >
-          <span className="text-[11px] sm:text-xs font-bold leading-tight">Cocina</span>
-          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black leading-none ${
-            activeTab === "preparing" ? "bg-white/20 text-white" : "bg-stone-800 text-orange-400"
-          }`}>
-            {counts.preparing}
-          </span>
-        </button>
-
-        {/* Pestaña: Listos */}
-        <button
-          type="button"
-          onClick={() => setActiveTab("served")}
-          className={`py-2 px-1.5 sm:px-3 sm:py-1.5 rounded-xl text-center sm:text-left transition-all cursor-pointer flex flex-col sm:flex-row items-center justify-center gap-1 sm:gap-2 ${
-            activeTab === "served"
-              ? "bg-emerald-500 text-black font-black shadow-md scale-[1.01]"
-              : "bg-stone-900 border border-stone-800 text-stone-400 hover:text-emerald-400"
-          }`}
-        >
-          <span className="text-[11px] sm:text-xs font-bold leading-tight">Listos</span>
-          <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-black leading-none ${
-            activeTab === "served" ? "bg-black/20 text-black" : "bg-stone-800 text-emerald-400"
-          }`}>
-            {counts.served}
-          </span>
+          <span className="sm:hidden">Listos ({servedOrders.length})</span>
+          <span className="hidden sm:inline">Despachados ({servedOrders.length})</span>
         </button>
       </div>
 
       {/* ========================================================================= */}
-      {/* 3. GRILLA DE COMANDAS: TARJETAS VISUALES DE ALTA LEGIBILIDAD */}
+      {/* 3. ÁREA PRINCIPAL EN 2 COLUMNAS (EN PREPARACIÓN + EN COLA)                */}
       {/* ========================================================================= */}
-      {loading && orders.length === 0 ? (
-        <div className="py-24 text-center">
-          <div className="w-10 h-10 border-3 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-          <p className="text-sm text-stone-400">Cargando pedidos de cocina...</p>
-        </div>
-      ) : filteredOrders.length === 0 ? (
-        <div className="py-20 text-center bg-stone-900/40 border border-stone-800/60 rounded-3xl p-8 max-w-md mx-auto space-y-3">
-          <CheckCircle size={44} className="text-stone-700 mx-auto" />
-          <h3 className="text-base font-bold text-white">Cocina Despejada</h3>
-          <p className="text-xs text-stone-400 leading-relaxed">
-            No hay comandas pendientes en esta sección. Los nuevos pedidos de los meseros aparecerán aquí automáticamente con timbre en tiempo real.
-          </p>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3.5 sm:gap-4 items-start">
-          {filteredOrders.map((order) => {
-            const kitchenItems = order.items.filter(isKitchenItem);
-            const nonKitchenItems = order.items.filter((i) => !isKitchenItem(i));
-            const totalKitchenQty = kitchenItems.reduce((s, i) => s + i.quantity, 0);
+      <div className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+        {/* COLUMNA IZQUIERDA: EN PREPARACIÓN / TOMADOS */}
+        <section
+          className={`flex-1 flex-col min-w-0 h-full overflow-hidden ${
+            mobilePane === "pending" ? "hidden lg:flex" : "flex"
+          }`}
+        >
+          {/* Cabecera Izquierda */}
+          <div className="px-4 sm:px-5 pt-4 pb-3 space-y-2 shrink-0">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-white">
+                {showServedInLeft
+                  ? `DESPACHADOS / LISTOS (${servedOrders.length})`
+                  : `EN PREPARACIÓN / TOMADOS (${preparingOrders.length})`}
+              </h2>
 
-            const isNew = order.status === "pending" || order.status === "confirmed";
-            const isPreparing = order.status === "preparing";
-            const isServed = order.status === "served";
+              {showServedInLeft && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLeftView("preparing");
+                    setMobilePane("preparing");
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#13161f] hover:bg-[#1a1f2d] border border-white/10 text-xs font-semibold text-stone-200 cursor-pointer"
+                >
+                  <ArrowLeft size={13} />
+                  <span>Volver a En Preparación</span>
+                </button>
+              )}
+            </div>
 
-            const minutesElapsed = getMinutesElapsed(order.created_at);
-            const isUrgent = minutesElapsed >= 20;
-            const isWarning = minutesElapsed >= 10 && !isUrgent;
-
-            // Tema visual de la tarjeta
-            const cardBorder = isServed
-              ? "border-emerald-500/60 bg-emerald-950/15 shadow-emerald-500/10"
-              : isPreparing
-              ? "border-orange-500/60 bg-orange-950/15 shadow-orange-500/10"
-              : "border-amber-500/60 bg-stone-900/90 shadow-amber-500/10";
-
-            return (
-              <div
-                key={order.id}
-                className={`rounded-2xl sm:rounded-3xl border-2 p-3 sm:p-4 flex flex-col justify-between transition-all duration-200 shadow-lg ${cardBorder} relative overflow-hidden`}
-              >
-                {/* Indicador superior de tiempo de espera */}
-                <div className="flex items-center justify-between pb-2.5 mb-2.5 border-b border-stone-800/80">
-                  <div className="min-w-0">
-                    <span className="text-[10px] font-black uppercase tracking-wider block text-stone-400">
-                      {order.order_type === "mesa" ? "COMENZALES EN SALÓN" : "PEDIDO RÁPIDO"}
-                    </span>
-                    <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight truncate">
-                      {order.order_type === "mesa" ? `MESA ${order.table_number || "?"}` : "PARA LLEVAR"}
-                    </h2>
-                  </div>
-
-                  {/* Reloj con indicador de urgencia */}
-                  <div className="text-right shrink-0">
-                    <div
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-black tabular-nums ${
-                        isUrgent
-                          ? "bg-rose-500/20 text-rose-400 border border-rose-500/40 animate-pulse"
-                          : isWarning
-                          ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                          : "bg-stone-800 text-stone-300 border border-stone-700"
-                      }`}
-                    >
-                      <Clock size={12} />
-                      <span>{timeSince(order.created_at)}</span>
-                    </div>
-                    <span className="text-[10px] text-stone-400 block mt-0.5 truncate max-w-[110px]">
-                      {order.waiter_name || "Mesero"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Lista de platos a preparar (Clickeables individualmente solo al iniciar cocina) */}
-                <div className="space-y-1.5 py-1 mb-3">
-                  <div className="flex items-center justify-between text-[11px] font-bold text-stone-400 px-0.5">
-                    <span>Platos ({totalKitchenQty})</span>
-                    <span
-                      className={`text-[10px] ${
-                        isNew
-                          ? "text-amber-400/90 font-medium"
-                          : isServed
-                          ? "text-emerald-400 font-medium"
-                          : "text-stone-400"
-                      }`}
-                    >
-                      {isNew
-                        ? "Inicia cocina para tachar"
-                        : isServed
-                        ? "Platos preparados"
-                        : "Toca el plato para tachar"}
-                    </span>
-                  </div>
-
-                  <div className="space-y-1 max-h-[220px] overflow-y-auto no-scrollbar pr-0.5">
-                    {kitchenItems.map((item, idx) => {
-                      const isItemReady = item.ready === true;
-
-                      return (
-                        <div
-                          key={`${item.product_id}_${idx}`}
-                          onClick={() => {
-                            if (isNew) {
-                              notify({
-                                type: "info",
-                                title: "Inicia la cocina primero",
-                                subtitle: "Toca el botón 'Iniciar Cocina' para comenzar a preparar y tachar platos.",
-                              });
-                              return;
-                            }
-                            handleToggleItemReady(order.id, idx);
-                          }}
-                          className={`p-2 rounded-xl border flex items-center justify-between gap-2 transition-all select-none ${
-                            isNew
-                              ? "bg-stone-950/40 border-stone-800/60 text-stone-300 opacity-90 cursor-not-allowed"
-                              : isItemReady
-                              ? "bg-emerald-500/15 border-emerald-500/40 text-stone-400 line-through cursor-pointer active:scale-[0.99]"
-                              : "bg-stone-950/70 border-stone-800/80 hover:border-amber-500/40 text-white cursor-pointer active:scale-[0.99]"
-                          }`}
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            {/* Checkbox visual táctil */}
-                            <div
-                              className={`w-5 h-5 rounded-lg border flex items-center justify-center shrink-0 transition-colors ${
-                                isItemReady
-                                  ? "bg-emerald-500 border-emerald-500 text-black font-black"
-                                  : isNew
-                                  ? "border-stone-800 bg-stone-950 text-stone-600"
-                                  : "border-stone-700 bg-stone-900"
-                              }`}
-                            >
-                              {isItemReady && <Check size={13} strokeWidth={3} />}
-                            </div>
-
-                            <span className="text-sm font-black text-amber-400 w-6 shrink-0 font-mono">
-                              {item.quantity}×
-                            </span>
-
-                            <div className="min-w-0">
-                              <p className={`text-xs sm:text-sm font-bold truncate leading-tight ${isItemReady ? "text-stone-400" : "text-white"}`}>
-                                {item.title}
-                              </p>
-                              {item.notes && (
-                                <p className="text-[10px] text-amber-300 italic truncate font-medium">
-                                  Nota: {item.notes}
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-
-                    {/* Ítems que no van a cocina (bebidas / barra) */}
-                    {nonKitchenItems.length > 0 && (
-                      <div className="pt-1.5 mt-1 border-t border-stone-800/60">
-                        <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider mb-1 flex items-center gap-1">
-                          <Zap size={11} className="text-amber-400" />
-                          <span>Barra / Despacho directo ({nonKitchenItems.reduce((s, i) => s + i.quantity, 0)})</span>
-                        </span>
-                        <div className="space-y-0.5">
-                          {nonKitchenItems.map((barItem, bIdx) => (
-                            <p key={bIdx} className="text-[11px] text-stone-400 truncate flex items-center gap-1.5">
-                              <span className="text-stone-400 font-bold">{barItem.quantity}×</span>
-                              <span>{barItem.title}</span>
-                            </p>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
-
-                {/* ========================================================================= */}
-                {/* BOTÓN PRINCIPAL DE ACCIÓN RÁPIDA (1 SOLO TOQUE DIRECTO) */}
-                {/* ========================================================================= */}
-                <div className="pt-2 border-t border-stone-800/80">
-                    {isNew && (
-                      <button
-                        type="button"
-                        disabled={updatingId === order.id}
-                        onClick={() => handleQuickStatus(order.id, "preparing")}
-                        className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-400 hover:from-amber-400 hover:to-amber-300 active:scale-[0.98] text-black font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/15 cursor-pointer transition-all disabled:opacity-50"
-                      >
-                        <Play size={14} className="fill-black" />
-                        <span>Iniciar Cocina</span>
-                      </button>
-                    )}
-
-                    {isPreparing && (
-                      <button
-                        type="button"
-                        disabled={updatingId === order.id}
-                        onClick={() => handleQuickStatus(order.id, "served")}
-                        className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 active:scale-[0.98] text-white font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-emerald-600/20 cursor-pointer transition-all disabled:opacity-50"
-                      >
-                        <Check size={15} strokeWidth={2.5} />
-                        <span>Marcar Listo</span>
-                      </button>
-                    )}
-
-                    {isServed && (
-                      <div className="space-y-1">
-                        <div className="py-1.5 px-2.5 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold text-center flex items-center justify-center gap-1.5">
-                          <CheckCircle size={13} />
-                          <span>Listo para Servir</span>
-                        </div>
-                        <button
-                          type="button"
-                          disabled={updatingId === order.id}
-                          onClick={() => handleQuickStatus(order.id, "completed")}
-                          className="w-full py-1 text-[10px] font-semibold text-stone-400 hover:text-white hover:bg-stone-800 rounded-lg transition-colors cursor-pointer"
-                        >
-                          Archivar comanda
-                        </button>
-                      </div>
-                    )}
-                  </div>
+            {!showServedInLeft && (
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#13161f] border border-white/[0.08] text-[11px] text-stone-300 font-medium">
+                <Clock size={12} className="text-sky-400" />
+                <span>
+                  Preparando:{" "}
+                  <strong className="text-white tabular-nums">
+                    {preparingOrders.length}
+                  </strong>{" "}
+                  • Tiempo promedio:{" "}
+                  <strong className="text-white tabular-nums">
+                    {avgPrepMinutes} min
+                  </strong>
+                </span>
               </div>
-            );
-          })}
-        </div>
-      )}
+            )}
+          </div>
+
+          {/* Grilla Scrolleable de Comandas Activas */}
+          <div className="flex-1 overflow-y-auto px-4 sm:px-5 pb-5">
+            {loading && orders.length === 0 ? (
+              <div className="py-24 text-center">
+                <div className="w-9 h-9 border-2 border-amber-500 border-t-transparent rounded-full animate-spin mx-auto mb-3" />
+                <p className="text-sm text-stone-400">
+                  Cargando pedidos de cocina...
+                </p>
+              </div>
+            ) : leftOrders.length === 0 ? (
+              <div className="py-16 text-center rounded-2xl bg-[#13161f]/60 border border-white/[0.06] max-w-md mx-auto mt-4 px-6 space-y-2.5">
+                <CheckCircle size={38} className="text-stone-600 mx-auto" />
+                <h3 className="text-sm font-bold text-white">
+                  {showServedInLeft
+                    ? "Sin comandas despachadas activas"
+                    : pendingOrders.length > 0
+                    ? "Sin comandas en preparación"
+                    : "Cocina Despejada"}
+                </h3>
+                <p className="text-xs text-stone-400 leading-relaxed">
+                  {showServedInLeft
+                    ? "Cuando marques una comanda como 'Listo para Despachar', aparecerá aquí para seguimiento."
+                    : pendingOrders.length > 0
+                    ? `Tienes ${pendingOrders.length} pedido(s) en la cola derecha. Presiona 'Tomar Pedido' para iniciar su preparación.`
+                    : "No hay comandas pendientes. Los nuevos pedidos aparecerán automáticamente en tiempo real."}
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
+                {leftOrders.map((order) => {
+                  const indexedKitchenItems: IndexedOrderItem[] = [];
+                  const nonKitchenItems: OrderItem[] = [];
+
+                  order.items.forEach((item, originalIndex) => {
+                    if (isKitchenItem(item)) {
+                      indexedKitchenItems.push({ item, originalIndex });
+                    } else {
+                      nonKitchenItems.push(item);
+                    }
+                  });
+
+                  return (
+                    <KDSPreparingCard
+                      key={order.id}
+                      order={order}
+                      kitchenItems={indexedKitchenItems}
+                      nonKitchenItems={nonKitchenItems}
+                      minutesElapsed={getMinutesElapsed(
+                        order.created_at,
+                        nowTick
+                      )}
+                      isUpdating={updatingId === order.id}
+                      onToggleItem={handleToggleItemReady}
+                      onMarkReady={(id) => handleQuickStatus(id, "served")}
+                      onArchive={(id) => handleQuickStatus(id, "completed")}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* COLUMNA DERECHA: PEDIDOS PENDIENTES (EN COLA) */}
+        <aside
+          className={`w-full lg:w-[340px] xl:w-[390px] lg:border-l border-white/[0.08] bg-[#0e1017]/80 flex-col shrink-0 h-full overflow-hidden ${
+            mobilePane === "pending" ? "flex" : "hidden lg:flex"
+          }`}
+        >
+          <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-white/[0.06] shrink-0">
+            <h2 className="text-sm sm:text-base font-extrabold uppercase tracking-wide text-white">
+              PEDIDOS PENDIENTES (En Cola)
+            </h2>
+            <p className="text-[11px] text-stone-400 mt-0.5">
+              Ordenados por tiempo de llegada • Más antiguos primero
+            </p>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-3.5 sm:p-4 space-y-3">
+            {pendingOrders.length === 0 ? (
+              <div className="py-14 text-center rounded-2xl bg-[#13161f]/60 border border-white/[0.06] px-5 space-y-1.5">
+                <CheckCircle size={28} className="mx-auto text-stone-600 mb-1" />
+                <p className="text-xs font-bold text-stone-300">Cola despejada</p>
+                <p className="text-[11px] text-stone-500">
+                  Los nuevos pedidos entrantes aparecerán aquí en orden de llegada.
+                </p>
+              </div>
+            ) : (
+              pendingOrders.map((order) => (
+                <KDSPendingCard
+                  key={order.id}
+                  order={order}
+                  kitchenItems={order.items.filter(isKitchenItem)}
+                  minutesElapsed={getMinutesElapsed(order.created_at, nowTick)}
+                  isUpdating={updatingId === order.id}
+                  onTakeOrder={(id) => handleQuickStatus(id, "preparing")}
+                />
+              ))
+            )}
+          </div>
+        </aside>
+      </div>
+
+      {/* ========================================================================= */}
+      {/* 4. BARRA INFERIOR DE RESUMEN OPERATIVO                                   */}
+      {/* ========================================================================= */}
+      {/* Móvil: Grid de 3 columnas sin recortes */}
+      <footer className="md:hidden px-3 pt-2 pb-[max(0.6rem,env(safe-area-inset-bottom))] border-t border-white/[0.07] bg-[#0e1017] grid grid-cols-3 gap-1 text-[11px] text-center shrink-0">
+        <button
+          type="button"
+          onClick={() => setMobilePane("pending")}
+          className={`tabular-nums py-0.5 cursor-pointer transition-colors ${
+            mobilePane === "pending"
+              ? "text-amber-300 font-bold"
+              : "text-stone-400 hover:text-stone-200"
+          }`}
+        >
+          <strong className="text-stone-100">{pendingOrders.length}</strong> Pendientes
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setLeftView("preparing");
+            setMobilePane("preparing");
+          }}
+          className={`tabular-nums py-0.5 border-x border-white/[0.07] cursor-pointer transition-colors ${
+            mobilePane === "preparing"
+              ? "text-sky-300 font-bold"
+              : "text-stone-400 hover:text-stone-200"
+          }`}
+        >
+          <strong className="text-stone-100">{preparingOrders.length}</strong> En cocina
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setLeftView("served");
+            setMobilePane("served");
+          }}
+          className={`tabular-nums py-0.5 cursor-pointer transition-colors ${
+            mobilePane === "served"
+              ? "text-emerald-300 font-bold"
+              : "text-stone-400 hover:text-emerald-300"
+          }`}
+        >
+          <strong className={mobilePane === "served" ? "text-emerald-300" : "text-stone-100"}>
+            {servedOrders.length}
+          </strong>{" "}
+          Listos
+        </button>
+      </footer>
+
+      {/* Desktop: Barra descriptiva completa */}
+      <footer className="hidden md:flex px-5 py-2 border-t border-white/[0.07] bg-[#0e1017] items-center gap-3 text-[11px] text-stone-400 shrink-0 whitespace-nowrap">
+        <span className="tabular-nums">
+          <strong className="text-stone-200">{pendingOrders.length}</strong>{" "}
+          {pendingOrders.length === 1
+            ? "Pendiente por tomar"
+            : "Pendientes por tomar"}
+        </span>
+
+        <span className="text-white/15">|</span>
+
+        <button
+          type="button"
+          onClick={() => {
+            setLeftView("preparing");
+            setMobilePane("preparing");
+          }}
+          className={`tabular-nums transition-colors cursor-pointer ${
+            !showServedInLeft ? "text-stone-200 font-semibold" : "hover:text-white"
+          }`}
+        >
+          <strong className="text-stone-100">{preparingOrders.length}</strong> En
+          preparación en cocina
+        </button>
+
+        <span className="text-white/15">|</span>
+
+        <button
+          type="button"
+          onClick={() => {
+            const next = showServedInLeft ? "preparing" : "served";
+            setLeftView(next);
+            setMobilePane(next);
+          }}
+          className={`tabular-nums transition-colors cursor-pointer ${
+            showServedInLeft
+              ? "text-emerald-300 font-bold underline"
+              : "hover:text-emerald-300"
+          }`}
+        >
+          <strong className={showServedInLeft ? "text-emerald-300" : "text-stone-200"}>
+            {servedOrders.length}
+          </strong>{" "}
+          {servedOrders.length === 1 ? "Despachado" : "Despachados"}
+        </button>
+
+        <span className="text-white/15">|</span>
+
+        <span className="text-stone-500">Orden cronológico estricto</span>
+      </footer>
     </div>
   );
 }

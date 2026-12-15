@@ -1096,9 +1096,9 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
   return (
     <div className="min-h-screen bg-stone-950 text-stone-100 flex flex-col font-sans selection:bg-amber-500 selection:text-black antialiased">
-      {/* 1. TOP BAR ULTRA LIMPIA (Branding Tienda + Compartir + Carrito Rápido) */}
-      <header className="sticky top-0 z-40 bg-stone-950/85 backdrop-blur-xl border-b border-stone-800/80 px-4 py-3">
-        <div className="max-w-7xl xl:max-w-[1440px] mx-auto px-2 sm:px-4 lg:px-6 flex items-center justify-between gap-3">
+      {/* 1. TOP BAR ULTRA LIMPIA (Branding Tienda + Buscador Compacto + Compartir + Carrito) */}
+      <header className="sticky top-0 z-40 bg-stone-950/90 backdrop-blur-xl border-b border-stone-800/80 px-3 sm:px-4 py-2.5">
+        <div className="max-w-7xl xl:max-w-[1440px] mx-auto px-1 sm:px-3 lg:px-6 flex items-center justify-between gap-3">
           {/* Logo y Nombre Tienda */}
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl overflow-hidden bg-stone-900 border border-stone-800 flex items-center justify-center shrink-0 relative shadow-sm">
@@ -1125,6 +1125,30 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 <span className={`w-1.5 h-1.5 rounded-full ${storeConfig.isOpen ? "bg-emerald-400 animate-pulse" : "bg-amber-400"}`} />
                 {storeConfig.isOpen ? "Abierto • Pedidos por WhatsApp" : "Pausado temporalmente"}
               </span>
+            </div>
+          </div>
+
+          {/* Buscador Compacto en Header (Desktop / Tablet) */}
+          <div className="hidden md:block w-56 lg:w-72 xl:w-80 shrink-0">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-stone-400" size={14} />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Buscar platos, bebidas..."
+                className="w-full pl-8 pr-7 py-1.5 bg-stone-900/90 border border-stone-800 focus:border-amber-500/70 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none transition-colors"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => setSearchQuery("")}
+                  aria-label="Limpiar búsqueda"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-white p-0.5 cursor-pointer"
+                >
+                  <X size={13} />
+                </button>
+              )}
             </div>
           </div>
 
@@ -1192,24 +1216,6 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         </div>
       )}
 
-      {/* Banner de Aviso de Cobertura de Delivery */}
-      <div className="bg-gradient-to-r from-amber-950/40 via-amber-900/20 to-amber-950/40 border-b border-amber-500/30 px-4 py-2 text-center text-xs text-amber-300 flex items-center justify-center gap-2 flex-wrap shadow-xs">
-        <MapPin size={15} className="text-amber-400 shrink-0" />
-        <span className="font-medium">
-          Ubicación de delivery únicamente a todo <strong className="text-white underline decoration-amber-500/60 underline-offset-2">{effectiveDeliveryLocation}</strong>
-        </span>
-        {allAllowedDistricts.length > 3 && (
-          <button
-            type="button"
-            onClick={() => setShowDistrictsModal(true)}
-            className="text-[11px] font-bold text-amber-400 hover:text-white bg-amber-500/15 hover:bg-amber-500/30 px-2 py-0.5 rounded-lg border border-amber-500/30 cursor-pointer transition-colors"
-          >
-            Ver distritos ({allAllowedDistricts.length})
-          </button>
-        )}
-        <span className="text-[11px] text-stone-400 hidden md:inline">• El monto de envío puede variar según la distancia</span>
-      </div>
-
       {/* Banner de Aviso si la tienda está pausada */}
       {!storeConfig.isOpen && (
         <div className="bg-amber-500/15 border-b border-amber-500/30 px-4 py-2.5 text-center text-xs font-bold text-amber-300 flex items-center justify-center gap-2">
@@ -1218,131 +1224,137 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
         </div>
       )}
 
-      {/* 2. COVER / BRAND HERO HEADER (Estilo Uber Eats / PedidosYa) */}
-      <section className="relative bg-gradient-to-b from-stone-900 to-stone-950 border-b border-stone-800/80">
-        {/* Banner de Fondo con Imagen de Portada */}
-        <div className="relative h-40 sm:h-56 lg:h-64 xl:h-72 w-full overflow-hidden bg-stone-900">
+      {/* 2. COVER / BRAND HERO SPLIT (Fondo completo + Datos en la mitad izquierda) */}
+      <section className="relative overflow-hidden bg-stone-950 border-b border-stone-800/80">
+        {/* Imagen de Portada cubriendo todo el fondo */}
+        <div className="absolute inset-0 bg-stone-900">
           <Image
             src={storeConfig.banner_url || "/Fondo restaurante.png"}
             alt="Cover"
             fill
             sizes="100vw"
-            className="object-cover opacity-60"
+            className="object-cover object-center opacity-85"
             priority
             unoptimized={!shouldOptimizeImage(storeConfig.banner_url)}
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-stone-950 via-stone-950/60 to-black/30" />
+          {/* Gradiente lateral: oscuro a la izquierda para lectura, transparente a la derecha para lucir la foto */}
+          <div className="absolute inset-0 bg-gradient-to-r from-[#0b0d14] via-[#0b0d14]/90 md:via-[#0b0d14]/75 to-[#0b0d14]/20" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0b0d14] via-transparent to-[#0b0d14]/35" />
         </div>
 
-        {/* Tarjeta de Información Comercial */}
-        <div className="max-w-7xl xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 -mt-14 sm:-mt-16 relative z-10 pb-6">
-          <div className="flex flex-col sm:flex-row items-center sm:items-end gap-4 text-center sm:text-left">
-            {/* Avatar / Logo Grande */}
-            <div className="w-20 h-20 sm:w-28 sm:h-28 rounded-3xl bg-stone-900 overflow-hidden flex items-center justify-center shadow-2xl border-4 border-stone-950 shrink-0 relative">
-              {storeConfig.logo_url ? (
-                <Image
-                  src={storeConfig.logo_url}
-                  alt={storeConfig.name}
-                  fill
-                  sizes="(max-width: 640px) 80px, 112px"
-                  className="object-contain p-1.5 bg-black/40"
-                  priority
-                  unoptimized={!shouldOptimizeImage(storeConfig.logo_url)}
-                />
-              ) : (
-                <div className="w-full h-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-black font-black text-3xl sm:text-4xl">
-                  {storeConfig.name?.charAt(0) || "K"}
-                </div>
-              )}
-            </div>
-
-            {/* Textos y Badges */}
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center justify-center sm:justify-start gap-2.5 flex-wrap">
-                <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-white tracking-tight">
-                  {storeConfig.name}
-                </h1>
-                {isTestMode ? (
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold px-3 py-1 rounded-full bg-purple-500/25 text-purple-300 border border-purple-500/40 shadow-xs">
-                    <FlaskConical size={13} className="text-purple-400 animate-pulse" />
-                    Tienda de Prueba / Demo
-                  </span>
+        {/* Contenido limitado a la mitad izquierda */}
+        <div className="max-w-7xl xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-11 relative z-10">
+          <div className="w-full md:w-[62%] lg:w-1/2 space-y-3.5 text-left">
+            {/* Logo + Nombre + Verificado */}
+            <div className="flex items-center gap-3.5 sm:gap-4">
+              <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-stone-900/95 overflow-hidden flex items-center justify-center shadow-2xl border-2 border-white/15 shrink-0 relative">
+                {storeConfig.logo_url ? (
+                  <Image
+                    src={storeConfig.logo_url}
+                    alt={storeConfig.name}
+                    fill
+                    sizes="(max-width: 640px) 64px, 80px"
+                    className="object-contain p-1.5 bg-black/40"
+                    priority
+                    unoptimized={!shouldOptimizeImage(storeConfig.logo_url)}
+                  />
                 ) : (
-                  <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                    <BadgeCheck size={13} />
-                    Verificado
-                  </span>
+                  <div className="w-full h-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-black font-black text-2xl sm:text-3xl">
+                    {storeConfig.name?.charAt(0) || "K"}
+                  </div>
                 )}
               </div>
 
-              <p className="text-xs sm:text-sm text-stone-400 mt-1 max-w-2xl line-clamp-2">
-                {storeConfig.description}
-              </p>
-
-              {/* Métricas / Badges Rápidos */}
-              <div className="flex items-center justify-center sm:justify-start gap-2.5 sm:gap-3.5 mt-3 text-xs text-stone-300 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs">
-                  <Star size={13} className="text-amber-400 fill-amber-400" />
-                  <span className="font-bold text-white">4.9</span> (120+ pedidos)
-                </span>
-
-                <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs">
-                  <Bike size={14} className="text-amber-400" />
-                  Delivery S/ {(Number(storeConfig.deliveryCost) || 0).toFixed(2)}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => allAllowedDistricts.length > 3 && setShowDistrictsModal(true)}
-                  className={`inline-flex items-center gap-1.5 bg-amber-500/15 border border-amber-500/30 px-3 py-1.5 rounded-xl text-xs text-amber-300 font-bold ${
-                    allAllowedDistricts.length > 3 ? "cursor-pointer hover:bg-amber-500/25 transition-colors" : ""
-                  }`}
-                  title={allAllowedDistricts.length > 3 ? "Clic para ver todos los distritos cubiertos" : undefined}
-                >
-                  <MapPin size={13} className="text-amber-400 shrink-0" />
-                  <span className="truncate max-w-[280px] sm:max-w-[420px]">Envíos a: {effectiveDeliveryLocation}</span>
-                  {allAllowedDistricts.length > 3 && (
-                    <span className="text-[10px] text-amber-400/90 font-semibold underline underline-offset-2 ml-0.5 shrink-0">
-                      (Ver todos)
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-white tracking-tight leading-tight">
+                    {storeConfig.name}
+                  </h1>
+                  {isTestMode ? (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full bg-purple-500/25 text-purple-300 border border-purple-500/40">
+                      <FlaskConical size={12} className="text-purple-400 animate-pulse" />
+                      Tienda Demo
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                      <BadgeCheck size={12} />
+                      Verificado
                     </span>
                   )}
-                </button>
+                </div>
 
-                <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs">
-                  <Clock size={13} className="text-stone-400" />
-                  25 - 40 min
-                </span>
-
-                <span className="inline-flex items-center gap-1.5 bg-stone-900/90 px-3 py-1.5 rounded-xl border border-stone-800 text-xs text-stone-400">
-                  <MapPin size={13} className="text-amber-400" />
-                  {storeConfig.address}
-                </span>
+                <p className="text-xs sm:text-sm text-stone-300/90 mt-1 line-clamp-2 leading-relaxed">
+                  {storeConfig.description}
+                </p>
               </div>
+            </div>
+
+            {/* Métricas / Dirección / Delivery dentro de la mitad izquierda */}
+            <div className="flex items-center gap-2 sm:gap-2.5 text-xs text-stone-200 flex-wrap">
+              <span className="inline-flex items-center gap-1.5 bg-stone-900/85 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-white/10 text-[11px] sm:text-xs">
+                <Star size={12} className="text-amber-400 fill-amber-400" />
+                <span className="font-bold text-white">4.9</span>
+                <span className="text-stone-400">(120+ pedidos)</span>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 bg-stone-900/85 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-white/10 text-[11px] sm:text-xs">
+                <Bike size={13} className="text-amber-400" />
+                <span>Delivery S/ {(Number(storeConfig.deliveryCost) || 0).toFixed(2)}</span>
+              </span>
+
+              <span className="inline-flex items-center gap-1.5 bg-stone-900/85 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-white/10 text-[11px] sm:text-xs">
+                <Clock size={12} className="text-stone-400" />
+                <span>25 - 40 min</span>
+              </span>
+
+              <button
+                type="button"
+                onClick={() => allAllowedDistricts.length > 3 && setShowDistrictsModal(true)}
+                className={`inline-flex items-center gap-1.5 bg-amber-500/15 backdrop-blur-md border border-amber-500/30 px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs text-amber-300 font-bold ${
+                  allAllowedDistricts.length > 3 ? "cursor-pointer hover:bg-amber-500/25 transition-colors" : ""
+                }`}
+                title={allAllowedDistricts.length > 3 ? "Clic para ver todos los distritos cubiertos" : undefined}
+              >
+                <MapPin size={12} className="text-amber-400 shrink-0" />
+                <span className="truncate max-w-[230px] sm:max-w-[320px]">Envíos a: {effectiveDeliveryLocation}</span>
+                {allAllowedDistricts.length > 3 && (
+                  <span className="text-[10px] text-amber-400/90 font-semibold underline underline-offset-2 ml-0.5 shrink-0">
+                    (Ver todos)
+                  </span>
+                )}
+              </button>
+
+              {storeConfig.address && (
+                <span className="inline-flex items-center gap-1.5 bg-stone-900/85 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-white/10 text-[11px] sm:text-xs text-stone-300">
+                  <MapPin size={12} className="text-amber-400 shrink-0" />
+                  <span className="truncate max-w-[260px] sm:max-w-[360px]">{storeConfig.address}</span>
+                </span>
+              )}
             </div>
           </div>
         </div>
       </section>
 
-      {/* 3. BUSCADOR & FILTROS DE CATEGORÍAS (Sticky) */}
-      <section className="sticky top-[57px] z-30 bg-stone-950/95 backdrop-blur-md border-b border-stone-800/80 py-3 shadow-md">
-        <div className="max-w-7xl xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-2.5">
-          {/* Input Buscador */}
-          <div className="relative">
-            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" size={16} />
+      {/* 3. FILTROS DE CATEGORÍAS (Sticky) + Buscador compacto solo móvil */}
+      <section className="sticky top-[57px] z-30 bg-stone-950/95 backdrop-blur-md border-b border-stone-800/80 py-2.5 shadow-md">
+        <div className="max-w-7xl xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-2">
+          {/* Input Buscador solo en Móvil (en desktop está en el header) */}
+          <div className="relative md:hidden">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" size={15} />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Buscar platos, bebidas, postres..."
-              className="w-full pl-10 pr-9 py-2.5 bg-stone-900/90 border border-stone-800 rounded-xl text-xs sm:text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500/80 transition-colors shadow-inner"
+              className="w-full pl-9 pr-8 py-2 bg-stone-900/90 border border-stone-800 rounded-xl text-xs text-white placeholder-stone-500 focus:outline-none focus:border-amber-500/80 transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-stone-400 hover:text-white p-0.5 cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-white p-0.5 cursor-pointer"
               >
-                <X size={15} />
+                <X size={14} />
               </button>
             )}
           </div>
