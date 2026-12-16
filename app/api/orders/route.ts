@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/server';
+import { upsertCustomerFromOrder } from '@/lib/services/customers-upsert';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 import { memoryCache } from '@/lib/cache/memory-cache';
@@ -208,8 +209,19 @@ export async function POST(request: Request) {
       payment_method: normalizedPaymentMethod,
       payment_status: 'pending',
       customer_name: fullNotes ? `${customerName} (${fullNotes})` : customerName,
+      customer_phone: customerPhone || '',
       restaurant_id: tenantId,
     };
+
+    const autoCustomerId = await upsertCustomerFromOrder(supabase, {
+      restaurantId: tenantId,
+      name: customerName,
+      phone: customerPhone,
+      address: payload.customer?.address || payload.address || '',
+    });
+    if (autoCustomerId) {
+      orderRecord.customer_id = autoCustomerId;
+    }
 
     let insertRes = await supabase
       .from('waiter_orders')
@@ -219,11 +231,15 @@ export async function POST(request: Request) {
 
     if (
       insertRes.error &&
-      (insertRes.error.code === '42703' || insertRes.error.message?.includes('column "restaurant_id"'))
+      (insertRes.error.code === '42703' ||
+        insertRes.error.message?.includes('column "restaurant_id"') ||
+        /customer_phone|customer_id/i.test(insertRes.error.message || ''))
     ) {
       console.error('Failed to insert order into waiter_orders:', insertRes.error.message);
       const fallbackRecord: Record<string, unknown> = { ...orderRecord };
       delete fallbackRecord.restaurant_id;
+      delete fallbackRecord.customer_phone;
+      delete fallbackRecord.customer_id;
       insertRes = await supabase
         .from('waiter_orders')
         .insert([fallbackRecord])

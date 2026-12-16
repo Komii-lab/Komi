@@ -18,7 +18,10 @@ import {
   Loader2,
   AlertTriangle,
   Save,
+  MessageCircle,
+  ShieldCheck,
 } from "lucide-react";
+import { useDniRucLookup } from "@/hooks/useDniRucLookup";
 
 interface Customer {
   id: string;
@@ -102,6 +105,30 @@ export default function CustomersSection() {
   const [detailOrders, setDetailOrders] = useState<OrderRow[]>([]);
   const [detailLoading, setDetailLoading] = useState(false);
 
+  const { lookup: lookupSunat, loading: sunatLoading, error: sunatError, clear: clearSunat } = useDniRucLookup();
+
+  const handleSunatLookup = async (docTypeVal?: string, docNumVal?: string) => {
+    const t = (docTypeVal ?? form.doc_type).toLowerCase();
+    const num = (docNumVal ?? form.doc_number).replace(/\D/g, "");
+    if (t !== "dni" && t !== "ruc") return;
+    const res = await lookupSunat(t, num);
+    if (res) {
+      setForm((prev) => ({
+        ...prev,
+        name: res.name || prev.name,
+        address: res.address || prev.address,
+      }));
+      showToast("success", `${t.toUpperCase()} encontrado en ${t === "dni" ? "RENIEC" : "SUNAT"}`);
+    }
+  };
+
+  const getWhatsAppHref = (rawPhone?: string) => {
+    const digits = (rawPhone || "").replace(/\D/g, "");
+    if (!digits) return null;
+    const clean = digits.length === 9 ? `51${digits}` : digits;
+    return `https://wa.me/${clean}`;
+  };
+
   const showToast = useCallback((type: "success" | "error", message: string) => {
     setToast({ type, message });
     setTimeout(() => setToast(null), 3200);
@@ -150,6 +177,7 @@ export default function CustomersSection() {
     setEditing(null);
     setForm(emptyForm);
     setFormError(null);
+    clearSunat();
     setFormOpen(true);
   };
 
@@ -242,26 +270,32 @@ export default function CustomersSection() {
       {/* Encabezado */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight flex items-center gap-2">
-            <Users className="w-6 h-6 text-orange-400" />
-            Clientes
-          </h1>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-white tracking-tight flex items-center gap-2">
+              <Users className="w-6 h-6 text-amber-400" />
+              Clientes
+            </h1>
+            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-[10px] font-bold">
+              <ShieldCheck size={12} />
+              SUNAT / RENIEC Activo
+            </span>
+          </div>
           <p className="text-xs sm:text-sm text-stone-400 mt-0.5">
-            Registra a tus clientes y consulta cuántos pedidos hicieron y cuánto gastaron.
+            Se guardan automáticamente al registrar o cobrar pedidos con WhatsApp o DNI/RUC.
           </p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={loadCustomers}
             disabled={loading}
-            className="flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-[#0F172A] hover:bg-stone-800 text-stone-300 text-xs font-semibold border border-stone-800 transition-colors disabled:opacity-50"
+            className="flex items-center justify-center gap-2 px-3.5 py-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 text-xs font-semibold border border-stone-800 transition-colors disabled:opacity-50 cursor-pointer"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-orange-400" : ""}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin text-amber-400" : ""}`} />
             <span>Actualizar</span>
           </button>
           <button
             onClick={openCreate}
-            className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold shadow-lg shadow-orange-950/30 transition-all"
+            className="flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-black shadow-lg shadow-amber-500/20 transition-all cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Nuevo Cliente</span>
@@ -284,19 +318,19 @@ export default function CustomersSection() {
 
       {/* KPIs */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-[#0D1527]/70 border border-stone-800 rounded-2xl p-4">
+        <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4">
           <div className="text-2xl font-black text-white">{kpis.totalCustomers}</div>
           <div className="text-[11px] text-stone-400 mt-1 font-medium">Clientes registrados</div>
         </div>
-        <div className="bg-[#0D1527]/70 border border-stone-800 rounded-2xl p-4">
+        <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4">
           <div className="text-2xl font-black text-emerald-400">{kpis.withOrders}</div>
           <div className="text-[11px] text-stone-400 mt-1 font-medium">Con pedidos</div>
         </div>
-        <div className="bg-[#0D1527]/70 border border-stone-800 rounded-2xl p-4">
+        <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4">
           <div className="text-2xl font-black text-amber-400">{formatMoney(kpis.totalSpent)}</div>
           <div className="text-[11px] text-stone-400 mt-1 font-medium">Consumo total</div>
         </div>
-        <div className="bg-[#0D1527]/70 border border-stone-800 rounded-2xl p-4">
+        <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4">
           <div className="text-2xl font-black text-orange-400">{kpis.recurrent}</div>
           <div className="text-[11px] text-stone-400 mt-1 font-medium">Clientes recurrentes</div>
         </div>
@@ -310,12 +344,12 @@ export default function CustomersSection() {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Buscar por nombre, WhatsApp o documento..."
-          className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm pl-9 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500 focus:ring-1 focus:ring-orange-500"
+          className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm pl-9 pr-3 py-2.5 rounded-xl focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500"
         />
       </div>
 
       {/* Lista */}
-      <div className="bg-[#0D1527]/60 border border-stone-800 rounded-2xl overflow-hidden">
+      <div className="bg-stone-900/80 border border-stone-800 rounded-2xl overflow-hidden">
         {loading ? (
           <div className="p-12 flex flex-col items-center gap-3 text-stone-400">
             <Loader2 className="w-6 h-6 animate-spin text-orange-400" />
@@ -368,16 +402,27 @@ export default function CustomersSection() {
                       <td className="py-3 px-4 text-stone-400">{formatDate(c.last_order_at)}</td>
                       <td className="py-3 px-4">
                         <div className="flex items-center justify-center gap-1.5">
+                          {getWhatsAppHref(c.phone) && (
+                            <a
+                              href={getWhatsAppHref(c.phone)!}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="p-1.5 rounded-lg border border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/15"
+                              title="Escribir por WhatsApp"
+                            >
+                              <MessageCircle size={14} />
+                            </a>
+                          )}
                           <button
                             onClick={() => openEdit(c)}
-                            className="p-1.5 rounded-lg border border-stone-700 text-stone-300 hover:bg-stone-800"
+                            className="p-1.5 rounded-lg border border-stone-700 text-stone-300 hover:bg-stone-800 cursor-pointer"
                             title="Editar"
                           >
                             <Pencil size={14} />
                           </button>
                           <button
                             onClick={() => handleDelete(c)}
-                            className="p-1.5 rounded-lg border border-rose-500/40 text-rose-400 hover:bg-rose-500/10"
+                            className="p-1.5 rounded-lg border border-rose-500/40 text-rose-400 hover:bg-rose-500/10 cursor-pointer"
                             title="Eliminar"
                           >
                             <Trash2 size={14} />
@@ -422,6 +467,17 @@ export default function CustomersSection() {
                     >
                       Ver pedidos
                     </button>
+                    {getWhatsAppHref(c.phone) && (
+                      <a
+                        href={getWhatsAppHref(c.phone)!}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="p-1.5 rounded-lg border border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/15"
+                        title="Escribir por WhatsApp"
+                      >
+                        <MessageCircle size={14} />
+                      </a>
+                    )}
                     <button
                       onClick={() => openEdit(c)}
                       className="p-1.5 rounded-lg border border-stone-700 text-stone-300"
@@ -486,8 +542,11 @@ export default function CustomersSection() {
                   </label>
                   <select
                     value={form.doc_type}
-                    onChange={(e) => setForm({ ...form, doc_type: e.target.value })}
-                    className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm px-2 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
+                    onChange={(e) => {
+                      clearSunat();
+                      setForm({ ...form, doc_type: e.target.value });
+                    }}
+                    className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm px-2 py-2.5 rounded-xl focus:outline-none focus:border-amber-500"
                   >
                     <option value="dni">DNI</option>
                     <option value="ruc">RUC</option>
@@ -496,17 +555,44 @@ export default function CustomersSection() {
                 </div>
                 <div className="col-span-2">
                   <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
-                    Documento
+                    Documento (Consulta SUNAT / RENIEC)
                   </label>
-                  <input
-                    type="text"
-                    value={form.doc_number}
-                    onChange={(e) => setForm({ ...form, doc_number: e.target.value })}
-                    placeholder="Opcional"
-                    className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
-                  />
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={form.doc_number}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setForm({ ...form, doc_number: val });
+                        const digits = val.replace(/\D/g, "");
+                        if (
+                          (form.doc_type === "dni" && digits.length === 8) ||
+                          (form.doc_type === "ruc" && digits.length === 11)
+                        ) {
+                          handleSunatLookup(form.doc_type, digits);
+                        }
+                      }}
+                      placeholder={form.doc_type === "ruc" ? "11 dígitos" : "8 dígitos"}
+                      className="flex-1 min-w-0 bg-stone-950 border border-stone-800 text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-amber-500"
+                    />
+                    {(form.doc_type === "dni" || form.doc_type === "ruc") && (
+                      <button
+                        type="button"
+                        onClick={() => handleSunatLookup()}
+                        disabled={sunatLoading}
+                        className="px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
+                        title="Consultar en RENIEC / SUNAT"
+                      >
+                        {sunatLoading ? <Loader2 size={13} className="animate-spin" /> : <Search size={13} />}
+                        <span>Buscar</span>
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
+              {sunatError && (
+                <p className="text-[11px] text-amber-400">{sunatError}</p>
+              )}
               <div>
                 <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
                   Dirección
@@ -515,8 +601,20 @@ export default function CustomersSection() {
                   type="text"
                   value={form.address}
                   onChange={(e) => setForm({ ...form, address: e.target.value })}
-                  placeholder="Opcional"
-                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-orange-500"
+                  placeholder="Opcional (se autocompleta con RUC)"
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-amber-500"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-semibold text-stone-400 uppercase tracking-wider mb-1">
+                  Notas
+                </label>
+                <input
+                  type="text"
+                  value={form.notes}
+                  onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                  placeholder="Ej: Alérgico al maní, cliente frecuente..."
+                  className="w-full bg-stone-950 border border-stone-800 text-stone-200 text-sm px-3 py-2.5 rounded-xl focus:outline-none focus:border-amber-500"
                 />
               </div>
               {formError && (

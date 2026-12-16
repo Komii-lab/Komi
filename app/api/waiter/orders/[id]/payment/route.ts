@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/server';
 import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 import { memoryCache } from '@/lib/cache/memory-cache';
+import { upsertCustomerFromOrder } from '@/lib/services/customers-upsert';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
 
@@ -120,6 +121,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     }
     if (body?.doc_type !== undefined) updateFields.doc_type = body.doc_type;
     if (body?.customer_name !== undefined) updateFields.customer_name = body.customer_name;
+    if (body?.customer_phone !== undefined) updateFields.customer_phone = body.customer_phone;
     if (body?.customer_doc !== undefined) updateFields.customer_doc = body.customer_doc;
     if (body?.customer_doc_type !== undefined) updateFields.customer_doc_type = body.customer_doc_type;
 
@@ -132,6 +134,15 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500, headers: corsHeaders });
     if (!data) return NextResponse.json({ error: 'Pedido no encontrado' }, { status: 404, headers: corsHeaders });
+
+    // Guardar o actualizar automáticamente el cliente si registró WhatsApp o DNI/RUC
+    await upsertCustomerFromOrder(supabase, {
+      restaurantId: data.restaurant_id || existingOrd.restaurant_id,
+      name: data.customer_name || body?.customer_name,
+      phone: data.customer_phone || body?.customer_phone,
+      docType: data.customer_doc_type || body?.customer_doc_type,
+      docNumber: data.customer_doc || body?.customer_doc,
+    });
 
     // Invalidar caché de superadmin para reflejar ventas y GMV inmediatamente
     memoryCache.invalidate('superadmin:*');

@@ -4,6 +4,7 @@ import { resolveTenantFromRequest } from '@/lib/tenant-resolver';
 import { checkTenantSubscriptionAccess } from '@/lib/services/subscription-guard';
 import { memoryCache } from '@/lib/cache/memory-cache';
 import { checkRateLimit, rateLimitedResponse } from '@/lib/security/rate-limit';
+import { upsertCustomerFromOrder } from '@/lib/services/customers-upsert';
 import { verifyAdminAuth, unauthorizedAdminResponse } from '@/lib/security/admin-auth';
 
 const corsHeaders = {
@@ -426,6 +427,17 @@ export async function POST(req: Request) {
     const uuidRegexCustomer = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     if (customer_id && uuidRegexCustomer.test(String(customer_id))) {
       insertPayload.customer_id = customer_id;
+    } else if (customer_phone || customer_doc) {
+      const autoCustomerId = await upsertCustomerFromOrder(supabase, {
+        restaurantId: tenantId,
+        name: customer_name,
+        phone: customer_phone,
+        docType: customer_doc_type,
+        docNumber: customer_doc,
+      });
+      if (autoCustomerId) {
+        insertPayload.customer_id = autoCustomerId;
+      }
     }
 
     if (safeWaiterId) {
