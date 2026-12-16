@@ -59,6 +59,7 @@ export default function AdminCategories() {
   const [scheduleTypes, setScheduleTypes] = useState<{ value: string; label: string; color: string }[]>([]);
   const [searchCat, setSearchCat] = useState("");
   const [catFilter, setCatFilter] = useState<"all" | "active" | "kitchen" | "direct" | "taper">("all");
+  const [showCatKpis, setShowCatKpis] = useState(false);
 
   const filteredCategories = useMemo(() => {
     const q = searchCat.trim().toLowerCase();
@@ -267,9 +268,9 @@ export default function AdminCategories() {
         </button>
       </div>
 
-      {/* KPIs compactos */}
-      {categories.length > 0 && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+      {/* KPIs compactos (colapsables) */}
+      {categories.length > 0 && showCatKpis && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 animate-in fade-in duration-150">
           <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-2">
             <div>
               <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Total</p>
@@ -312,17 +313,34 @@ export default function AdminCategories() {
       {/* Buscador y Filtros */}
       {categories.length > 0 && (
         <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
-          <div className="relative flex-1">
-            <Search className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchCat}
-              onChange={(e) => setSearchCat(e.target.value)}
-              placeholder="Buscar categoría por nombre o slug..."
-              className="w-full pl-10 pr-4 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs sm:text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500/50 h-10"
-            />
+          <div className="flex items-center gap-2 flex-1">
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchCat}
+                onChange={(e) => setSearchCat(e.target.value)}
+                placeholder="Buscar categoría por nombre o slug..."
+                className="w-full pl-10 pr-4 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs sm:text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500/50 h-10"
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowCatKpis((prev) => !prev)}
+              title={showCatKpis ? "Ocultar resumen" : "Ver resumen de categorías"}
+              className={`h-10 w-10 shrink-0 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+                showCatKpis
+                  ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                  : "bg-stone-900 border-stone-800 text-stone-400 hover:text-white"
+              }`}
+            >
+              <ChevronDown
+                size={16}
+                className={`transition-transform duration-200 ${showCatKpis ? "rotate-180" : ""}`}
+              />
+            </button>
           </div>
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
                 { id: "all", label: "Todas" },

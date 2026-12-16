@@ -123,6 +123,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
   const [filterStatus, setFilterStatus] = useState<"active" | "inactive">("active");
   const [viewMode, setViewMode] = useState<"grid" | "table">("grid");
   const [reorderMode, setReorderMode] = useState<boolean>(false);
+  const [showKpis, setShowKpis] = useState<boolean>(false);
   const categoryMenuRef = useRef<HTMLDivElement>(null);
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const actionsMenuRef = useRef<HTMLDivElement>(null);
@@ -1408,8 +1409,9 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
         </div>
       </div>
 
-      {/* 2. Barra Superior de Estadísticas (Estilo Oscuro) */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+      {/* 2. Barra Superior de Estadísticas (Colapsable con flecha para ahorrar espacio) */}
+      {showKpis && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 animate-in fade-in duration-150">
         {/* TOTAL */}
         <div className="min-w-0 bg-stone-900/90 rounded-2xl p-3 sm:p-5 border border-stone-800 shadow-md flex items-center justify-between gap-2">
           <div>
@@ -1479,22 +1481,81 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           </div>
         </div>
       </div>
+      )}
 
-      {/* 3. Buscador y Filtros */}
+      {/* 3. Buscador, Ordenar, Vista y Filtros */}
       <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5 sm:gap-3">
-        {/* Input Buscador */}
-        <div className="relative flex-1 min-w-0">
-          <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar productos por nombre, SKU o descripción..."
-            className="w-full h-10 pl-10 pr-4 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30 text-xs sm:text-sm shadow-sm"
-          />
+        {/* Fila 1: Buscador + Ordenar + Vista Cuadrícula + Flecha KPIs */}
+        <div className="flex items-center gap-2 flex-1 min-w-0">
+          <div className="relative flex-1 min-w-0">
+            <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Buscar producto o SKU..."
+              className="w-full h-10 pl-10 pr-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30 text-xs sm:text-sm shadow-sm"
+            />
+          </div>
+
+          {/* Botón Ordenar al lado del buscador */}
+          <button
+            type="button"
+            onClick={() => setReorderMode((prev) => !prev)}
+            className={`h-10 shrink-0 flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border transition-all cursor-pointer text-[11px] sm:text-sm font-semibold shadow-sm whitespace-nowrap ${
+              reorderMode
+                ? "bg-amber-500 text-black border-amber-400 font-bold shadow-md shadow-amber-500/20"
+                : "bg-stone-900 text-stone-300 border-stone-800 hover:bg-stone-850 hover:text-white"
+            }`}
+            title="Ordenar productos por categoría"
+          >
+            <SlidersHorizontal size={14} />
+            <span className="hidden sm:inline">{reorderMode ? "Listo" : "Ordenar"}</span>
+          </button>
+
+          {/* Toggle Vista Grid / Tabla al lado del buscador */}
+          <div className="flex items-center justify-center bg-stone-900 border border-stone-800 rounded-xl p-1 shadow-sm h-10 shrink-0">
+            <button
+              type="button"
+              onClick={() => setViewMode("grid")}
+              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                viewMode === "grid" ? "bg-amber-500 text-black font-bold" : "text-stone-400 hover:text-white"
+              }`}
+              title="Vista de cuadrícula"
+            >
+              <LayoutGrid size={15} />
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("table")}
+              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
+                viewMode === "table" ? "bg-amber-500 text-black font-bold" : "text-stone-400 hover:text-white"
+              }`}
+              title="Vista de tabla"
+            >
+              <List size={15} />
+            </button>
+          </div>
+
+          {/* Flecha para abrir/ocultar Total, Activos, Promedio y Categorías */}
+          <button
+            type="button"
+            onClick={() => setShowKpis((prev) => !prev)}
+            title={showKpis ? "Ocultar resumen (Total, Activos, Promedio)" : "Mostrar resumen (Total, Activos, Promedio)"}
+            className={`h-10 w-10 shrink-0 rounded-xl border flex items-center justify-center transition-colors cursor-pointer ${
+              showKpis
+                ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
+                : "bg-stone-900 border-stone-800 text-stone-400 hover:text-white"
+            }`}
+          >
+            <ChevronDown
+              size={16}
+              className={`transition-transform duration-200 ${showKpis ? "rotate-180" : ""}`}
+            />
+          </button>
         </div>
 
-        {/* Fila Única de Filtros: Categorías + Activos + Ordenar + Vista */}
+        {/* Fila 2 en móvil / Inline en desktop: Categorías + Activos */}
         <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full lg:w-auto shrink-0">
           {/* Filtro Categorías */}
           <div className="relative min-w-0" ref={categoryMenuRef}>
@@ -1608,45 +1669,6 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
               <option value="active">Activos</option>
               <option value="inactive">Inactivos</option>
             </select>
-          </div>
-
-          {/* Botón Ordenar */}
-          <button
-            type="button"
-            onClick={() => setReorderMode((prev) => !prev)}
-            className={`w-full sm:w-auto h-10 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border transition-all cursor-pointer text-[11px] sm:text-sm font-semibold shadow-sm whitespace-nowrap ${
-              reorderMode
-                ? "bg-amber-500 text-black border-amber-400 font-bold shadow-md shadow-amber-500/20"
-                : "bg-stone-900 text-stone-300 border-stone-800 hover:bg-stone-850 hover:text-white"
-            }`}
-            title="Ordenar productos por categoría"
-          >
-            <SlidersHorizontal size={14} />
-            <span>{reorderMode ? "Listo" : "Ordenar"}</span>
-          </button>
-
-          {/* Toggle Vista Grid / Tabla */}
-          <div className="flex items-center justify-center bg-stone-900 border border-stone-800 rounded-xl p-1 shadow-sm w-full sm:w-auto h-10">
-            <button
-              type="button"
-              onClick={() => setViewMode("grid")}
-              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                viewMode === "grid" ? "bg-amber-500 text-black font-bold" : "text-stone-400 hover:text-white"
-              }`}
-              title="Vista de cuadrícula"
-            >
-              <LayoutGrid size={15} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewMode("table")}
-              className={`p-1.5 rounded-lg transition-colors cursor-pointer ${
-                viewMode === "table" ? "bg-amber-500 text-black font-bold" : "text-stone-400 hover:text-white"
-              }`}
-              title="Vista de tabla"
-            >
-              <List size={15} />
-            </button>
           </div>
         </div>
       </div>
