@@ -288,8 +288,8 @@ export async function POST(req: Request) {
       status: explicitStatus,
     } = body;
 
-    if (!order_type || !items || subtotal === undefined || total === undefined) {
-      return NextResponse.json({ error: 'Faltan campos requeridos' }, { status: 400, headers: corsHeaders });
+    if (!order_type || !Array.isArray(items) || items.length === 0 || subtotal === undefined || total === undefined) {
+      return NextResponse.json({ error: 'El pedido debe incluir al menos un producto.' }, { status: 400, headers: corsHeaders });
     }
 
     const bodyKey = typeof body.idempotency_key === 'string' ? body.idempotency_key.trim() : '';

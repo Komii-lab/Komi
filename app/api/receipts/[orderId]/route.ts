@@ -51,11 +51,14 @@ export async function GET(
     let restaurantName = 'Komi Restobar';
     let restaurantAddress = '';
     let restaurantLogo = '';
+    let restaurantRuc = '';
+    let ticketFooter = '';
+    let ticketLegal = '';
 
     if (order.restaurant_id) {
       const { data: rest } = await supabase
         .from('restaurants')
-        .select('name, address, logo_url')
+        .select('name, slug, address, logo_url')
         .eq('id', order.restaurant_id)
         .maybeSingle();
 
@@ -63,6 +66,36 @@ export async function GET(
         restaurantName = rest.name || restaurantName;
         restaurantAddress = rest.address || '';
         restaurantLogo = rest.logo_url || '';
+
+        if (rest.slug) {
+          const { data: settingsRows } = await supabase
+            .from('site_settings')
+            .select('key, value')
+            .in('key', [
+              `restaurant_settings_${rest.slug}`,
+              `restaurant_sunat_settings_${rest.slug}`,
+              ...(rest.slug === 'quebravazo' ? ['restaurant_settings', 'restaurant_sunat_settings'] : []),
+            ]);
+
+          for (const row of settingsRows || []) {
+            const val = row?.value;
+            if (!val || typeof val !== 'object') continue;
+            if (row.key.startsWith('restaurant_settings')) {
+              if (val.name) restaurantName = val.name;
+              if (val.address) restaurantAddress = val.address;
+              if (val.ticket_logo_url) restaurantLogo = val.ticket_logo_url;
+              else if (val.logo_url && !restaurantLogo) restaurantLogo = val.logo_url;
+              if (val.ruc) restaurantRuc = val.ruc;
+              if (val.ticket_footer) ticketFooter = val.ticket_footer;
+              if (val.ticket_legal) ticketLegal = val.ticket_legal;
+            }
+            if (row.key.startsWith('restaurant_sunat_settings')) {
+              if (val.nombreComercial) restaurantName = val.nombreComercial;
+              if (val.direccion) restaurantAddress = val.direccion;
+              if (val.ruc) restaurantRuc = val.ruc;
+            }
+          }
+        }
       }
     }
 
@@ -72,6 +105,9 @@ export async function GET(
         restaurantName,
         restaurantAddress,
         restaurantLogo,
+        restaurantRuc,
+        ticketFooter,
+        ticketLegal,
         tableNumber: order.table_number ?? null,
         orderType: order.order_type ?? null,
         customerName: order.customer_name || 'Cliente General',

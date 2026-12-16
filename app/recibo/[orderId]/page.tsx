@@ -8,6 +8,9 @@ import { downloadTicketImage, printThermalTicket, TicketData } from "@/lib/ticke
 interface PublicReceipt extends TicketData {
   restaurantAddress?: string;
   restaurantLogo?: string;
+  restaurantRuc?: string;
+  ticketFooter?: string;
+  ticketLegal?: string;
   paymentStatus?: string;
 }
 
@@ -49,10 +52,14 @@ export default function PublicReceiptPage() {
     if (!receipt) return;
     setDownloading(true);
     try {
-      await downloadTicketImage(receipt, {
-        nombreComercial: receipt.restaurantName || "Komi Restobar",
-        direccion: receipt.restaurantAddress || "",
-      });
+    await downloadTicketImage(receipt, {
+      nombreComercial: receipt.restaurantName || "Komi Restobar",
+      direccion: receipt.restaurantAddress || "",
+      ruc: receipt.restaurantRuc || "",
+      logoUrl: receipt.restaurantLogo || "",
+      ticketFooter: receipt.ticketFooter || "",
+      ticketLegal: receipt.ticketLegal || "",
+    });
     } finally {
       setDownloading(false);
     }
@@ -63,6 +70,10 @@ export default function PublicReceiptPage() {
     printThermalTicket(receipt, {
       nombreComercial: receipt.restaurantName || "Komi Restobar",
       direccion: receipt.restaurantAddress || "",
+      ruc: receipt.restaurantRuc || "",
+      logoUrl: receipt.restaurantLogo || "",
+      ticketFooter: receipt.ticketFooter || "",
+      ticketLegal: receipt.ticketLegal || "",
     });
   };
 
@@ -143,10 +154,24 @@ export default function PublicReceiptPage() {
         {/* Ticket Visual */}
         <div className="bg-white text-black rounded-2xl p-5 shadow-2xl font-mono text-xs border border-stone-200">
           <div className="text-center space-y-1 pb-3 border-b border-dashed border-stone-400">
-            <div className="w-10 h-10 rounded-full bg-stone-100 border border-stone-300 flex items-center justify-center mx-auto mb-1 text-stone-700">
-              <Receipt size={18} />
-            </div>
+            {receipt.restaurantLogo ? (
+              <div className="flex justify-center mb-1.5">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={receipt.restaurantLogo}
+                  alt={receipt.restaurantName || "Logo"}
+                  className="h-12 object-contain max-w-[140px]"
+                />
+              </div>
+            ) : (
+              <div className="w-10 h-10 rounded-full bg-stone-100 border border-stone-300 flex items-center justify-center mx-auto mb-1 text-stone-700">
+                <Receipt size={18} />
+              </div>
+            )}
             <h2 className="font-extrabold text-sm uppercase">{receipt.restaurantName}</h2>
+            {receipt.restaurantRuc && (
+              <p className="text-[10px] font-bold text-stone-700">RUC: {receipt.restaurantRuc}</p>
+            )}
             {receipt.restaurantAddress && (
               <p className="text-[10px] text-stone-600 leading-tight">{receipt.restaurantAddress}</p>
             )}

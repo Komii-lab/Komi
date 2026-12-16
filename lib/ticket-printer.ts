@@ -202,9 +202,102 @@ export function getStoreTicketSettings(): StoreTicketSettings {
       defaults.nombreComercial = activeRestaurantName;
       defaults.razonSocial = activeRestaurantName;
     }
+    // Preferir ticket_logo_url de restaurant_settings si existe
+    if (rawRest) {
+      try {
+        const r = JSON.parse(rawRest);
+        if (r.ticket_logo_url) defaults.logoUrl = r.ticket_logo_url;
+      } catch {}
+    }
   } catch {}
 
   return defaults;
+}
+
+let ticketHydratePromise: Promise<StoreTicketSettings> | null = null;
+let lastHydratedAt = 0;
+
+/**
+ * Sincroniza desde Supabase (/api/admin/settings) la configuración real de tickets, logo y datos del restaurante
+ * para garantizar que meseros, cajeros y cualquier dispositivo usen los datos guardados por el dueño.
+ */
+export async function hydrateStoreTicketSettings(): Promise<StoreTicketSettings> {
+  const current = getStoreTicketSettings();
+  if (typeof window === "undefined") return current;
+  if (Date.now() - lastHydratedAt < 60_000 && current.nombreComercial !== "MI RESTAURANTE") {
+    return current;
+  }
+  if (ticketHydratePromise) return ticketHydratePromise;
+
+  ticketHydratePromise = (async () => {
+    try {
+      let targetSlug = localStorage.getItem("active_store_slug") || "";
+      const authRaw = localStorage.getItem("auth-storage");
+      if (authRaw) {
+        try {
+          const u = JSON.parse(authRaw)?.state?.user;
+          targetSlug = u?.storeSlug || u?.restaurantId || u?.accountId || targetSlug;
+        } catch {}
+      }
+      const headers: Record<string, string> = targetSlug ? { "x-restaurant-id": targetSlug } : {};
+      const qs = targetSlug ? `&slug=${encodeURIComponent(targetSlug)}` : "";
+
+      const [restRes, storeRes, sunatRes] = await Promise.all([
+        fetch(`/api/admin/settings?key=restaurant_settings${qs}`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`/api/admin/settings?key=komi_store_settings${qs}`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch(`/api/admin/settings?key=restaurant_sunat_settings${qs}`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      ]);
+
+      const keySuffix = targetSlug || "default";
+      if (restRes?.value && typeof restRes.value === "object") {
+        localStorage.setItem(`restaurant_settings_${keySuffix}`, JSON.stringify(restRes.value));
+        if (targetSlug === "quebravazo") localStorage.setItem("restaurant_settings", JSON.stringify(restRes.value));
+      }
+      if (storeRes?.value && typeof storeRes.value === "object") {
+        localStorage.setItem(`komi_store_settings_${keySuffix}`, JSON.stringify(storeRes.value));
+        if (targetSlug === "quebravazo") localStorage.setItem("komi_store_settings", JSON.stringify(storeRes.value));
+      }
+      if (sunatRes?.value && typeof sunatRes.value === "object") {
+        localStorage.setItem(`restaurant_sunat_settings_${keySuffix}`, JSON.stringify(sunatRes.value));
+        if (targetSlug === "quebravazo") localStorage.setItem("restaurant_sunat_settings", JSON.stringify(sunatRes.value));
+      }
+      lastHydratedAt = Date.now();
+    } catch {}
+    ticketHydratePromise = null;
+    return getStoreTicketSettings();
+  })();
+
+  return ticketHydratePromise;
+}
+
+async function loadImageSafeForCanvas(url?: string): Promise<HTMLImageElement | null> {
+  if (!url || typeof window === "undefined") return null;
+  const clean = url.trim();
+  if (!clean) return null;
+
+  const isLocalOrData =
+    clean.startsWith("data:") ||
+    clean.startsWith("/") ||
+    clean.startsWith(window.location.origin);
+
+  const src = isLocalOrData
+    ? clean
+    : `/api/admin/media/proxy?url=${encodeURIComponent(clean)}`;
+
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    const timer = setTimeout(() => resolve(null), 3500);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = src;
+  });
 }
 
 /**
@@ -343,14 +436,17 @@ export async function renderTicketToCanvas(
   data: TicketData,
   storeSettingsInput?: Partial<StoreTicketSettings>
 ): Promise<HTMLCanvasElement> {
-  const st = { ...getStoreTicketSettings(), ...storeSettingsInput };
+  const hydrated = await hydrateStoreTicketSettings();
+  const st = { ...hydrated, ...storeSettingsInput };
+  const logoImg = await loadImageSafeForCanvas(st.logoUrl);
   const width = 560; // 80mm en escala 2x para nitidez perfecta
 
   const docTitle = (data.docType || "NOTA DE VENTA").toUpperCase();
   const isFiscal = docTitle === "FACTURA" || docTitle === "BOLETA";
 
   // Medición previa de altura
-  const baseHeaderHeight = 230;
+  const logoBlockHeight = logoImg ? 92 : 0;
+  const baseHeaderHeight = 230 + logoBlockHeight;
   const itemsHeight = data.items.length * 36 + 45;
   const totalsHeight = 170;
   const qrAndFooterHeight = isFiscal ? 240 : 80;
@@ -379,13 +475,30 @@ export async function renderTicketToCanvas(
     ctx.restore();
   };
 
-  let curY = 38;
+  let curY = 28;
+
+  // 1.5 Logo del negocio si existe
+  if (logoImg && logoImg.width > 0 && logoImg.height > 0) {
+    const maxW = 160;
+    const maxH = 74;
+    const ratio = Math.min(maxW / logoImg.width, maxH / logoImg.height);
+    const drawW = Math.round(logoImg.width * ratio);
+    const drawH = Math.round(logoImg.height * ratio);
+    ctx.drawImage(logoImg, Math.round((width - drawW) / 2), curY, drawW, drawH);
+    curY += drawH + 20;
+  } else {
+    curY = 38;
+  }
 
   // 2. Encabezado del Comercio
   ctx.textAlign = "center";
   ctx.fillStyle = "#000000";
   ctx.font = "bold 23px 'Courier New', monospace";
-  ctx.fillText((st.nombreComercial || data.restaurantName || "KOMI RESTOBAR").toUpperCase(), width / 2, curY);
+  const businessTitle =
+    st.nombreComercial && st.nombreComercial !== "MI RESTAURANTE"
+      ? st.nombreComercial
+      : data.restaurantName || st.nombreComercial || "KOMI RESTOBAR";
+  ctx.fillText(businessTitle.toUpperCase(), width / 2, curY);
 
   if (st.razonSocial && st.razonSocial.toUpperCase() !== (st.nombreComercial || '').toUpperCase()) {
     curY += 24;

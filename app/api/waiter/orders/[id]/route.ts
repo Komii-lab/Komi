@@ -242,8 +242,9 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       }
     }
 
-    // Si se está cobrando o actualizando productos, intentar ejecutar vía RPC atómica
-    if (tenantId && (updates.payment_status === 'paid' || Array.isArray(updates.items))) {
+    // Solo ejecutar RPC atómica de venta/stock cuando se procesa el cobro (payment_status === 'paid').
+    // Si solo se actualizan ítems desde KDS (ej. tachar un plato) o estado, usar update directo para no sobrescribir total/status.
+    if (tenantId && updates.payment_status === 'paid') {
       try {
         const rpcPayload = {
           ...updates,

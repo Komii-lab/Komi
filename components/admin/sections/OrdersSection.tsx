@@ -1925,6 +1925,7 @@ export default function AdminOrdersSection({
                     nombreComercial: restaurantSettings.name || user?.restaurantName,
                     ruc: restaurantSettings.ruc,
                     direccion: restaurantSettings.address,
+                    logoUrl: restaurantSettings.logo_url,
                     ticketFooter: restaurantSettings.ticket_footer,
                     ticketLegal: restaurantSettings.ticket_legal,
                   });
@@ -1974,6 +1975,7 @@ export default function AdminOrdersSection({
                       nombreComercial: restaurantSettings.name || user?.restaurantName,
                       ruc: restaurantSettings.ruc,
                       direccion: restaurantSettings.address,
+                      logoUrl: restaurantSettings.logo_url,
                       ticketFooter: restaurantSettings.ticket_footer,
                       ticketLegal: restaurantSettings.ticket_legal,
                     });
@@ -2017,6 +2019,7 @@ export default function AdminOrdersSection({
                       nombreComercial: restaurantSettings.name || user?.restaurantName,
                       ruc: restaurantSettings.ruc,
                       direccion: restaurantSettings.address,
+                      logoUrl: restaurantSettings.logo_url,
                       ticketFooter: restaurantSettings.ticket_footer,
                       ticketLegal: restaurantSettings.ticket_legal,
                     });

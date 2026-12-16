@@ -87,12 +87,6 @@ export async function POST(req: Request) {
     if (!name) {
       return NextResponse.json({ error: 'El nombre del cliente es obligatorio.' }, { status: 400 });
     }
-    if (!phone && !docNumber) {
-      return NextResponse.json(
-        { error: 'Ingresa al menos un WhatsApp o un documento (DNI/RUC).' },
-        { status: 400 }
-      );
-    }
 
     const conflictFilters: string[] = [];
     if (phone) conflictFilters.push(`phone.eq.${phone}`);

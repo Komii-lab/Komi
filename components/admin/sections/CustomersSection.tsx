@@ -486,10 +486,6 @@ export default function CustomersSection() {
       setFormError("El nombre del cliente es obligatorio.");
       return;
     }
-    if (!form.phone.trim() && !form.doc_number.trim()) {
-      setFormError("Ingresa al menos un WhatsApp o un documento (DNI/RUC).");
-      return;
-    }
     setSaving(true);
     setFormError(null);
     try {

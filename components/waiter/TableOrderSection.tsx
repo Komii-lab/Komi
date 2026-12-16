@@ -1633,10 +1633,6 @@ export default function TableOrderSection() {
       setClientError("El nombre del cliente es obligatorio.");
       return;
     }
-    if (!clientForm.phone.trim() && !clientForm.doc_number.trim()) {
-      setClientError("Ingresa al menos un WhatsApp o un documento (DNI/RUC).");
-      return;
-    }
     setClientSaving(true);
     setClientError(null);
     try {
@@ -3887,10 +3883,25 @@ export default function TableOrderSection() {
                       <p className="text-xs text-stone-400">No se encontraron clientes.</p>
                       <button
                         type="button"
-                        onClick={() => setClientMode("create")}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-black text-xs font-bold"
+                        onClick={() => {
+                          const raw = clientSearch.trim();
+                          const digits = raw.replace(/\D/g, "");
+                          const isPureDigits = raw.length > 0 && digits.length === raw.length;
+                          setClientForm({
+                            name: isPureDigits ? "" : raw,
+                            phone: isPureDigits && digits.length !== 8 && digits.length !== 11 ? digits : "",
+                            doc_type: isPureDigits && digits.length === 11 ? "ruc" : "dni",
+                            doc_number: isPureDigits && (digits.length === 8 || digits.length === 11) ? digits : "",
+                          });
+                          setClientError(null);
+                          setClientMode("create");
+                        }}
+                        className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-black text-xs font-bold cursor-pointer"
                       >
-                        <Plus size={14} /> Registrar nuevo cliente
+                        <Plus size={14} />{" "}
+                        {clientSearch.trim()
+                          ? `Crear cliente "${clientSearch.trim()}"`
+                          : "Registrar nuevo cliente"}
                       </button>
                     </div>
                   ) : (
