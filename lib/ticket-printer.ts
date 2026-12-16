@@ -946,6 +946,11 @@ export async function shareTicketPdfNative(
   const fileName = `comprobante-${orderIdShort}.pdf`;
   const pdfFile = new File([pdfBlob], fileName, { type: "application/pdf" });
 
+  const businessName =
+    st.nombreComercial && st.nombreComercial !== "MI RESTAURANTE"
+      ? st.nombreComercial
+      : data.restaurantName || "Komi Restobar";
+
   if (
     typeof navigator !== "undefined" &&
     typeof navigator.share === "function" &&
@@ -956,7 +961,7 @@ export async function shareTicketPdfNative(
       await navigator.share({
         files: [pdfFile],
         title: `Comprobante #${orderIdShort}`,
-        text: `Comprobante de pago - ${st.nombreComercial || data.restaurantName || "Komi"}`,
+        text: generateWhatsAppReceiptMessage(data, businessName),
       });
       return {
         success: true,
@@ -1004,13 +1009,13 @@ export async function shareTicketImageOrWhatsApp(
     cleanPhone = `51${rawPhone}`;
   }
 
-  const receiptUrl =
-    typeof window !== "undefined" && data.orderId
-      ? `${window.location.origin}/recibo/${encodeURIComponent(data.orderId)}`
-      : undefined;
+  const businessName =
+    st.nombreComercial && st.nombreComercial !== "MI RESTAURANTE"
+      ? st.nombreComercial
+      : data.restaurantName || "Komi Restobar";
 
-  // Generar mensaje detallado del comprobante con enlace de descarga PNG/PDF
-  const waMessage = generateWhatsAppReceiptMessage(data, st.nombreComercial, receiptUrl);
+  // Generar mensaje detallado del comprobante (sin enlace externo roto)
+  const waMessage = generateWhatsAppReceiptMessage(data, businessName);
   const waText = encodeURIComponent(waMessage);
 
   const waUrl = cleanPhone
@@ -1038,9 +1043,9 @@ export async function shareTicketImageOrWhatsApp(
     mode: cleanPhone ? "shared" : "downloaded",
     message: cleanPhone
       ? canCopyClipboard
-        ? `Abriendo WhatsApp (+${cleanPhone}) con enlace del comprobante. Foto copiada: usa Ctrl+V en el chat.`
-        : `Abriendo WhatsApp (+${cleanPhone}) con el enlace del comprobante.`
-      : "Abriendo WhatsApp con el detalle y enlace del comprobante.",
+        ? `Abriendo WhatsApp (+${cleanPhone}) con el resumen del comprobante.`
+        : `Abriendo WhatsApp (+${cleanPhone}) con el resumen del comprobante.`
+      : "Abriendo WhatsApp con el resumen del comprobante.",
   };
 }
 
@@ -1421,16 +1426,6 @@ export function generateWhatsAppReceiptMessage(
     })
     .join("\n");
 
-  const resolvedUrl =
-    receiptUrl ||
-    (typeof window !== "undefined" && data.orderId
-      ? `${window.location.origin}/recibo/${encodeURIComponent(data.orderId)}`
-      : "");
-
-  const linkBlock = resolvedUrl
-    ? `\n*Ver / Descargar comprobante (PNG / PDF):*\n${resolvedUrl}\n━━━━━━━━━━━━━━━━━━━━━━`
-    : "";
-
   return `*COMPROBANTE DE PAGO*
 *${restaurantName.toUpperCase()}*
 ━━━━━━━━━━━━━━━━━━━━━━
@@ -1445,7 +1440,7 @@ ${itemsList}
 ━━━━━━━━━━━━━━━━━━━━━━
 *TOTAL PAGADO: S/ ${Number(data.total).toFixed(2)}*
 *Método de Pago:* ${data.paymentMethod || "Efectivo"}
-━━━━━━━━━━━━━━━━━━━━━━${linkBlock}
+━━━━━━━━━━━━━━━━━━━━━━
 ¡Muchas gracias por su preferencia!`;
 }
 

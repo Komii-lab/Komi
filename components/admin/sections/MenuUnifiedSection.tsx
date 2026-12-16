@@ -20,7 +20,7 @@ export default function AdminUnifiedMenu() {
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Bloque 1: Menú del Día (Banner flotante para clientes) */}
-        <div className="xl:col-span-6 bg-stone-900 border border-stone-800 rounded-2xl p-5 sm:p-6 shadow-md min-w-0">
+        <div className="xl:col-span-8 bg-stone-900 border border-stone-800 rounded-2xl p-5 sm:p-6 shadow-md min-w-0">
           <div className="flex items-center gap-2.5 mb-5 pb-3 border-b border-stone-800">
             <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
               <CalendarCheck size={18} />
@@ -34,7 +34,7 @@ export default function AdminUnifiedMenu() {
         </div>
 
         {/* Bloque 2: Horarios de Menú y Carta */}
-        <div className="xl:col-span-6 bg-stone-900 border border-stone-800 rounded-2xl p-5 sm:p-6 shadow-md min-w-0">
+        <div className="xl:col-span-4 bg-stone-900 border border-stone-800 rounded-2xl p-5 sm:p-6 shadow-md min-w-0">
           <div className="flex items-center gap-2.5 mb-5 pb-3 border-b border-stone-800">
             <div className="w-9 h-9 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center">
               <Clock size={18} />

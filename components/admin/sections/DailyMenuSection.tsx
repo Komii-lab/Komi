@@ -764,10 +764,8 @@ export default function AdminDailyMenu({
         }`}
       >
         <div
-          className={`flex items-center gap-2 min-w-0 ${
-            hideHeader
-              ? "flex-wrap"
-              : "overflow-x-auto pb-1 xl:pb-0 no-scrollbar flex-1"
+          className={`flex items-center gap-1.5 sm:gap-2 min-w-0 overflow-x-auto no-scrollbar pb-1 xl:pb-0 ${
+            hideHeader ? "" : "flex-1"
           }`}
         >
           {(Object.keys(sectionMeta) as SectionKey[]).map((key) => {
@@ -781,7 +779,7 @@ export default function AdminDailyMenu({
                 key={key}
                 type="button"
                 onClick={() => setActiveTab(key)}
-                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl font-bold text-xs sm:text-sm whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
+                className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl font-bold text-xs whitespace-nowrap transition-all cursor-pointer shrink-0 border ${
                   isActive
                     ? "bg-amber-500/10 border-amber-500/60 text-amber-300 shadow-sm"
                     : "bg-stone-900 hover:bg-stone-800/80 text-stone-300 border-stone-800"
