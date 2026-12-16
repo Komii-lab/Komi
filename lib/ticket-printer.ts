@@ -61,15 +61,12 @@ export function getStoreTicketSettings(): StoreTicketSettings {
 
   if (typeof window !== "undefined") {
     try {
-      activeSlug = localStorage.getItem("active_store_slug") || "";
       const authRaw = localStorage.getItem("auth-storage");
       if (authRaw) {
         const authParsed = JSON.parse(authRaw);
         const u = authParsed?.state?.user;
         if (u) {
-          if (!activeSlug) {
-            activeSlug = u.storeSlug || u.accountId || u.restaurantId || "";
-          }
+          activeSlug = u.storeSlug || u.accountId || u.restaurantId || "";
           if (u.restaurantName) {
             activeRestaurantName = u.restaurantName;
           }
@@ -86,6 +83,9 @@ export function getStoreTicketSettings(): StoreTicketSettings {
             activeRestaurantName = au.restaurantName || au.restaurant_name || "";
           }
         }
+      }
+      if (!activeSlug) {
+        activeSlug = localStorage.getItem("active_store_slug") || "";
       }
     } catch {}
   }
@@ -260,7 +260,7 @@ export async function hydrateStoreTicketSettings(): Promise<StoreTicketSettings>
           } catch {}
         }
       }
-      const targetSlug = activeStoreSlug || userTarget;
+      const targetSlug = userTarget || activeStoreSlug;
       const headers: Record<string, string> = targetSlug ? { "x-restaurant-id": targetSlug } : {};
       const qs = targetSlug ? `&slug=${encodeURIComponent(targetSlug)}` : "";
 

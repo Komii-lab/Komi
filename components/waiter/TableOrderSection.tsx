@@ -4207,7 +4207,7 @@ export default function TableOrderSection() {
                       className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-stone-900/60 transition-colors cursor-pointer"
                     >
                       <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5 min-w-0">
-                        <MessageCircle size={15} className="text-emerald-400 shrink-0" />
+                        <Image src="/Wspicono.png" alt="WhatsApp" width={15} height={15} className="w-[15px] h-[15px] object-contain shrink-0" />
                         <span>Enviar por WhatsApp</span>
                       </span>
                       <div className="flex items-center gap-2 shrink-0">
@@ -4362,7 +4362,7 @@ export default function TableOrderSection() {
                 className="col-span-2 sm:col-span-1 py-2.5 px-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md shadow-emerald-600/25"
                 title="Enviar comprobante con enlace por WhatsApp al número ingresado"
               >
-                <MessageCircle size={14} />
+                <Image src="/Wspicono.png" alt="WhatsApp" width={15} height={15} className="w-[15px] h-[15px] object-contain shrink-0" />
                 <span>{isSharingReceiptImage ? "Abriendo..." : "WhatsApp"}</span>
               </button>
             </div>

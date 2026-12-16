@@ -319,7 +319,7 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
             className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-stone-900/60 transition-colors cursor-pointer"
           >
             <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-              <MessageCircle size={14} className="text-emerald-400 shrink-0" />
+              <Image src="/Wspicono.png" alt="WhatsApp" width={14} height={14} className="w-3.5 h-3.5 object-contain shrink-0" />
               <span>Enviar por WhatsApp</span>
             </span>
             <div className="flex items-center gap-2 shrink-0">
@@ -392,7 +392,7 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
             className="py-2.5 px-1.5 bg-emerald-600 hover:bg-emerald-500 active:scale-95 disabled:opacity-50 text-white font-extrabold text-[11px] rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md shadow-emerald-600/25"
             title="Enviar comprobante por WhatsApp al número ingresado"
           >
-            <MessageCircle size={13} />
+            <Image src="/Wspicono.png" alt="WhatsApp" width={14} height={14} className="w-3.5 h-3.5 object-contain shrink-0" />
             <span className="truncate">WhatsApp</span>
           </button>
         </div>
