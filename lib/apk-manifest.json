@@ -1,7 +1,7 @@
 {
   "packageName": "app.komi.staff",
-  "version": "3.0.3-native",
-  "versionCode": 26,
+  "version": "3.0.4-native",
+  "versionCode": 27,
   "minSdk": 24,
   "targetSdk": 35,
   "apks": {
@@ -22,10 +22,10 @@
       "apiDownloadUrl": "/api/superadmin/apk/download?variant=release",
       "exists": true,
       "signed": true,
-      "sizeBytes": 1902842,
-      "sizeMb": "1.81 MB",
-      "updatedAt": "2026-12-11T18:09:43.664Z",
-      "hash": "2ede79d3fa21"
+      "sizeBytes": 1934038,
+      "sizeMb": "1.84 MB",
+      "updatedAt": "2026-12-16T18:08:25.434Z",
+      "hash": "0ff2584250f6"
     }
   }
 }

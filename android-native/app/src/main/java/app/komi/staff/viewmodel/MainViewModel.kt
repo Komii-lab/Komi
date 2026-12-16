@@ -16,6 +16,7 @@ import app.komi.staff.data.CashMovement
 import app.komi.staff.data.CashShiftInfo
 import app.komi.staff.data.CashShiftSnapshot
 import app.komi.staff.data.CashShiftSummary
+import app.komi.staff.data.CustomerRecord
 import app.komi.staff.data.IssuedInvoiceInfo
 import app.komi.staff.data.KomiRepository
 import app.komi.staff.data.ModelJson
@@ -31,6 +32,7 @@ import app.komi.staff.data.PendingOpType
 import app.komi.staff.data.ProductItem
 import app.komi.staff.data.RepositoryException
 import app.komi.staff.data.RestaurantTable
+import app.komi.staff.data.RestaurantTicketSettings
 import app.komi.staff.data.RolePermissions
 import app.komi.staff.data.SessionData
 import app.komi.staff.data.SessionExpiredException
@@ -131,7 +133,9 @@ data class UiState(
     val isPrinting: Boolean = false,
     val lastSyncAtMs: Long = 0L,
     val maxProducts: Int? = null,
-    val productsLimitType: String = "unlimited"
+    val productsLimitType: String = "unlimited",
+    val ticketSettings: RestaurantTicketSettings = RestaurantTicketSettings(),
+    val customers: List<CustomerRecord> = emptyList()
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -575,6 +579,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                         isImpersonating = currentSession.user.isImpersonating,
                         lastSyncAtMs = fresh.savedAtMs
                     )
+                }
+                if (!isPureSuperAdmin) {
+                    refreshTicketSettingsAndCustomers()
                 }
             } catch (e: OfflineException) {
                 val pending = outboxStore.getAll()
@@ -2034,6 +2041,40 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 selectedPrinterName = device.name,
                 snackbarMessage = "Impresora seleccionada: ${device.name}"
             )
+        }
+    }
+
+    fun refreshTicketSettingsAndCustomers() {
+        val user = _uiState.value.session?.user ?: return
+        val slug = user.storeSlug.ifBlank { user.restaurantId }
+        viewModelScope.launch {
+            val settings = runCatching { repository.fetchRestaurantTicketSettings(slug) }.getOrNull()
+            val customers = runCatching { repository.fetchCustomers(slug) }.getOrNull()
+            _uiState.update { state ->
+                state.copy(
+                    ticketSettings = settings ?: state.ticketSettings,
+                    customers = customers ?: state.customers
+                )
+            }
+        }
+    }
+
+    suspend fun createCustomerQuick(
+        name: String,
+        phone: String = "",
+        docType: String = "DNI",
+        docNumber: String = ""
+    ): Result<CustomerRecord> {
+        return runCatching {
+            val created = repository.createCustomer(name, phone, docType, docNumber)
+            _uiState.update { state ->
+                state.copy(
+                    customers = listOf(created) + state.customers.filterNot { it.id == created.id },
+                    customerName = created.name,
+                    customerPhone = created.phone
+                )
+            }
+            created
         }
     }
 

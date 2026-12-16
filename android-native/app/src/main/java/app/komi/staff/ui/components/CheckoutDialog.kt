@@ -56,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.komi.staff.data.OrderRecord
+import app.komi.staff.data.RestaurantTicketSettings
+import app.komi.staff.hardware.PrinterDevice
 import app.komi.staff.ui.theme.KomiColors
 import app.komi.staff.ui.theme.formatSoles
 import java.util.Locale
@@ -90,6 +92,12 @@ fun CheckoutDialog(
     isOffline: Boolean,
     isLoading: Boolean = false,
     errorMessage: String? = null,
+    ticketSettings: RestaurantTicketSettings = RestaurantTicketSettings(),
+    fallbackRestaurantName: String = "Komi Restobar",
+    selectedPrinterName: String? = null,
+    pairedPrinters: List<PrinterDevice> = emptyList(),
+    onRefreshPrinters: () -> Unit = {},
+    onSelectPrinter: (PrinterDevice) -> Unit = {},
     onDismiss: () -> Unit,
     onLookupDniRuc: ((type: String, number: String, onResult: (name: String?, address: String?, error: String?) -> Unit) -> Unit)? = null,
     onConfirmCheckout: (
@@ -204,8 +212,15 @@ fun CheckoutDialog(
         ) {
             val finishedOrder = completedOrder
             if (finishedOrder != null) {
-                CheckoutSuccessContent(
+                ReceiptModalContent(
+                    title = "¡Pago Confirmado!",
                     order = finishedOrder,
+                    ticketSettings = ticketSettings,
+                    fallbackRestaurantName = fallbackRestaurantName,
+                    selectedPrinterName = selectedPrinterName,
+                    pairedPrinters = pairedPrinters,
+                    onRefreshPrinters = onRefreshPrinters,
+                    onSelectPrinter = onSelectPrinter,
                     onPrintTicket = { onPrintTicket(finishedOrder) },
                     onDone = onDismiss
                 )

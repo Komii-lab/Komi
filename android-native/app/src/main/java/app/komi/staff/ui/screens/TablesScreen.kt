@@ -1,8 +1,8 @@
 package app.komi.staff.ui.screens
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,21 +16,27 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.TableRestaurant
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -83,6 +89,8 @@ fun TablesScreen(
     val canCreateOrders = RolePermissions.canCreateOrders(user, state.isImpersonating)
 
     var selectedFilter by remember { mutableStateOf(TableFilter.ALL) }
+    var searchQuery by remember { mutableStateOf("") }
+    var filterMenuExpanded by remember { mutableStateOf(false) }
 
     val activeTables = remember(state.tables) {
         val enabled = state.tables.filter { it.isActive }
@@ -113,13 +121,26 @@ fun TablesScreen(
         it.activeOrder?.status in listOf("pending", "confirmed", "preparing")
     }
 
-    val filteredModels = remember(tableModels, selectedFilter) {
-        when (selectedFilter) {
+    val filteredModels = remember(tableModels, selectedFilter, searchQuery) {
+        val byStatus = when (selectedFilter) {
             TableFilter.ALL -> tableModels
             TableFilter.FREE -> tableModels.filter { it.status == TableVisualStatus.FREE }
             TableFilter.BUSY -> tableModels.filter { it.activeOrder != null }
             TableFilter.KITCHEN -> tableModels.filter {
                 it.activeOrder?.status in listOf("pending", "confirmed", "preparing")
+            }
+        }
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) {
+            byStatus
+        } else {
+            byStatus.filter { model ->
+                val ord = model.activeOrder
+                model.table.number.lowercase().contains(q) ||
+                    "mesa ${model.table.number.lowercase()}".contains(q) ||
+                    (ord?.customerName?.lowercase()?.contains(q) == true) ||
+                    (ord?.customerPhone?.lowercase()?.contains(q) == true) ||
+                    (ord?.items?.any { it.title.lowercase().contains(q) } == true)
             }
         }
     }
@@ -173,39 +194,116 @@ fun TablesScreen(
             }
         }
 
-        // Summary filter chips
+        // Buscador global (mesa, cliente o plato) + selector compacto de disponibilidad
+        val counts = mapOf(
+            TableFilter.ALL to tableModels.size,
+            TableFilter.FREE to freeCount,
+            TableFilter.BUSY to occupiedCount,
+            TableFilter.KITCHEN to kitchenCount
+        )
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val counts = mapOf(
-                TableFilter.ALL to tableModels.size,
-                TableFilter.FREE to freeCount,
-                TableFilter.BUSY to occupiedCount,
-                TableFilter.KITCHEN to kitchenCount
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = {
+                    Text(
+                        "Buscar mesa, cliente o plato...",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Filled.Search,
+                        contentDescription = null,
+                        tint = KomiColors.OnSurfaceVariant
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { searchQuery = "" }) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = "Limpiar",
+                                tint = KomiColors.OnSurfaceVariant
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = KomiColors.Primary,
+                    unfocusedBorderColor = KomiColors.Outline,
+                    focusedTextColor = KomiColors.OnSurface,
+                    unfocusedTextColor = KomiColors.OnSurface,
+                    focusedContainerColor = KomiColors.Surface,
+                    unfocusedContainerColor = KomiColors.Surface
+                ),
+                modifier = Modifier.weight(1f)
             )
-            TableFilter.entries.forEach { filter ->
-                val count = counts[filter] ?: 0
-                val selected = selectedFilter == filter
-                val chipColor = when (filter) {
+
+            Box {
+                val activeColor = when (selectedFilter) {
                     TableFilter.FREE -> KomiColors.Secondary
                     TableFilter.BUSY -> KomiColors.Primary
                     TableFilter.KITCHEN -> KomiColors.Cyan
-                    TableFilter.ALL -> KomiColors.Primary
+                    TableFilter.ALL -> KomiColors.OnSurface
                 }
-                FilterChip(
-                    selected = selected,
-                    onClick = { selectedFilter = filter },
-                    label = { Text("${filter.label} ($count)") },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = chipColor.copy(alpha = 0.2f),
-                        selectedLabelColor = chipColor,
-                        containerColor = KomiColors.Surface,
-                        labelColor = KomiColors.OnSurfaceVariant
+                Surface(
+                    onClick = { filterMenuExpanded = true },
+                    shape = RoundedCornerShape(12.dp),
+                    color = KomiColors.Surface,
+                    border = BorderStroke(
+                        1.dp,
+                        if (selectedFilter == TableFilter.ALL) KomiColors.Outline else activeColor.copy(alpha = 0.55f)
                     )
-                )
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "${selectedFilter.label} (${counts[selectedFilter] ?: 0})",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = activeColor,
+                            maxLines = 1
+                        )
+                        Icon(
+                            imageVector = Icons.Filled.ExpandMore,
+                            contentDescription = "Filtrar disponibilidad",
+                            tint = activeColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                DropdownMenu(
+                    expanded = filterMenuExpanded,
+                    onDismissRequest = { filterMenuExpanded = false }
+                ) {
+                    TableFilter.entries.forEach { filter ->
+                        val count = counts[filter] ?: 0
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "${filter.label} ($count)",
+                                    fontWeight = if (selectedFilter == filter) FontWeight.Bold else FontWeight.Normal
+                                )
+                            },
+                            onClick = {
+                                selectedFilter = filter
+                                filterMenuExpanded = false
+                            }
+                        )
+                    }
+                }
             }
         }
 

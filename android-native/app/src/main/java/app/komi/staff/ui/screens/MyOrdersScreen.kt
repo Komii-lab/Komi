@@ -48,6 +48,7 @@ import app.komi.staff.data.OrderRecord
 import app.komi.staff.data.RolePermissions
 import app.komi.staff.ui.components.CheckoutDialog
 import app.komi.staff.ui.components.PaymentMethodBrandIcon
+import app.komi.staff.ui.components.ReceiptPreviewDialog
 import app.komi.staff.ui.components.paymentMethodBrandColor
 import app.komi.staff.ui.theme.KomiColors
 import app.komi.staff.ui.theme.KomiEmptyState
@@ -84,6 +85,7 @@ fun MyOrdersScreen(
     var selectedTab by remember { mutableStateOf(OrdersFilterTab.ACTIVE) }
     var orderToCheckout by remember { mutableStateOf<OrderRecord?>(null) }
     var orderToCancel by remember { mutableStateOf<OrderRecord?>(null) }
+    var orderForReceipt by remember { mutableStateOf<OrderRecord?>(null) }
 
     val nonCancelledOrders = remember(state.orders, scopeAll, user?.uid, user?.name) {
         state.orders.filter { ord ->
@@ -203,7 +205,7 @@ fun MyOrdersScreen(
                         canCancel = canCancel,
                         onCheckout = { orderToCheckout = order },
                         onArchiveDelivered = { viewModel.archiveDeliveredOrder(order.id) },
-                        onPrintCustomerTicket = { viewModel.printOrderTicket(order, kitchenCopy = false) },
+                        onPrintCustomerTicket = { orderForReceipt = order },
                         onPrintKitchenTicket = { viewModel.printOrderTicket(order, kitchenCopy = true) },
                         onRequestCancel = { orderToCancel = order }
                     )
@@ -223,6 +225,12 @@ fun MyOrdersScreen(
             isOffline = state.isOffline,
             isLoading = state.isLoading,
             errorMessage = state.errorMessage,
+            ticketSettings = state.ticketSettings,
+            fallbackRestaurantName = state.session?.user?.restaurantName.orEmpty().ifBlank { "Komi Restobar" },
+            selectedPrinterName = state.selectedPrinterName,
+            pairedPrinters = state.pairedPrinters,
+            onRefreshPrinters = { viewModel.refreshPairedPrinters() },
+            onSelectPrinter = { viewModel.selectPrinter(it) },
             onDismiss = { orderToCheckout = null },
             onLookupDniRuc = { docTypeLookup, numberLookup, cb ->
                 viewModel.lookupDniRuc(docTypeLookup, numberLookup, cb)
@@ -245,6 +253,20 @@ fun MyOrdersScreen(
             onPrintTicket = { completed ->
                 viewModel.printOrderTicket(completed, kitchenCopy = false)
             }
+        )
+    }
+
+    orderForReceipt?.let { targetOrder ->
+        ReceiptPreviewDialog(
+            order = targetOrder,
+            ticketSettings = state.ticketSettings,
+            fallbackRestaurantName = state.session?.user?.restaurantName.orEmpty().ifBlank { "Komi Restobar" },
+            selectedPrinterName = state.selectedPrinterName,
+            pairedPrinters = state.pairedPrinters,
+            onRefreshPrinters = { viewModel.refreshPairedPrinters() },
+            onSelectPrinter = { viewModel.selectPrinter(it) },
+            onPrintTicket = { viewModel.printOrderTicket(targetOrder, kitchenCopy = false) },
+            onDismiss = { orderForReceipt = null }
         )
     }
 

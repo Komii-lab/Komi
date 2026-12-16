@@ -225,6 +225,24 @@ data class SubscriptionPaymentDetails(
     val bankHolder: String = ""
 )
 
+data class RestaurantTicketSettings(
+    val name: String = "",
+    val ruc: String = "",
+    val address: String = "",
+    val phone: String = "",
+    val logoUrl: String = "",
+    val ticketFooter: String = "¡Gracias por su preferencia!",
+    val ticketLegal: String = "Comprobante sin valor tributario"
+)
+
+data class CustomerRecord(
+    val id: String = "",
+    val name: String = "",
+    val phone: String = "",
+    val docType: String = "DNI",
+    val docNumber: String = ""
+)
+
 data class TenantSubscriptionStatus(
     val isBlocked: Boolean = false,
     val status: String = "active",

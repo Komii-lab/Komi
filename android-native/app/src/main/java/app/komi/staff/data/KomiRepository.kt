@@ -441,6 +441,74 @@ class KomiRepository(
         return json.safeBoolean("has_billing_permission", "hasBillingPermission", default = false)
     }
 
+    suspend fun fetchRestaurantTicketSettings(slug: String): RestaurantTicketSettings {
+        val qs = if (slug.isNotBlank()) "&slug=${urlEncode(slug)}" else ""
+        val raw = executeAuthed("GET", "/api/admin/settings?key=restaurant_settings$qs")
+        val json = JSONObject(raw)
+        val value = json.optJSONObject("value") ?: return RestaurantTicketSettings()
+        val logo = value.optString("ticket_logo_url", "").trim()
+            .ifEmpty { value.optString("logo_url", "").trim() }
+        return RestaurantTicketSettings(
+            name = value.optString("name", "").trim(),
+            ruc = value.optString("ruc", "").trim(),
+            address = value.optString("address", "").trim(),
+            phone = value.optString("phone", "").trim(),
+            logoUrl = logo,
+            ticketFooter = value.optString("ticket_footer", "").trim()
+                .ifEmpty { "¡Gracias por su preferencia!" },
+            ticketLegal = value.optString("ticket_legal", "").trim()
+                .ifEmpty { "Comprobante sin valor tributario" }
+        )
+    }
+
+    suspend fun fetchCustomers(slug: String): List<CustomerRecord> {
+        val qs = if (slug.isNotBlank()) "?slug=${urlEncode(slug)}" else ""
+        val raw = executeAuthed("GET", "/api/waiter/customers$qs")
+        val arr = JSONObject(raw).optJSONArray("customers") ?: JSONArray()
+        return buildList {
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val id = obj.optString("id", "").trim()
+                val name = obj.optString("name", "").trim()
+                if (name.isEmpty()) continue
+                add(
+                    CustomerRecord(
+                        id = id,
+                        name = name,
+                        phone = obj.optString("whatsapp", "").trim()
+                            .ifEmpty { obj.optString("phone", "").trim() },
+                        docType = obj.optString("doc_type", "DNI").trim().ifEmpty { "DNI" },
+                        docNumber = obj.optString("doc_number", "").trim()
+                    )
+                )
+            }
+        }
+    }
+
+    suspend fun createCustomer(
+        name: String,
+        phone: String = "",
+        docType: String = "DNI",
+        docNumber: String = ""
+    ): CustomerRecord {
+        val body = JSONObject().apply {
+            put("name", name.trim())
+            if (phone.isNotBlank()) put("whatsapp", phone.trim())
+            put("doc_type", docType)
+            if (docNumber.isNotBlank()) put("doc_number", docNumber.trim())
+        }
+        val raw = executeAuthed("POST", "/api/waiter/customers", body.toString())
+        val obj = JSONObject(raw).optJSONObject("customer") ?: JSONObject(raw)
+        return CustomerRecord(
+            id = obj.optString("id", "").trim(),
+            name = obj.optString("name", name.trim()).trim(),
+            phone = obj.optString("whatsapp", phone.trim()).trim()
+                .ifEmpty { obj.optString("phone", phone.trim()).trim() },
+            docType = obj.optString("doc_type", docType).trim().ifEmpty { docType },
+            docNumber = obj.optString("doc_number", docNumber.trim()).trim()
+        )
+    }
+
     suspend fun fetchSnapshot(user: StaffUser): OfflineSnapshot = coroutineScope {
         if (user.isSuperAdmin && !user.isImpersonating) {
             val overviewDeferred = async { runCatching { fetchSuperAdminOverview() }.getOrNull() }

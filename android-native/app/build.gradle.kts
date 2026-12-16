@@ -69,12 +69,12 @@ android {
         applicationId = "app.komi.staff"
         minSdk = 24
         targetSdk = 35
-        versionCode = 26
-        versionName = "3.0.3-native"
+        versionCode = 27
+        versionName = "3.0.4-native"
 
         buildConfigField("String", "API_BASE_URL", "\"$apiBaseUrl\"")
         buildConfigField("String", "BUILD_DATE", "\"$buildDate\"")
-        buildConfigField("String", "APP_VERSION_NAME", "\"3.0.3-native\"")
+        buildConfigField("String", "APP_VERSION_NAME", "\"3.0.4-native\"")
     }
 
     if (hasKeystore) {

@@ -31,6 +31,8 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.LocalShipping
 import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Restaurant
 import androidx.compose.material.icons.filled.Search
@@ -60,7 +62,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.window.Dialog
+import app.komi.staff.data.CustomerRecord
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -94,8 +100,10 @@ fun PosOrderScreen(
     viewModel: MainViewModel
 ) {
     var showCustomerRow by remember { mutableStateOf(false) }
+    var showCustomerPickerDialog by remember { mutableStateOf(false) }
     var showCartSheet by remember { mutableStateOf(false) }
     var showCheckoutDialog by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val canCheckout = RolePermissions.canCheckout(state.session?.user, state.isImpersonating)
 
     val editingOrder = remember(state.editingOrderId, state.orders) {
@@ -278,6 +286,26 @@ fun PosOrderScreen(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        OutlinedButton(
+                            onClick = { showCustomerPickerDialog = true },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, KomiColors.Primary.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Person,
+                                contentDescription = null,
+                                tint = KomiColors.Primary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Buscar o registrar cliente",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = KomiColors.Primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
             }
@@ -516,6 +544,12 @@ fun PosOrderScreen(
             isOffline = state.isOffline,
             isLoading = state.isLoading,
             errorMessage = state.errorMessage,
+            ticketSettings = state.ticketSettings,
+            fallbackRestaurantName = state.session?.user?.restaurantName.orEmpty().ifBlank { "Komi Restobar" },
+            selectedPrinterName = state.selectedPrinterName,
+            pairedPrinters = state.pairedPrinters,
+            onRefreshPrinters = { viewModel.refreshPairedPrinters() },
+            onSelectPrinter = { viewModel.selectPrinter(it) },
             onDismiss = { showCheckoutDialog = false },
             onLookupDniRuc = { docTypeLookup, numberLookup, cb ->
                 viewModel.lookupDniRuc(docTypeLookup, numberLookup, cb)
@@ -539,6 +573,229 @@ fun PosOrderScreen(
                 viewModel.printOrderTicket(completed, kitchenCopy = false)
             }
         )
+    }
+
+    if (showCustomerPickerDialog) {
+        CustomerQuickPickerDialog(
+            customers = state.customers,
+            onSelectCustomer = { selected ->
+                viewModel.setCustomerName(selected.name)
+                if (selected.phone.isNotBlank()) {
+                    viewModel.setCustomerPhone(selected.phone)
+                }
+                showCustomerPickerDialog = false
+            },
+            onCreateCustomer = { name, phone, docNumber, onDone ->
+                scope.launch {
+                    viewModel.createCustomerQuick(
+                        name = name,
+                        phone = phone,
+                        docType = if (docNumber.length == 11) "RUC" else "DNI",
+                        docNumber = docNumber
+                    )
+                    onDone()
+                    showCustomerPickerDialog = false
+                }
+            },
+            onDismiss = { showCustomerPickerDialog = false }
+        )
+    }
+}
+
+@Composable
+private fun CustomerQuickPickerDialog(
+    customers: List<CustomerRecord>,
+    onSelectCustomer: (CustomerRecord) -> Unit,
+    onCreateCustomer: (name: String, phone: String, docNumber: String, onDone: () -> Unit) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var search by remember { mutableStateOf("") }
+    var isCreateMode by remember { mutableStateOf(false) }
+    var newName by remember { mutableStateOf("") }
+    var newPhone by remember { mutableStateOf("") }
+    var newDoc by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+
+    val filtered = remember(customers, search) {
+        val q = search.trim().lowercase()
+        if (q.isEmpty()) customers.take(15)
+        else customers.filter {
+            it.name.lowercase().contains(q) ||
+                it.phone.lowercase().contains(q) ||
+                it.docNumber.lowercase().contains(q)
+        }.take(20)
+    }
+
+    fun openCreatePrefilled(rawQuery: String) {
+        val trimmed = rawQuery.trim()
+        val digitsOnly = trimmed.all { it.isDigit() } && trimmed.isNotEmpty()
+        newName = if (!digitsOnly) trimmed else ""
+        newPhone = if (digitsOnly && trimmed.length == 9) trimmed else ""
+        newDoc = if (digitsOnly && trimmed.length != 9) trimmed else ""
+        isCreateMode = true
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = KomiColors.Surface,
+            border = BorderStroke(1.dp, KomiColors.Outline)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = if (isCreateMode) "Nuevo Cliente" else "Seleccionar Cliente",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = KomiColors.OnSurface
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(30.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = "Cerrar", tint = KomiColors.OnSurfaceVariant)
+                    }
+                }
+
+                if (!isCreateMode) {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        placeholder = { Text("Buscar por nombre, WhatsApp o DNI...") },
+                        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                        singleLine = true,
+                        colors = posFieldColors(),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (filtered.isEmpty()) {
+                        Text(
+                            text = "No se encontró ningún cliente.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = KomiColors.OnSurfaceVariant
+                        )
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(200.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(filtered, key = { it.id.ifBlank { it.name + it.phone } }) { c ->
+                                Surface(
+                                    onClick = { onSelectCustomer(c) },
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = KomiColors.Background,
+                                    border = BorderStroke(1.dp, KomiColors.Outline)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(c.name, fontWeight = FontWeight.Bold, color = KomiColors.OnSurface)
+                                            val sub = listOfNotNull(
+                                                c.phone.takeIf { it.isNotBlank() }?.let { "WhatsApp: $it" },
+                                                c.docNumber.takeIf { it.isNotBlank() }?.let { "${c.docType}: $it" }
+                                            ).joinToString(" • ")
+                                            if (sub.isNotBlank()) {
+                                                Text(sub, style = MaterialTheme.typography.labelSmall, color = KomiColors.OnSurfaceVariant)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = { openCreatePrefilled(search) },
+                        shape = RoundedCornerShape(10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = KomiColors.Primary,
+                            contentColor = KomiColors.OnPrimary
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.PersonAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (search.isNotBlank()) "Crear cliente \"${search.trim()}\"" else "Registrar nuevo cliente",
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        label = { Text("Nombre *") },
+                        singleLine = true,
+                        colors = posFieldColors(),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newPhone,
+                        onValueChange = { newPhone = it },
+                        label = { Text("WhatsApp (opcional)") },
+                        singleLine = true,
+                        colors = posFieldColors(),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = newDoc,
+                        onValueChange = { newDoc = it },
+                        label = { Text("DNI / RUC (opcional)") },
+                        singleLine = true,
+                        colors = posFieldColors(),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { isCreateMode = false },
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, KomiColors.Outline),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("Volver", color = KomiColors.OnSurface)
+                        }
+                        Button(
+                            onClick = {
+                                if (newName.isBlank() || saving) return@Button
+                                saving = true
+                                onCreateCustomer(newName, newPhone, newDoc) {
+                                    saving = false
+                                }
+                            },
+                            enabled = newName.isNotBlank() && !saving,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = KomiColors.Primary,
+                                contentColor = KomiColors.OnPrimary
+                            ),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(if (saving) "Guardando..." else "Guardar", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
