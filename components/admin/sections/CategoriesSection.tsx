@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback, useRef } from "react";
-import { Plus, Edit2, Trash2, ChevronUp, ChevronDown, X, Check, Loader2, Package, Zap, Ban, UtensilsCrossed } from "lucide-react";
+import { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { Plus, Edit2, Trash2, ChevronUp, ChevronDown, X, Check, Loader2, Package, Zap, Ban, UtensilsCrossed, Search, FolderKanban, CheckCircle2 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth";
 
 interface Category {
@@ -57,6 +57,27 @@ export default function AdminCategories() {
   const [saving, setSaving] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [scheduleTypes, setScheduleTypes] = useState<{ value: string; label: string; color: string }[]>([]);
+  const [searchCat, setSearchCat] = useState("");
+  const [catFilter, setCatFilter] = useState<"all" | "active" | "kitchen" | "direct" | "taper">("all");
+
+  const filteredCategories = useMemo(() => {
+    const q = searchCat.trim().toLowerCase();
+    return categories.filter((c) => {
+      if (catFilter === "active" && !c.is_active) return false;
+      if (catFilter === "kitchen" && c.send_to_kitchen === false) return false;
+      if (catFilter === "direct" && c.send_to_kitchen !== false) return false;
+      if (catFilter === "taper" && c.charges_taper === false) return false;
+      if (!q) return true;
+      return `${c.name} ${c.slug} ${c.description || ""}`.toLowerCase().includes(q);
+    });
+  }, [categories, searchCat, catFilter]);
+
+  const catStats = useMemo(() => {
+    const active = categories.filter((c) => c.is_active).length;
+    const kitchen = categories.filter((c) => c.send_to_kitchen !== false).length;
+    const taper = categories.filter((c) => c.charges_taper !== false).length;
+    return { total: categories.length, active, kitchen, taper };
+  }, [categories]);
 
   const fetchCategories = useCallback(async () => {
     if (isFetchingRef.current) return;
@@ -225,21 +246,108 @@ export default function AdminCategories() {
   }
 
   return (
-    <div>
+    <div className="space-y-4 sm:space-y-5 w-full">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-white">Categorías</h1>
-          <p className="text-stone-400 text-sm mt-0.5">{categories.length} categorías</p>
+          <h1 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2.5">
+            <FolderKanban className="w-6 h-6 text-amber-400 shrink-0" />
+            <span>Categorías de la Carta</span>
+          </h1>
+          <p className="text-stone-400 text-xs sm:text-sm mt-0.5">
+            Organiza el orden en carta, envío a cocina (KDS) y cobro automático de táper.
+          </p>
         </div>
         <button
           onClick={openCreate}
-          className="flex items-center gap-2 px-4 py-2.5 bg-amber-500 hover:bg-amber-600 text-black font-semibold rounded-xl transition-colors text-sm self-start sm:self-auto"
+          className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2.5 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black font-extrabold rounded-xl transition-all text-xs sm:text-sm shadow-lg shadow-amber-500/20 cursor-pointer"
         >
           <Plus size={16} />
-          Nueva categoría
+          <span>Nueva categoría</span>
         </button>
       </div>
+
+      {/* KPIs compactos */}
+      {categories.length > 0 && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+          <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Total</p>
+              <p className="text-xl sm:text-2xl font-black text-white font-mono mt-0.5">{catStats.total}</p>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-stone-800 text-stone-300 flex items-center justify-center shrink-0">
+              <FolderKanban size={16} />
+            </div>
+          </div>
+          <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Activas</p>
+              <p className="text-xl sm:text-2xl font-black text-emerald-400 font-mono mt-0.5">{catStats.active}</p>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
+              <CheckCircle2 size={16} />
+            </div>
+          </div>
+          <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Cocina (KDS)</p>
+              <p className="text-xl sm:text-2xl font-black text-orange-400 font-mono mt-0.5">{catStats.kitchen}</p>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center shrink-0">
+              <UtensilsCrossed size={16} />
+            </div>
+          </div>
+          <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">Con Táper</p>
+              <p className="text-xl sm:text-2xl font-black text-amber-400 font-mono mt-0.5">{catStats.taper}</p>
+            </div>
+            <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+              <Package size={16} />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Buscador y Filtros */}
+      {categories.length > 0 && (
+        <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
+          <div className="relative flex-1">
+            <Search className="w-4 h-4 text-stone-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchCat}
+              onChange={(e) => setSearchCat(e.target.value)}
+              placeholder="Buscar categoría por nombre o slug..."
+              className="w-full pl-10 pr-4 py-2 bg-stone-900 border border-stone-800 rounded-xl text-xs sm:text-sm text-white placeholder-stone-500 focus:outline-none focus:border-amber-500/50 h-10"
+            />
+          </div>
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            {(
+              [
+                { id: "all", label: "Todas" },
+                { id: "active", label: "Activas" },
+                { id: "kitchen", label: "Cocina (KDS)" },
+                { id: "direct", label: "Venta Directa" },
+                { id: "taper", label: "Con Táper" },
+              ] as const
+            ).map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                onClick={() => setCatFilter(f.id)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer border ${
+                  catFilter === f.id
+                    ? "bg-amber-500 text-black border-amber-500"
+                    : "bg-stone-900 hover:bg-stone-800 text-stone-300 border-stone-800"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Empty state */}
       {categories.length === 0 && (
@@ -282,7 +390,7 @@ export default function AdminCategories() {
               </tr>
               </thead>
               <tbody>
-                {categories.map((cat, i) => {
+                {filteredCategories.map((cat, i) => {
                   const menu = getMenuLabel(cat.menu_type);
                   return (
                     <tr key={cat.id} className="border-b border-stone-800/50 hover:bg-stone-800/30 transition-colors">
@@ -403,7 +511,7 @@ export default function AdminCategories() {
 
           {/* Vista Movil (Tarjetas táctiles sin scroll lateral) */}
           <div className="block md:hidden p-3 space-y-3">
-            {categories.map((cat, i) => {
+            {filteredCategories.map((cat, i) => {
               const menu = getMenuLabel(cat.menu_type);
               return (
                 <div

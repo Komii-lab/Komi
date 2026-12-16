@@ -1481,7 +1481,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
       </div>
 
       {/* 3. Buscador y Filtros */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center gap-2.5 sm:gap-3">
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center gap-2.5 sm:gap-3">
         {/* Input Buscador */}
         <div className="relative flex-1 min-w-0">
           <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-stone-500" />
@@ -1490,12 +1490,12 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Buscar productos por nombre, SKU o descripción..."
-            className="w-full pl-10 pr-4 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-white placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30 text-xs sm:text-sm shadow-sm"
+            className="w-full h-10 pl-10 pr-4 py-2 bg-stone-900 border border-stone-800 rounded-xl text-white placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-amber-500/30 text-xs sm:text-sm shadow-sm"
           />
         </div>
 
         {/* Fila Única de Filtros: Categorías + Activos + Ordenar + Vista */}
-        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 py-0.5 w-full md:w-auto">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full lg:w-auto shrink-0">
           {/* Filtro Categorías */}
           <div className="relative min-w-0" ref={categoryMenuRef}>
             <button
@@ -1603,7 +1603,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value as "active" | "inactive")}
-              className="w-full px-2.5 sm:px-3 py-2.5 bg-stone-900 border border-stone-800 rounded-xl text-stone-300 text-[11px] sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 shadow-sm cursor-pointer font-semibold"
+              className="w-full h-10 px-2.5 sm:px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-stone-300 text-[11px] sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 shadow-sm cursor-pointer font-semibold"
             >
               <option value="active">Activos</option>
               <option value="inactive">Inactivos</option>
@@ -1614,7 +1614,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           <button
             type="button"
             onClick={() => setReorderMode((prev) => !prev)}
-            className={`w-full flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border transition-all cursor-pointer text-[11px] sm:text-sm font-semibold shadow-sm whitespace-nowrap ${
+            className={`w-full sm:w-auto h-10 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border transition-all cursor-pointer text-[11px] sm:text-sm font-semibold shadow-sm whitespace-nowrap ${
               reorderMode
                 ? "bg-amber-500 text-black border-amber-400 font-bold shadow-md shadow-amber-500/20"
                 : "bg-stone-900 text-stone-300 border-stone-800 hover:bg-stone-850 hover:text-white"
@@ -1626,7 +1626,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           </button>
 
           {/* Toggle Vista Grid / Tabla */}
-          <div className="flex items-center justify-center bg-stone-900 border border-stone-800 rounded-xl p-1 shadow-sm w-full sm:w-auto">
+          <div className="flex items-center justify-center bg-stone-900 border border-stone-800 rounded-xl p-1 shadow-sm w-full sm:w-auto h-10">
             <button
               type="button"
               onClick={() => setViewMode("grid")}
