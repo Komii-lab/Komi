@@ -466,6 +466,7 @@ export default function TableOrderSection() {
   const [lastCompletedOrder, setLastCompletedOrder] = useState<any>(null);
   const [receiptWhatsAppPhone, setReceiptWhatsAppPhone] = useState<string>("");
   const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
+  const [isWhatsAppSectionOpen, setIsWhatsAppSectionOpen] = useState(false);
   const [isExpandedPreviewOpen, setIsExpandedPreviewOpen] = useState(false);
   const [showWhatsAppSelector, setShowWhatsAppSelector] = useState<boolean>(false);
   const [savedClientsList, setSavedClientsList] = useState<SavedClient[]>([]);
@@ -4198,23 +4199,43 @@ export default function TableOrderSection() {
               {/* Columna Derecha: Configuración de Destino WhatsApp y Tiquetera */}
               <div className="md:col-span-6 lg:col-span-7 flex flex-col justify-between space-y-4">
                 <div className="space-y-4">
-                  {/* SECCIÓN WHATSAPP (Solo configuración de destino, SIN botón duplicado) */}
-                  <div className="p-4 bg-stone-950/80 rounded-2xl border border-emerald-500/30 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
-                        <Camera size={15} className="text-emerald-400" />
-                        Destino para Enviar a WhatsApp
+                  {/* SECCIÓN WHATSAPP (Plegable para ahorrar altura) */}
+                  <div className="bg-stone-950/80 rounded-2xl border border-emerald-500/30 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setIsWhatsAppSectionOpen((prev) => !prev)}
+                      className="w-full px-3.5 py-3 flex items-center justify-between gap-2 text-left hover:bg-stone-900/60 transition-colors cursor-pointer"
+                    >
+                      <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5 min-w-0">
+                        <MessageCircle size={15} className="text-emerald-400 shrink-0" />
+                        <span>Enviar por WhatsApp</span>
                       </span>
-                      {savedClientsList.length > 0 && (
-                        <button
-                          type="button"
-                          onClick={() => setShowWhatsAppSelector(!showWhatsAppSelector)}
-                          className="text-[11px] text-stone-400 hover:text-white underline cursor-pointer"
-                        >
-                          {showWhatsAppSelector ? "Ocultar clientes" : `Elegir cliente (${savedClientsList.length})`}
-                        </button>
-                      )}
-                    </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {receiptWhatsAppPhone && (
+                          <span className="text-[11px] font-mono text-stone-300 bg-stone-900 border border-stone-800 px-2 py-0.5 rounded-md">
+                            {receiptWhatsAppPhone}
+                          </span>
+                        )}
+                        <ChevronDown
+                          size={15}
+                          className={`text-emerald-400 transition-transform duration-200 ${isWhatsAppSectionOpen ? "rotate-180" : ""}`}
+                        />
+                      </div>
+                    </button>
+
+                    {isWhatsAppSectionOpen && (
+                      <div className="px-3.5 pb-3.5 pt-1 space-y-3 border-t border-emerald-500/15">
+                        {savedClientsList.length > 0 && (
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => setShowWhatsAppSelector(!showWhatsAppSelector)}
+                              className="text-[11px] text-stone-400 hover:text-white underline cursor-pointer"
+                            >
+                              {showWhatsAppSelector ? "Ocultar clientes" : `Elegir cliente (${savedClientsList.length})`}
+                            </button>
+                          </div>
+                        )}
 
                     {/* Botón rápido si el cliente actual ya tiene número registrado */}
                     {(() => {
@@ -4285,6 +4306,8 @@ export default function TableOrderSection() {
                     <p className="text-[10.5px] text-stone-400 leading-snug">
                       Al presionar el botón verde <strong>WhatsApp</strong>, se abrirá el chat directamente con este destinatario con el comprobante detallado listo para enviar.
                     </p>
+                      </div>
+                    )}
                   </div>
                 </div>
 
