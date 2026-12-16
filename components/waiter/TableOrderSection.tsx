@@ -2716,7 +2716,7 @@ export default function TableOrderSection() {
                   <span className="text-xs font-bold text-stone-400 uppercase tracking-wider">
                     Pedidos Para Llevar y Delivery ({filteredTakeaways.length})
                   </span>
-                  <div className="flex items-center gap-2">
+                  <div className="hidden lg:flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => setQuickOrderModalMode("llevar")}
@@ -2745,7 +2745,7 @@ export default function TableOrderSection() {
                         : "No hay pedidos para llevar o delivery activos"}
                     </p>
                     <p className="text-xs text-stone-500">
-                      Genera uno nuevo con los botones superiores o desde Atención Rápida.
+                      Genera un nuevo pedido usando los botones de Para Llevar o Delivery.
                     </p>
                   </div>
                 ) : (
