@@ -758,8 +758,18 @@ export default function AdminDailyMenu({
       )}
 
       {/* 2. BARRA DE PESTAÑAS + BUSCADOR */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 lg:pb-0 no-scrollbar">
+      <div
+        className={`flex flex-col gap-3 ${
+          hideHeader ? "" : "xl:flex-row xl:items-center justify-between"
+        }`}
+      >
+        <div
+          className={`flex items-center gap-2 min-w-0 ${
+            hideHeader
+              ? "flex-wrap"
+              : "overflow-x-auto pb-1 xl:pb-0 no-scrollbar flex-1"
+          }`}
+        >
           {(Object.keys(sectionMeta) as SectionKey[]).map((key) => {
             const meta = sectionMeta[key];
             const count = menuData[key].length;
@@ -794,8 +804,8 @@ export default function AdminDailyMenu({
         </div>
 
         {/* Buscador + Filtro de estado */}
-        <div className="flex items-center gap-2 w-full lg:w-auto">
-          <div className="relative flex-1 lg:w-64">
+        <div className={`flex items-center gap-2 w-full ${hideHeader ? "" : "xl:w-auto shrink-0"}`}>
+          <div className={`relative flex-1 ${hideHeader ? "" : "xl:w-64"}`}>
             <Search className="w-4 h-4 text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
