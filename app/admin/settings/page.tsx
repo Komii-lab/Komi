@@ -969,13 +969,13 @@ export default function BusinessSettingsPage() {
 
 
   return (
-    <div className="space-y-6 w-full pb-16 font-sans">
+    <div className="space-y-4 sm:space-y-6 w-full pb-24 sm:pb-16 font-sans">
       {/* Header Superior */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-            <Building2 className="w-7 h-7 text-amber-500" />
-            Configuración del Negocio & Sistema
+          <h1 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2.5 sm:gap-3">
+            <Building2 className="w-6 h-6 sm:w-7 sm:h-7 text-amber-500 shrink-0" />
+            <span>Configuración del Negocio</span>
           </h1>
           <p className="text-stone-400 text-xs sm:text-sm mt-1">
             Gestiona la información de tu establecimiento, logo, apariencia{hasOnlineStore ? ", tienda online" : ""} y comprobantes de venta.
@@ -1098,7 +1098,7 @@ export default function BusinessSettingsPage() {
 
             {showSetupGuide && (
               <div className="px-4 sm:px-5 pb-4 pt-1 space-y-3 border-t border-stone-800/70">
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5 pt-2">
                   {guideSteps.map((step) => (
                     <button
                       key={step.num}
@@ -1156,14 +1156,14 @@ export default function BusinessSettingsPage() {
         );
       })()}
 
-      {/* Pestañas de Navegación Superiores (Centradas en Desktop, solo activa expandida en móvil) */}
-      <div className="flex items-center justify-start md:justify-center mx-auto max-w-full md:max-w-fit gap-1.5 p-1.5 bg-stone-900/90 border border-stone-800 rounded-2xl overflow-x-auto no-scrollbar text-xs font-semibold shadow-sm">
+      {/* Pestañas de Navegación Superiores (Legibles en móvil y centradas en Desktop) */}
+      <div className="flex items-center justify-start md:justify-center mx-auto max-w-full md:max-w-fit gap-1.5 p-1.5 bg-stone-900/90 border border-stone-800 rounded-2xl overflow-x-auto no-scrollbar text-[11px] sm:text-xs font-semibold shadow-sm">
         {[
           { id: "negocio", label: "1. Mi Negocio", icon: Building2 },
           { id: "pagos", label: "2. Cómo Cobras", icon: CreditCard },
-          { id: "comprobantes", label: "3. Tickets e Impresora", icon: Printer },
+          { id: "comprobantes", label: "3. Tickets", icon: Printer },
           { id: "apariencia", label: "4. Logo y Colores", icon: Palette },
-          ...(hasOnlineStore ? [{ id: "tienda", label: "5. Tienda Online", icon: Store }] : []),
+          ...(hasOnlineStore ? [{ id: "tienda", label: "5. Tienda", icon: Store }] : []),
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -1174,17 +1174,14 @@ export default function BusinessSettingsPage() {
               onClick={() => setActiveTab(tab.id as any)}
               title={tab.label}
               aria-label={tab.label}
-              className={`flex items-center justify-center rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+              className={`flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2 sm:py-2.5 rounded-xl transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                 isActive
-                  ? "gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
-                  : "w-9 h-9 md:w-auto md:px-3.5 md:py-2.5 text-stone-400 hover:text-white hover:bg-stone-800/60"
+                  ? "bg-amber-500 text-black shadow-md shadow-amber-500/20 font-bold"
+                  : "text-stone-300 hover:text-white hover:bg-stone-800/60"
               }`}
             >
-              <Icon size={15} className="shrink-0" />
-              {/* En móvil solo la pestaña activa muestra el texto; en desktop se muestran todas centradas */}
-              <span className={isActive ? "inline font-bold" : "hidden md:inline"}>
-                {tab.label}
-              </span>
+              <Icon size={14} className="shrink-0" />
+              <span>{tab.label}</span>
             </button>
           );
         })}
@@ -1194,7 +1191,7 @@ export default function BusinessSettingsPage() {
 
       {/* 1. PESTAÑA: NEGOCIO (Idéntica estructura a imagen 3) */}
       {activeTab === "negocio" && (
-        <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-6 animate-in fade-in duration-200">
+        <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6 animate-in fade-in duration-200">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
               <Building2 className="w-5 h-5 text-amber-500" />
@@ -1538,7 +1535,7 @@ export default function BusinessSettingsPage() {
       {activeTab === "apariencia" && (
         <div className="space-y-6 animate-in fade-in duration-200">
           {/* Card: Personalización de Apariencia */}
-          <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-6">
+          <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
                 <Palette className="w-5 h-5 text-amber-500" />
@@ -1702,7 +1699,7 @@ export default function BusinessSettingsPage() {
           </div>
 
           {/* Card: Configuración Regional y Localización (Idéntica a imagen 4) */}
-          <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-6">
+          <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
                 <Globe className="w-5 h-5 text-amber-500" />
@@ -1786,7 +1783,7 @@ export default function BusinessSettingsPage() {
             <DeviceHardwareSettingsCard />
 
             {/* Cabecera */}
-            <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-2">
+            <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-2">
               <div className="flex items-center gap-3">
                 <div className="p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
                   <Receipt className="w-6 h-6" />
@@ -1804,7 +1801,7 @@ export default function BusinessSettingsPage() {
 
             {/* ESTADO FISCAL SUNAT CONTROLADO POR SUPERADMIN */}
             {electronicBillingEnabled ? (
-              <div className="bg-gradient-to-br from-emerald-950/40 to-stone-900/80 border border-emerald-500/30 rounded-3xl p-6 sm:p-7 space-y-4">
+              <div className="bg-gradient-to-br from-emerald-950/40 to-stone-900/80 border border-emerald-500/30 rounded-2xl sm:rounded-3xl p-4 sm:p-7 space-y-3.5 sm:space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-500/20 pb-4">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30 shrink-0">
@@ -1851,7 +1848,7 @@ export default function BusinessSettingsPage() {
                 </div>
               </div>
             ) : (
-              <div className="bg-gradient-to-br from-amber-950/30 via-stone-900/80 to-stone-950 border border-amber-500/30 rounded-3xl p-6 sm:p-7 space-y-4">
+              <div className="bg-gradient-to-br from-amber-950/30 via-stone-900/80 to-stone-950 border border-amber-500/30 rounded-2xl sm:rounded-3xl p-4 sm:p-7 space-y-3.5 sm:space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                   <div className="flex items-start gap-3">
                     <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30 shrink-0 mt-0.5">
@@ -1894,7 +1891,7 @@ export default function BusinessSettingsPage() {
 
 
             {/* BLOQUE 3: Configuración de Impuestos y Formato de Impresión */}
-            <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-5 text-xs">
+            <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-5 text-xs">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -2076,7 +2073,7 @@ export default function BusinessSettingsPage() {
           </div>
 
           {/* Vista previa en Vivo del Ticket Térmico (Adaptativa 80mm / 58mm) */}
-          <div className="lg:col-span-5 bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 flex flex-col items-center sticky top-6 h-fit">
+          <div className="lg:col-span-5 bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-6 flex flex-col items-center lg:sticky lg:top-6 h-fit">
             <div className="w-full flex items-center justify-between text-stone-400 font-semibold text-xs mb-3">
               <div className="flex items-center gap-1.5">
                 <Printer size={14} className="text-amber-400" />
@@ -2246,7 +2243,7 @@ export default function BusinessSettingsPage() {
 
       {/* 4. PESTAÑA: TIENDA ONLINE & SLUG */}
       {activeTab === "tienda" && hasOnlineStore && (
-        <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-6 animate-in fade-in duration-200">
+        <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6 animate-in fade-in duration-200">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
               <Store className="w-5 h-5 text-amber-500" />
@@ -2277,9 +2274,9 @@ export default function BusinessSettingsPage() {
 
           {/* Enlace destacado */}
           <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <p className="text-xs text-amber-300 font-bold">Enlace de tu tienda en vivo:</p>
-              <p className="text-sm font-mono text-white font-black mt-0.5">{storeUrl}</p>
+              <p className="text-xs sm:text-sm font-mono text-white font-black mt-0.5 break-all">{storeUrl}</p>
             </div>
             <div className="flex items-center gap-2">
               <button
@@ -2392,7 +2389,7 @@ export default function BusinessSettingsPage() {
 
       {/* 4. PESTAÑA: MÉTODOS DE PAGO Y TERMINALES (Exacto a las imágenes enviadas) */}
       {activeTab === "pagos" && (
-        <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-6 sm:p-8 space-y-6 animate-in fade-in duration-200">
+        <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6 animate-in fade-in duration-200">
           {/* Header Superior del Tab */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
@@ -2903,13 +2900,13 @@ export default function BusinessSettingsPage() {
       )}
 
 
-      {/* BOTÓN INFERIOR DE GUARDADO */}
-      <div className="flex justify-end pt-4">
+      {/* BOTÓN INFERIOR DE GUARDADO (Fijo en móvil para guardar desde cualquier punto) */}
+      <div className="fixed bottom-3 left-3 right-3 z-40 md:static md:flex md:justify-end md:pt-4">
         <button
           type="button"
           onClick={() => handleSaveAll()}
           disabled={isSaving}
-          className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-[0.99] text-black font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-xl shadow-amber-500/25 transition-all cursor-pointer disabled:opacity-50"
+          className="w-full md:w-auto justify-center px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-[0.99] text-black font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-xl shadow-amber-500/25 transition-all cursor-pointer disabled:opacity-50"
         >
           {isSaving ? <Loader2 size={16} className="animate-spin text-black" /> : <Save size={16} className="text-black" />}
           <span>{isSaving ? "Guardando..." : "Guardar Configuración"}</span>
