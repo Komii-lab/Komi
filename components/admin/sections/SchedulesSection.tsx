@@ -207,8 +207,8 @@ export default function AdminSchedules({ hideHeader = false }: { hideHeader?: bo
 
       {schedules.length > 0 && (
         <div className="bg-stone-900 border border-stone-800 rounded-2xl overflow-hidden">
-          {/* Vista Desktop (Tabla) */}
-          <div className="hidden md:block overflow-x-auto">
+          {/* Vista Desktop (Tabla cuando es vista completa) */}
+          <div className={hideHeader ? "hidden" : "hidden md:block overflow-x-auto"}>
             <table className="w-full text-sm">
               <thead>
                 <tr className="border-b border-stone-800">
@@ -225,17 +225,17 @@ export default function AdminSchedules({ hideHeader = false }: { hideHeader?: bo
                   const menu = getMenuStyle(sched.menu_type);
                   return (
                     <tr key={sched.id} className="border-b border-stone-800/50 hover:bg-stone-800/30 transition-colors">
-                      <td className="px-2 sm:px-4 py-3">
-                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-[10px] sm:text-xs font-medium ${menu.color}`}>
+                      <td className="px-2 sm:px-4 py-3 whitespace-nowrap">
+                        <span className={`inline-flex items-center px-2 py-1 rounded-full text-[10px] sm:text-xs font-medium whitespace-nowrap ${menu.color}`}>
                           {menu.label}
                         </span>
                       </td>
                       <td className="px-2 sm:px-4 py-3">
                         <span className="text-white text-sm">{sched.label || "-"}</span>
                       </td>
-                      <td className="px-2 sm:px-4 py-3 hidden md:table-cell text-stone-300 text-xs">{getDayLabel(sched)}</td>
-                      <td className="px-2 sm:px-4 py-3">
-                        <span className="text-white font-medium text-sm">
+                      <td className="px-2 sm:px-4 py-3 hidden md:table-cell text-stone-300 text-xs whitespace-nowrap">{getDayLabel(sched)}</td>
+                      <td className="px-2 sm:px-4 py-3 whitespace-nowrap">
+                        <span className="text-white font-medium text-sm whitespace-nowrap">
                           {formatTime(sched.start_time)} - {formatTime(sched.end_time)}
                         </span>
                       </td>
@@ -267,8 +267,8 @@ export default function AdminSchedules({ hideHeader = false }: { hideHeader?: bo
             </table>
           </div>
 
-          {/* Vista Movil (Tarjetas táctiles sin scroll lateral) */}
-          <div className="block md:hidden p-3 space-y-3">
+          {/* Vista Tarjetas (siempre en panel lateral compacto y en móvil) */}
+          <div className={hideHeader ? "p-3 space-y-3" : "block md:hidden p-3 space-y-3"}>
             {schedules.map((sched) => {
               const menu = getMenuStyle(sched.menu_type);
               return (
