@@ -49,6 +49,7 @@ import {
   RefreshCw,
   Grid2X2,
   MessageCircle,
+  Maximize2,
   Save,
   MessageSquare,
   Send,
@@ -64,6 +65,7 @@ import {
   sendTicketViaWhatsApp,
   shareTicketImageOrWhatsApp,
   shareTicketFileNative,
+  shareTicketPdfNative,
   downloadTicketImage,
   getSavedClientsWithPhone,
   saveClientWithPhone,
@@ -389,6 +391,8 @@ export default function POSSection() {
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
   const [lastCompletedOrder, setLastCompletedOrder] = useState<any>(null);
   const [receiptWhatsAppPhone, setReceiptWhatsAppPhone] = useState<string>("");
+  const [isPrinterModalOpen, setIsPrinterModalOpen] = useState(false);
+  const [isExpandedPreviewOpen, setIsExpandedPreviewOpen] = useState(false);
   const [showWhatsAppSelector, setShowWhatsAppSelector] = useState<boolean>(false);
   const [savedClientsList, setSavedClientsList] = useState<SavedClient[]>([]);
   // Sincronizar clientes con WhatsApp al abrir modal de ticket POS (Impresión únicamente manual al pulsar botón)
@@ -540,6 +544,38 @@ export default function POSSection() {
       if (res.success) showToast("success", res.message);
     } catch {
       showToast("error", "No se pudo compartir la foto del comprobante");
+    } finally {
+      setIsSharingReceiptImage(false);
+    }
+  };
+
+  const handleShareReceiptPDF = async () => {
+    if (!lastCompletedOrder) return;
+    setIsSharingReceiptImage(true);
+    try {
+      const safeTotal = (lastCompletedOrder.total && Number(lastCompletedOrder.total) > 0)
+        ? Number(lastCompletedOrder.total)
+        : ((lastCompletedOrder.items || []).reduce((acc: number, it: any) => acc + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0) + (Number(lastCompletedOrder.takeaway_charge) || 0));
+
+      const res = await shareTicketPdfNative({
+        orderId: lastCompletedOrder.id,
+        restaurantName: restaurantName || "Komi Restobar",
+        tableNumber: lastCompletedOrder.table_number,
+        orderType: lastCompletedOrder.order_type,
+        customerName: lastCompletedOrder.customer_name,
+        customerPhone: receiptWhatsAppPhone || lastCompletedOrder.customer_phone,
+        customerDoc: lastCompletedOrder.customer_doc,
+        docType: lastCompletedOrder.doc_type,
+        paymentMethod: lastCompletedOrder.payment_method,
+        createdAt: lastCompletedOrder.created_at,
+        items: lastCompletedOrder.items,
+        total: safeTotal,
+        cashReceived: lastCompletedOrder.cash_received,
+        vuelto: lastCompletedOrder.vuelto,
+      });
+      if (res.success) showToast("success", res.message);
+    } catch {
+      showToast("error", "No se pudo generar o compartir el PDF");
     } finally {
       setIsSharingReceiptImage(false);
     }
@@ -3817,39 +3853,77 @@ export default function POSSection() {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in">
           <div className="bg-stone-900 border border-stone-800 rounded-3xl w-full max-w-4xl shadow-2xl flex flex-col max-h-[95vh] overflow-hidden my-auto">
             {/* Cabecera del Modal */}
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-stone-800 bg-stone-950/70 shrink-0">
-              <div className="flex items-center gap-3">
+            <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-3.5 border-b border-stone-800 bg-stone-950/70 shrink-0">
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                 <div className="w-9 h-9 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center shrink-0">
                   <Check size={20} strokeWidth={3} />
                 </div>
-                <div>
-                  <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
-                    <span>¡Comprobante Emitido con Éxito!</span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-stone-800 text-stone-400">
-                      ID: {lastCompletedOrder.id}
-                    </span>
+                <div className="min-w-0">
+                  <h3 className="text-xs sm:text-sm font-extrabold text-white truncate">
+                    ¡Comprobante Emitido con Éxito!
                   </h3>
-                  <p className="text-xs text-amber-400 font-semibold">{restaurantName || "Mi Restaurante"}</p>
+                  <p className="text-[11px] sm:text-xs text-amber-400 font-semibold truncate">
+                    {restaurantName || "Mi Restaurante"}
+                  </p>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsReceiptModalOpen(false)}
-                className="w-8 h-8 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-                title="Cerrar modal"
-              >
-                <X size={16} />
-              </button>
+
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setIsPrinterModalOpen(true)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-[11px] font-bold transition-colors cursor-pointer ${
+                    printerStatus.activeType !== "none"
+                      ? "bg-emerald-500/15 border-emerald-500/35 text-emerald-300 hover:bg-emerald-500/25"
+                      : "bg-stone-800 border-stone-700 text-stone-300 hover:bg-stone-700"
+                  }`}
+                  title="Configurar o vincular tiquetera"
+                >
+                  <span
+                    className={`w-2 h-2 rounded-full shrink-0 ${
+                      printerStatus.activeType !== "none" ? "bg-emerald-400 animate-pulse" : "bg-stone-500"
+                    }`}
+                  />
+                  <Printer size={13} />
+                  <span className="hidden sm:inline">
+                    {printerStatus.activeType === "bluetooth"
+                      ? `BT: ${printerStatus.deviceName}`
+                      : printerStatus.activeType === "usb"
+                      ? "USB Vinculada"
+                      : "Sin tiquetera"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsReceiptModalOpen(false)}
+                  className="w-8 h-8 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                  title="Cerrar modal"
+                >
+                  <X size={16} />
+                </button>
+              </div>
             </div>
 
             {/* Contenido: 2 Columnas en PC (md:grid-cols-12), 1 Columna en Móvil */}
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-5 min-h-0">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-5 min-h-0">
               {/* Columna Izquierda: Vista previa del Ticket Térmico Blanco 80mm */}
-              <div className="md:col-span-6 lg:col-span-5 flex flex-col items-center bg-stone-950/60 p-3 sm:p-4 rounded-2xl border border-stone-800/80 overflow-y-auto max-h-[60vh] md:max-h-[66vh]">
-                <p className="text-[11px] font-semibold text-stone-400 mb-2 flex items-center gap-1.5 self-start">
-                  <FileText size={13} className="text-amber-400" />
-                  <span>Vista previa de impresión (80mm)</span>
-                </p>
+              <div className="md:col-span-6 lg:col-span-5 flex flex-col items-center bg-stone-950/60 p-3 sm:p-4 rounded-2xl border border-stone-800/80 overflow-y-auto max-h-[55vh] md:max-h-[66vh]">
+                <div className="w-full flex items-center justify-between gap-2 mb-2">
+                  <p className="text-[11px] font-semibold text-stone-400 flex items-center gap-1.5">
+                    <FileText size={13} className="text-amber-400" />
+                    <span>Vista previa (80mm)</span>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setIsExpandedPreviewOpen(true)}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-[11px] font-bold transition-colors cursor-pointer"
+                    title="Ver comprobante en tamaño real"
+                  >
+                    <Maximize2 size={12} />
+                    <span>Agrandar</span>
+                  </button>
+                </div>
                 <RealisticThermalTicket
                   data={{
                     orderId: lastCompletedOrder.id,
@@ -3963,55 +4037,10 @@ export default function POSSection() {
                       Al presionar el botón verde <strong>WhatsApp</strong>, se abrirá el chat directamente con este destinatario con el comprobante detallado listo para enviar.
                     </p>
                   </div>
-
-                  {/* ESTADO Y VINCULACIÓN DIRECTA A TIQUETERA (BLUETOOTH / USB) */}
-                  <div className="p-3.5 bg-stone-950/80 rounded-2xl border border-stone-800 space-y-2.5">
-                    <div className="flex items-center justify-between text-xs text-stone-300 font-semibold">
-                      <span className="flex items-center gap-2">
-                        <Printer size={15} className="text-amber-400" />
-                        <span>Impresora / Tiquetera</span>
-                      </span>
-                      <span className="flex items-center gap-1.5 text-[11px] font-normal text-stone-400">
-                        <span
-                          className={`w-2 h-2 rounded-full shrink-0 ${
-                            printerStatus.activeType !== "none" ? "bg-emerald-400 animate-pulse" : "bg-stone-500"
-                          }`}
-                        />
-                        <span>
-                          {printerStatus.activeType === "bluetooth"
-                            ? `BT: ${printerStatus.deviceName}`
-                            : printerStatus.activeType === "usb"
-                            ? "USB Conectado"
-                            : "Sistema / Driver"}
-                        </span>
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-0.5">
-                      {isBluetoothSupported() && (
-                        <button
-                          type="button"
-                          onClick={handleConnectBluetooth}
-                          className="flex-1 py-2 px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-amber-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700/60"
-                        >
-                          <span>Vincular Bluetooth</span>
-                        </button>
-                      )}
-                      {isUsbSerialSupported() && (
-                        <button
-                          type="button"
-                          onClick={handleConnectUsb}
-                          className="flex-1 py-2 px-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-cyan-400 text-xs font-bold flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700/60"
-                        >
-                          <span>Vincular Cable USB</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
                 </div>
 
                 <div className="text-[11px] text-stone-500 hidden sm:block">
-                  Presiona <strong>Imprimir Ticket</strong> para enviar a la tiquetera física o <strong>Descargar</strong> para guardar la imagen.
+                  Presiona <strong>Imprimir</strong> para enviar a la tiquetera o <strong>Compartir PDF / Enviar Foto</strong> para enviarlo a tus apps.
                 </div>
               </div>
             </div>
@@ -4027,12 +4056,13 @@ export default function POSSection() {
               </button>
               <button
                 type="button"
-                onClick={handleDownloadReceiptPNG}
-                className="py-2.5 px-2.5 bg-stone-800 hover:bg-stone-700 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700 shadow-sm"
-                title="Descargar comprobante en imagen PNG"
+                onClick={handleShareReceiptPDF}
+                disabled={isSharingReceiptImage}
+                className="py-2.5 px-2.5 bg-stone-800 hover:bg-stone-700 disabled:opacity-50 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer border border-stone-700 shadow-sm"
+                title="Compartir comprobante en archivo PDF"
               >
-                <Download size={14} />
-                <span>Descargar</span>
+                <FileText size={14} className="text-amber-400" />
+                <span>Compartir PDF</span>
               </button>
               <button
                 type="button"
@@ -4065,6 +4095,115 @@ export default function POSSection() {
               </button>
             </div>
           </div>
+
+          {/* MODAL SECUNDARIO: VINCULAR TIQUETERA BLUETOOTH / USB */}
+          {isPrinterModalOpen && (
+            <div
+              className="fixed inset-0 z-[60] flex items-center justify-center bg-black/75 p-4"
+              onClick={() => setIsPrinterModalOpen(false)}
+            >
+              <div
+                className="bg-stone-900 border border-stone-800 rounded-2xl w-full max-w-sm p-5 space-y-4 shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between">
+                  <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Printer size={16} className="text-amber-400" />
+                    <span>Vincular Tiquetera</span>
+                  </h4>
+                  <button
+                    type="button"
+                    onClick={() => setIsPrinterModalOpen(false)}
+                    className="text-stone-400 hover:text-white cursor-pointer"
+                  >
+                    <X size={16} />
+                  </button>
+                </div>
+                <p className="text-xs text-stone-400">
+                  Estado actual:{" "}
+                  <strong className="text-white">
+                    {printerStatus.activeType === "bluetooth"
+                      ? `Bluetooth (${printerStatus.deviceName})`
+                      : printerStatus.activeType === "usb"
+                      ? "Cable USB conectado"
+                      : "Sin tiquetera vinculada (Impresión del sistema)"}
+                  </strong>
+                </p>
+                <div className="space-y-2">
+                  {isBluetoothSupported() && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await handleConnectBluetooth();
+                        setIsPrinterModalOpen(false);
+                      }}
+                      className="w-full py-2.5 px-3 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/35 text-amber-300 text-xs font-bold cursor-pointer"
+                    >
+                      Vincular por Bluetooth
+                    </button>
+                  )}
+                  {isUsbSerialSupported() && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await handleConnectUsb();
+                        setIsPrinterModalOpen(false);
+                      }}
+                      className="w-full py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/35 text-cyan-300 text-xs font-bold cursor-pointer"
+                    >
+                      Vincular por Cable USB
+                    </button>
+                  )}
+                  {!isBluetoothSupported() && !isUsbSerialSupported() && (
+                    <p className="text-xs text-stone-500 text-center py-2">
+                      Este navegador usa impresión directa del sistema.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* MODAL SECUNDARIO: VISTA PREVIA AGRANDADA EN TAMAÑO REAL */}
+          {isExpandedPreviewOpen && (
+            <div
+              className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+              onClick={() => setIsExpandedPreviewOpen(false)}
+            >
+              <div
+                className="relative max-h-[92vh] overflow-y-auto rounded-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsExpandedPreviewOpen(false)}
+                  className="sticky top-2 float-right z-10 w-8 h-8 rounded-full bg-stone-900/90 border border-stone-700 text-white flex items-center justify-center cursor-pointer shadow-lg mb-2"
+                  title="Cerrar vista ampliada"
+                >
+                  <X size={16} />
+                </button>
+                <RealisticThermalTicket
+                  className="max-w-[380px] sm:w-[380px]"
+                  data={{
+                    orderId: lastCompletedOrder.id,
+                    restaurantName: restaurantName || "Komi Restobar",
+                    tableNumber: lastCompletedOrder.table_number,
+                    orderType: lastCompletedOrder.order_type,
+                    customerName: lastCompletedOrder.customer_name,
+                    customerPhone: receiptWhatsAppPhone || lastCompletedOrder.customer_phone,
+                    customerDoc: lastCompletedOrder.customer_doc,
+                    docType: lastCompletedOrder.doc_type,
+                    paymentMethod: lastCompletedOrder.payment_method,
+                    createdAt: lastCompletedOrder.created_at,
+                    items: lastCompletedOrder.items,
+                    total: (lastCompletedOrder.total && Number(lastCompletedOrder.total) > 0) ? Number(lastCompletedOrder.total) : 0,
+                    cashReceived: lastCompletedOrder.cash_received,
+                    vuelto: lastCompletedOrder.vuelto,
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

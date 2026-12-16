@@ -856,6 +856,137 @@ export async function shareTicketFileNative(
 }
 
 /**
+ * Construye un archivo PDF válido de 1 página (ancho térmico 80mm) a partir del Canvas del ticket.
+ */
+function buildPdfBlobFromCanvas(canvas: HTMLCanvasElement): Blob {
+  const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+  const base64 = dataUrl.split(",")[1] || "";
+  const binStr = atob(base64);
+  const imgBytes = new Uint8Array(binStr.length);
+  for (let i = 0; i < binStr.length; i++) {
+    imgBytes[i] = binStr.charCodeAt(i);
+  }
+
+  const pageW = 226.77; // 80mm en puntos PDF
+  const pageH = Number(((canvas.height / canvas.width) * pageW).toFixed(2));
+  const enc = new TextEncoder();
+
+  const parts: Uint8Array[] = [];
+  const offsets: number[] = [0];
+  let totalLen = 0;
+
+  const pushStr = (s: string) => {
+    const b = enc.encode(s);
+    parts.push(b);
+    totalLen += b.length;
+  };
+  const pushBytes = (b: Uint8Array) => {
+    parts.push(b);
+    totalLen += b.length;
+  };
+
+  pushStr("%PDF-1.4\n");
+
+  // Obj 1: Catalog
+  offsets.push(totalLen);
+  pushStr("1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n");
+
+  // Obj 2: Pages
+  offsets.push(totalLen);
+  pushStr("2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n");
+
+  // Obj 3: Page
+  offsets.push(totalLen);
+  pushStr(
+    `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`
+  );
+
+  // Obj 4: Image XObject (JPEG)
+  offsets.push(totalLen);
+  pushStr(
+    `4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${canvas.width} /Height ${canvas.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${imgBytes.length} >>\nstream\n`
+  );
+  pushBytes(imgBytes);
+  pushStr("\nendstream\nendobj\n");
+
+  // Obj 5: Content stream
+  const contentStream = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/Im0 Do\nQ\n`;
+  offsets.push(totalLen);
+  pushStr(`5 0 obj\n<< /Length ${contentStream.length} >>\nstream\n${contentStream}endstream\nendobj\n`);
+
+  const xrefStart = totalLen;
+  pushStr("xref\n0 6\n0000000000 65535 f \n");
+  for (let i = 1; i <= 5; i++) {
+    pushStr(`${String(offsets[i]).padStart(10, "0")} 00000 n \n`);
+  }
+  pushStr(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefStart}\n%%EOF`);
+
+  const merged = new Uint8Array(totalLen);
+  let pos = 0;
+  for (const p of parts) {
+    merged.set(p, pos);
+    pos += p.length;
+  }
+  return new Blob([merged], { type: "application/pdf" });
+}
+
+/**
+ * Genera el comprobante en archivo PDF real y lo comparte usando el menú nativo (WhatsApp, Instagram, etc.).
+ * Si el navegador no soporta compartir archivos, descarga el PDF.
+ */
+export async function shareTicketPdfNative(
+  data: TicketData,
+  storeSettingsInput?: Partial<StoreTicketSettings>
+): Promise<{ success: boolean; mode: "shared" | "downloaded"; message: string }> {
+  const hydrated = await hydrateStoreTicketSettings();
+  const st = { ...hydrated, ...storeSettingsInput };
+  const canvas = await renderTicketToCanvas(data, st);
+  const pdfBlob = buildPdfBlobFromCanvas(canvas);
+  const orderIdShort = (data.orderId || "").replace(/^ord_/, "").slice(-8).toUpperCase() || "TICKET";
+  const fileName = `comprobante-${orderIdShort}.pdf`;
+  const pdfFile = new File([pdfBlob], fileName, { type: "application/pdf" });
+
+  if (
+    typeof navigator !== "undefined" &&
+    typeof navigator.share === "function" &&
+    typeof navigator.canShare === "function" &&
+    navigator.canShare({ files: [pdfFile] })
+  ) {
+    try {
+      await navigator.share({
+        files: [pdfFile],
+        title: `Comprobante #${orderIdShort}`,
+        text: `Comprobante de pago - ${st.nombreComercial || data.restaurantName || "Komi"}`,
+      });
+      return {
+        success: true,
+        mode: "shared",
+        message: "PDF del comprobante compartido.",
+      };
+    } catch (err: any) {
+      if (err?.name === "AbortError") {
+        return { success: false, mode: "shared", message: "Envío cancelado." };
+      }
+    }
+  }
+
+  const url = URL.createObjectURL(pdfBlob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+
+  return {
+    success: true,
+    mode: "downloaded",
+    message: "PDF del comprobante descargado.",
+  };
+}
+
+/**
  * Comparte el comprobante por WhatsApp directamente al destinatario especificado:
  * - Abre el chat directo con el número celular del cliente (https://wa.me/51...)
  * - Pre-redacta el comprobante oficial con enlace digital para descargar PNG/PDF

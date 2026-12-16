@@ -1,8 +1,13 @@
 "use client";
 
-import React, { useMemo } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
-import { TicketData, getStoreTicketSettings, StoreTicketSettings } from "@/lib/ticket-printer";
+import {
+  TicketData,
+  getStoreTicketSettings,
+  hydrateStoreTicketSettings,
+  StoreTicketSettings,
+} from "@/lib/ticket-printer";
 
 interface RealisticThermalTicketProps {
   data: TicketData;
@@ -15,9 +20,25 @@ export default function RealisticThermalTicket({
   customStoreSettings,
   className = "",
 }: RealisticThermalTicketProps) {
+  const [hydrated, setHydrated] = useState<StoreTicketSettings>(() => getStoreTicketSettings());
+
+  useEffect(() => {
+    let active = true;
+    hydrateStoreTicketSettings().then((s) => {
+      if (active) setHydrated(s);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const storeSettings = useMemo(() => {
-    return { ...getStoreTicketSettings(), ...customStoreSettings };
-  }, [customStoreSettings]);
+    const merged = { ...hydrated, ...customStoreSettings };
+    if ((!merged.nombreComercial || merged.nombreComercial === "MI RESTAURANTE") && data.restaurantName) {
+      merged.nombreComercial = data.restaurantName;
+    }
+    return merged;
+  }, [hydrated, customStoreSettings, data.restaurantName]);
 
   const dateObj = data.createdAt ? new Date(data.createdAt) : new Date();
   const dateStr = dateObj.toLocaleDateString("es-PE", {
