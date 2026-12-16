@@ -195,6 +195,7 @@ export default function BusinessSettingsPage() {
   // Estados UI
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [showSetupGuide, setShowSetupGuide] = useState(true);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
   const [originUrl, setOriginUrl] = useState("");
@@ -1015,14 +1016,154 @@ export default function BusinessSettingsPage() {
         </div>
       )}
 
+      {/* Guía Rápida de Inicio (Deducible para dueños sin experiencia técnica) */}
+      {(() => {
+        const step1Done = Boolean(businessName.trim() && phone.trim() && address.trim());
+        const step2Done = Boolean(paymentSettings?.methods?.some((m) => m.enabled));
+        const step3Done = Boolean(ticketFooter.trim());
+        const step4Done = hasOnlineStore ? Boolean(effectiveStoreSlug) : Boolean(logoUrl);
+
+        const guideSteps = [
+          {
+            id: "negocio" as const,
+            num: 1,
+            title: "Datos de tu Local",
+            desc: step1Done ? `${businessName} • Listo` : "Falta nombre, teléfono o dirección",
+            done: step1Done,
+          },
+          {
+            id: "pagos" as const,
+            num: 2,
+            title: "Cómo Cobras",
+            desc: step2Done
+              ? `${paymentSettings.methods.filter((m) => m.enabled).length} métodos activos`
+              : "Activa Efectivo, Yape o Tarjeta",
+            done: step2Done,
+          },
+          {
+            id: "comprobantes" as const,
+            num: 3,
+            title: "Tickets e Impresora",
+            desc: step3Done ? `Formato ${ticketPaperWidth} configurado` : "Personaliza tu recibo",
+            done: step3Done,
+          },
+          {
+            id: (hasOnlineStore ? "tienda" : "apariencia") as "tienda" | "apariencia",
+            num: 4,
+            title: hasOnlineStore ? "Tienda Online" : "Logo y Colores",
+            desc: step4Done
+              ? hasOnlineStore
+                ? `Link /t/${effectiveStoreSlug}`
+                : "Logo cargado"
+              : hasOnlineStore
+              ? "Define tu enlace corto"
+              : "Sube el logo de tu negocio",
+            done: step4Done,
+          },
+        ];
+        const doneCount = guideSteps.filter((s) => s.done).length;
+
+        return (
+          <div className="bg-stone-900/70 border border-stone-800 rounded-2xl overflow-hidden shadow-sm">
+            <button
+              type="button"
+              onClick={() => setShowSetupGuide((prev) => !prev)}
+              className="w-full px-4 sm:px-5 py-3 flex items-center justify-between gap-3 hover:bg-stone-800/40 transition-colors cursor-pointer"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-7 h-7 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+                  <CheckCircle2 size={15} />
+                </span>
+                <div className="text-left min-w-0">
+                  <p className="text-xs sm:text-sm font-bold text-white truncate">
+                    {doneCount === guideSteps.length
+                      ? "¡Tu negocio está listo para funcionar!"
+                      : "Guía rápida: ¿Qué necesito configurar para empezar?"}
+                  </p>
+                  <p className="text-[11px] text-stone-400">
+                    {doneCount} de {guideSteps.length} pasos básicos completados
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-bold">
+                  {Math.round((doneCount / guideSteps.length) * 100)}%
+                </span>
+                <ChevronDown
+                  size={16}
+                  className={`text-stone-400 transition-transform duration-200 ${showSetupGuide ? "rotate-180" : ""}`}
+                />
+              </div>
+            </button>
+
+            {showSetupGuide && (
+              <div className="px-4 sm:px-5 pb-4 pt-1 space-y-3 border-t border-stone-800/70">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 pt-2">
+                  {guideSteps.map((step) => (
+                    <button
+                      key={step.num}
+                      type="button"
+                      onClick={() => setActiveTab(step.id)}
+                      className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex items-start gap-2.5 ${
+                        activeTab === step.id
+                          ? "bg-amber-500/10 border-amber-500/50"
+                          : step.done
+                          ? "bg-emerald-500/5 border-emerald-500/25 hover:border-emerald-500/40"
+                          : "bg-stone-950/60 border-stone-800 hover:border-stone-700"
+                      }`}
+                    >
+                      <span
+                        className={`w-6 h-6 rounded-full text-[11px] font-black flex items-center justify-center shrink-0 mt-0.5 ${
+                          step.done
+                            ? "bg-emerald-500 text-black"
+                            : "bg-stone-800 text-stone-300 border border-stone-700"
+                        }`}
+                      >
+                        {step.done ? <Check size={13} /> : step.num}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-white truncate">{step.title}</p>
+                        <p className="text-[11px] text-stone-400 truncate mt-0.5">{step.desc}</p>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px]">
+                  <span className="text-stone-400 font-semibold">También puedes ir directo a:</span>
+                  <Link
+                    href="/admin/products"
+                    className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 font-semibold transition-colors"
+                  >
+                    Carta / Productos →
+                  </Link>
+                  <Link
+                    href="/admin/tables"
+                    className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 font-semibold transition-colors"
+                  >
+                    Mesas del Salón →
+                  </Link>
+                  <Link
+                    href="/admin/staff"
+                    className="px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 font-semibold transition-colors"
+                  >
+                    Personal y Roles →
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
+
       {/* Pestañas de Navegación Superiores (Centradas en Desktop, solo activa expandida en móvil) */}
       <div className="flex items-center justify-start md:justify-center mx-auto max-w-full md:max-w-fit gap-1.5 p-1.5 bg-stone-900/90 border border-stone-800 rounded-2xl overflow-x-auto no-scrollbar text-xs font-semibold shadow-sm">
         {[
-          { id: "negocio", label: "Negocio", icon: Building2 },
-          { id: "apariencia", label: "Apariencia", icon: Palette },
-          { id: "comprobantes", label: "Tiquetera & Notificaciones", icon: Printer },
-          { id: "pagos", label: "Métodos de Pago & POS", icon: CreditCard },
-          ...(hasOnlineStore ? [{ id: "tienda", label: "Tienda Online & Slug", icon: Store }] : []),
+          { id: "negocio", label: "1. Mi Negocio", icon: Building2 },
+          { id: "pagos", label: "2. Cómo Cobras", icon: CreditCard },
+          { id: "comprobantes", label: "3. Tickets e Impresora", icon: Printer },
+          { id: "apariencia", label: "4. Logo y Colores", icon: Palette },
+          ...(hasOnlineStore ? [{ id: "tienda", label: "5. Tienda Online", icon: Store }] : []),
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -1633,6 +1774,14 @@ export default function BusinessSettingsPage() {
       {activeTab === "comprobantes" && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in duration-200">
           <div className="lg:col-span-7 space-y-6">
+            {/* Consejo simple para dueños sin tiquetera */}
+            <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/25 text-sky-200 text-xs flex items-start gap-2.5">
+              <Info size={16} className="text-sky-400 shrink-0 mt-0.5" />
+              <p>
+                <strong>¿No tienes impresora térmica?</strong> No te preocupes: puedes usar el sistema normalmente imprimiendo en cualquier impresora o enviando los recibos por <strong>WhatsApp / PNG</strong>.
+              </p>
+            </div>
+
             {/* SECCIÓN HARDWARE: TIQUETERA BLUETOOTH & ALERTAS */}
             <DeviceHardwareSettingsCard />
 
@@ -2155,7 +2304,7 @@ export default function BusinessSettingsPage() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
             <div>
               <label className="block text-stone-300 font-semibold mb-1.5">
-                Identificador / Slug URL *
+                Enlace corto de tu tienda *
               </label>
               <div className="flex items-center bg-stone-950/80 border border-stone-800 rounded-xl px-3 py-2.5">
                 <span className="text-stone-500 font-mono text-xs select-none">/t/</span>
@@ -2169,7 +2318,7 @@ export default function BusinessSettingsPage() {
                   className="w-full bg-transparent text-white font-mono text-xs focus:outline-none ml-1"
                 />
               </div>
-              <p className="text-[10px] text-stone-500 mt-1">Solo letras minúsculas, números y guiones.</p>
+              <p className="text-[10px] text-stone-500 mt-1">Solo letras minúsculas, números y guiones (ej: mi-restaurante).</p>
             </div>
 
             <div>
