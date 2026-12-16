@@ -23,10 +23,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.OpenInFull
@@ -540,14 +540,10 @@ fun ReceiptModalContent(
                                 val file = ReceiptShareHelper.generateTicketPngFile(
                                     context, order, ticketSettings, fallbackRestaurantName
                                 )
-                                val summary = ReceiptShareHelper.buildWhatsAppSummaryText(
-                                    order, ticketSettings, fallbackRestaurantName
-                                )
-                                ReceiptShareHelper.shareReceiptFile(
-                                    context, file, "image/png", summary, whatsappPhone
-                                )
+                                ReceiptShareHelper.copyTicketPngToClipboard(context, file)
+                                feedbackMessage = "Foto del comprobante copiada al portapapeles."
                             }.onFailure {
-                                feedbackMessage = "No se pudo generar la foto."
+                                feedbackMessage = "No se pudo copiar la foto."
                             }
                             isSharing = false
                         }
@@ -561,9 +557,9 @@ fun ReceiptModalContent(
                     contentPadding = PaddingValues(horizontal = 8.dp),
                     modifier = Modifier.weight(1f).height(42.dp)
                 ) {
-                    Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Filled.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Enviar Foto", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Text("Copiar Foto", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
 

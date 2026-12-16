@@ -1,5 +1,7 @@
 package app.komi.staff.hardware
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -394,6 +396,17 @@ object ReceiptShareHelper {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(chooser)
+    }
+
+    fun copyTicketPngToClipboard(context: Context, file: File) {
+        val uri: Uri = FileProvider.getUriForFile(
+            context,
+            "${context.packageName}.fileprovider",
+            file
+        )
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = ClipData.newUri(context.contentResolver, "Comprobante", uri)
+        clipboard.setPrimaryClip(clip)
     }
 
     fun openWhatsAppDirect(context: Context, phone: String, summaryText: String) {

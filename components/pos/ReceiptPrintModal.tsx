@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from 'react';
 import Image from 'next/image';
-import { X, Printer, CheckCircle, ShieldCheck, Camera, MessageCircle, FileText, ChevronDown } from 'lucide-react';
+import { X, Printer, CheckCircle, ShieldCheck, Copy, MessageCircle, FileText, ChevronDown } from 'lucide-react';
 import type { IssuedInvoice } from '@/lib/services/billing.service';
 import {
   smartPrintTicket,
@@ -14,7 +14,7 @@ import {
 } from '@/lib/escpos-printer';
 import {
   shareTicketImageOrWhatsApp,
-  shareTicketFileNative,
+  copyTicketImageToClipboard,
   shareTicketPdfNative,
   TicketData,
 } from '@/lib/ticket-printer';
@@ -77,7 +77,7 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
   const handleSharePhoto = async () => {
     setIsSharing(true);
     try {
-      await shareTicketFileNative(getTicketData());
+      await copyTicketImageToClipboard(getTicketData());
     } finally {
       setIsSharing(false);
     }
@@ -380,10 +380,10 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
             onClick={handleSharePhoto}
             disabled={isSharing}
             className="py-2.5 px-1.5 bg-sky-600 hover:bg-sky-500 active:scale-95 disabled:opacity-50 text-white font-extrabold text-[11px] rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md"
-            title="Compartir imagen PNG del comprobante"
+            title="Copiar foto PNG del comprobante al portapapeles"
           >
-            <Camera size={13} />
-            <span className="truncate">Foto</span>
+            <Copy size={13} />
+            <span className="truncate">Copiar</span>
           </button>
           <button
             type="button"

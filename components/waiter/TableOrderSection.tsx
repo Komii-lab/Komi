@@ -66,6 +66,7 @@ import {
   RefreshCw,
   Eye,
   ChevronDown,
+  Copy,
 } from "lucide-react";
 import { komiConfirm } from "@/lib/stores/dialog";
 import { shouldOptimizeImage } from "@/lib/image-utils";
@@ -74,6 +75,7 @@ import {
   sendTicketViaWhatsApp,
   shareTicketImageOrWhatsApp,
   shareTicketFileNative,
+  copyTicketImageToClipboard,
   shareTicketPdfNative,
   downloadTicketImage,
   getSavedClientsWithPhone,
@@ -632,7 +634,7 @@ export default function TableOrderSection() {
     setIsSharingReceiptImage(true);
     try {
       const safeTotal = getOrderSafeTotal(lastCompletedOrder);
-      const res = await shareTicketFileNative({
+      const res = await copyTicketImageToClipboard({
         orderId: lastCompletedOrder.id,
         restaurantName: user?.restaurantName || "Komi Restobar",
         tableNumber: lastCompletedOrder.table_number,
@@ -650,7 +652,7 @@ export default function TableOrderSection() {
       }, customTicketStoreSettings);
       if (res.success) showToast("success", res.message);
     } catch {
-      showToast("error", "No se pudo compartir la foto del comprobante");
+      showToast("error", "No se pudo copiar la foto del comprobante");
     } finally {
       setIsSharingReceiptImage(false);
     }
@@ -4391,10 +4393,10 @@ export default function TableOrderSection() {
                 onClick={handleShareReceiptPhoto}
                 disabled={isSharingReceiptImage}
                 className="py-2.5 px-2.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md"
-                title="Enviar imagen PNG del comprobante (móvil / PWA)"
+                title="Copiar foto PNG del comprobante al portapapeles"
               >
-                <Camera size={14} />
-                <span>Enviar Foto</span>
+                <Copy size={14} />
+                <span>Copiar Foto</span>
               </button>
               <button
                 type="button"

@@ -56,6 +56,7 @@ import {
   Download,
   Camera,
   Info,
+  Copy,
 } from "lucide-react";
 import { komiConfirm } from "@/lib/stores/dialog";
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
@@ -65,6 +66,7 @@ import {
   sendTicketViaWhatsApp,
   shareTicketImageOrWhatsApp,
   shareTicketFileNative,
+  copyTicketImageToClipboard,
   shareTicketPdfNative,
   downloadTicketImage,
   getSavedClientsWithPhone,
@@ -565,7 +567,7 @@ export default function POSSection() {
         ? Number(lastCompletedOrder.total)
         : ((lastCompletedOrder.items || []).reduce((acc: number, it: any) => acc + (Number(it.price) || 0) * (Number(it.quantity) || 1), 0) + (Number(lastCompletedOrder.takeaway_charge) || 0));
 
-      const res = await shareTicketFileNative({
+      const res = await copyTicketImageToClipboard({
         orderId: lastCompletedOrder.id,
         restaurantName: restaurantName || "Komi Restobar",
         tableNumber: lastCompletedOrder.table_number,
@@ -583,7 +585,7 @@ export default function POSSection() {
       }, customTicketStoreSettings);
       if (res.success) showToast("success", res.message);
     } catch {
-      showToast("error", "No se pudo compartir la foto del comprobante");
+      showToast("error", "No se pudo copiar la foto del comprobante");
     } finally {
       setIsSharingReceiptImage(false);
     }
@@ -4141,10 +4143,10 @@ export default function POSSection() {
                 onClick={handleShareReceiptPhoto}
                 disabled={isSharingReceiptImage}
                 className="py-2.5 px-2.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 active:scale-98 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md"
-                title="Enviar imagen PNG del comprobante (móvil / PWA)"
+                title="Copiar foto PNG del comprobante al portapapeles"
               >
-                <Camera size={14} />
-                <span>Enviar Foto</span>
+                <Copy size={14} />
+                <span>Copiar Foto</span>
               </button>
               <button
                 type="button"

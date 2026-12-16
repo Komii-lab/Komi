@@ -44,7 +44,7 @@ import { useAuthStore } from "@/lib/stores/auth";
 import { broadcastRestaurantEvent } from "@/lib/realtime/restaurant-realtime";
 import {
   shareTicketImageOrWhatsApp,
-  shareTicketFileNative,
+  copyTicketImageToClipboard,
   shareTicketPdfNative,
   TicketData,
   StoreTicketSettings,
@@ -2020,17 +2020,17 @@ export default function AdminOrdersSection({
                   onClick={async () => {
                     setIsSharingReceipt(true);
                     try {
-                      const res = await shareTicketFileNative(ticketData, customStoreSettings);
+                      const res = await copyTicketImageToClipboard(ticketData, customStoreSettings);
                       setReceiptFeedback(res.message);
                     } finally {
                       setIsSharingReceipt(false);
                     }
                   }}
                   className="py-2.5 px-2.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white font-extrabold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all cursor-pointer shadow-md"
-                  title="Enviar imagen PNG del comprobante"
+                  title="Copiar foto PNG del comprobante al portapapeles"
                 >
-                  <Camera size={14} />
-                  <span>Enviar Foto</span>
+                  <Copy size={14} />
+                  <span>Copiar Foto</span>
                 </button>
                 <button
                   type="button"

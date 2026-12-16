@@ -304,6 +304,37 @@ export async function hydrateStoreTicketSettings(): Promise<StoreTicketSettings>
   return ticketHydratePromise;
 }
 
+function mergeTicketSettings(
+  base: StoreTicketSettings,
+  override?: Partial<StoreTicketSettings>
+): StoreTicketSettings {
+  if (!override) return base;
+  const cleaned: Partial<StoreTicketSettings> = {};
+  for (const [k, v] of Object.entries(override)) {
+    if (v !== undefined && v !== null && v !== "") {
+      (cleaned as Record<string, unknown>)[k] = v;
+    }
+  }
+  return { ...base, ...cleaned };
+}
+
+async function tryLoadImageFromSrc(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new window.Image();
+    img.crossOrigin = "anonymous";
+    const timer = setTimeout(() => resolve(null), 5000);
+    img.onload = () => {
+      clearTimeout(timer);
+      resolve(img.naturalWidth > 0 ? img : null);
+    };
+    img.onerror = () => {
+      clearTimeout(timer);
+      resolve(null);
+    };
+    img.src = src;
+  });
+}
+
 async function loadImageSafeForCanvas(url?: string): Promise<HTMLImageElement | null> {
   if (!url || typeof window === "undefined") return null;
   const clean = url.trim();
@@ -314,24 +345,15 @@ async function loadImageSafeForCanvas(url?: string): Promise<HTMLImageElement | 
     clean.startsWith("/") ||
     clean.startsWith(window.location.origin);
 
-  const src = isLocalOrData
-    ? clean
-    : `/api/admin/media/proxy?url=${encodeURIComponent(clean)}`;
+  if (isLocalOrData) {
+    return tryLoadImageFromSrc(clean);
+  }
 
-  return new Promise((resolve) => {
-    const img = new window.Image();
-    img.crossOrigin = "anonymous";
-    const timer = setTimeout(() => resolve(null), 3500);
-    img.onload = () => {
-      clearTimeout(timer);
-      resolve(img);
-    };
-    img.onerror = () => {
-      clearTimeout(timer);
-      resolve(null);
-    };
-    img.src = src;
-  });
+  // Intentar primero vía proxy para evitar CORS en Canvas; si falla, intentar directo con CORS
+  const proxied = `/api/admin/media/proxy?url=${encodeURIComponent(clean)}`;
+  const viaProxy = await tryLoadImageFromSrc(proxied);
+  if (viaProxy) return viaProxy;
+  return tryLoadImageFromSrc(clean);
 }
 
 /**
@@ -471,7 +493,7 @@ export async function renderTicketToCanvas(
   storeSettingsInput?: Partial<StoreTicketSettings>
 ): Promise<HTMLCanvasElement> {
   const hydrated = await hydrateStoreTicketSettings();
-  const st = { ...hydrated, ...storeSettingsInput };
+  const st = mergeTicketSettings(hydrated, storeSettingsInput);
   const logoImg = await loadImageSafeForCanvas(st.logoUrl);
   const width = 560; // 80mm en escala 2x para nitidez perfecta
 
@@ -843,6 +865,50 @@ export function openWhatsAppDirect(url: string): void {
   }
 }
 
+export async function copyTicketImageToClipboard(
+  data: TicketData,
+  storeSettingsInput?: Partial<StoreTicketSettings>
+): Promise<{ success: boolean; mode: "copied" | "shared" | "downloaded"; message: string }> {
+  const hydrated = await hydrateStoreTicketSettings();
+  const st = mergeTicketSettings(hydrated, storeSettingsInput);
+
+  if (
+    typeof navigator !== "undefined" &&
+    navigator.clipboard &&
+    typeof navigator.clipboard.write === "function" &&
+    typeof ClipboardItem !== "undefined"
+  ) {
+    try {
+      const item = new ClipboardItem({
+        "image/png": getTicketImageBlob(data, st),
+      });
+      await navigator.clipboard.write([item]);
+      return {
+        success: true,
+        mode: "copied",
+        message: "Foto del comprobante copiada al portapapeles.",
+      };
+    } catch {
+      try {
+        const blob = await getTicketImageBlob(data, st);
+        await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+        return {
+          success: true,
+          mode: "copied",
+          message: "Foto del comprobante copiada al portapapeles.",
+        };
+      } catch {}
+    }
+  }
+
+  const fallback = await shareTicketFileNative(data, st);
+  return {
+    success: fallback.success,
+    mode: fallback.mode,
+    message: fallback.message,
+  };
+}
+
 /**
  * Comparte la imagen PNG del comprobante directamente usando la hoja nativa del sistema (móvil/PWA).
  * Si el navegador no soporta compartir archivos, descarga la imagen PNG.
@@ -851,7 +917,8 @@ export async function shareTicketFileNative(
   data: TicketData,
   storeSettingsInput?: Partial<StoreTicketSettings>
 ): Promise<{ success: boolean; mode: "shared" | "downloaded"; message: string }> {
-  const st = { ...getStoreTicketSettings(), ...storeSettingsInput };
+  const hydrated = await hydrateStoreTicketSettings();
+  const st = mergeTicketSettings(hydrated, storeSettingsInput);
   const blob = await getTicketImageBlob(data, st);
   const orderIdShort = (data.orderId || "").replace(/^ord_/, "").slice(-8).toUpperCase() || "TICKET";
   const fileName = `comprobante-${orderIdShort}.png`;
@@ -973,7 +1040,7 @@ export async function shareTicketPdfNative(
   storeSettingsInput?: Partial<StoreTicketSettings>
 ): Promise<{ success: boolean; mode: "shared" | "downloaded"; message: string }> {
   const hydrated = await hydrateStoreTicketSettings();
-  const st = { ...hydrated, ...storeSettingsInput };
+  const st = mergeTicketSettings(hydrated, storeSettingsInput);
   const canvas = await renderTicketToCanvas(data, st);
   const pdfBlob = buildPdfBlobFromCanvas(canvas);
   const orderIdShort = (data.orderId || "").replace(/^ord_/, "").slice(-8).toUpperCase() || "TICKET";
