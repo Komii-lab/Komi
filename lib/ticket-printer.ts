@@ -224,21 +224,43 @@ let lastHydratedAt = 0;
 export async function hydrateStoreTicketSettings(): Promise<StoreTicketSettings> {
   const current = getStoreTicketSettings();
   if (typeof window === "undefined") return current;
-  if (Date.now() - lastHydratedAt < 60_000 && current.nombreComercial !== "MI RESTAURANTE") {
+  if (
+    Date.now() - lastHydratedAt < 60_000 &&
+    current.nombreComercial !== "MI RESTAURANTE" &&
+    Boolean(current.logoUrl)
+  ) {
     return current;
   }
   if (ticketHydratePromise) return ticketHydratePromise;
 
   ticketHydratePromise = (async () => {
     try {
-      let targetSlug = localStorage.getItem("active_store_slug") || "";
+      const activeStoreSlug = localStorage.getItem("active_store_slug") || "";
+      let userTarget = "";
       const authRaw = localStorage.getItem("auth-storage");
       if (authRaw) {
         try {
           const u = JSON.parse(authRaw)?.state?.user;
-          targetSlug = u?.storeSlug || u?.restaurantId || u?.accountId || targetSlug;
+          userTarget = u?.storeSlug || u?.accountId || u?.restaurantId || "";
         } catch {}
       }
+      if (!userTarget) {
+        const adminRaw = localStorage.getItem("admin_user");
+        if (adminRaw) {
+          try {
+            const au = JSON.parse(adminRaw);
+            userTarget =
+              au.storeSlug ||
+              au.restaurantSlug ||
+              au.restaurant_slug ||
+              au.accountId ||
+              au.restaurantId ||
+              au.restaurant_id ||
+              "";
+          } catch {}
+        }
+      }
+      const targetSlug = activeStoreSlug || userTarget;
       const headers: Record<string, string> = targetSlug ? { "x-restaurant-id": targetSlug } : {};
       const qs = targetSlug ? `&slug=${encodeURIComponent(targetSlug)}` : "";
 
@@ -248,18 +270,30 @@ export async function hydrateStoreTicketSettings(): Promise<StoreTicketSettings>
         fetch(`/api/admin/settings?key=restaurant_sunat_settings${qs}`, { headers }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       ]);
 
-      const keySuffix = targetSlug || "default";
-      if (restRes?.value && typeof restRes.value === "object") {
-        localStorage.setItem(`restaurant_settings_${keySuffix}`, JSON.stringify(restRes.value));
-        if (targetSlug === "quebravazo") localStorage.setItem("restaurant_settings", JSON.stringify(restRes.value));
+      const suffixes = Array.from(new Set([activeStoreSlug, userTarget].filter(Boolean)));
+      if (suffixes.length === 0) suffixes.push("default");
+
+      for (const keySuffix of suffixes) {
+        if (restRes?.value && typeof restRes.value === "object") {
+          localStorage.setItem(`restaurant_settings_${keySuffix}`, JSON.stringify(restRes.value));
+        }
+        if (storeRes?.value && typeof storeRes.value === "object") {
+          localStorage.setItem(`komi_store_settings_${keySuffix}`, JSON.stringify(storeRes.value));
+        }
+        if (sunatRes?.value && typeof sunatRes.value === "object") {
+          localStorage.setItem(`restaurant_sunat_settings_${keySuffix}`, JSON.stringify(sunatRes.value));
+        }
       }
-      if (storeRes?.value && typeof storeRes.value === "object") {
-        localStorage.setItem(`komi_store_settings_${keySuffix}`, JSON.stringify(storeRes.value));
-        if (targetSlug === "quebravazo") localStorage.setItem("komi_store_settings", JSON.stringify(storeRes.value));
-      }
-      if (sunatRes?.value && typeof sunatRes.value === "object") {
-        localStorage.setItem(`restaurant_sunat_settings_${keySuffix}`, JSON.stringify(sunatRes.value));
-        if (targetSlug === "quebravazo") localStorage.setItem("restaurant_sunat_settings", JSON.stringify(sunatRes.value));
+      if (targetSlug === "quebravazo") {
+        if (restRes?.value && typeof restRes.value === "object") {
+          localStorage.setItem("restaurant_settings", JSON.stringify(restRes.value));
+        }
+        if (storeRes?.value && typeof storeRes.value === "object") {
+          localStorage.setItem("komi_store_settings", JSON.stringify(storeRes.value));
+        }
+        if (sunatRes?.value && typeof sunatRes.value === "object") {
+          localStorage.setItem("restaurant_sunat_settings", JSON.stringify(sunatRes.value));
+        }
       }
       lastHydratedAt = Date.now();
     } catch {}

@@ -35,6 +35,8 @@ import {
   Download,
   Camera,
   MessageCircle,
+  FileText,
+  Maximize2,
 } from "lucide-react";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import { useAuthStore } from "@/lib/stores/auth";
@@ -43,6 +45,7 @@ import {
   downloadTicketImage,
   shareTicketImageOrWhatsApp,
   shareTicketFileNative,
+  shareTicketPdfNative,
   TicketData,
 } from "@/lib/ticket-printer";
 
@@ -249,6 +252,8 @@ export default function AdminOrdersSection({
   const [processingRefund, setProcessingRefund] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [receiptPhone, setReceiptPhone] = useState("");
+  const [isWhatsAppSectionOpen, setIsWhatsAppSectionOpen] = useState(false);
+  const [isExpandedPreviewOpen, setIsExpandedPreviewOpen] = useState(false);
   const [isSharingReceipt, setIsSharingReceipt] = useState(false);
   const [receiptFeedback, setReceiptFeedback] = useState<string | null>(null);
 
@@ -1746,6 +1751,32 @@ export default function AdminOrdersSection({
               </div>
             </div>
           </div>
+
+          {isExpandedPreviewOpen && (
+            <div
+              className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+              onClick={() => setIsExpandedPreviewOpen(false)}
+            >
+              <div
+                className="relative w-full max-w-[380px] max-h-[92vh] overflow-y-auto rounded-2xl bg-white text-black p-6 font-mono text-xs shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsExpandedPreviewOpen(false)}
+                  className="sticky top-0 float-right z-10 w-8 h-8 rounded-full bg-stone-900/90 border border-stone-700 text-white flex items-center justify-center cursor-pointer shadow-lg"
+                  title="Cerrar vista ampliada"
+                >
+                  <X size={16} />
+                </button>
+                <div
+                  dangerouslySetInnerHTML={{
+                    __html: typeof document !== "undefined" ? (document.getElementById("ticket-pos-print")?.innerHTML || "") : "",
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1765,12 +1796,24 @@ export default function AdminOrdersSection({
                 <Receipt size={14} className="text-amber-400" />
                 Ticket de Venta POS
               </span>
-              <button
-                onClick={() => setReceiptOrder(null)}
-                className="text-stone-400 hover:text-white"
-              >
-                <X size={18} />
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsExpandedPreviewOpen(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-stone-800 hover:bg-stone-700 border border-stone-700 text-stone-200 text-[11px] font-bold transition-colors cursor-pointer"
+                  title="Ver comprobante en tamaño real"
+                >
+                  <Maximize2 size={12} />
+                  <span>Agrandar</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReceiptOrder(null)}
+                  className="text-stone-400 hover:text-white cursor-pointer"
+                >
+                  <X size={18} />
+                </button>
+              </div>
             </div>
 
             {/* Simulación del Ticket Térmico en papel */}
@@ -1873,21 +1916,45 @@ export default function AdminOrdersSection({
               </div>
             </div>
 
-            {/* Feedback & Input rápido de WhatsApp */}
+            {/* Feedback & Bloque Plegable Enviar por WhatsApp */}
             {receiptFeedback && (
               <div className="px-4 py-1.5 bg-emerald-500/15 border-t border-emerald-500/30 text-emerald-300 text-[11px] font-semibold text-center">
                 {receiptFeedback}
               </div>
             )}
-            <div className="px-4 py-2 border-t border-stone-800 bg-stone-950/80 flex items-center gap-2 shrink-0">
-              <MessageCircle size={14} className="text-emerald-400 shrink-0" />
-              <input
-                type="tel"
-                value={receiptPhone}
-                onChange={(e) => setReceiptPhone(e.target.value)}
-                placeholder="N° WhatsApp cliente (ej: 999888777)"
-                className="flex-1 bg-stone-900 border border-stone-800 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-500/50"
-              />
+            <div className="border-t border-stone-800 bg-stone-950/80 shrink-0">
+              <button
+                type="button"
+                onClick={() => setIsWhatsAppSectionOpen((prev) => !prev)}
+                className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-stone-900/60 transition-colors cursor-pointer"
+              >
+                <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+                  <MessageCircle size={14} className="text-emerald-400 shrink-0" />
+                  <span>Enviar por WhatsApp</span>
+                </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  {receiptPhone && (
+                    <span className="text-[11px] font-mono text-stone-300 bg-stone-900 border border-stone-800 px-2 py-0.5 rounded-md">
+                      {receiptPhone}
+                    </span>
+                  )}
+                  <ChevronDown
+                    size={14}
+                    className={`text-emerald-400 transition-transform duration-200 ${isWhatsAppSectionOpen ? "rotate-180" : ""}`}
+                  />
+                </div>
+              </button>
+              {isWhatsAppSectionOpen && (
+                <div className="px-4 pb-3 pt-1">
+                  <input
+                    type="tel"
+                    value={receiptPhone}
+                    onChange={(e) => setReceiptPhone(e.target.value)}
+                    placeholder="N° WhatsApp cliente (ej: 999888777)"
+                    className="w-full bg-stone-900 border border-stone-800 rounded-lg px-2.5 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-500/50"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Botones */}
@@ -1901,41 +1968,47 @@ export default function AdminOrdersSection({
               </button>
               <button
                 type="button"
+                disabled={isSharingReceipt}
                 onClick={async () => {
-                  const ticketData: TicketData = {
-                    orderId: receiptOrder.id,
-                    restaurantName: restaurantSettings.name || user?.restaurantName || "Komi Restobar",
-                    tableNumber: receiptOrder.table_number,
-                    orderType: receiptOrder.order_type,
-                    customerName: receiptOrder.customer_name,
-                    customerPhone: receiptPhone || receiptOrder.customer_phone,
-                    customerDoc: receiptOrder.customer_doc,
-                    docType: receiptOrder.doc_type,
-                    paymentMethod: receiptOrder.payment_method || "Efectivo",
-                    createdAt: receiptOrder.created_at,
-                    items: (receiptOrder.items || []).map((it, i) => ({
-                      id: it.product_id || String(i),
-                      title: it.title,
-                      price: it.price,
-                      quantity: it.quantity,
-                    })),
-                    total: receiptOrder.total,
-                  };
-                  await downloadTicketImage(ticketData, {
-                    nombreComercial: restaurantSettings.name || user?.restaurantName,
-                    ruc: restaurantSettings.ruc,
-                    direccion: restaurantSettings.address,
-                    logoUrl: restaurantSettings.logo_url,
-                    ticketFooter: restaurantSettings.ticket_footer,
-                    ticketLegal: restaurantSettings.ticket_legal,
-                  });
-                  setReceiptFeedback("Comprobante descargado en PNG.");
+                  setIsSharingReceipt(true);
+                  try {
+                    const ticketData: TicketData = {
+                      orderId: receiptOrder.id,
+                      restaurantName: restaurantSettings.name || user?.restaurantName || "Komi Restobar",
+                      tableNumber: receiptOrder.table_number,
+                      orderType: receiptOrder.order_type,
+                      customerName: receiptOrder.customer_name,
+                      customerPhone: receiptPhone || receiptOrder.customer_phone,
+                      customerDoc: receiptOrder.customer_doc,
+                      docType: receiptOrder.doc_type,
+                      paymentMethod: receiptOrder.payment_method || "Efectivo",
+                      createdAt: receiptOrder.created_at,
+                      items: (receiptOrder.items || []).map((it, i) => ({
+                        id: it.product_id || String(i),
+                        title: it.title,
+                        price: it.price,
+                        quantity: it.quantity,
+                      })),
+                      total: receiptOrder.total,
+                    };
+                    const res = await shareTicketPdfNative(ticketData, {
+                      nombreComercial: restaurantSettings.name || user?.restaurantName,
+                      ruc: restaurantSettings.ruc,
+                      direccion: restaurantSettings.address,
+                      logoUrl: restaurantSettings.logo_url,
+                      ticketFooter: restaurantSettings.ticket_footer,
+                      ticketLegal: restaurantSettings.ticket_legal,
+                    });
+                    setReceiptFeedback(res.message);
+                  } finally {
+                    setIsSharingReceipt(false);
+                  }
                 }}
-                className="py-2.5 px-2.5 bg-stone-800 hover:bg-stone-700 text-white border border-stone-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
-                title="Descargar imagen PNG"
+                className="py-2.5 px-2.5 bg-stone-800 hover:bg-stone-700 disabled:opacity-50 text-white border border-stone-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                title="Compartir comprobante en archivo PDF"
               >
-                <Download size={14} />
-                <span>Descargar</span>
+                <FileText size={14} className="text-amber-400" />
+                <span>Compartir PDF</span>
               </button>
               <button
                 type="button"
@@ -2036,6 +2109,32 @@ export default function AdminOrdersSection({
               </button>
             </div>
           </div>
+
+          {isExpandedPreviewOpen && (
+            <div
+              className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+              onClick={() => setIsExpandedPreviewOpen(false)}
+            >
+              <div
+                className="relative w-full max-w-[380px] max-h-[92vh] overflow-y-auto rounded-2xl bg-white text-black p-6 font-mono text-xs shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsExpandedPreviewOpen(false)}
+                  className="sticky top-0 float-right z-10 w-8 h-8 rounded-full bg-stone-900/90 border border-stone-700 text-white flex items-center justify-center cursor-pointer shadow-lg"
+                  title="Cerrar vista ampliada"
+                >
+                  <X size={16} />
+                </button>
+                <div
+                  dangerouslySetInnerHTML={{
+                    __html: typeof document !== "undefined" ? (document.getElementById("ticket-pos-print")?.innerHTML || "") : "",
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -2112,6 +2211,32 @@ export default function AdminOrdersSection({
               </button>
             </div>
           </div>
+
+          {isExpandedPreviewOpen && (
+            <div
+              className="fixed inset-0 z-[60] flex items-center justify-center bg-black/85 backdrop-blur-sm p-4"
+              onClick={() => setIsExpandedPreviewOpen(false)}
+            >
+              <div
+                className="relative w-full max-w-[380px] max-h-[92vh] overflow-y-auto rounded-2xl bg-white text-black p-6 font-mono text-xs shadow-2xl"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => setIsExpandedPreviewOpen(false)}
+                  className="sticky top-0 float-right z-10 w-8 h-8 rounded-full bg-stone-900/90 border border-stone-700 text-white flex items-center justify-center cursor-pointer shadow-lg"
+                  title="Cerrar vista ampliada"
+                >
+                  <X size={16} />
+                </button>
+                <div
+                  dangerouslySetInnerHTML={{
+                    __html: typeof document !== "undefined" ? (document.getElementById("ticket-pos-print")?.innerHTML || "") : "",
+                  }}
+                />
+              </div>
+            </div>
+          )}
         </div>
       )}
 

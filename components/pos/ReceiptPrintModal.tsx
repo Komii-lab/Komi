@@ -2,7 +2,7 @@
 
 import React, { useRef, useState } from 'react';
 import Image from 'next/image';
-import { X, Printer, CheckCircle, ShieldCheck, Download, Camera, MessageCircle } from 'lucide-react';
+import { X, Printer, CheckCircle, ShieldCheck, Camera, MessageCircle, FileText, ChevronDown } from 'lucide-react';
 import type { IssuedInvoice } from '@/lib/services/billing.service';
 import {
   smartPrintTicket,
@@ -13,9 +13,9 @@ import {
   isUsbSerialSupported,
 } from '@/lib/escpos-printer';
 import {
-  downloadTicketImage,
   shareTicketImageOrWhatsApp,
   shareTicketFileNative,
+  shareTicketPdfNative,
   TicketData,
 } from '@/lib/ticket-printer';
 
@@ -30,6 +30,7 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
   const [printerStatus, setPrinterStatus] = useState(() => getPrinterConnectionStatus());
   const [isSharing, setIsSharing] = useState(false);
   const [whatsappPhone, setWhatsappPhone] = useState('');
+  const [isWhatsAppSectionOpen, setIsWhatsAppSectionOpen] = useState(false);
 
   if (!isOpen || !invoice) return null;
 
@@ -55,8 +56,13 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
     await smartPrintTicket(getTicketData());
   };
 
-  const handleDownload = async () => {
-    await downloadTicketImage(getTicketData());
+  const handleSharePdf = async () => {
+    setIsSharing(true);
+    try {
+      await shareTicketPdfNative(getTicketData());
+    } finally {
+      setIsSharing(false);
+    }
   };
 
   const handleShareWhatsApp = async () => {
@@ -305,16 +311,40 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
           </div>
         </div>
 
-        {/* Input rápido de WhatsApp */}
-        <div className="px-4 py-2 border-t border-stone-800 bg-stone-950/80 flex items-center gap-2 shrink-0">
-          <MessageCircle size={14} className="text-emerald-400 shrink-0" />
-          <input
-            type="tel"
-            value={whatsappPhone}
-            onChange={(e) => setWhatsappPhone(e.target.value)}
-            placeholder="N° WhatsApp cliente (ej: 999888777)"
-            className="flex-1 bg-stone-900 border border-stone-800 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-500/50"
-          />
+        {/* Bloque Plegable: Enviar por WhatsApp */}
+        <div className="border-t border-stone-800 bg-stone-950/80 shrink-0">
+          <button
+            type="button"
+            onClick={() => setIsWhatsAppSectionOpen((prev) => !prev)}
+            className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-stone-900/60 transition-colors cursor-pointer"
+          >
+            <span className="text-xs font-bold text-emerald-400 flex items-center gap-1.5">
+              <MessageCircle size={14} className="text-emerald-400 shrink-0" />
+              <span>Enviar por WhatsApp</span>
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              {whatsappPhone && (
+                <span className="text-[11px] font-mono text-stone-300 bg-stone-900 border border-stone-800 px-2 py-0.5 rounded-md">
+                  {whatsappPhone}
+                </span>
+              )}
+              <ChevronDown
+                size={14}
+                className={`text-emerald-400 transition-transform duration-200 ${isWhatsAppSectionOpen ? "rotate-180" : ""}`}
+              />
+            </div>
+          </button>
+          {isWhatsAppSectionOpen && (
+            <div className="px-4 pb-3 pt-1">
+              <input
+                type="tel"
+                value={whatsappPhone}
+                onChange={(e) => setWhatsappPhone(e.target.value)}
+                placeholder="N° WhatsApp cliente (ej: 999888777)"
+                className="w-full bg-stone-900 border border-stone-800 rounded-lg px-2.5 py-2 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-500/50"
+              />
+            </div>
+          )}
         </div>
 
         {/* Botones de Acción */}
@@ -328,12 +358,13 @@ export default function ReceiptPrintModal({ isOpen, onClose, invoice }: ReceiptP
           </button>
           <button
             type="button"
-            onClick={handleDownload}
-            className="py-2.5 px-1.5 bg-stone-800 hover:bg-stone-700 active:scale-95 text-white border border-stone-700 font-extrabold text-[11px] rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md"
-            title="Descargar comprobante en imagen PNG"
+            onClick={handleSharePdf}
+            disabled={isSharing}
+            className="py-2.5 px-1.5 bg-stone-800 hover:bg-stone-700 disabled:opacity-50 active:scale-95 text-white border border-stone-700 font-extrabold text-[11px] rounded-xl flex items-center justify-center gap-1 transition-all cursor-pointer shadow-md"
+            title="Compartir comprobante en archivo PDF"
           >
-            <Download size={13} />
-            <span className="truncate">PNG</span>
+            <FileText size={13} className="text-amber-400" />
+            <span className="truncate">PDF</span>
           </button>
           <button
             type="button"
