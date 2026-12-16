@@ -31,11 +31,20 @@ import {
   Clock,
   ChevronDown,
   Archive,
-  MoreVertical
+  MoreVertical,
+  Download,
+  Camera,
+  MessageCircle,
 } from "lucide-react";
 import ProcessPaymentModal from "@/components/pos/ProcessPaymentModal";
 import { useAuthStore } from "@/lib/stores/auth";
 import { broadcastRestaurantEvent } from "@/lib/realtime/restaurant-realtime";
+import {
+  downloadTicketImage,
+  shareTicketImageOrWhatsApp,
+  shareTicketFileNative,
+  TicketData,
+} from "@/lib/ticket-printer";
 
 interface OrderItem {
   product_id?: string;
@@ -62,6 +71,9 @@ interface Order {
   created_at: string;
   updated_at?: string;
   customer_name?: string;
+  customer_phone?: string;
+  customer_doc?: string;
+  doc_type?: string;
   notes?: string;
   refund_reason?: string;
 }
@@ -236,6 +248,16 @@ export default function AdminOrdersSection({
   const [refundReason, setRefundReason] = useState("Cliente solicitó cancelación");
   const [processingRefund, setProcessingRefund] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [receiptPhone, setReceiptPhone] = useState("");
+  const [isSharingReceipt, setIsSharingReceipt] = useState(false);
+  const [receiptFeedback, setReceiptFeedback] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (receiptOrder) {
+      setReceiptPhone(receiptOrder.customer_phone || "");
+      setReceiptFeedback(null);
+    }
+  }, [receiptOrder]);
 
   // Configuración del negocio para comprobantes / tickets
   const [restaurantSettings, setRestaurantSettings] = useState<{
@@ -1752,7 +1774,8 @@ export default function AdminOrdersSection({
             </div>
 
             {/* Simulación del Ticket Térmico en papel */}
-            <div id="ticket-pos-print" className="p-6 bg-white text-black font-mono text-xs space-y-3 select-text shadow-inner">
+            <div className="overflow-y-auto flex-1 bg-stone-950/40 p-3 sm:p-4">
+              <div id="ticket-pos-print" className="p-5 bg-white text-black font-mono text-xs space-y-3 select-text shadow-inner rounded-xl">
               <div className="text-center space-y-1">
                 {restaurantSettings.logo_url && (
                   <div className="flex justify-center mb-1">
@@ -1847,24 +1870,166 @@ export default function AdminOrdersSection({
                   {restaurantSettings.ticket_legal || "Comprobante sin valor tributario"}
                 </p>
               </div>
+              </div>
+            </div>
+
+            {/* Feedback & Input rápido de WhatsApp */}
+            {receiptFeedback && (
+              <div className="px-4 py-1.5 bg-emerald-500/15 border-t border-emerald-500/30 text-emerald-300 text-[11px] font-semibold text-center">
+                {receiptFeedback}
+              </div>
+            )}
+            <div className="px-4 py-2 border-t border-stone-800 bg-stone-950/80 flex items-center gap-2 shrink-0">
+              <MessageCircle size={14} className="text-emerald-400 shrink-0" />
+              <input
+                type="tel"
+                value={receiptPhone}
+                onChange={(e) => setReceiptPhone(e.target.value)}
+                placeholder="N° WhatsApp cliente (ej: 999888777)"
+                className="flex-1 bg-stone-900 border border-stone-800 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-stone-500 focus:outline-none focus:border-emerald-500/50"
+              />
             </div>
 
             {/* Botones */}
-            <div className="p-4 border-t border-stone-800 bg-stone-950 flex gap-2">
-              <button
-                type="button"
-                onClick={handlePrintTicket}
-                className="flex-1 py-2.5 bg-amber-500 hover:bg-amber-400 text-black rounded-xl text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
-              >
-                <Printer size={15} />
-                Imprimir Ticket
-              </button>
+            <div className="p-3 border-t border-stone-800 bg-stone-950 grid grid-cols-2 sm:grid-cols-5 gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => setReceiptOrder(null)}
-                className="px-4 py-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
+                className="py-2.5 px-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl text-xs font-semibold transition-colors cursor-pointer"
               >
                 Cerrar
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  const ticketData: TicketData = {
+                    orderId: receiptOrder.id,
+                    restaurantName: restaurantSettings.name || user?.restaurantName || "Komi Restobar",
+                    tableNumber: receiptOrder.table_number,
+                    orderType: receiptOrder.order_type,
+                    customerName: receiptOrder.customer_name,
+                    customerPhone: receiptPhone || receiptOrder.customer_phone,
+                    customerDoc: receiptOrder.customer_doc,
+                    docType: receiptOrder.doc_type,
+                    paymentMethod: receiptOrder.payment_method || "Efectivo",
+                    createdAt: receiptOrder.created_at,
+                    items: (receiptOrder.items || []).map((it, i) => ({
+                      id: it.product_id || String(i),
+                      title: it.title,
+                      price: it.price,
+                      quantity: it.quantity,
+                    })),
+                    total: receiptOrder.total,
+                  };
+                  await downloadTicketImage(ticketData, {
+                    nombreComercial: restaurantSettings.name || user?.restaurantName,
+                    ruc: restaurantSettings.ruc,
+                    direccion: restaurantSettings.address,
+                    ticketFooter: restaurantSettings.ticket_footer,
+                    ticketLegal: restaurantSettings.ticket_legal,
+                  });
+                  setReceiptFeedback("Comprobante descargado en PNG.");
+                }}
+                className="py-2.5 px-2.5 bg-stone-800 hover:bg-stone-700 text-white border border-stone-700 rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                title="Descargar imagen PNG"
+              >
+                <Download size={14} />
+                <span>Descargar</span>
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintTicket}
+                className="py-2.5 px-2.5 bg-amber-500 hover:bg-amber-400 text-black rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                title="Imprimir ticket térmico"
+              >
+                <Printer size={14} />
+                <span>Imprimir</span>
+              </button>
+              <button
+                type="button"
+                disabled={isSharingReceipt}
+                onClick={async () => {
+                  setIsSharingReceipt(true);
+                  try {
+                    const ticketData: TicketData = {
+                      orderId: receiptOrder.id,
+                      restaurantName: restaurantSettings.name || user?.restaurantName || "Komi Restobar",
+                      tableNumber: receiptOrder.table_number,
+                      orderType: receiptOrder.order_type,
+                      customerName: receiptOrder.customer_name,
+                      customerPhone: receiptPhone || receiptOrder.customer_phone,
+                      customerDoc: receiptOrder.customer_doc,
+                      docType: receiptOrder.doc_type,
+                      paymentMethod: receiptOrder.payment_method || "Efectivo",
+                      createdAt: receiptOrder.created_at,
+                      items: (receiptOrder.items || []).map((it, i) => ({
+                        id: it.product_id || String(i),
+                        title: it.title,
+                        price: it.price,
+                        quantity: it.quantity,
+                      })),
+                      total: receiptOrder.total,
+                    };
+                    const res = await shareTicketFileNative(ticketData, {
+                      nombreComercial: restaurantSettings.name || user?.restaurantName,
+                      ruc: restaurantSettings.ruc,
+                      direccion: restaurantSettings.address,
+                      ticketFooter: restaurantSettings.ticket_footer,
+                      ticketLegal: restaurantSettings.ticket_legal,
+                    });
+                    setReceiptFeedback(res.message);
+                  } finally {
+                    setIsSharingReceipt(false);
+                  }
+                }}
+                className="py-2.5 px-2.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                title="Compartir archivo PNG del comprobante"
+              >
+                <Camera size={14} />
+                <span>Enviar Foto</span>
+              </button>
+              <button
+                type="button"
+                disabled={isSharingReceipt}
+                onClick={async () => {
+                  setIsSharingReceipt(true);
+                  try {
+                    const ticketData: TicketData = {
+                      orderId: receiptOrder.id,
+                      restaurantName: restaurantSettings.name || user?.restaurantName || "Komi Restobar",
+                      tableNumber: receiptOrder.table_number,
+                      orderType: receiptOrder.order_type,
+                      customerName: receiptOrder.customer_name,
+                      customerPhone: receiptPhone || receiptOrder.customer_phone,
+                      customerDoc: receiptOrder.customer_doc,
+                      docType: receiptOrder.doc_type,
+                      paymentMethod: receiptOrder.payment_method || "Efectivo",
+                      createdAt: receiptOrder.created_at,
+                      items: (receiptOrder.items || []).map((it, i) => ({
+                        id: it.product_id || String(i),
+                        title: it.title,
+                        price: it.price,
+                        quantity: it.quantity,
+                      })),
+                      total: receiptOrder.total,
+                    };
+                    const res = await shareTicketImageOrWhatsApp(ticketData, receiptPhone, {
+                      nombreComercial: restaurantSettings.name || user?.restaurantName,
+                      ruc: restaurantSettings.ruc,
+                      direccion: restaurantSettings.address,
+                      ticketFooter: restaurantSettings.ticket_footer,
+                      ticketLegal: restaurantSettings.ticket_legal,
+                    });
+                    setReceiptFeedback(res.message);
+                  } finally {
+                    setIsSharingReceipt(false);
+                  }
+                }}
+                className="col-span-2 sm:col-span-1 py-2.5 px-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                title="Enviar comprobante con enlace por WhatsApp"
+              >
+                <MessageCircle size={14} />
+                <span>WhatsApp</span>
               </button>
             </div>
           </div>
