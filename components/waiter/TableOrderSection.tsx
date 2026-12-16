@@ -79,7 +79,8 @@ import {
   getSavedClientsWithPhone,
   saveClientWithPhone,
   SavedClient,
-  TicketData
+  TicketData,
+  StoreTicketSettings
 } from "@/lib/ticket-printer";
 import RealisticThermalTicket from "@/components/pos/RealisticThermalTicket";
 import {
@@ -334,6 +335,44 @@ export default function TableOrderSection() {
   }, [tenantTarget]);
   const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
 
+  const [restaurantSettings, setRestaurantSettings] = useState<{
+    name?: string;
+    address?: string;
+    ruc?: string;
+    logo_url?: string;
+    ticket_logo_url?: string;
+    ticket_footer?: string;
+    ticket_legal?: string;
+  }>({});
+
+  useEffect(() => {
+    const slugQuery = tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : "";
+    fetch(`/api/admin/settings?key=restaurant_settings${slugQuery}`, {
+      headers: tenantHeaders,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res?.value && typeof res.value === "object") {
+          setRestaurantSettings((prev) => ({ ...prev, ...res.value }));
+        }
+      })
+      .catch(() => {});
+  }, [tenantTarget, tenantHeaders]);
+
+  const customTicketStoreSettings: Partial<StoreTicketSettings> = useMemo(
+    () => ({
+      ...(restaurantSettings.name ? { nombreComercial: restaurantSettings.name } : {}),
+      ...(restaurantSettings.ruc ? { ruc: restaurantSettings.ruc } : {}),
+      ...(restaurantSettings.address ? { direccion: restaurantSettings.address } : {}),
+      ...((restaurantSettings.ticket_logo_url || restaurantSettings.logo_url)
+        ? { logoUrl: restaurantSettings.ticket_logo_url || restaurantSettings.logo_url }
+        : {}),
+      ...(restaurantSettings.ticket_footer ? { ticketFooter: restaurantSettings.ticket_footer } : {}),
+      ...(restaurantSettings.ticket_legal ? { ticketLegal: restaurantSettings.ticket_legal } : {}),
+    }),
+    [restaurantSettings]
+  );
+
   // Mode: "tables" (Selección de Mesa o Para Llevar) | "order" (Toma de comanda y productos)
   const [viewMode, setViewMode] = useState<"tables" | "order">("tables");
   const { isOpen: isCashOpen, fetchShiftStatus } = useCashShiftStore();
@@ -531,7 +570,7 @@ export default function TableOrderSection() {
       vuelto: lastCompletedOrder.vuelto,
     };
 
-    const res = await smartPrintTicket(ticketData);
+    const res = await smartPrintTicket(ticketData, customTicketStoreSettings);
     if (res.mode === "bluetooth") {
       showToast("success", "¡Ticket impreso directamente por Bluetooth!");
     } else if (res.mode === "usb") {
@@ -572,7 +611,8 @@ export default function TableOrderSection() {
           cashReceived: lastCompletedOrder.cash_received,
           vuelto: lastCompletedOrder.vuelto,
         },
-        phone
+        phone,
+        customTicketStoreSettings
       );
 
       if (res.mode === "copied") {
@@ -607,7 +647,7 @@ export default function TableOrderSection() {
         total: safeTotal,
         cashReceived: lastCompletedOrder.cash_received,
         vuelto: lastCompletedOrder.vuelto,
-      });
+      }, customTicketStoreSettings);
       if (res.success) showToast("success", res.message);
     } catch {
       showToast("error", "No se pudo compartir la foto del comprobante");
@@ -636,7 +676,7 @@ export default function TableOrderSection() {
         total: safeTotal,
         cashReceived: lastCompletedOrder.cash_received,
         vuelto: lastCompletedOrder.vuelto,
-      });
+      }, customTicketStoreSettings);
       if (res.success) showToast("success", res.message);
     } catch {
       showToast("error", "No se pudo generar o compartir el PDF");
@@ -4177,6 +4217,7 @@ export default function TableOrderSection() {
                   </button>
                 </div>
                 <RealisticThermalTicket
+                  customStoreSettings={customTicketStoreSettings}
                   data={{
                     orderId: lastCompletedOrder.id,
                     restaurantName: user?.restaurantName || "Mi Restaurante",
@@ -4456,6 +4497,7 @@ export default function TableOrderSection() {
                 </button>
                 <RealisticThermalTicket
                   className="max-w-[380px] sm:w-[380px]"
+                  customStoreSettings={customTicketStoreSettings}
                   data={{
                     orderId: lastCompletedOrder.id,
                     restaurantName: user?.restaurantName || "Mi Restaurante",

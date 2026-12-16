@@ -66,7 +66,7 @@ export function getStoreTicketSettings(): StoreTicketSettings {
         const authParsed = JSON.parse(authRaw);
         const u = authParsed?.state?.user;
         if (u) {
-          activeSlug = u.storeSlug || u.accountId || u.restaurantId || "";
+          activeSlug = u.storeSlug || u.restaurantId || u.accountId || "";
           if (u.restaurantName) {
             activeRestaurantName = u.restaurantName;
           }
@@ -241,7 +241,7 @@ export async function hydrateStoreTicketSettings(): Promise<StoreTicketSettings>
       if (authRaw) {
         try {
           const u = JSON.parse(authRaw)?.state?.user;
-          userTarget = u?.storeSlug || u?.accountId || u?.restaurantId || "";
+          userTarget = u?.storeSlug || u?.restaurantId || u?.accountId || "";
         } catch {}
       }
       if (!userTarget) {

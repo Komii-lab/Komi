@@ -71,6 +71,7 @@ import {
   saveClientWithPhone,
   SavedClient,
   TicketData,
+  StoreTicketSettings,
 } from "@/lib/ticket-printer";
 import {
   smartPrintTicket,
@@ -323,6 +324,43 @@ export default function POSSection() {
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [recentlyAddedId, setRecentlyAddedId] = useState<string | null>(null);
   const [restaurantName, setRestaurantName] = useState(user?.restaurantName || "Restobar");
+  const [restaurantSettings, setRestaurantSettings] = useState<{
+    name?: string;
+    address?: string;
+    ruc?: string;
+    logo_url?: string;
+    ticket_logo_url?: string;
+    ticket_footer?: string;
+    ticket_legal?: string;
+  }>({});
+
+  useEffect(() => {
+    const slugQuery = tenantTarget ? `&slug=${encodeURIComponent(tenantTarget)}` : "";
+    fetch(`/api/admin/settings?key=restaurant_settings${slugQuery}`, {
+      headers: tenantHeaders,
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res) => {
+        if (res?.value && typeof res.value === "object") {
+          setRestaurantSettings((prev) => ({ ...prev, ...res.value }));
+        }
+      })
+      .catch(() => {});
+  }, [tenantTarget, tenantHeaders]);
+
+  const customTicketStoreSettings: Partial<StoreTicketSettings> = useMemo(
+    () => ({
+      ...(restaurantSettings.name ? { nombreComercial: restaurantSettings.name } : {}),
+      ...(restaurantSettings.ruc ? { ruc: restaurantSettings.ruc } : {}),
+      ...(restaurantSettings.address ? { direccion: restaurantSettings.address } : {}),
+      ...((restaurantSettings.ticket_logo_url || restaurantSettings.logo_url)
+        ? { logoUrl: restaurantSettings.ticket_logo_url || restaurantSettings.logo_url }
+        : {}),
+      ...(restaurantSettings.ticket_footer ? { ticketFooter: restaurantSettings.ticket_footer } : {}),
+      ...(restaurantSettings.ticket_legal ? { ticketLegal: restaurantSettings.ticket_legal } : {}),
+    }),
+    [restaurantSettings]
+  );
 
   useEffect(() => {
     try {
@@ -459,7 +497,7 @@ export default function POSSection() {
       vuelto: lastCompletedOrder.vuelto,
     };
 
-    const res = await smartPrintTicket(ticketData);
+    const res = await smartPrintTicket(ticketData, customTicketStoreSettings);
     if (res.mode === "bluetooth") {
       showToast("success", "¡Ticket impreso directamente por Bluetooth!");
     } else if (res.mode === "usb") {
@@ -503,7 +541,8 @@ export default function POSSection() {
           cashReceived: lastCompletedOrder.cash_received,
           vuelto: lastCompletedOrder.vuelto,
         },
-        phone
+        phone,
+        customTicketStoreSettings
       );
 
       if (res.mode === "copied") {
@@ -541,7 +580,7 @@ export default function POSSection() {
         total: safeTotal,
         cashReceived: lastCompletedOrder.cash_received,
         vuelto: lastCompletedOrder.vuelto,
-      });
+      }, customTicketStoreSettings);
       if (res.success) showToast("success", res.message);
     } catch {
       showToast("error", "No se pudo compartir la foto del comprobante");
@@ -573,7 +612,7 @@ export default function POSSection() {
         total: safeTotal,
         cashReceived: lastCompletedOrder.cash_received,
         vuelto: lastCompletedOrder.vuelto,
-      });
+      }, customTicketStoreSettings);
       if (res.success) showToast("success", res.message);
     } catch {
       showToast("error", "No se pudo generar o compartir el PDF");
@@ -3926,6 +3965,7 @@ export default function POSSection() {
                   </button>
                 </div>
                 <RealisticThermalTicket
+                  customStoreSettings={customTicketStoreSettings}
                   data={{
                     orderId: lastCompletedOrder.id,
                     restaurantName: restaurantName || "Komi Restobar",
@@ -4207,6 +4247,7 @@ export default function POSSection() {
                 </button>
                 <RealisticThermalTicket
                   className="max-w-[380px] sm:w-[380px]"
+                  customStoreSettings={customTicketStoreSettings}
                   data={{
                     orderId: lastCompletedOrder.id,
                     restaurantName: restaurantName || "Komi Restobar",
