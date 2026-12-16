@@ -1324,13 +1324,13 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           </p>
         </div>
 
-        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 w-full sm:w-auto">
+        <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 sm:gap-2.5 w-full sm:w-auto shrink-0">
           {/* Selector Unificado de Exportar / Importar */}
-          <div className="relative min-w-0" ref={actionsMenuRef}>
+          <div className="relative min-w-0 sm:shrink-0" ref={actionsMenuRef}>
             <button
               type="button"
               onClick={() => setActionsMenuOpen((prev) => !prev)}
-              className="w-full flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-850 text-stone-200 border border-stone-800 text-[11px] sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
+              className="w-full sm:w-auto flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-3.5 py-2.5 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-200 border border-stone-800 text-[11px] sm:text-sm font-semibold transition-colors shadow-sm cursor-pointer whitespace-nowrap"
             >
               <FileDown size={15} className="text-amber-400 shrink-0" />
               <span className="sm:hidden">Exportar</span>
@@ -1390,7 +1390,7 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
             <button
               type="button"
               onClick={handleOpenCreate}
-              className={`w-full flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 rounded-xl text-[11px] sm:text-sm font-bold shadow-lg transition-all cursor-pointer whitespace-nowrap ${
+              className={`w-full sm:w-auto sm:shrink-0 flex items-center justify-center gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 rounded-xl text-[11px] sm:text-sm font-bold shadow-lg transition-all cursor-pointer whitespace-nowrap ${
                 isProductLimitReached
                   ? "bg-stone-850 hover:bg-stone-800 text-stone-300 border border-red-500/40 shadow-red-500/10"
                   : "bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-black shadow-amber-500/20 hover:scale-[1.02] active:scale-[0.98]"
@@ -1558,11 +1558,11 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
         {/* Fila 2 en móvil / Inline en desktop: Categorías + Activos */}
         <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full lg:w-auto shrink-0">
           {/* Filtro Categorías */}
-          <div className="relative min-w-0" ref={categoryMenuRef}>
+          <div className="relative min-w-0 sm:shrink-0" ref={categoryMenuRef}>
             <button
               type="button"
               onClick={() => setCategoryMenuOpen((prev) => !prev)}
-              className={`w-full flex items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2.5 bg-stone-900 hover:bg-stone-850 border rounded-xl text-[11px] sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap ${
+              className={`w-full sm:w-auto flex items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-3 py-2.5 bg-stone-900 hover:bg-stone-800 border rounded-xl text-[11px] sm:text-sm font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap ${
                 filterCategory !== "all"
                   ? "border-amber-500/50 text-amber-300 bg-amber-500/10"
                   : "border-stone-800 text-stone-300"
@@ -1660,11 +1660,11 @@ export default function AdminProducts({ readOnly = false }: ProductsSectionProps
           </div>
 
           {/* Filtro Estado */}
-          <div className="relative min-w-0">
+          <div className="relative min-w-0 sm:shrink-0">
             <select
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value as "active" | "inactive")}
-              className="w-full h-10 px-2.5 sm:px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-stone-300 text-[11px] sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 shadow-sm cursor-pointer font-semibold"
+              className="w-full sm:w-auto h-10 px-2.5 sm:px-3 py-2 bg-stone-900 border border-stone-800 rounded-xl text-stone-300 text-[11px] sm:text-sm focus:outline-none focus:ring-2 focus:ring-amber-500/30 shadow-sm cursor-pointer font-semibold"
             >
               <option value="active">Activos</option>
               <option value="inactive">Inactivos</option>
