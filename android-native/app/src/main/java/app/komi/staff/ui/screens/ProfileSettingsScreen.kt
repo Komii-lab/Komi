@@ -552,7 +552,9 @@ private fun ProfileInfoRow(
             fontWeight = if (highlight) FontWeight.Bold else FontWeight.Medium,
             color = if (highlight) KomiColors.Primary else KomiColors.OnSurface,
             maxLines = 1,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.weight(1f)
         )
     }
 }

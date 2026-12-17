@@ -16,13 +16,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.ReceiptLong
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -34,8 +37,11 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -82,11 +88,13 @@ fun MyOrdersScreen(
     val isImpersonating = state.isImpersonating
     val canCheckout = RolePermissions.canCheckout(user, isImpersonating)
     val canCancel = RolePermissions.canCancelOrder(user, isImpersonating)
+    val canAddDishes = RolePermissions.canCreateOrders(user, isImpersonating)
     val hideFinancials = RolePermissions.shouldHideOrderFinancials(user, isImpersonating)
     val scopeAll = RolePermissions.shouldScopeAllOrdersToCurrentUser(user, isImpersonating)
     val scopePaid = RolePermissions.shouldScopePaidOrdersToCurrentUser(user, isImpersonating)
 
     var selectedTab by remember { mutableStateOf(OrdersFilterTab.ACTIVE) }
+    var searchQuery by remember { mutableStateOf("") }
     var orderToCheckout by remember { mutableStateOf<OrderRecord?>(null) }
     var orderToCancel by remember { mutableStateOf<OrderRecord?>(null) }
     var orderForReceipt by remember { mutableStateOf<OrderRecord?>(null) }
@@ -124,11 +132,23 @@ fun MyOrdersScreen(
         selectedTab = OrdersFilterTab.ACTIVE
     }
 
-    val filteredOrders = when (selectedTab) {
+    val baseOrders = when (selectedTab) {
         OrdersFilterTab.ACTIVE -> activeList
         OrdersFilterTab.UNPAID -> unpaidList
         OrdersFilterTab.PAID -> paidList
     }
+    val filteredOrders = remember(baseOrders, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) baseOrders
+        else baseOrders.filter { ord ->
+            ord.id.lowercase().contains(q) ||
+                ord.customerName.lowercase().contains(q) ||
+                (ord.tableNumber?.lowercase()?.contains(q) == true) ||
+                ord.waiterName.lowercase().contains(q) ||
+                ord.items.any { it.title.lowercase().contains(q) }
+        }
+    }
+    val filteredTotal = remember(filteredOrders) { filteredOrders.sumOf { it.total } }
 
     Column(
         modifier = Modifier
@@ -146,12 +166,37 @@ fun MyOrdersScreen(
                 text = if (hideFinancials) {
                     "${activeList.size} despachos en curso"
                 } else {
-                    "${unpaidList.size} por cobrar • ${paidList.size} cobrados"
+                    "${unpaidList.size} por cobrar • ${paidList.size} cobrados • Total vista: ${formatSoles(filteredTotal)}"
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = KomiColors.OnSurfaceVariant
             )
         }
+
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Buscar #, cliente, mesa o plato...", maxLines = 1, overflow = TextOverflow.Ellipsis) },
+            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = KomiColors.OnSurfaceVariant) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Limpiar", tint = KomiColors.OnSurfaceVariant)
+                    }
+                }
+            },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = KomiColors.Primary,
+                unfocusedBorderColor = KomiColors.Outline,
+                focusedTextColor = KomiColors.OnSurface,
+                unfocusedTextColor = KomiColors.OnSurface,
+                focusedContainerColor = KomiColors.Surface,
+                unfocusedContainerColor = KomiColors.Surface
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
 
         if (visibleTabs.size > 1) {
             Row(
@@ -207,7 +252,14 @@ fun MyOrdersScreen(
                         hideFinancials = hideFinancials,
                         canCheckout = canCheckout,
                         canCancel = canCancel,
+                        canAddDishes = canAddDishes,
                         onCheckout = { orderToCheckout = order },
+                        onAddDishes = {
+                            viewModel.openTableForOrder(
+                                tableNumber = order.tableNumber.orEmpty(),
+                                existingOrder = order
+                            )
+                        },
                         onArchiveDelivered = { viewModel.archiveDeliveredOrder(order.id) },
                         onPrintCustomerTicket = { orderForReceipt = order },
                         onPrintKitchenTicket = { viewModel.printOrderTicket(order, kitchenCopy = true) },
@@ -319,7 +371,9 @@ private fun OrderListCard(
     hideFinancials: Boolean,
     canCheckout: Boolean,
     canCancel: Boolean,
+    canAddDishes: Boolean,
     onCheckout: () -> Unit,
+    onAddDishes: () -> Unit,
     onArchiveDelivered: () -> Unit,
     onPrintCustomerTicket: () -> Unit,
     onPrintKitchenTicket: () -> Unit,
@@ -580,6 +634,26 @@ private fun OrderListCard(
                                     onPrintCustomerTicket()
                                 }
                             )
+                            if (canAddDishes) {
+                                DropdownMenuItem(
+                                    text = { Text("Agregar Platos") },
+                                    leadingIcon = { Icon(Icons.Filled.Add, contentDescription = null, tint = KomiColors.Primary) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onAddDishes()
+                                    }
+                                )
+                            }
+                            if (canCancel && !canCheckout) {
+                                DropdownMenuItem(
+                                    text = { Text("Anular Pedido", color = KomiColors.Error) },
+                                    leadingIcon = { Icon(Icons.Filled.Cancel, contentDescription = null, tint = KomiColors.Error) },
+                                    onClick = {
+                                        menuExpanded = false
+                                        onRequestCancel()
+                                    }
+                                )
+                            }
                         }
                         DropdownMenuItem(
                             text = { Text("Comanda Cocina") },

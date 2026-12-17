@@ -20,28 +20,38 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.Kitchen
+import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.TableRestaurant
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,13 +63,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import app.komi.staff.data.OrderRecord
 import app.komi.staff.data.RestaurantTable
 import app.komi.staff.data.RolePermissions
+import app.komi.staff.ui.components.CheckoutDialog
+import app.komi.staff.ui.components.ReceiptPreviewDialog
 import app.komi.staff.ui.theme.KomiColors
 import app.komi.staff.ui.theme.KomiEmptyState
 import app.komi.staff.ui.theme.StatusPill
 import app.komi.staff.ui.theme.SyncPendingBadge
+import app.komi.staff.ui.theme.formatOrderTypeLabel
 import app.komi.staff.ui.theme.formatSoles
 import app.komi.staff.viewmodel.MainViewModel
 import app.komi.staff.viewmodel.UiState
@@ -91,11 +106,17 @@ fun TablesScreen(
     val user = state.session?.user
     val canCreateTakeaway = RolePermissions.canCreateTakeaway(user, state.isImpersonating)
     val canCreateOrders = RolePermissions.canCreateOrders(user, state.isImpersonating)
+    val canCheckout = RolePermissions.canCheckout(user, state.isImpersonating)
+    val canCancelOrder = RolePermissions.canCancelOrder(user, state.isImpersonating)
 
     var selectedFilter by remember { mutableStateOf(TableFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var filterMenuExpanded by remember { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf(0) } // 0 = Salón Principal, 1 = Para Llevar
+    var selectedOrderForActions by remember { mutableStateOf<OrderRecord?>(null) }
+    var orderToCheckout by remember { mutableStateOf<OrderRecord?>(null) }
+    var orderForReceipt by remember { mutableStateOf<OrderRecord?>(null) }
+    var orderToCancel by remember { mutableStateOf<OrderRecord?>(null) }
 
     val takeawayOrders = remember(state.orders, searchQuery) {
         val q = searchQuery.trim().lowercase()
@@ -360,11 +381,8 @@ fun TablesScreen(
                     items(takeawayOrders, key = { it.id }) { ord ->
                         Card(
                             onClick = {
-                                if (canCreateOrders) {
-                                    viewModel.openTableForOrder(
-                                        tableNumber = ord.tableNumber.orEmpty(),
-                                        existingOrder = ord
-                                    )
+                                if (canCreateOrders || canCheckout || canCancelOrder) {
+                                    selectedOrderForActions = ord
                                 }
                             },
                             shape = RoundedCornerShape(14.dp),
@@ -425,14 +443,316 @@ fun TablesScreen(
                     TableGridCard(
                         model = model,
                         onClick = {
-                            if (canCreateOrders) {
+                            val existing = model.activeOrder
+                            if (existing != null) {
+                                if (canCreateOrders || canCheckout || canCancelOrder) {
+                                    selectedOrderForActions = existing
+                                }
+                            } else if (canCreateOrders) {
                                 viewModel.openTableForOrder(
                                     tableNumber = model.table.number,
-                                    existingOrder = model.activeOrder
+                                    existingOrder = null
                                 )
                             }
                         }
                     )
+                }
+            }
+        }
+    }
+
+    selectedOrderForActions?.let { activeOrd ->
+        OrderQuickActionsDialog(
+            order = activeOrd,
+            canCheckout = canCheckout,
+            canAddDishes = canCreateOrders,
+            canCancel = canCancelOrder,
+            onDismiss = { selectedOrderForActions = null },
+            onCheckout = {
+                selectedOrderForActions = null
+                orderToCheckout = activeOrd
+            },
+            onAddDishes = {
+                selectedOrderForActions = null
+                viewModel.openTableForOrder(
+                    tableNumber = activeOrd.tableNumber.orEmpty(),
+                    existingOrder = activeOrd
+                )
+            },
+            onViewReceipt = {
+                selectedOrderForActions = null
+                orderForReceipt = activeOrd
+            },
+            onPrintKitchen = {
+                viewModel.printOrderTicket(activeOrd, kitchenCopy = true)
+            },
+            onRequestCancel = {
+                selectedOrderForActions = null
+                orderToCancel = activeOrd
+            }
+        )
+    }
+
+    orderToCheckout?.let { targetOrder ->
+        CheckoutDialog(
+            title = "Cobrar Pedido #${targetOrder.id.takeLast(6).uppercase()}",
+            subtitle = formatOrderTypeLabel(targetOrder.orderType, targetOrder.tableNumber),
+            total = targetOrder.total,
+            initialCustomerName = targetOrder.customerName,
+            isCashShiftOpen = state.cashShift.isOpen,
+            hasBillingPermission = state.hasBillingPermission,
+            isOffline = state.isOffline,
+            isLoading = state.isLoading,
+            errorMessage = state.errorMessage,
+            ticketSettings = state.ticketSettings,
+            fallbackRestaurantName = state.session?.user?.restaurantName.orEmpty().ifBlank { "Komi Restobar" },
+            selectedPrinterName = state.selectedPrinterName,
+            pairedPrinters = state.pairedPrinters,
+            onRefreshPrinters = { viewModel.refreshPairedPrinters() },
+            onSelectPrinter = { viewModel.selectPrinter(it) },
+            onDismiss = { orderToCheckout = null },
+            onLookupDniRuc = { docTypeLookup, numberLookup, cb ->
+                viewModel.lookupDniRuc(docTypeLookup, numberLookup, cb)
+            },
+            onConfirmCheckout = { paymentMethod, cashReceived, docType, custDocType, custDocNum, custDenom, custAddress, refCode, mixedSummary, onSuccess ->
+                viewModel.checkoutOrder(
+                    orderId = targetOrder.id,
+                    paymentMethod = paymentMethod,
+                    cashReceived = cashReceived,
+                    docType = docType,
+                    customerDocType = custDocType,
+                    customerDocNumber = custDocNum,
+                    customerDenominacion = custDenom,
+                    customerAddress = custAddress,
+                    referenceCode = refCode,
+                    mixedBreakdownSummary = mixedSummary,
+                    onSuccess = onSuccess
+                )
+            },
+            onPrintTicket = { completed ->
+                viewModel.printOrderTicket(completed, kitchenCopy = false)
+            }
+        )
+    }
+
+    orderForReceipt?.let { targetOrder ->
+        ReceiptPreviewDialog(
+            order = targetOrder,
+            ticketSettings = state.ticketSettings,
+            fallbackRestaurantName = state.session?.user?.restaurantName.orEmpty().ifBlank { "Komi Restobar" },
+            selectedPrinterName = state.selectedPrinterName,
+            pairedPrinters = state.pairedPrinters,
+            onRefreshPrinters = { viewModel.refreshPairedPrinters() },
+            onSelectPrinter = { viewModel.selectPrinter(it) },
+            onPrintTicket = { viewModel.printOrderTicket(targetOrder, kitchenCopy = false) },
+            onDismiss = { orderForReceipt = null }
+        )
+    }
+
+    orderToCancel?.let { targetOrder ->
+        AlertDialog(
+            onDismissRequest = { orderToCancel = null },
+            containerColor = KomiColors.Surface,
+            title = { Text("Anular Pedido", color = KomiColors.OnSurface) },
+            text = {
+                Text(
+                    "¿Seguro que deseas anular el pedido #${targetOrder.id.takeLast(6).uppercase()} (${formatOrderTypeLabel(targetOrder.orderType, targetOrder.tableNumber)})? Se restaurará el stock.",
+                    color = KomiColors.OnSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.cancelOrder(targetOrder.id)
+                        orderToCancel = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = KomiColors.Error,
+                        contentColor = KomiColors.OnError
+                    )
+                ) {
+                    Text("Anular Pedido", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { orderToCancel = null }) {
+                    Text("Volver", color = KomiColors.OnSurfaceVariant)
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun OrderQuickActionsDialog(
+    order: OrderRecord,
+    canCheckout: Boolean,
+    canAddDishes: Boolean,
+    canCancel: Boolean,
+    onDismiss: () -> Unit,
+    onCheckout: () -> Unit,
+    onAddDishes: () -> Unit,
+    onViewReceipt: () -> Unit,
+    onPrintKitchen: () -> Unit,
+    onRequestCancel: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 20.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = KomiColors.Surface,
+            border = BorderStroke(1.dp, KomiColors.Outline)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = formatOrderTypeLabel(order.orderType, order.tableNumber),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Black,
+                            color = KomiColors.OnSurface
+                        )
+                        Text(
+                            text = "#${order.id.takeLast(6).uppercase()} • ${order.customerName.ifBlank { "Cliente General" }}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = KomiColors.OnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = formatSoles(order.total),
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Black,
+                        color = KomiColors.Primary
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(Icons.Filled.Close, contentDescription = "Cerrar", tint = KomiColors.OnSurfaceVariant)
+                    }
+                }
+
+                HorizontalDivider(color = KomiColors.Outline)
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(180.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    order.items.forEach { item ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${item.quantity}x ${item.title}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = KomiColors.OnSurface,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = formatSoles(item.price * item.quantity),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = KomiColors.OnSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = KomiColors.Outline)
+
+                if (canCheckout) {
+                    Button(
+                        onClick = onCheckout,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = KomiColors.Secondary,
+                            contentColor = KomiColors.OnSecondary
+                        ),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                    ) {
+                        Icon(Icons.Filled.Payments, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Cobrar Cuenta (${formatSoles(order.total)})", fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (canAddDishes) {
+                        Button(
+                            onClick = onAddDishes,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = KomiColors.Primary,
+                                contentColor = KomiColors.OnPrimary
+                            ),
+                            modifier = Modifier.weight(1f).height(44.dp)
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Agregar Platos", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onViewReceipt,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, KomiColors.Outline),
+                        modifier = Modifier.weight(1f).height(44.dp)
+                    ) {
+                        Icon(Icons.Filled.Print, contentDescription = null, tint = KomiColors.OnSurface, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Recibo", style = MaterialTheme.typography.labelMedium, color = KomiColors.OnSurface, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onPrintKitchen,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, KomiColors.Outline),
+                        modifier = Modifier.weight(1f).height(42.dp)
+                    ) {
+                        Icon(Icons.Filled.Kitchen, contentDescription = null, tint = KomiColors.Primary, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Comanda", style = MaterialTheme.typography.labelMedium, color = KomiColors.Primary)
+                    }
+                    if (canCancel) {
+                        OutlinedButton(
+                            onClick = onRequestCancel,
+                            shape = RoundedCornerShape(12.dp),
+                            border = BorderStroke(1.dp, KomiColors.Error.copy(alpha = 0.6f)),
+                            modifier = Modifier.weight(1f).height(42.dp)
+                        ) {
+                            Icon(Icons.Filled.Cancel, contentDescription = null, tint = KomiColors.Error, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text("Anular", style = MaterialTheme.typography.labelMedium, color = KomiColors.Error, fontWeight = FontWeight.Bold)
+                        }
+                    }
                 }
             }
         }

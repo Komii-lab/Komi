@@ -105,6 +105,7 @@ fun PosOrderScreen(
     var showCheckoutDialog by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val canCheckout = RolePermissions.canCheckout(state.session?.user, state.isImpersonating)
+    val canCreateTakeaway = RolePermissions.canCreateTakeaway(state.session?.user, state.isImpersonating)
 
     val editingOrder = remember(state.editingOrderId, state.orders) {
         state.editingOrderId?.let { id -> state.orders.firstOrNull { it.id == id } }
@@ -230,9 +231,11 @@ fun PosOrderScreen(
                 ) {
                     orderTypeOptions.forEach { option ->
                         val selected = state.orderType == option.key
+                        val enabled = editingOrder == null && (option.key == "mesa" || canCreateTakeaway)
                         FilterChip(
                             selected = selected,
-                            onClick = { viewModel.setOrderType(option.key) },
+                            enabled = enabled,
+                            onClick = { if (enabled) viewModel.setOrderType(option.key) },
                             label = {
                                 Text(
                                     text = option.label,
@@ -417,7 +420,7 @@ fun PosOrderScreen(
                             text = if (cartCount > 0) {
                                 "$cartCount ${if (cartCount == 1) "ítem nuevo" else "ítems nuevos"}"
                             } else {
-                                "Cuenta Mesa ${editingOrder?.tableNumber.orEmpty()}"
+                                "Cuenta ${formatOrderTypeLabel(editingOrder?.orderType.orEmpty(), editingOrder?.tableNumber)}"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = KomiColors.OnSurfaceVariant
@@ -430,7 +433,7 @@ fun PosOrderScreen(
                         )
                     }
 
-                    if (cartCount > 0) {
+                    if (cartCount > 0 || editingOrder != null) {
                         OutlinedButton(
                             onClick = { showCartSheet = true },
                             shape = RoundedCornerShape(12.dp),
@@ -445,7 +448,7 @@ fun PosOrderScreen(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(
-                                text = "Ver Carrito",
+                                text = if (cartCount > 0) "Ver Carrito" else "Ver Cuenta",
                                 color = KomiColors.Primary,
                                 fontWeight = FontWeight.Bold
                             )
@@ -936,20 +939,22 @@ private fun CartReviewSheetContent(
         ) {
             Column {
                 Text(
-                    text = "Resumen del Carrito",
+                    text = if (cart.isNotEmpty()) "Resumen del Carrito" else "Cuenta Actual",
                     style = MaterialTheme.typography.titleLarge,
                     color = KomiColors.OnSurface
                 )
                 if (editingOrder != null) {
                     Text(
-                        text = "Cuenta previa en mesa: ${formatSoles(editingOrder.total)}",
+                        text = "${formatOrderTypeLabel(editingOrder.orderType, editingOrder.tableNumber)}: ${formatSoles(editingOrder.total)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = KomiColors.Cyan
                     )
                 }
             }
-            TextButton(onClick = onClearCart) {
-                Text("Vaciar", color = KomiColors.Error)
+            if (cart.isNotEmpty()) {
+                TextButton(onClick = onClearCart) {
+                    Text("Vaciar", color = KomiColors.Error)
+                }
             }
         }
 
@@ -959,6 +964,47 @@ private fun CartReviewSheetContent(
             modifier = Modifier.height(260.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            if (editingOrder != null && editingOrder.items.isNotEmpty()) {
+                item(key = "existing_header") {
+                    Text(
+                        text = "Platos ya registrados en la orden",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = KomiColors.Cyan
+                    )
+                }
+                items(editingOrder.items.indices.toList(), key = { idx -> "existing_$idx" }) { idx ->
+                    val existingItem = editingOrder.items[idx]
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = KomiColors.Background,
+                        border = BorderStroke(1.dp, KomiColors.Outline)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${existingItem.quantity}x ${existingItem.title}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = KomiColors.OnSurface,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = formatSoles(existingItem.price * existingItem.quantity),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = KomiColors.OnSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
             items(cart, key = { it.product.id }) { item ->
                 Surface(
                     shape = RoundedCornerShape(12.dp),

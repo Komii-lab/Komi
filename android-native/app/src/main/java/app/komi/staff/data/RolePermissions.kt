@@ -22,11 +22,9 @@ object RolePermissions {
         "chef.menu_dia.manage",
         "chef.stock.toggle",
         "menu.view",
-        "menu.manage",
         "tab.kds",
         "tab.despachos",
-        "tab.menu_dia",
-        "tab.products"
+        "tab.menu_dia"
     )
 
     val DEFAULT_CASHIER_PERMS = setOf(
@@ -38,6 +36,7 @@ object RolePermissions {
         "cash.expenses.register",
         "cash.reports.view",
         "menu.view",
+        "tab.mesas",
         "tab.pos",
         "tab.pending_orders",
         "tab.orders",
@@ -51,7 +50,7 @@ object RolePermissions {
 
     fun normalizeRole(role: String?, isSuperAdmin: Boolean = false): String {
         val raw = role.orEmpty().lowercase(Locale.US).trim()
-        if (isSuperAdmin || raw == "superadmin") return "superadmin"
+        if (isSuperAdmin || raw == "superadmin" || raw == "super_admin" || raw == "super admin") return "superadmin"
         return when {
             raw == "owner" || raw == "propietario" || raw.contains("dueñ") || raw.contains("duen") -> "owner"
             raw == "admin" || raw.contains("admin") -> "admin"
@@ -75,7 +74,8 @@ object RolePermissions {
         if (user == null) return emptySet()
         if (isImpersonating) return ALL_OPERATIONAL_PERMS
         val norm = normalizeRole(user.role, user.isSuperAdmin)
-        if (norm == "superadmin" || norm == "owner") return ALL_OPERATIONAL_PERMS
+        if (norm == "superadmin") return emptySet()
+        if (norm == "owner") return ALL_OPERATIONAL_PERMS
 
         val explicit = user.permissions.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
         return if (explicit.isNotEmpty()) {
@@ -194,12 +194,12 @@ object RolePermissions {
                 if (perms.contains("tab.caja")) tabs.add(AppSection.CASH)
             }
             "cashier" -> {
-                if (perms.contains("tab.pos") || perms.contains("pos.orders.create")) tabs.add(AppSection.POS)
+                if (canAccessSection(user, AppSection.TABLES, isImpersonating)) tabs.add(AppSection.TABLES)
+                if (canAccessSection(user, AppSection.POS, isImpersonating)) tabs.add(AppSection.POS)
                 if (canAccessSection(user, AppSection.ORDERS, isImpersonating)) tabs.add(AppSection.ORDERS)
                 if (canAccessSection(user, AppSection.CASH, isImpersonating)) tabs.add(AppSection.CASH)
-                if (perms.contains("tab.mesas")) tabs.add(AppSection.TABLES)
-                if (perms.contains("tab.kds")) tabs.add(AppSection.KDS)
-                if (perms.contains("tab.products")) tabs.add(AppSection.OWNER_PRODUCTS)
+                if (canAccessSection(user, AppSection.KDS, isImpersonating)) tabs.add(AppSection.KDS)
+                if (canAccessSection(user, AppSection.OWNER_PRODUCTS, isImpersonating)) tabs.add(AppSection.OWNER_PRODUCTS)
             }
             else -> {
                 // Mesero / Mozo ("staff")
@@ -268,7 +268,8 @@ object RolePermissions {
         val perms = effectivePermissions(user, isImpersonating)
         return isFullBusinessAdmin(user, isImpersonating) ||
             perms.contains("cash.expenses.register") ||
-            perms.contains("cash.shift.manage")
+            perms.contains("cash.shift.manage") ||
+            perms.contains("tab.caja")
     }
 
     fun canUpdateKds(user: StaffUser?, isImpersonating: Boolean = false): Boolean {

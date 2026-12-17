@@ -217,6 +217,9 @@ fun KdsScreen(
                         onArchiveOrder = {
                             viewModel.archiveDeliveredOrder(order.id)
                         },
+                        onReturnToKitchen = {
+                            viewModel.updateOrderStatus(order.id, "preparing")
+                        },
                         onPrintKitchenTicket = {
                             viewModel.printOrderTicket(order, kitchenCopy = true)
                         }
@@ -236,6 +239,7 @@ private fun KdsOrderCard(
     onMarkPreparing: () -> Unit,
     onMarkServed: () -> Unit,
     onArchiveOrder: () -> Unit,
+    onReturnToKitchen: () -> Unit,
     onPrintKitchenTicket: () -> Unit
 ) {
     val statusColor = orderStatusColor(order.status)
@@ -347,11 +351,21 @@ private fun KdsOrderCard(
                     color = KomiColors.OnSurfaceVariant
                 )
             } else {
+                val kitchenItems = order.items.mapIndexedNotNull { idx, it -> if (!it.skipKitchen) idx to it else null }
+                val readyCount = kitchenItems.count { it.second.ready }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (kitchenItems.isNotEmpty()) {
+                        Text(
+                            text = "$readyCount/${kitchenItems.size} listos",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (readyCount == kitchenItems.size) KomiColors.Secondary else KomiColors.OnSurfaceVariant
+                        )
+                    }
                     order.items.forEachIndexed { idx, item ->
                         KdsLineItemRow(
                             item = item,
-                            canToggle = canUpdateKds && isPreparing && !item.skipKitchen,
+                            canToggle = canUpdateKds && !isServed && !item.skipKitchen,
                             onToggle = { onToggleItemReady(idx) }
                         )
                     }
@@ -422,6 +436,22 @@ private fun KdsOrderCard(
                         )
                     }
                 } else {
+                    OutlinedButton(
+                        onClick = onReturnToKitchen,
+                        enabled = canUpdateKds,
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, KomiColors.Primary.copy(alpha = 0.5f)),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "Devolver",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = KomiColors.Primary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
+                        )
+                    }
                     Button(
                         onClick = onArchiveOrder,
                         enabled = canUpdateKds,
@@ -440,7 +470,7 @@ private fun KdsOrderCard(
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Archivar comanda",
+                            text = "Archivar",
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,

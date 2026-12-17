@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.CreditCard
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Kitchen
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.PointOfSale
@@ -71,6 +72,7 @@ private val ownerShortcuts = listOf(
     OwnerQuickShortcut("Cocina KDS", AppSection.KDS, Icons.Filled.Kitchen, KomiColors.Cyan),
     OwnerQuickShortcut("Pedidos", AppSection.ORDERS, Icons.AutoMirrored.Filled.ReceiptLong, KomiColors.BlueCard),
     OwnerQuickShortcut("Carta", AppSection.OWNER_PRODUCTS, Icons.Filled.RestaurantMenu, KomiColors.Secondary),
+    OwnerQuickShortcut("Stock", AppSection.OWNER_STOCK, Icons.Filled.Inventory2, KomiColors.Error),
     OwnerQuickShortcut("Caja", AppSection.CASH, Icons.Filled.AccountBalanceWallet, KomiColors.PurpleYape)
 )
 
@@ -95,7 +97,7 @@ fun OwnerDashboardScreen(
         state.orders.count { !it.archived && !it.status.equals("cancelled", ignoreCase = true) }
     }
     val lowStockProducts = remember(state.products) {
-        state.products.filter { it.trackStock && (it.stock ?: 0.0) <= 5.0 }
+        state.products.filter { it.isActive && it.trackStock && (it.stock ?: 0.0) <= 5.0 }
     }
     val outOfStockCount = remember(lowStockProducts) {
         lowStockProducts.count { (it.stock ?: 0.0) <= 0.0 }

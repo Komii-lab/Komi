@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Add
@@ -615,7 +617,10 @@ private fun AddCashMovementDialog(
         containerColor = KomiColors.Surface,
         title = { Text("Registrar Movimiento", color = KomiColors.OnSurface) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -626,24 +631,26 @@ private fun AddCashMovementDialog(
                         "adelanto" to "Adelanto"
                     ).forEach { (key, label) ->
                         val selected = selectedType == key
-                        FilterChip(
-                            selected = selected,
+                        Surface(
                             onClick = { selectedType = key },
-                            label = {
-                                Text(
-                                    text = label,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = KomiColors.Primary.copy(alpha = 0.22f),
-                                selectedLabelColor = KomiColors.Primary,
-                                containerColor = KomiColors.SurfaceVariant,
-                                labelColor = KomiColors.OnSurfaceVariant
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (selected) KomiColors.Primary.copy(alpha = 0.22f) else KomiColors.SurfaceVariant,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) KomiColors.Primary else KomiColors.Outline
                             ),
                             modifier = Modifier.weight(1f)
-                        )
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (selected) KomiColors.Primary else KomiColors.OnSurfaceVariant,
+                                maxLines = 1,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                modifier = Modifier.padding(horizontal = 4.dp, vertical = 10.dp)
+                            )
+                        }
                     }
                 }
 

@@ -470,16 +470,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openTableForOrder(tableNumber: String, existingOrder: OrderRecord? = null) {
         val st = _uiState.value
-        if (!RolePermissions.canCreateOrders(st.session?.user, st.isImpersonating)) {
-            _uiState.update { it.copy(snackbarMessage = "Tu rol no tiene permiso para tomar pedidos.") }
+        val canOpen = RolePermissions.canCreateOrders(st.session?.user, st.isImpersonating) ||
+            RolePermissions.canCheckout(st.session?.user, st.isImpersonating) ||
+            RolePermissions.canCancelOrder(st.session?.user, st.isImpersonating)
+        if (!canOpen) {
+            _uiState.update { it.copy(snackbarMessage = "Tu rol no tiene permiso para operar pedidos.") }
             return
         }
+        val resolvedType = existingOrder?.orderType?.ifBlank { "mesa" } ?: "mesa"
         _uiState.update {
             it.copy(
                 activeSection = AppSection.POS,
-                selectedTableNumber = tableNumber,
+                selectedTableNumber = if (resolvedType == "mesa") tableNumber else null,
                 editingOrderId = existingOrder?.id,
-                orderType = "mesa",
+                orderType = resolvedType,
                 cart = emptyList(),
                 customerName = existingOrder?.customerName.orEmpty(),
                 customerPhone = existingOrder?.customerPhone.orEmpty(),
@@ -1288,7 +1292,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun updateOrderStatus(orderId: String, newStatus: String) {
         val state = _uiState.value
         val cleanStatus = newStatus.trim().lowercase(Locale.US)
-        if (!RolePermissions.canUpdateKds(state.session?.user, state.isImpersonating)) {
+        if (cleanStatus == "cancelled") {
+            if (!RolePermissions.canCancelOrder(state.session?.user, state.isImpersonating)) {
+                _uiState.update { it.copy(snackbarMessage = "Tu rol no tiene permiso para anular pedidos.") }
+                return
+            }
+        } else if (!RolePermissions.canUpdateKds(state.session?.user, state.isImpersonating)) {
             _uiState.update { it.copy(snackbarMessage = "Tu rol no tiene permiso para actualizar cocina.") }
             return
         }
