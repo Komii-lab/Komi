@@ -2,6 +2,7 @@ package app.komi.staff.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,6 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.Kitchen
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Payments
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.ReceiptLong
@@ -26,6 +28,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -446,9 +450,11 @@ private fun OrderListCard(
 
             HorizontalDivider(color = KomiColors.Outline.copy(alpha = 0.55f))
 
+            var menuExpanded by remember { mutableStateOf(false) }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (!hideFinancials && !isPaid && canCheckout) {
                     Button(
@@ -459,7 +465,7 @@ private fun OrderListCard(
                             contentColor = KomiColors.OnSecondary
                         ),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1.1f)
+                        modifier = Modifier.weight(1f)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Payments,
@@ -473,87 +479,115 @@ private fun OrderListCard(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                } else if (isPaid && !order.archived && !hideFinancials) {
-                    Button(
-                        onClick = onArchiveDelivered,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = KomiColors.Cyan,
-                            contentColor = KomiColors.OnPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1.1f)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.DoneAll,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Entregar",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold
-                        )
+                    if (canCancel) {
+                        Button(
+                            onClick = onRequestCancel,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = KomiColors.Error,
+                                contentColor = KomiColors.OnError
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Cancel,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Anular",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                } else {
+                    if (!hideFinancials) {
+                        OutlinedButton(
+                            onClick = onPrintCustomerTicket,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, KomiColors.Outline),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Print,
+                                contentDescription = null,
+                                tint = KomiColors.OnSurface,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Recibo",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = KomiColors.OnSurface,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                    if (isPaid && !order.archived && !hideFinancials) {
+                        Button(
+                            onClick = onArchiveDelivered,
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = KomiColors.Cyan,
+                                contentColor = KomiColors.OnPrimary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.DoneAll,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Entregar",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
 
-                if (!hideFinancials) {
+                Box {
                     OutlinedButton(
-                        onClick = onPrintCustomerTicket,
+                        onClick = { menuExpanded = true },
                         shape = RoundedCornerShape(10.dp),
                         border = BorderStroke(1.dp, KomiColors.Outline),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                        modifier = Modifier.weight(1f)
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Print,
-                            contentDescription = null,
-                            tint = KomiColors.OnSurface,
-                            modifier = Modifier.size(15.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Ticket",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = KomiColors.OnSurface
+                            imageVector = Icons.Filled.MoreVert,
+                            contentDescription = "Más acciones",
+                            tint = KomiColors.OnSurfaceVariant,
+                            modifier = Modifier.size(16.dp)
                         )
                     }
-                }
-
-                OutlinedButton(
-                    onClick = onPrintKitchenTicket,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, KomiColors.Outline),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Kitchen,
-                        contentDescription = null,
-                        tint = KomiColors.Primary,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "Cocina",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = KomiColors.Primary
-                    )
-                }
-
-                if (!hideFinancials && !isPaid && canCancel) {
-                    OutlinedButton(
-                        onClick = onRequestCancel,
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, KomiColors.Error.copy(alpha = 0.55f)),
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false }
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Cancel,
-                            contentDescription = "Cancelar pedido",
-                            tint = KomiColors.Error,
-                            modifier = Modifier.size(16.dp)
+                        if (!hideFinancials && !isPaid) {
+                            DropdownMenuItem(
+                                text = { Text("Ver Recibo / Ticket") },
+                                leadingIcon = { Icon(Icons.Filled.Print, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onPrintCustomerTicket()
+                                }
+                            )
+                        }
+                        DropdownMenuItem(
+                            text = { Text("Comanda Cocina") },
+                            leadingIcon = { Icon(Icons.Filled.Kitchen, contentDescription = null, tint = KomiColors.Primary) },
+                            onClick = {
+                                menuExpanded = false
+                                onPrintKitchenTicket()
+                            }
                         )
                     }
                 }

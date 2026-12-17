@@ -13,13 +13,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.AdminPanelSettings
@@ -30,6 +35,8 @@ import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Kitchen
+import androidx.compose.material.icons.filled.Logout
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PointOfSale
 import androidx.compose.material.icons.filled.ReceiptLong
@@ -52,15 +59,16 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.TableRestaurant
 import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.NavigationDrawerItem
+import androidx.compose.material3.NavigationDrawerItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -68,11 +76,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -308,13 +319,162 @@ private fun MainOperationalShell(
             )
         }
     }
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
 
+    val sectionHeaderTitle = when (state.activeSection) {
+        AppSection.TABLES -> "Ventas / Tomar Pedido (Mesas)"
+        AppSection.POS -> "Ventas / POS & Para Llevar"
+        AppSection.KDS -> "Cocina / KDS en Vivo"
+        AppSection.ORDERS -> "Historial de Pedidos"
+        AppSection.CASH -> "Caja / Turnos"
+        AppSection.OWNER_DASHBOARD -> "Resumen del Negocio"
+        AppSection.OWNER_PRODUCTS -> "Carta & Menú / Productos"
+        AppSection.OWNER_STOCK -> "Alertas de Stock"
+        AppSection.SA_OVERVIEW -> "SuperAdmin / Resumen"
+        AppSection.SA_ACCOUNTS -> "SuperAdmin / Cuentas"
+        AppSection.SA_SUBSCRIPTIONS -> "SuperAdmin / Suscripciones"
+        AppSection.PROFILE -> "Perfil y Ajustes"
+    }
+
+    ModalNavigationDrawer(
+        drawerState = drawerState,
+        drawerContent = {
+            ModalDrawerSheet(
+                drawerContainerColor = KomiColors.Surface,
+                drawerContentColor = KomiColors.OnSurface,
+                modifier = Modifier.width(290.dp)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .padding(horizontal = 12.dp, vertical = 16.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        KomiBrandLogo(size = 38.dp)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = user?.restaurantName?.ifBlank { "Komi Restobar" } ?: "Komi Restobar",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Black,
+                                color = KomiColors.OnSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = formatRoleLabel(user?.role.orEmpty(), user?.isSuperAdmin == true),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = KomiColors.Primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        color = KomiColors.Outline,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
+
+                    visibleTabs.forEach { tab ->
+                        val selected = state.activeSection == tab.section
+                        val badgeCount = when (tab.section) {
+                            AppSection.KDS -> kdsPendingCount
+                            AppSection.POS -> cartItemCount
+                            AppSection.OWNER_STOCK -> lowStockCount
+                            else -> 0
+                        }
+                        val isErrorBadge = tab.section == AppSection.KDS || tab.section == AppSection.OWNER_STOCK
+                        NavigationDrawerItem(
+                            selected = selected,
+                            onClick = {
+                                viewModel.selectSection(tab.section)
+                                drawerScope.launch { drawerState.close() }
+                            },
+                            icon = {
+                                Icon(
+                                    imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                    contentDescription = tab.label
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = tab.label,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                )
+                            },
+                            badge = if (badgeCount > 0) {
+                                {
+                                    Badge(
+                                        containerColor = if (isErrorBadge) KomiColors.Error else KomiColors.Primary,
+                                        contentColor = if (isErrorBadge) KomiColors.OnError else KomiColors.OnPrimary
+                                    ) {
+                                        Text(if (badgeCount > 99) "99+" else badgeCount.toString())
+                                    }
+                                }
+                            } else null,
+                            shape = RoundedCornerShape(12.dp),
+                            colors = NavigationDrawerItemDefaults.colors(
+                                selectedContainerColor = KomiColors.Primary.copy(alpha = 0.14f),
+                                selectedIconColor = KomiColors.Primary,
+                                selectedTextColor = KomiColors.Primary,
+                                unselectedContainerColor = KomiColors.Surface,
+                                unselectedIconColor = KomiColors.OnSurfaceVariant,
+                                unselectedTextColor = KomiColors.OnSurfaceVariant
+                            )
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+                    HorizontalDivider(
+                        color = KomiColors.Outline,
+                        modifier = Modifier.padding(vertical = 6.dp)
+                    )
+
+                    NavigationDrawerItem(
+                        selected = false,
+                        onClick = {
+                            drawerScope.launch { drawerState.close() }
+                            viewModel.logout()
+                        },
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Filled.Logout,
+                                contentDescription = "Cerrar sesión",
+                                tint = KomiColors.Error
+                            )
+                        },
+                        label = {
+                            Text(
+                                text = "Cerrar sesión",
+                                color = KomiColors.Error,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        colors = NavigationDrawerItemDefaults.colors(
+                            unselectedContainerColor = KomiColors.Surface
+                        )
+                    )
+                }
+            }
+        }
+    ) {
     Scaffold(
         containerColor = KomiColors.Background,
         topBar = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 KomiStatusTopBar(
                     state = state,
+                    sectionTitle = sectionHeaderTitle,
+                    onMenuClick = { drawerScope.launch { drawerState.open() } },
                     onSyncClick = { viewModel.triggerManualSync() },
                     onRefreshClick = { viewModel.refreshAll(silent = false) },
                     onProfileClick = { viewModel.selectSection(AppSection.PROFILE) }
@@ -329,81 +489,7 @@ private fun MainOperationalShell(
                         onExit = { viewModel.exitImpersonationToSuperAdmin() }
                     )
                 }
-                HorizontalDivider(color = KomiColors.Outline.copy(alpha = 0.6f))
-            }
-        },
-        bottomBar = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                HorizontalDivider(color = KomiColors.Outline.copy(alpha = 0.6f))
-                NavigationBar(
-                    containerColor = KomiColors.Surface,
-                    tonalElevation = 0.dp
-                ) {
-                    visibleTabs.forEach { tab ->
-                        val selected = state.activeSection == tab.section
-                        val badgeCount = when (tab.section) {
-                            AppSection.KDS -> kdsPendingCount
-                            AppSection.POS -> cartItemCount
-                            AppSection.OWNER_STOCK -> lowStockCount
-                            else -> 0
-                        }
-                        val isErrorBadge = tab.section == AppSection.KDS || tab.section == AppSection.OWNER_STOCK
-                        NavigationBarItem(
-                            selected = selected,
-                            onClick = { viewModel.selectSection(tab.section) },
-                            icon = {
-                                if (badgeCount > 0) {
-                                    BadgedBox(
-                                        badge = {
-                                            Badge(
-                                                containerColor = if (isErrorBadge) {
-                                                    KomiColors.Error
-                                                } else {
-                                                    KomiColors.Primary
-                                                },
-                                                contentColor = if (isErrorBadge) {
-                                                    KomiColors.OnError
-                                                } else {
-                                                    KomiColors.OnPrimary
-                                                }
-                                            ) {
-                                                Text(
-                                                    text = if (badgeCount > 99) "99+" else badgeCount.toString(),
-                                                    style = MaterialTheme.typography.labelSmall
-                                                )
-                                            }
-                                        }
-                                    ) {
-                                        Icon(
-                                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                            contentDescription = tab.label
-                                        )
-                                    }
-                                } else {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label
-                                    )
-                                }
-                            },
-                            label = {
-                                Text(
-                                    text = tab.label,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                )
-                            },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = KomiColors.Primary,
-                                selectedTextColor = KomiColors.Primary,
-                                indicatorColor = KomiColors.Primary.copy(alpha = 0.16f),
-                                unselectedIconColor = KomiColors.OnSurfaceVariant,
-                                unselectedTextColor = KomiColors.OnSurfaceVariant
-                            )
-                        )
-                    }
-                }
+                HorizontalDivider(color = KomiColors.Outline.copy(alpha = 0.7f))
             }
         },
         snackbarHost = {
@@ -473,6 +559,7 @@ private fun MainOperationalShell(
             }
         }
     }
+    }
 }
 
 @Composable
@@ -526,6 +613,8 @@ private fun ImpersonationTopBanner(
 @Composable
 private fun KomiStatusTopBar(
     state: UiState,
+    sectionTitle: String,
+    onMenuClick: () -> Unit,
     onSyncClick: () -> Unit,
     onRefreshClick: () -> Unit,
     onProfileClick: () -> Unit
@@ -535,45 +624,46 @@ private fun KomiStatusTopBar(
     val restaurantTitle = user?.restaurantName?.ifBlank {
         if (isPureSuperAdmin) "Komi SaaS" else "Komi Restobar"
     } ?: if (isPureSuperAdmin) "Komi SaaS" else "Komi Restobar"
-    val roleLabel = formatRoleLabel(user?.role.orEmpty(), user?.isSuperAdmin == true)
     val isProfileSelected = state.activeSection == AppSection.PROFILE
 
     Surface(
-        color = KomiColors.Surface,
+        color = KomiColors.Background,
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            IconButton(
+                onClick = onMenuClick,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Menu,
+                    contentDescription = "Abrir menú",
+                    tint = KomiColors.OnSurface
+                )
+            }
             Column(modifier = Modifier.weight(1f)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = restaurantTitle,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = KomiColors.OnSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    StatusPill(text = roleLabel, color = KomiColors.Primary)
-                }
-                if (!user?.name.isNullOrBlank()) {
-                    Text(
-                        text = user?.name.orEmpty(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = KomiColors.OnSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = sectionTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = KomiColors.OnSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = restaurantTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = KomiColors.OnSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
 
             if (state.isOffline) {

@@ -1,6 +1,8 @@
 package app.komi.staff.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,9 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -91,6 +95,21 @@ fun TablesScreen(
     var selectedFilter by remember { mutableStateOf(TableFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }
     var filterMenuExpanded by remember { mutableStateOf(false) }
+    var activeTab by remember { mutableStateOf(0) } // 0 = Salón Principal, 1 = Para Llevar
+
+    val takeawayOrders = remember(state.orders, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        state.orders.filter { ord ->
+            !ord.archived &&
+                ord.status != "cancelled" &&
+                ord.paymentStatus != "paid" &&
+                ord.orderType != "mesa" &&
+                (q.isEmpty() ||
+                    ord.customerName.lowercase().contains(q) ||
+                    ord.customerPhone.lowercase().contains(q) ||
+                    ord.items.any { it.title.lowercase().contains(q) })
+        }
+    }
 
     val activeTables = remember(state.tables) {
         val enabled = state.tables.filter { it.isActive }
@@ -151,48 +170,6 @@ fun TablesScreen(
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Salón y Mesas",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = KomiColors.OnSurface
-                )
-                Text(
-                    text = "${activeTables.size} mesas configuradas",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = KomiColors.OnSurfaceVariant
-                )
-            }
-
-            if (canCreateTakeaway) {
-                Button(
-                    onClick = { viewModel.startTakeawayOrder() },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = KomiColors.Primary,
-                        contentColor = KomiColors.OnPrimary
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.ShoppingBag,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = "Nuevo Para Llevar",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
-        }
 
         // Buscador global (mesa, cliente o plato) + selector compacto de disponibilidad
         val counts = mapOf(
@@ -307,7 +284,125 @@ fun TablesScreen(
             }
         }
 
-        if (filteredModels.isEmpty()) {
+        // Pestañas subrayadas: Salón Principal | Para Llevar (como web móvil)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            listOf(
+                0 to "Salón Principal (${filteredModels.size})",
+                1 to "Para Llevar (${takeawayOrders.size})"
+            ).forEach { (idx, label) ->
+                val isSelected = activeTab == idx
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable { activeTab = idx },
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                        color = if (isSelected) KomiColors.Primary else KomiColors.OnSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.dp)
+                            .background(if (isSelected) KomiColors.Primary else KomiColors.Outline.copy(alpha = 0.5f))
+                    )
+                }
+            }
+        }
+
+        if (activeTab == 1) {
+            if (canCreateTakeaway) {
+                Button(
+                    onClick = { viewModel.startTakeawayOrder() },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = KomiColors.Primary,
+                        contentColor = KomiColors.OnPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.ShoppingBag,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "Nuevo Para Llevar",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            if (takeawayOrders.isEmpty()) {
+                KomiEmptyState(
+                    icon = Icons.Filled.ShoppingBag,
+                    title = "No hay pedidos para llevar activos",
+                    subtitle = "Genera uno nuevo con el botón superior.",
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 12.dp)
+                ) {
+                    items(takeawayOrders, key = { it.id }) { ord ->
+                        Card(
+                            onClick = {
+                                if (canCreateOrders) {
+                                    viewModel.openTableForOrder(
+                                        tableNumber = ord.tableNumber.orEmpty(),
+                                        existingOrder = ord
+                                    )
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = CardDefaults.cardColors(containerColor = KomiColors.Surface),
+                            border = BorderStroke(1.dp, KomiColors.Outline)
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = ord.customerName.ifBlank { "Para Llevar" },
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = KomiColors.OnSurface
+                                    )
+                                    Text(
+                                        text = "${ord.items.sumOf { it.quantity }} prod. • ${ord.orderType.uppercase()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = KomiColors.OnSurfaceVariant
+                                    )
+                                }
+                                Text(
+                                    text = formatSoles(ord.total),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Black,
+                                    color = KomiColors.Primary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (filteredModels.isEmpty()) {
             KomiEmptyState(
                 icon = Icons.Filled.TableRestaurant,
                 title = "Sin mesas para mostrar",

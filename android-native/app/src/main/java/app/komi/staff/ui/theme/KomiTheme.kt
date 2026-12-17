@@ -35,18 +35,18 @@ import java.util.Locale
 import java.util.TimeZone
 
 object KomiColors {
-    val Background = Color(0xFF0C0A09)
-    val Surface = Color(0xFF1C1917)
-    val SurfaceVariant = Color(0xFF292524)
+    val Background = Color(0xFF0B0E14)
+    val Surface = Color(0xFF121620)
+    val SurfaceVariant = Color(0xFF1A202E)
     val Primary = Color(0xFFF59E0B)
-    val OnPrimary = Color(0xFF1C1917)
+    val OnPrimary = Color(0xFF0B0E14)
     val Secondary = Color(0xFF10B981)
     val OnSecondary = Color(0xFF052E16)
     val Error = Color(0xFFF43F5E)
-    val OnError = Color(0xFFFAFAF9)
-    val Outline = Color(0xFF44403C)
-    val OnSurface = Color(0xFFFAFAF9)
-    val OnSurfaceVariant = Color(0xFFA8A29E)
+    val OnError = Color(0xFFF8FAFC)
+    val Outline = Color(0xFF252D3D)
+    val OnSurface = Color(0xFFF8FAFC)
+    val OnSurfaceVariant = Color(0xFF94A3B8)
 
     val Cyan = Color(0xFF06B6D4)
     val PurpleYape = Color(0xFFA855F7)
@@ -81,7 +81,7 @@ private val KomiDarkColorScheme = darkColorScheme(
     errorContainer = Color(0xFF4C0519),
     onErrorContainer = Color(0xFFFECDD3),
     outline = KomiColors.Outline,
-    outlineVariant = Color(0xFF292524)
+    outlineVariant = Color(0xFF1A202E)
 )
 
 private val KomiTypography = Typography(
