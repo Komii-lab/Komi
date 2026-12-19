@@ -41,6 +41,7 @@ import {
 import { useDniRucLookup } from "@/hooks/useDniRucLookup";
 import { useAuthStore } from "@/lib/stores/auth";
 import { uploadMediaFile } from "@/lib/image-compression";
+import StoreSettingsPanel from "@/components/admin/StoreSettingsPanel";
 import {
   PaymentMethodConfig,
   PaymentGlobalSettings,
@@ -59,6 +60,15 @@ export { DEFAULT_PAYMENT_CONFIG };
 export default function BusinessSettingsPage() {
   const { user } = useAuthStore();
   const [activeTab, setActiveTab] = useState<"negocio" | "apariencia" | "comprobantes" | "tienda" | "pagos">("negocio");
+
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const tabParam = new URLSearchParams(window.location.search).get("tab");
+      if (tabParam && ["negocio", "apariencia", "comprobantes", "tienda", "pagos"].includes(tabParam)) {
+        setActiveTab(tabParam as any);
+      }
+    }
+  }, []);
   const [hasOnlineStore, setHasOnlineStore] = useState<boolean>(true);
 
   // 1. Datos del Negocio
@@ -2243,147 +2253,8 @@ export default function BusinessSettingsPage() {
 
       {/* 4. PESTAÑA: TIENDA ONLINE & SLUG */}
       {activeTab === "tienda" && hasOnlineStore && (
-        <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6 animate-in fade-in duration-200">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-              <Store className="w-5 h-5 text-amber-500" />
-              Tienda Digital & Enlace de Venta
-            </h2>
-            <p className="text-xs text-stone-400 mt-0.5">
-              Personaliza el link único de tu catálogo digital para tus redes sociales y WhatsApp.
-            </p>
-          </div>
-
-          {/* Banner enlace a la página completa de Tienda Online */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30">
-            <div className="flex items-center gap-3">
-              <Store className="w-5 h-5 text-amber-400 shrink-0" />
-              <div>
-                <p className="text-xs font-bold text-white">Panel Integral de Tienda Online</p>
-                <p className="text-[11px] text-stone-400">Gestiona banners, portadas, catálogo digital, galería multimedia y pedidos en la página unificada.</p>
-              </div>
-            </div>
-            <Link
-              href="/admin/settings/store"
-              className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold flex items-center justify-center gap-1.5 transition-all shrink-0 cursor-pointer shadow"
-            >
-              <span>Abrir Panel de Tienda Online</span>
-              <ExternalLink size={13} />
-            </Link>
-          </div>
-
-          {/* Enlace destacado */}
-          <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs text-amber-300 font-bold">Enlace de tu tienda en vivo:</p>
-              <p className="text-xs sm:text-sm font-mono text-white font-black mt-0.5 break-all">{storeUrl}</p>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={handleCopyLink}
-                className="px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-bold text-xs flex items-center gap-1.5 transition-all cursor-pointer shadow"
-              >
-                {copiedLink ? <Check size={14} /> : <Copy size={14} />}
-                <span>{copiedLink ? "¡Copiado!" : "Copiar Enlace"}</span>
-              </button>
-              <Link
-                href={`/t/${effectiveStoreSlug}`}
-                target="_blank"
-                className="p-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white border border-stone-700 transition-colors"
-                title="Abrir tienda en nueva pestaña"
-              >
-                <ExternalLink size={16} />
-              </Link>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
-            <div>
-              <label className="block text-stone-300 font-semibold mb-1.5">
-                Enlace corto de tu tienda *
-              </label>
-              <div className="flex items-center bg-stone-950/80 border border-stone-800 rounded-xl px-3 py-2.5">
-                <span className="text-stone-500 font-mono text-xs select-none">/t/</span>
-                <input
-                  type="text"
-                  value={storeSlug}
-                  onChange={(e) =>
-                    setStoreSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-_]/g, ""))
-                  }
-                  placeholder="quebravazo"
-                  className="w-full bg-transparent text-white font-mono text-xs focus:outline-none ml-1"
-                />
-              </div>
-              <p className="text-[10px] text-stone-500 mt-1">Solo letras minúsculas, números y guiones (ej: mi-restaurante).</p>
-            </div>
-
-            <div>
-              <label className="block text-stone-300 font-semibold mb-1.5">
-                Costo de Envío Estándar (S/) *
-              </label>
-              <input
-                type="number"
-                step="0.5"
-                min="0"
-                value={deliveryCost}
-                onChange={(e) => setDeliveryCost(e.target.value)}
-                placeholder="5.00"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-stone-300 font-semibold mb-1.5">Número de Yape / Plin</label>
-              <input
-                type="text"
-                value={yapeNumber}
-                onChange={(e) => setYapeNumber(e.target.value)}
-                placeholder="946826535"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-stone-300 font-semibold mb-1.5">Titular de la Cuenta Yape / Plin</label>
-              <input
-                type="text"
-                value={yapeHolder}
-                onChange={(e) => setYapeHolder(e.target.value)}
-                placeholder="Que Bravazo! Restobar"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            {/* Cobertura territorial de delivery configurada */}
-            <div className="md:col-span-2 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/25 flex items-start gap-3">
-              <MapPin size={18} className="text-amber-400 shrink-0 mt-0.5" />
-              <div className="space-y-1 text-xs">
-                <span className="font-bold text-amber-300">Cobertura Territorial de Delivery Configurada:</span>
-                <p className="text-white font-medium">
-                  {deliveryZones || `${district}, ${province} (${department})`}
-                </p>
-                <p className="text-[11px] text-stone-400">
-                  En la tienda online y checkout se anuncia: <em>"Ubicación de delivery únicamente a todo {deliveryZones || `${district}, ${province}`}"</em>. Se especifica que el costo de envío puede variar según distancia. Puedes cambiar la zona en la pestaña <strong>Negocio</strong>.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-3 md:col-span-2 pt-2">
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isOpen}
-                  onChange={(e) => setIsOpen(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-11 h-6 bg-stone-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-stone-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
-              </label>
-              <span className="text-xs font-semibold text-stone-300">
-                {isOpen ? "Tienda Abierta (Aceptando pedidos)" : "Tienda Pausada temporalmente"}
-              </span>
-            </div>
-          </div>
+        <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 md:p-8 animate-in fade-in duration-200">
+          <StoreSettingsPanel embedded />
         </div>
       )}
 
@@ -2900,18 +2771,20 @@ export default function BusinessSettingsPage() {
       )}
 
 
-      {/* BOTÓN INFERIOR DE GUARDADO (Fijo en móvil para guardar desde cualquier punto) */}
-      <div className="fixed bottom-3 left-3 right-3 z-40 md:static md:flex md:justify-end md:pt-4">
-        <button
-          type="button"
-          onClick={() => handleSaveAll()}
-          disabled={isSaving}
-          className="w-full md:w-auto justify-center px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-[0.99] text-black font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-xl shadow-amber-500/25 transition-all cursor-pointer disabled:opacity-50"
-        >
-          {isSaving ? <Loader2 size={16} className="animate-spin text-black" /> : <Save size={16} className="text-black" />}
-          <span>{isSaving ? "Guardando..." : "Guardar Configuración"}</span>
-        </button>
-      </div>
+      {/* BOTÓN INFERIOR DE GUARDADO (Fijo en móvil para guardar desde cualquier punto; oculto en pestaña Tienda porque tiene su propio submit) */}
+      {activeTab !== "tienda" && (
+        <div className="fixed bottom-3 left-3 right-3 z-40 md:static md:flex md:justify-end md:pt-4">
+          <button
+            type="button"
+            onClick={() => handleSaveAll()}
+            disabled={isSaving}
+            className="w-full md:w-auto justify-center px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-[0.99] text-black font-extrabold text-xs sm:text-sm flex items-center gap-2 shadow-xl shadow-amber-500/25 transition-all cursor-pointer disabled:opacity-50"
+          >
+            {isSaving ? <Loader2 size={16} className="animate-spin text-black" /> : <Save size={16} className="text-black" />}
+            <span>{isSaving ? "Guardando..." : "Guardar Configuración"}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }
