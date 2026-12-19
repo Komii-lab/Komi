@@ -59,12 +59,14 @@ export { DEFAULT_PAYMENT_CONFIG };
 
 export default function BusinessSettingsPage() {
   const { user } = useAuthStore();
-  const [activeTab, setActiveTab] = useState<"negocio" | "apariencia" | "comprobantes" | "tienda" | "pagos">("negocio");
+  const [activeTab, setActiveTab] = useState<"negocio" | "comprobantes" | "tienda" | "pagos">("negocio");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
       const tabParam = new URLSearchParams(window.location.search).get("tab");
-      if (tabParam && ["negocio", "apariencia", "comprobantes", "tienda", "pagos"].includes(tabParam)) {
+      if (tabParam === "apariencia") {
+        setActiveTab("negocio");
+      } else if (tabParam && ["negocio", "comprobantes", "tienda", "pagos"].includes(tabParam)) {
         setActiveTab(tabParam as any);
       }
     }
@@ -207,6 +209,7 @@ export default function BusinessSettingsPage() {
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [showSetupGuide, setShowSetupGuide] = useState(false);
   const [showDeliveryCoverage, setShowDeliveryCoverage] = useState(false);
+  const [showBluetoothHardware, setShowBluetoothHardware] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
   const [originUrl, setOriginUrl] = useState("");
@@ -1024,7 +1027,7 @@ export default function BusinessSettingsPage() {
             done: step3Done,
           },
           {
-            id: (hasOnlineStore ? "tienda" : "apariencia") as "tienda" | "apariencia",
+            id: (hasOnlineStore ? "tienda" : "negocio") as "tienda" | "negocio",
             num: 4,
             title: hasOnlineStore ? "Tienda Online" : "Logo y Colores",
             desc: step4Done
@@ -1138,8 +1141,7 @@ export default function BusinessSettingsPage() {
           { id: "negocio", label: "1. Mi Negocio", icon: Building2 },
           { id: "pagos", label: "2. Cómo Cobras", icon: CreditCard },
           { id: "comprobantes", label: "3. Tickets", icon: Printer },
-          { id: "apariencia", label: "4. Logo y Colores", icon: Palette },
-          ...(hasOnlineStore ? [{ id: "tienda", label: "5. Tienda", icon: Store }] : []),
+          ...(hasOnlineStore ? [{ id: "tienda", label: "4. Tienda", icon: Store }] : []),
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -1518,352 +1520,152 @@ export default function BusinessSettingsPage() {
                 </div>
               )}
             </div>
-          </div>
-        </div>
-      )}
 
-      {/* 2. PESTAÑA: APARIENCIA (Idéntica estructura a imagen 4 con logo, color y localización) */}
-      {activeTab === "apariencia" && (
-        <div className="space-y-6 animate-in fade-in duration-200">
-          {/* Card: Personalización de Apariencia */}
-          <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-4">
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                <Palette className="w-5 h-5 text-amber-500" />
-                Personalización de Apariencia
-              </h2>
-              <p className="text-xs text-stone-400 mt-0.5">
-                Color principal, logo oficial y portada de tu tienda.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs items-start">
-              {/* Color Principal */}
-              <div className="lg:col-span-4">
-                <label className="block text-stone-300 font-semibold mb-1.5">
-                  Color Principal
-                </label>
-                <div className="flex items-center gap-2 bg-stone-950/80 border border-stone-800 rounded-xl px-3 py-2">
-                  <input
-                    type="color"
-                    value={primaryColor}
-                    onChange={(e) => setPrimaryColor(e.target.value)}
-                    className="w-8 h-8 rounded-lg border-0 bg-transparent cursor-pointer"
-                  />
-                  <input
-                    type="text"
-                    value={primaryColor}
-                    onChange={(e) => setPrimaryColor(e.target.value)}
-                    placeholder="#f59e0b"
-                    className="flex-1 bg-transparent text-white font-mono text-xs focus:outline-none"
-                  />
-                </div>
+            {/* Identidad Visual (Color + Logo único) y Configuración Regional integrados dentro de Mi Negocio */}
+            <div className="sm:col-span-2 lg:col-span-12 pt-3 border-t border-stone-800/80 space-y-3.5">
+              <div className="flex items-center gap-2">
+                <Palette className="w-4 h-4 text-amber-400 shrink-0" />
+                <h3 className="text-xs font-bold text-white">Logo, Color Principal y Configuración Regional</h3>
               </div>
 
-              {/* URL del Logo con mini-preview integrado */}
-              <div className="lg:col-span-8">
-                <label className="block text-stone-300 font-semibold mb-1.5">
-                  Logo del Negocio (Opcional)
-                </label>
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                  <div className="w-11 h-11 rounded-xl bg-stone-950 border border-stone-800 flex items-center justify-center overflow-hidden shrink-0">
-                    {logoUrl ? (
-                      <Image src={logoUrl} alt="Logo Preview" width={44} height={44} className="w-full h-full object-contain p-1" unoptimized />
-                    ) : (
-                      <Building2 className="w-5 h-5 text-stone-600" />
-                    )}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
+                {/* Color Principal */}
+                <div className="lg:col-span-4">
+                  <label className="block text-stone-300 font-semibold mb-1.5">
+                    Color Principal
+                  </label>
+                  <div className="flex items-center gap-2 bg-stone-950/80 border border-stone-800 rounded-xl px-3 py-2">
+                    <input
+                      type="color"
+                      value={primaryColor}
+                      onChange={(e) => setPrimaryColor(e.target.value)}
+                      className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer"
+                    />
+                    <input
+                      type="text"
+                      value={primaryColor}
+                      onChange={(e) => setPrimaryColor(e.target.value)}
+                      placeholder="#f59e0b"
+                      className="flex-1 bg-transparent text-white font-mono text-xs focus:outline-none"
+                    />
                   </div>
-                  <input
-                    type="text"
-                    value={logoUrl}
-                    onChange={(e) => setLogoUrl(e.target.value)}
-                    placeholder="https://... o /logo.png"
-                    className="flex-1 min-w-0 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 text-xs"
-                  />
-                  <input
-                    type="file"
-                    ref={logoInputRef}
-                    onChange={handleUploadLogo}
-                    accept="image/*"
-                    className="hidden"
-                  />
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => logoInputRef.current?.click()}
-                      disabled={isUploadingLogo}
-                      className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                    >
-                      {isUploadingLogo ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-                      <span>Subir</span>
-                    </button>
-                    {logoUrl && (
+                </div>
+
+                {/* Logo único del Negocio */}
+                <div className="lg:col-span-8">
+                  <label className="block text-stone-300 font-semibold mb-1.5">
+                    Logo del Negocio (para Sistema, Tienda y Tickets)
+                  </label>
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                    <div className="w-11 h-11 rounded-xl bg-stone-950 border border-stone-800 flex items-center justify-center overflow-hidden shrink-0">
+                      {logoUrl ? (
+                        <Image src={logoUrl} alt="Logo Preview" width={44} height={44} className="w-full h-full object-contain p-1" unoptimized />
+                      ) : (
+                        <Building2 className="w-5 h-5 text-stone-600" />
+                      )}
+                    </div>
+                    <input
+                      type="text"
+                      value={logoUrl}
+                      onChange={(e) => setLogoUrl(e.target.value)}
+                      placeholder="https://... o /logo.png"
+                      className="flex-1 min-w-0 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 text-xs"
+                    />
+                    <input
+                      type="file"
+                      ref={logoInputRef}
+                      onChange={handleUploadLogo}
+                      accept="image/*"
+                      className="hidden"
+                    />
+                    <div className="flex items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => setLogoUrl("")}
-                        className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-xl font-bold transition-colors cursor-pointer shrink-0"
+                        onClick={() => logoInputRef.current?.click()}
+                        disabled={isUploadingLogo}
+                        className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
                       >
-                        Remover
+                        {isUploadingLogo ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+                        <span>Subir</span>
                       </button>
-                    )}
+                      {logoUrl && (
+                        <button
+                          type="button"
+                          onClick={() => setLogoUrl("")}
+                          className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-xl font-bold transition-colors cursor-pointer shrink-0"
+                        >
+                          Remover
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
 
-            {/* URL y Vista previa compacta de Portada / Banner de la Tienda */}
-            {hasOnlineStore && (
-              <div className="pt-3 border-t border-stone-800/80">
-                <label className="block text-stone-300 font-semibold mb-1.5 text-xs">
-                  Banner / Portada de la Tienda Online
-                </label>
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 text-xs">
-                  <div className="relative h-12 w-full sm:w-24 bg-stone-950/70 border border-stone-800 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
-                    {bannerUrl ? (
-                      <Image
-                        src={bannerUrl}
-                        alt="Banner Preview"
-                        fill
-                        className="object-cover opacity-85"
-                        unoptimized
-                      />
-                    ) : (
-                      <span className="text-[10px] text-stone-500">Sin portada</span>
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    value={bannerUrl}
-                    onChange={(e) => setBannerUrl(e.target.value)}
-                    placeholder="https://... o /Fondo restaurante.png"
-                    className="flex-1 min-w-0 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 text-xs"
-                  />
-                  <input
-                    type="file"
-                    ref={bannerInputRef}
-                    onChange={handleUploadBanner}
-                    accept="image/*"
-                    className="hidden"
-                  />
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => bannerInputRef.current?.click()}
-                      disabled={isUploadingBanner}
-                      className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                    >
-                      {isUploadingBanner ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-                      <span>Subir Portada</span>
-                    </button>
-                    {bannerUrl && (
-                      <button
-                        type="button"
-                        onClick={() => setBannerUrl("")}
-                        className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-xl font-bold transition-colors cursor-pointer shrink-0"
-                      >
-                        Remover
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
-          {/* Card: Configuración Regional y Localización (Idéntica a imagen 4) */}
-          <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6">
-            <div>
-              <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                <Globe className="w-5 h-5 text-amber-500" />
-                Configuración Regional y Localización
-              </h2>
-              <p className="text-xs text-stone-400 mt-0.5">
-                Configura la moneda base, idioma, zona horaria y formato de fechas de tu negocio.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
-              <div>
-                <label className="block text-stone-300 font-semibold mb-1.5">Moneda Base</label>
-                <select
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-500 cursor-pointer"
-                >
-                  <option value="PEN (S/) — Sol Peruano">PEN (S/) — Sol Peruano</option>
-                  <option value="USD ($) — Dólar Americano">USD ($) — Dólar Americano</option>
-                  <option value="EUR (€) — Euro">EUR (€) — Euro</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-stone-300 font-semibold mb-1.5">Idioma del Sistema</label>
-                <select
-                  value={language}
-                  onChange={(e) => setLanguage(e.target.value)}
-                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-500 cursor-pointer"
-                >
-                  <option value="Español">Español</option>
-                  <option value="English">English</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-stone-300 font-semibold mb-1.5">Zona Horaria</label>
-                <select
-                  value={timeZone}
-                  onChange={(e) => setTimeZone(e.target.value)}
-                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-500 cursor-pointer"
-                >
-                  <option value="America/Lima (UTC-5, Perú)">America/Lima (UTC-5, Perú)</option>
-                  <option value="America/Bogota (UTC-5, Colombia)">America/Bogota (UTC-5, Colombia)</option>
-                  <option value="America/Mexico_City (UTC-6, México)">America/Mexico_City (UTC-6, México)</option>
-                  <option value="America/Santiago (UTC-4, Chile)">America/Santiago (UTC-4, Chile)</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-stone-300 font-semibold mb-1.5">Formato de Fecha</label>
-                <select
-                  value={dateFormat}
-                  onChange={(e) => setDateFormat(e.target.value)}
-                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-500 cursor-pointer"
-                >
-                  <option value="Dia/Mes/Año (dd/MM/yyyy)">Dia/Mes/Año (dd/MM/yyyy)</option>
-                  <option value="Año/Mes/Día (yyyy-MM-dd)">Año/Mes/Día (yyyy-MM-dd)</option>
-                  <option value="Mes/Día/Año (MM/dd/yyyy)">Mes/Día/Año (MM/dd/yyyy)</option>
-                </select>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 3. PESTAÑA: COMPROBANTES / FACTURACIÓN SUNAT */}
-      {activeTab === "comprobantes" && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 animate-in fade-in duration-200">
-          <div className="lg:col-span-7 space-y-6">
-            {/* Consejo simple para dueños sin tiquetera */}
-            <div className="p-3.5 rounded-2xl bg-sky-500/10 border border-sky-500/25 text-sky-200 text-xs flex items-start gap-2.5">
-              <Info size={16} className="text-sky-400 shrink-0 mt-0.5" />
-              <p>
-                <strong>¿No tienes impresora térmica?</strong> No te preocupes: puedes usar el sistema normalmente imprimiendo en cualquier impresora o enviando los recibos por <strong>WhatsApp / PNG</strong>.
-              </p>
-            </div>
-
-            {/* SECCIÓN HARDWARE: TIQUETERA BLUETOOTH & ALERTAS */}
-            <DeviceHardwareSettingsCard />
-
-            {/* Cabecera */}
-            <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-2">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-400">
-                  <Receipt className="w-6 h-6" />
-                </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                 <div>
-                  <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-                    Formato de Tickets e Impresión
-                  </h2>
-                  <p className="text-xs text-stone-400">
-                    Ancho de papel térmico (80mm/58mm), logo del ticket y mensaje de pie de página.
-                  </p>
+                  <label className="block text-stone-300 font-semibold mb-1.5">Moneda Base</label>
+                  <select
+                    value={currency}
+                    onChange={(e) => setCurrency(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-500 cursor-pointer"
+                  >
+                    <option value="PEN (S/) — Sol Peruano">PEN (S/) — Sol Peruano</option>
+                    <option value="USD ($) — Dólar Americano">USD ($) — Dólar Americano</option>
+                    <option value="EUR (€) — Euro">EUR (€) — Euro</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-semibold mb-1.5">Idioma del Sistema</label>
+                  <select
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-500 cursor-pointer"
+                  >
+                    <option value="Español">Español</option>
+                    <option value="English">English</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-semibold mb-1.5">Zona Horaria</label>
+                  <select
+                    value={timeZone}
+                    onChange={(e) => setTimeZone(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-500 cursor-pointer"
+                  >
+                    <option value="America/Lima (UTC-5, Perú)">America/Lima (UTC-5, Perú)</option>
+                    <option value="America/Bogota (UTC-5, Colombia)">America/Bogota (UTC-5, Colombia)</option>
+                    <option value="America/Mexico_City (UTC-6, México)">America/Mexico_City (UTC-6, México)</option>
+                    <option value="America/Santiago (UTC-4, Chile)">America/Santiago (UTC-4, Chile)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-stone-300 font-semibold mb-1.5">Formato de Fecha</label>
+                  <select
+                    value={dateFormat}
+                    onChange={(e) => setDateFormat(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white focus:outline-none focus:border-amber-500 cursor-pointer"
+                  >
+                    <option value="Dia/Mes/Año (dd/MM/yyyy)">Dia/Mes/Año (dd/MM/yyyy)</option>
+                    <option value="Año/Mes/Día (yyyy-MM-dd)">Año/Mes/Día (yyyy-MM-dd)</option>
+                    <option value="Mes/Día/Año (MM/dd/yyyy)">Mes/Día/Año (MM/dd/yyyy)</option>
+                  </select>
                 </div>
               </div>
             </div>
+          </div>
+        </div>
+      )}
 
-            {/* ESTADO FISCAL SUNAT CONTROLADO POR SUPERADMIN */}
-            {electronicBillingEnabled ? (
-              <div className="bg-gradient-to-br from-emerald-950/40 to-stone-900/80 border border-emerald-500/30 rounded-2xl sm:rounded-3xl p-4 sm:p-7 space-y-3.5 sm:space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-500/20 pb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30 shrink-0">
-                      <ShieldCheck size={22} />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-bold text-white">Facturación Electrónica SUNAT Habilitada</h3>
-                        <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                          {billingMode === "production" ? "Producción Legal" : "Simulador Oficial"}
-                        </span>
-                      </div>
-                      <p className="text-xs text-stone-400 mt-0.5">
-                        Tu cuenta está autorizada para emitir Boletas y Facturas electrónicas oficiales.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Parámetros fiscales en modo lectura */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-                  <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
-                    <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">RUC Emisor</span>
-                    <span className="font-mono font-bold text-white text-sm">{sunatRuc || (rucNit || (isQueBravazo ? "20608945123" : "—"))}</span>
-                  </div>
-                  <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
-                    <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Razón Social</span>
-                    <span className="font-semibold text-white text-xs truncate block" title={sunatRazonSocial}>{sunatRazonSocial || businessName || user?.restaurantName || "—"}</span>
-                  </div>
-                  <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
-                    <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Serie Boletas</span>
-                    <span className="font-mono font-bold text-amber-400 text-sm">{serieBoleta || "B001"}</span>
-                  </div>
-                  <div className="p-3 rounded-2xl bg-stone-950/70 border border-stone-800">
-                    <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Serie Facturas</span>
-                    <span className="font-mono font-bold text-emerald-400 text-sm">{serieFactura || "F001"}</span>
-                  </div>
-                </div>
-
-                <div className="p-3.5 rounded-2xl bg-stone-950/50 border border-stone-800/80 text-[11px] text-stone-400 flex items-start gap-2">
-                  <p>
-                    <strong className="text-stone-300">Gestión Centralizada:</strong> Las credenciales PSE, certificados digitales y series oficiales son configuradas exclusivamente por el Super Administrador para asegurar la validez legal ante SUNAT.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="bg-gradient-to-br from-amber-950/30 via-stone-900/80 to-stone-950 border border-amber-500/30 rounded-2xl sm:rounded-3xl p-4 sm:p-7 space-y-3.5 sm:space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30 shrink-0 mt-0.5">
-                      <AlertTriangle size={22} />
-                    </div>
-                    <div className="space-y-1">
-                      <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                        Facturación Electrónica SUNAT No Habilitada
-                      </h3>
-                      <p className="text-xs text-stone-300 leading-relaxed">
-                        Tu plan contratado no incluye la emisión de Facturas y Boletas electrónicas hacia SUNAT, o aún no ha sido activada por el Super Administrador.
-                      </p>
-                      <p className="text-xs text-stone-400 leading-relaxed">
-                        Tu restaurante puede emitir <strong className="text-white">Notas de Venta</strong> (tickets internos de consumo para control de caja, mesas y cocina). Para emitir Boletas y Facturas electrónicas oficiales con validez fiscal SUNAT, comunícate con la central.
-                      </p>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-2 flex flex-wrap items-center gap-3">
-                  <a
-                    href="https://wa.me/51983495868?text=Hola,%20deseo%20solicitar%20la%20activaci%C3%B3n%20de%20Facturaci%C3%B3n%20Electr%C3%B3nica%20SUNAT%20para%20mi%20restaurante"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs flex items-center gap-2 transition cursor-pointer shadow-md shadow-emerald-500/10"
-                  >
-                    <span>Solicitar Activación SUNAT con Soporte</span>
-                  </a>
-                </div>
-              </div>
-            )}
-
-
-
-
-
-
-
-
-
-
-            {/* BLOQUE 3: Configuración de Impuestos y Formato de Impresión */}
-            <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-5 text-xs">
+      {/* 3. PESTAÑA: COMPROBANTES / FACTURACIÓN SUNAT (Prioridad: Impuestos y Formato primero; Tiquetera Bluetooth colapsable abajo) */}
+      {activeTab === "comprobantes" && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 animate-in fade-in duration-200">
+          <div className="lg:col-span-7 space-y-4">
+            {/* BLOQUE PRIORITARIO: Configuración de Impuestos y Formato de Impresión */}
+            <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-4 text-xs">
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white flex items-center gap-2">
@@ -1884,7 +1686,7 @@ export default function BusinessSettingsPage() {
                 <select
                   value={sunatAfectacionIgv}
                   onChange={(e) => setSunatAfectacionIgv(e.target.value)}
-                  className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white font-medium text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
+                  className="w-full px-4 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white font-medium text-xs focus:outline-none focus:border-amber-500 cursor-pointer"
                 >
                   <option value="10">Gravado - Operación Onerosa (IGV 18%) (Estándar Restobar)</option>
                   <option value="20">Exonerado - Operación Onerosa (Ley 27037 Amazonía / Selva)</option>
@@ -1908,7 +1710,7 @@ export default function BusinessSettingsPage() {
                   <button
                     type="button"
                     onClick={() => setTicketPaperWidth("80mm")}
-                    className={`p-3.5 rounded-2xl border text-left transition flex items-center justify-between cursor-pointer ${
+                    className={`p-3 rounded-2xl border text-left transition flex items-center justify-between cursor-pointer ${
                       ticketPaperWidth === "80mm"
                         ? "bg-amber-500/15 border-amber-500 text-white"
                         : "bg-stone-950/60 border-stone-800 text-stone-400 hover:border-stone-700"
@@ -1924,7 +1726,7 @@ export default function BusinessSettingsPage() {
                   <button
                     type="button"
                     onClick={() => setTicketPaperWidth("58mm")}
-                    className={`p-3.5 rounded-2xl border text-left transition flex items-center justify-between cursor-pointer ${
+                    className={`p-3 rounded-2xl border text-left transition flex items-center justify-between cursor-pointer ${
                       ticketPaperWidth === "58mm"
                         ? "bg-amber-500/15 border-amber-500 text-white"
                         : "bg-stone-950/60 border-stone-800 text-stone-400 hover:border-stone-700"
@@ -1937,9 +1739,6 @@ export default function BusinessSettingsPage() {
                     {ticketPaperWidth === "58mm" && <Check size={16} className="text-amber-400" />}
                   </button>
                 </div>
-                <p className="text-[11px] text-stone-500 mt-1.5">
-                  La previsualización en vivo a la derecha adapta automáticamente su ancho al formato seleccionado.
-                </p>
               </div>
 
               {/* Subir Logo para el Ticket (Térmico B&N) */}
@@ -1952,16 +1751,16 @@ export default function BusinessSettingsPage() {
                   className="hidden"
                 />
                 <label className="block text-stone-300 font-semibold mb-1.5">
-                  Logo para el Ticket Térmico (Monocromático / Alto Contraste)
+                  Logo para el Ticket Térmico (Opcional — si no subes uno, usa tu Logo General)
                 </label>
                 <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-                  <div className="w-16 h-16 rounded-xl bg-white border border-stone-300 flex items-center justify-center p-1 overflow-hidden shrink-0 shadow-sm">
+                  <div className="w-14 h-14 rounded-xl bg-white border border-stone-300 flex items-center justify-center p-1 overflow-hidden shrink-0 shadow-sm">
                     {ticketLogoUrl ? (
                       <Image
                         src={ticketLogoUrl}
                         alt="Logo Ticket"
-                        width={60}
-                        height={60}
+                        width={52}
+                        height={52}
                         className="object-contain max-h-full"
                         unoptimized
                       />
@@ -1969,13 +1768,13 @@ export default function BusinessSettingsPage() {
                       <Image
                         src={logoUrl}
                         alt="Logo General"
-                        width={60}
-                        height={60}
+                        width={52}
+                        height={52}
                         className="object-contain max-h-full opacity-80"
                         unoptimized
                       />
                     ) : (
-                      <Receipt className="w-8 h-8 text-stone-400" />
+                      <Receipt className="w-7 h-7 text-stone-400" />
                     )}
                   </div>
 
@@ -1985,7 +1784,7 @@ export default function BusinessSettingsPage() {
                         type="button"
                         onClick={() => ticketLogoInputRef.current?.click()}
                         disabled={isUploadingTicketLogo}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-white font-medium text-xs border border-stone-700 transition cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 active:scale-95 text-white font-medium text-xs border border-stone-700 transition cursor-pointer"
                       >
                         {isUploadingTicketLogo ? (
                           <Loader2 size={13} className="animate-spin" />
@@ -2006,25 +1805,22 @@ export default function BusinessSettingsPage() {
                         </button>
                       )}
                     </div>
-                    <p className="text-[10px] text-stone-500 leading-tight">
-                      Recomendado: Imagen en blanco y negro (PNG/JPG) sin degradados ni fondos oscuros para impresión nítida en impresoras térmicas ESC/POS.
-                    </p>
                   </div>
                 </div>
               </div>
 
               {/* Personalización de Textos */}
-              <div className="pt-2 border-t border-stone-800/80 space-y-4">
+              <div className="pt-2 border-t border-stone-800/80 grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-stone-300 font-semibold mb-1.5">
-                    Pie de página / Mensaje de agradecimiento *
+                    Pie de página / Agradecimiento *
                   </label>
-                  <textarea
-                    rows={2}
+                  <input
+                    type="text"
                     value={ticketFooter}
                     onChange={(e) => setTicketFooter(e.target.value)}
                     placeholder="¡GRACIAS POR SU PREFERENCIA! VUELVA PRONTO."
-                    className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
+                    className="w-full px-3.5 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
                   />
                 </div>
 
@@ -2037,10 +1833,116 @@ export default function BusinessSettingsPage() {
                     value={ticketLegal}
                     onChange={(e) => setTicketLegal(e.target.value)}
                     placeholder="Representación Impresa de la Boleta / Factura Electrónica"
-                    className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
+                    className="w-full px-3.5 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
                   />
                 </div>
               </div>
+            </div>
+
+            {/* ESTADO FISCAL SUNAT CONTROLADO POR SUPERADMIN */}
+            {electronicBillingEnabled ? (
+              <div className="bg-gradient-to-br from-emerald-950/40 to-stone-900/80 border border-emerald-500/30 rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-emerald-500/20 pb-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-9 h-9 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30 shrink-0">
+                      <ShieldCheck size={20} />
+                    </div>
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-sm font-bold text-white">Facturación Electrónica SUNAT Habilitada</h3>
+                        <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
+                          {billingMode === "production" ? "Producción Legal" : "Simulador Oficial"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-stone-400 mt-0.5">
+                        Tu cuenta está autorizada para emitir Boletas y Facturas electrónicas oficiales.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                  <div className="p-2.5 rounded-2xl bg-stone-950/70 border border-stone-800">
+                    <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">RUC Emisor</span>
+                    <span className="font-mono font-bold text-white text-xs">{sunatRuc || (rucNit || (isQueBravazo ? "20608945123" : "—"))}</span>
+                  </div>
+                  <div className="p-2.5 rounded-2xl bg-stone-950/70 border border-stone-800">
+                    <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Razón Social</span>
+                    <span className="font-semibold text-white text-xs truncate block" title={sunatRazonSocial}>{sunatRazonSocial || businessName || user?.restaurantName || "—"}</span>
+                  </div>
+                  <div className="p-2.5 rounded-2xl bg-stone-950/70 border border-stone-800">
+                    <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Serie Boletas</span>
+                    <span className="font-mono font-bold text-amber-400 text-xs">{serieBoleta || "B001"}</span>
+                  </div>
+                  <div className="p-2.5 rounded-2xl bg-stone-950/70 border border-stone-800">
+                    <span className="text-[10px] text-stone-400 uppercase font-semibold block mb-0.5">Serie Facturas</span>
+                    <span className="font-mono font-bold text-emerald-400 text-xs">{serieFactura || "F001"}</span>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-gradient-to-br from-amber-950/30 via-stone-900/80 to-stone-950 border border-amber-500/30 rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-3">
+                <div className="flex items-start gap-3">
+                  <div className="w-9 h-9 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30 shrink-0 mt-0.5">
+                    <AlertTriangle size={20} />
+                  </div>
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-bold text-white">
+                      Facturación Electrónica SUNAT No Habilitada
+                    </h3>
+                    <p className="text-xs text-stone-400 leading-relaxed">
+                      Tu restaurante emite <strong className="text-white">Notas de Venta</strong> internas. Para emitir Boletas y Facturas electrónicas ante SUNAT, solicita la activación.
+                    </p>
+                  </div>
+                </div>
+                <a
+                  href="https://wa.me/51983495868?text=Hola,%20deseo%20solicitar%20la%20activaci%C3%B3n%20de%20Facturaci%C3%B3n%20Electr%C3%B3nica%20SUNAT%20para%20mi%20restaurante"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-stone-950 font-bold text-xs items-center gap-2 transition cursor-pointer shadow-md shadow-emerald-500/10"
+                >
+                  <span>Solicitar Activación SUNAT con Soporte</span>
+                </a>
+              </div>
+            )}
+
+            {/* SECCIÓN HARDWARE COLAPSABLE ABAJO: TIQUETERA TÉRMICA BLUETOOTH */}
+            <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowBluetoothHardware((prev) => !prev)}
+                className="w-full p-4 sm:p-5 flex items-center justify-between gap-3 hover:bg-stone-800/40 transition-colors cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                    <Printer size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-bold text-white truncate">
+                      Tiquetera Térmica Bluetooth & Hardware Komi
+                    </h3>
+                    <p className="text-[11px] text-stone-400 truncate">
+                      Conexión con impresoras ESC/POS (58mm/80mm) y alertas sonoras (opcional)
+                    </p>
+                  </div>
+                </div>
+                <ChevronDown
+                  size={16}
+                  className={`text-stone-400 shrink-0 transition-transform duration-200 ${showBluetoothHardware ? "rotate-180" : ""}`}
+                />
+              </button>
+
+              {showBluetoothHardware && (
+                <div className="px-4 sm:px-5 pb-5 pt-2 border-t border-stone-800/80 space-y-3">
+                  <div className="p-3 rounded-xl bg-sky-500/10 border border-sky-500/25 text-sky-200 text-xs flex items-start gap-2">
+                    <Info size={15} className="text-sky-400 shrink-0 mt-0.5" />
+                    <p>
+                      <strong>¿No tienes impresora térmica?</strong> Puedes usar el sistema normalmente imprimiendo en cualquier impresora o enviando los recibos por <strong>WhatsApp / PNG</strong>.
+                    </p>
+                  </div>
+                  <DeviceHardwareSettingsCard />
+                </div>
+              )}
             </div>
           </div>
 

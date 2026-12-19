@@ -699,71 +699,7 @@ export function StoreSettingsPanel({ embedded = false }: { embedded?: boolean })
                 />
               </div>
 
-              {/* Logo de la Tienda */}
-              <div>
-                <label className="block text-xs font-semibold text-stone-300 mb-1">
-                  Logo de la Tienda (Top Bar, Portada y Perfil)
-                </label>
-                <div className="flex flex-col sm:flex-row items-center gap-4 bg-stone-950 p-3.5 rounded-xl border border-stone-800">
-                  <div className="relative w-16 h-16 rounded-xl bg-stone-900 border border-stone-800 flex items-center justify-center overflow-hidden shrink-0">
-                    {logoUrl ? (
-                      <Image src={logoUrl} alt="Logo Preview" fill className="object-contain p-1.5" unoptimized />
-                    ) : (
-                      <div className="flex flex-col items-center justify-center text-stone-600 gap-0.5">
-                        <Store className="w-6 h-6" />
-                        <span className="text-[8px] font-black uppercase tracking-wider text-stone-500">Sin Logo</span>
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex-1 w-full space-y-2">
-                    <input
-                      type="text"
-                      value={logoUrl}
-                      onChange={(e) => setLogoUrl(e.target.value)}
-                      placeholder="Sin logo asignado. Sube el logo oficial de tu restaurante"
-                      className="w-full px-3 py-1.5 bg-stone-900 border border-stone-800 rounded-lg text-xs text-white focus:outline-none focus:border-amber-500 font-mono"
-                    />
-                    <div className="flex items-center gap-2">
-                      <input
-                        ref={logoInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handleUploadLogo}
-                        className="hidden"
-                      />
-                      <button
-                        type="button"
-                        disabled={isUploadingLogo}
-                        onClick={() => logoInputRef.current?.click()}
-                        className="px-3 py-1.5 rounded-lg bg-stone-800 hover:bg-stone-700 text-stone-200 text-xs font-medium flex items-center gap-1.5 transition-colors border border-stone-700 cursor-pointer"
-                      >
-                        {isUploadingLogo ? (
-                          <>
-                            <Loader2 size={13} className="animate-spin text-amber-400" />
-                            <span>Subiendo...</span>
-                          </>
-                        ) : (
-                          <>
-                            <Upload size={13} />
-                            <span>Subir Logo Oficial</span>
-                          </>
-                        )}
-                      </button>
-                      {logoUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setLogoUrl("")}
-                          className="px-3 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 text-xs font-medium transition-colors border border-rose-500/20 cursor-pointer"
-                        >
-                          Remover Logo
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Portada / Banner de la Tienda (Colapsable con vista activa) */}
+              {/* Portada / Banner de la Tienda (Colapsable con vista activa; el logo se gestiona en 1. Mi Negocio) */}
               <div className="rounded-2xl bg-stone-950 border border-stone-800 overflow-hidden">
                 <button
                   type="button"
