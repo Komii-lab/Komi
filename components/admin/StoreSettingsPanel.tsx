@@ -598,11 +598,11 @@ export function StoreSettingsPanel({ embedded = false }: { embedded?: boolean })
         </div>
       </div>
 
-      <form onSubmit={handleSaveStore} className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start animate-in fade-in duration-200">
+      <form onSubmit={handleSaveStore} className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 items-start animate-in fade-in duration-200">
           {/* Columna Izquierda: Información de la Tienda y WhatsApp */}
-          <div className="lg:col-span-7 space-y-6">
+          <div className="lg:col-span-7 space-y-4">
             {/* Card: Datos Comerciales */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-stone-900 border border-stone-800 shadow-md space-y-4">
+            <div className="p-4 sm:p-5 rounded-2xl bg-stone-900 border border-stone-800 shadow-md space-y-3.5">
               <div className="flex items-center gap-2.5 pb-3 border-b border-stone-800">
                 <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center">
                   <Store size={16} />

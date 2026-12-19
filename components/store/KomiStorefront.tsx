@@ -1158,7 +1158,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     <div className="min-h-screen bg-stone-950 text-stone-100 flex flex-col font-sans selection:bg-amber-500 selection:text-black antialiased">
       {/* 1. TOP BAR ULTRA LIMPIA (Branding Tienda + Buscador Compacto + Compartir + Carrito) */}
       <header className="sticky top-0 z-40 bg-stone-950/90 backdrop-blur-xl border-b border-stone-800/80 px-3 sm:px-4 py-2.5">
-        <div className="max-w-7xl xl:max-w-[1440px] mx-auto px-1 sm:px-3 lg:px-6 flex items-center justify-between gap-3">
+        <div className="w-full max-w-[1680px] mx-auto px-1 sm:px-3 lg:px-6 flex items-center justify-between gap-3">
           {/* Logo y Nombre Tienda */}
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl overflow-hidden bg-stone-900 border border-stone-800 flex items-center justify-center shrink-0 relative shadow-sm">
@@ -1293,11 +1293,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
           <div className="absolute inset-0 bg-gradient-to-t from-[#0b0d14] via-transparent to-[#0b0d14]/35" />
         </div>
 
-        {/* Contenido limitado a la mitad izquierda */}
-        <div className="max-w-7xl xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 lg:py-11 relative z-10">
-          <div className="w-full md:w-[62%] lg:w-1/2 space-y-3.5 text-left">
-            {/* Logo + Nombre + Verificado */}
-            <div className="flex items-center gap-3.5 sm:gap-4">
+        {/* Contenido distribuido en todo el ancho en desktop y apilado limpio en móvil */}
+        <div className="w-full max-w-[1680px] mx-auto px-3 sm:px-5 lg:px-8 py-5 sm:py-7 lg:py-9 relative z-10">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+            {/* Logo + Nombre + Verificado + Descripción */}
+            <div className="flex items-center gap-3.5 sm:gap-4 lg:max-w-2xl">
               <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-stone-900/95 overflow-hidden flex items-center justify-center shadow-2xl border-2 border-white/15 shrink-0 relative">
                 {storeConfig.logo_url ? (
                   <Image
@@ -1340,8 +1340,8 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
               </div>
             </div>
 
-            {/* Métricas / Dirección / Delivery dentro de la mitad izquierda */}
-            <div className="flex items-center gap-2 sm:gap-2.5 text-xs text-stone-200 flex-wrap">
+            {/* Métricas / Dirección / Delivery / Redes */}
+            <div className="flex items-center gap-2 sm:gap-2.5 text-xs text-stone-200 flex-wrap lg:justify-end lg:max-w-xl">
               <span className="inline-flex items-center gap-1.5 bg-stone-900/85 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-white/10 text-[11px] sm:text-xs">
                 <Star size={12} className="text-amber-400 fill-amber-400" />
                 <span className="font-bold text-white">4.9</span>
@@ -1436,7 +1436,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
       {/* 3. FILTROS DE CATEGORÍAS (Sticky) + Buscador compacto solo móvil */}
       <section className="sticky top-[57px] z-30 bg-stone-950/95 backdrop-blur-md border-b border-stone-800/80 py-2.5 shadow-md">
-        <div className="max-w-7xl xl:max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 space-y-2">
+        <div className="w-full max-w-[1680px] mx-auto px-3 sm:px-5 lg:px-8 space-y-2">
           {/* Input Buscador solo en Móvil (en desktop está en el header) */}
           <div className="relative md:hidden">
             <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-stone-400" size={15} />
@@ -1539,7 +1539,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       </section>
 
       {/* 4. CATÁLOGO DE PRODUCTOS (Grid Ultra Visual & Clean) */}
-      <main className="flex-1 max-w-7xl xl:max-w-[1440px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 pb-32">
+      <main className="flex-1 w-full max-w-[1680px] mx-auto px-3 sm:px-5 lg:px-8 py-5 pb-32">
         {loadingProducts ? (
           <div className="flex flex-col items-center justify-center py-20 gap-3">
             <div className="w-8 h-8 border-2 border-amber-500 border-t-transparent rounded-full animate-spin" />
@@ -1576,13 +1576,13 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4 lg:gap-5">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3 sm:gap-4">
                     {catProducts.map((product) => renderProductCard(product))}
                   </div>
                 </div>
               ))
             ) : (
-              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4 lg:gap-5">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 2xl:grid-cols-7 gap-3 sm:gap-4">
                 {filteredProducts.map((product) => renderProductCard(product))}
               </div>
             )}
