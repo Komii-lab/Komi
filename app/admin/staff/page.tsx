@@ -35,9 +35,43 @@ import {
   Eye,
   EyeOff,
   SlidersHorizontal,
+  Trophy,
+  TrendingUp,
+  Receipt,
+  Calendar,
+  Award,
 } from "lucide-react";
 
 // --- TYPES & INTERFACES ---
+export interface StaffOrderRecord {
+  id: string;
+  waiter_id?: string | null;
+  waiter_name?: string | null;
+  total?: number | string | null;
+  status?: string | null;
+  payment_status?: string | null;
+  payment_method?: string | null;
+  order_type?: string | null;
+  table_number?: string | null;
+  customer_name?: string | null;
+  created_at?: string | null;
+}
+
+export interface StaffSalesStats {
+  totalSales: number;
+  paidSales: number;
+  pendingSales: number;
+  orderCount: number;
+  avgTicket: number;
+  sharePercent: number;
+  rank: number;
+  byType: { mesa: number; llevar: number; delivery: number };
+  byMethod: Record<string, number>;
+  recentOrders: StaffOrderRecord[];
+}
+
+export type SalesPeriod = "today" | "7d" | "30d" | "all";
+export type StaffSortBy = "sales_desc" | "orders_desc" | "name_asc";
 export interface StaffMember {
   id: string;
   email: string;
@@ -216,6 +250,10 @@ export interface TenantPlanInfo {
 export default function AdminStaffPage() {
   const { user: currentUser } = useAuthStore();
   const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [orders, setOrders] = useState<StaffOrderRecord[]>([]);
+  const [salesPeriod, setSalesPeriod] = useState<SalesPeriod>("30d");
+  const [sortBy, setSortBy] = useState<StaffSortBy>("sales_desc");
+  const [selectedSalesUser, setSelectedSalesUser] = useState<StaffMember | null>(null);
   const [loading, setLoading] = useState(true);
   const [planInfo, setPlanInfo] = useState<TenantPlanInfo | null>(null);
 
@@ -290,16 +328,28 @@ export default function AdminStaffPage() {
   if (tenantTarget) tenantHeaders['x-restaurant-id'] = tenantTarget;
   const tenantQs = tenantTarget ? `?slug=${encodeURIComponent(tenantTarget)}` : '';
 
-  // Fetch staff list
+  // Fetch staff list + orders for sales ranking
   const fetchStaff = useCallback(async () => {
     try {
-      const res = await fetch(`/api/admin/staff${tenantQs}`, { headers: tenantHeaders });
-      const json = await res.json();
+      const [staffRes, ordersRes] = await Promise.all([
+        fetch(`/api/admin/staff${tenantQs}`, { headers: tenantHeaders }),
+        fetch(`/api/admin/orders${tenantQs}`, { headers: tenantHeaders }).catch(() => null),
+      ]);
+      const json = await staffRes.json();
       if (json.plan) {
         setPlanInfo(json.plan);
       }
       if (json.data) {
         setStaff(json.data);
+      }
+      if (ordersRes && ordersRes.ok) {
+        const ordersJson = await ordersRes.json().catch(() => ({}));
+        const list = Array.isArray(ordersJson?.data)
+          ? ordersJson.data
+          : Array.isArray(ordersJson)
+            ? ordersJson
+            : [];
+        setOrders(list);
       }
     } catch {
       showToast("error", "Error al cargar la lista de usuarios.");
@@ -334,9 +384,157 @@ export default function AdminStaffPage() {
     return Array.from(list);
   }, [staff, defaultBranchName]);
 
-  // Filtered users
+  // Per-staff sales stats for the selected period
+  const { staffSalesMap, teamTotalSales, teamTotalOrders, topSeller, rankedStaff } = useMemo(() => {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const cutoffMs =
+      salesPeriod === "today"
+        ? startOfToday
+        : salesPeriod === "7d"
+          ? now.getTime() - 7 * 24 * 60 * 60 * 1000
+          : salesPeriod === "30d"
+            ? now.getTime() - 30 * 24 * 60 * 60 * 1000
+            : 0;
+
+    const validOrders = orders.filter((o) => {
+      const st = String(o.status || "").toLowerCase();
+      if (st === "cancelled" || st === "canceled") return false;
+      if (cutoffMs > 0 && o.created_at) {
+        const ts = new Date(o.created_at).getTime();
+        if (!Number.isNaN(ts) && ts < cutoffMs) return false;
+      }
+      return true;
+    });
+
+    const normalizeName = (s?: string | null) =>
+      String(s || "")
+        .trim()
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+
+    const nameToStaffId = new Map<string, string>();
+    const staffIdSet = new Set<string>();
+    staff.forEach((m) => {
+      staffIdSet.add(m.id);
+      const norm = normalizeName(m.name);
+      if (norm) nameToStaffId.set(norm, m.id);
+    });
+
+    const accum = new Map<
+      string,
+      {
+        totalSales: number;
+        paidSales: number;
+        pendingSales: number;
+        orderCount: number;
+        byType: { mesa: number; llevar: number; delivery: number };
+        byMethod: Record<string, number>;
+        recentOrders: StaffOrderRecord[];
+      }
+    >();
+
+    staff.forEach((m) => {
+      accum.set(m.id, {
+        totalSales: 0,
+        paidSales: 0,
+        pendingSales: 0,
+        orderCount: 0,
+        byType: { mesa: 0, llevar: 0, delivery: 0 },
+        byMethod: {},
+        recentOrders: [],
+      });
+    });
+
+    let totalSalesAll = 0;
+    let totalOrdersAll = 0;
+
+    validOrders.forEach((o) => {
+      const amount = Number(o.total) || 0;
+      totalSalesAll += amount;
+      totalOrdersAll += 1;
+
+      let matchedId = o.waiter_id && staffIdSet.has(o.waiter_id) ? o.waiter_id : undefined;
+      if (!matchedId && o.waiter_name) {
+        matchedId = nameToStaffId.get(normalizeName(o.waiter_name));
+      }
+      if (!matchedId) return;
+
+      const entry = accum.get(matchedId);
+      if (!entry) return;
+
+      entry.totalSales += amount;
+      entry.orderCount += 1;
+      if (String(o.payment_status || "").toLowerCase() === "paid") {
+        entry.paidSales += amount;
+        const methodKey = String(o.payment_method || "otros").toLowerCase();
+        entry.byMethod[methodKey] = (entry.byMethod[methodKey] || 0) + amount;
+      } else {
+        entry.pendingSales += amount;
+      }
+
+      const oType = String(o.order_type || "mesa").toLowerCase();
+      if (oType === "delivery") entry.byType.delivery += 1;
+      else if (oType === "llevar" || oType === "takeaway") entry.byType.llevar += 1;
+      else entry.byType.mesa += 1;
+
+      entry.recentOrders.push(o);
+    });
+
+    const sortedIds = [...staff]
+      .sort((a, b) => {
+        const sa = accum.get(a.id)?.totalSales || 0;
+        const sb = accum.get(b.id)?.totalSales || 0;
+        if (sb !== sa) return sb - sa;
+        const oa = accum.get(a.id)?.orderCount || 0;
+        const ob = accum.get(b.id)?.orderCount || 0;
+        if (ob !== oa) return ob - oa;
+        return a.name.localeCompare(b.name);
+      })
+      .map((s) => s.id);
+
+    const map = new Map<string, StaffSalesStats>();
+    sortedIds.forEach((id, idx) => {
+      const e = accum.get(id)!;
+      e.recentOrders.sort(
+        (x, y) => new Date(y.created_at || 0).getTime() - new Date(x.created_at || 0).getTime()
+      );
+      map.set(id, {
+        totalSales: e.totalSales,
+        paidSales: e.paidSales,
+        pendingSales: e.pendingSales,
+        orderCount: e.orderCount,
+        avgTicket: e.orderCount > 0 ? e.totalSales / e.orderCount : 0,
+        sharePercent: totalSalesAll > 0 ? (e.totalSales / totalSalesAll) * 100 : 0,
+        rank: idx + 1,
+        byType: e.byType,
+        byMethod: e.byMethod,
+        recentOrders: e.recentOrders,
+      });
+    });
+
+    const ranked = sortedIds
+      .map((id) => ({
+        member: staff.find((s) => s.id === id)!,
+        stats: map.get(id)!,
+      }))
+      .filter((r) => Boolean(r.member));
+
+    const top = ranked.find((r) => r.stats.totalSales > 0) || null;
+
+    return {
+      staffSalesMap: map,
+      teamTotalSales: totalSalesAll,
+      teamTotalOrders: totalOrdersAll,
+      topSeller: top,
+      rankedStaff: ranked,
+    };
+  }, [staff, orders, salesPeriod]);
+
+  // Filtered & sorted users
   const filteredStaff = useMemo(() => {
-    return staff.filter((u) => {
+    const filtered = staff.filter((u) => {
       const matchesSearch =
         u.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
         u.email.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -352,7 +550,23 @@ export default function AdminStaffPage() {
 
       return matchesSearch && matchesRole && matchesBranch && matchesStatus;
     });
-  }, [staff, searchTerm, filterRole, filterBranch, filterStatus, defaultBranchName]);
+
+    return [...filtered].sort((a, b) => {
+      const sa = staffSalesMap.get(a.id);
+      const sb = staffSalesMap.get(b.id);
+      if (sortBy === "sales_desc") {
+        const diff = (sb?.totalSales || 0) - (sa?.totalSales || 0);
+        if (diff !== 0) return diff;
+        return (sb?.orderCount || 0) - (sa?.orderCount || 0);
+      }
+      if (sortBy === "orders_desc") {
+        const diff = (sb?.orderCount || 0) - (sa?.orderCount || 0);
+        if (diff !== 0) return diff;
+        return (sb?.totalSales || 0) - (sa?.totalSales || 0);
+      }
+      return a.name.localeCompare(b.name);
+    });
+  }, [staff, searchTerm, filterRole, filterBranch, filterStatus, defaultBranchName, sortBy, staffSalesMap]);
 
   // KPIs
   const totalCount = staff.length;
@@ -688,17 +902,23 @@ export default function AdminStaffPage() {
     }
 
     const tenantFileSlug = (user?.storeSlug || user?.restaurantName || "restaurante").toLowerCase().replace(/[^a-z0-9_-]/g, '_');
-    const headers = ["Nombre", "Email", "DNI", "Rol", "Sucursal", "Sueldo Base", "Estado", "Fecha Registro"];
-    const rows = filteredStaff.map((u) => [
-      `"${u.name.replace(/"/g, '""')}"`,
-      `"${u.email}"`,
-      `"${u.dni || ""}"`,
-      `"${ROLE_CONFIG[u.role]?.label || u.role}"`,
-      `"${u.branch || defaultBranchName}"`,
-      `"${Number(u.base_salary || 0).toFixed(2)}"`,
-      `"${u.is_active ? "Activo" : "Inactivo"}"`,
-      `"${new Date(u.created_at).toLocaleDateString()}"`,
-    ]);
+    const headers = ["Nombre", "Email", "DNI", "Rol", "Sucursal", "Ventas (PEN)", "Pedidos", "Ticket Promedio (PEN)", "Sueldo Base", "Estado", "Fecha Registro"];
+    const rows = filteredStaff.map((u) => {
+      const sStats = staffSalesMap.get(u.id);
+      return [
+        `"${u.name.replace(/"/g, '""')}"`,
+        `"${u.email}"`,
+        `"${u.dni || ""}"`,
+        `"${ROLE_CONFIG[u.role]?.label || u.role}"`,
+        `"${u.branch || defaultBranchName}"`,
+        `"${(sStats?.totalSales || 0).toFixed(2)}"`,
+        `"${sStats?.orderCount || 0}"`,
+        `"${(sStats?.avgTicket || 0).toFixed(2)}"`,
+        `"${Number(u.base_salary || 0).toFixed(2)}"`,
+        `"${u.is_active ? "Activo" : "Inactivo"}"`,
+        `"${new Date(u.created_at).toLocaleDateString()}"`,
+      ];
+    });
 
     const csvContent = "data:text/csv;charset=utf-8,\uFEFF" + [headers.join(","), ...rows.map((r) => r.join(","))].join("\n");
     const encodedUri = encodeURI(csvContent);
@@ -825,17 +1045,17 @@ export default function AdminStaffPage() {
       </div>
 
       {/* --- 4 KPI CARDS --- */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {/* Card 1: Usuarios en Plan */}
         <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 flex flex-col justify-between shadow-sm hover:border-stone-700/70 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-stone-400">Usuarios en Plan</span>
-            <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-stone-400">Personal Activo</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center shrink-0">
               <Users size={16} />
             </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-bold text-white tracking-tight">
+            <div className="text-xl sm:text-2xl font-bold text-white tracking-tight">
               {activeCount} / {maxUsersLabel}
             </div>
             <div className="mt-2 w-full bg-stone-800 h-1.5 rounded-full overflow-hidden">
@@ -851,52 +1071,188 @@ export default function AdminStaffPage() {
               />
             </div>
             <p className="text-[11px] text-stone-500 mt-1.5">
-              {activeCount} de {maxUsersLabel} usuarios usados
+              {adminCount} admin · {inactiveCount} inactivos
             </p>
           </div>
         </div>
 
-        {/* Card 2: Activos */}
-        <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 flex flex-col justify-between shadow-sm hover:border-stone-700/70 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-stone-400">Activos</span>
-            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
-              <CheckCircle2 size={16} />
+        {/* Card 2: Vendedor Top */}
+        <div
+          onClick={() => topSeller && setSelectedSalesUser(topSeller.member)}
+          className={`bg-gradient-to-br from-amber-500/10 via-stone-900 to-stone-900 border border-amber-500/30 rounded-2xl p-4 flex flex-col justify-between shadow-sm transition-all ${
+            topSeller ? "cursor-pointer hover:border-amber-400/60" : ""
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-amber-300">Vendedor Top</span>
+            <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+              <Trophy size={16} />
             </div>
           </div>
-          <div className="mt-3">
-            <div className="text-2xl font-bold text-emerald-400 tracking-tight">{activeCount}</div>
-            <p className="text-[11px] text-stone-500 mt-1">Usuarios activos</p>
+          <div className="mt-3 min-w-0">
+            <div className="text-base sm:text-lg font-extrabold text-white tracking-tight truncate">
+              {topSeller ? topSeller.member.name : "Sin ventas aún"}
+            </div>
+            <p className="text-xs font-bold text-amber-400 mt-0.5">
+              {topSeller ? `S/ ${topSeller.stats.totalSales.toFixed(2)}` : "S/ 0.00"}
+            </p>
+            <p className="text-[11px] text-stone-400 mt-0.5">
+              {topSeller
+                ? `${topSeller.stats.orderCount} ${topSeller.stats.orderCount === 1 ? "pedido" : "pedidos"} · ${topSeller.stats.sharePercent.toFixed(0)}% del total`
+                : "Registra ventas en POS o Mesas"}
+            </p>
           </div>
         </div>
 
-        {/* Card 3: Administradores */}
+        {/* Card 3: Ventas del Equipo */}
         <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 flex flex-col justify-between shadow-sm hover:border-stone-700/70 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-stone-400">Administradores</span>
-            <div className="w-8 h-8 rounded-xl bg-sky-500/10 text-sky-400 flex items-center justify-center">
-              <Shield size={16} />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-stone-400">Ventas del Equipo</span>
+            <div className="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center shrink-0">
+              <TrendingUp size={16} />
             </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-bold text-sky-400 tracking-tight">{adminCount}</div>
-            <p className="text-[11px] text-stone-500 mt-1">Roles con permisos</p>
+            <div className="text-xl sm:text-2xl font-bold text-emerald-400 tracking-tight">
+              S/ {teamTotalSales.toFixed(2)}
+            </div>
+            <p className="text-[11px] text-stone-500 mt-1">
+              {teamTotalOrders} {teamTotalOrders === 1 ? "pedido registrado" : "pedidos registrados"}
+            </p>
           </div>
         </div>
 
-        {/* Card 4: Inactivos */}
+        {/* Card 4: Ticket Promedio */}
         <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 flex flex-col justify-between shadow-sm hover:border-stone-700/70 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium text-stone-400">Inactivos</span>
-            <div className="w-8 h-8 rounded-xl bg-stone-800 text-stone-400 flex items-center justify-center">
-              <UserX size={16} />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-stone-400">Ticket Promedio</span>
+            <div className="w-8 h-8 rounded-xl bg-sky-500/10 text-sky-400 flex items-center justify-center shrink-0">
+              <Receipt size={16} />
             </div>
           </div>
           <div className="mt-3">
-            <div className="text-2xl font-bold text-stone-300 tracking-tight">{inactiveCount}</div>
-            <p className="text-[11px] text-stone-500 mt-1">Usuarios desactivados</p>
+            <div className="text-xl sm:text-2xl font-bold text-sky-400 tracking-tight">
+              S/ {(teamTotalOrders > 0 ? teamTotalSales / teamTotalOrders : 0).toFixed(2)}
+            </div>
+            <p className="text-[11px] text-stone-500 mt-1">Promedio por pedido</p>
           </div>
         </div>
+      </div>
+
+      {/* --- RANKING DE VENTAS DEL PERSONAL --- */}
+      <div className="bg-stone-900/90 border border-stone-800 rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 flex items-center justify-center shrink-0">
+              <Award size={18} />
+            </div>
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-white">Ranking de Ventas por Colaborador</h2>
+              <p className="text-[11px] text-stone-400">
+                Visualiza quién vendió más y toca cualquier colaborador para ver su detalle.
+              </p>
+            </div>
+          </div>
+
+          {/* Selector de Período */}
+          <div className="flex items-center gap-1 p-1 bg-stone-950 border border-stone-800 rounded-xl overflow-x-auto no-scrollbar shrink-0">
+            {[
+              { id: "today", label: "Hoy" },
+              { id: "7d", label: "7 días" },
+              { id: "30d", label: "30 días" },
+              { id: "all", label: "Todo" },
+            ].map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setSalesPeriod(p.id as SalesPeriod)}
+                className={`px-3 py-1.5 rounded-lg text-[11px] font-bold transition-all cursor-pointer whitespace-nowrap ${
+                  salesPeriod === p.id
+                    ? "bg-amber-500 text-black shadow"
+                    : "text-stone-400 hover:text-white"
+                }`}
+              >
+                {p.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {rankedStaff.length === 0 || rankedStaff.every((r) => r.stats.totalSales === 0) ? (
+          <div className="py-6 text-center rounded-xl bg-stone-950/60 border border-stone-800/70">
+            <BarChart3 size={26} className="mx-auto text-stone-600 mb-1.5" />
+            <p className="text-xs font-medium text-stone-400">
+              No hay ventas atribuidas al personal en este período.
+            </p>
+            <p className="text-[11px] text-stone-500 mt-0.5">
+              Prueba seleccionando &ldquo;Todo&rdquo; o registra pedidos desde Mesas / POS.
+            </p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+            {rankedStaff
+              .filter((r) => r.stats.totalSales > 0 || r.stats.orderCount > 0)
+              .slice(0, 6)
+              .map(({ member, stats }) => {
+                const roleCfg = ROLE_CONFIG[member.role] || ROLE_CONFIG.staff;
+                const medal =
+                  stats.rank === 1
+                    ? { label: "#1 TOP", cls: "bg-amber-500 text-black" }
+                    : stats.rank === 2
+                      ? { label: "#2", cls: "bg-stone-300 text-stone-950" }
+                      : stats.rank === 3
+                        ? { label: "#3", cls: "bg-orange-400/90 text-stone-950" }
+                        : { label: `#${stats.rank}`, cls: "bg-stone-800 text-stone-300 border border-stone-700" };
+                const maxSales = rankedStaff[0]?.stats.totalSales || 1;
+                const barWidth = Math.max(4, Math.min(100, (stats.totalSales / maxSales) * 100));
+
+                return (
+                  <button
+                    key={member.id}
+                    type="button"
+                    onClick={() => setSelectedSalesUser(member)}
+                    className={`text-left p-3.5 rounded-2xl border transition-all cursor-pointer group ${
+                      stats.rank === 1
+                        ? "bg-gradient-to-br from-amber-500/12 via-stone-950/90 to-stone-950 border-amber-500/40 hover:border-amber-400"
+                        : "bg-stone-950/75 border-stone-800 hover:border-stone-600"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className={`px-2 py-0.5 rounded-lg text-[10px] font-black shrink-0 ${medal.cls}`}>
+                          {medal.label}
+                        </span>
+                        <span className="text-sm font-bold text-white truncate group-hover:text-amber-300 transition-colors">
+                          {member.name}
+                        </span>
+                      </div>
+                      <span className="text-xs sm:text-sm font-black text-emerald-400 shrink-0">
+                        S/ {stats.totalSales.toFixed(2)}
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 w-full bg-stone-800/90 h-1.5 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-500 ${
+                          stats.rank === 1
+                            ? "bg-gradient-to-r from-amber-400 to-orange-500"
+                            : "bg-emerald-500/80"
+                        }`}
+                        style={{ width: `${barWidth}%` }}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-between text-[11px] text-stone-400 mt-2">
+                      <span>{roleCfg.label}</span>
+                      <span>
+                        {stats.orderCount} {stats.orderCount === 1 ? "pedido" : "pedidos"} · Prom. S/ {stats.avgTicket.toFixed(2)}
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+          </div>
+        )}
       </div>
 
       {/* --- SEARCH & FILTERS BAR --- */}
@@ -951,6 +1307,17 @@ export default function AdminStaffPage() {
             <option value="active">Activo</option>
             <option value="inactive">Inactivo</option>
           </select>
+
+          {/* Ordenar por */}
+          <select
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as StaffSortBy)}
+            className="bg-stone-950/70 border border-stone-800 rounded-xl px-3 py-2 text-xs font-medium text-amber-300 focus:outline-none focus:border-amber-500/50 transition-colors"
+          >
+            <option value="sales_desc">Orden: Mayor venta</option>
+            <option value="orders_desc">Orden: Más pedidos</option>
+            <option value="name_asc">Orden: Nombre A-Z</option>
+          </select>
         </div>
       </div>
 
@@ -962,6 +1329,8 @@ export default function AdminStaffPage() {
               <tr className="border-b border-stone-800/80 bg-stone-950/40 text-[11px] font-semibold uppercase tracking-wider text-stone-400">
                 <th className="py-3.5 px-4">Usuario</th>
                 <th className="py-3.5 px-4">Rol</th>
+                <th className="py-3.5 px-4">Ventas</th>
+                <th className="py-3.5 px-4">Ticket Prom.</th>
                 <th className="py-3.5 px-4">Sucursal</th>
                 <th className="py-3.5 px-4">Estado</th>
                 <th className="py-3.5 px-4 text-right">Acciones</th>
@@ -970,7 +1339,7 @@ export default function AdminStaffPage() {
             <tbody className="divide-y divide-stone-800/50 text-sm">
               {filteredStaff.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-14 text-center">
+                  <td colSpan={7} className="py-14 text-center">
                     <Users size={32} className="mx-auto text-stone-600 mb-2" />
                     <p className="text-stone-400 font-medium text-sm">No se encontraron usuarios</p>
                     <p className="text-stone-500 text-xs mt-0.5">Prueba cambiando los filtros o agregando uno nuevo.</p>
@@ -1025,6 +1394,50 @@ export default function AdminStaffPage() {
                           <RoleIcon size={13} />
                           {roleCfg.label}
                         </span>
+                      </td>
+
+                      {/* VENTAS */}
+                      <td className="py-3.5 px-4">
+                        {(() => {
+                          const sStats = staffSalesMap.get(user.id);
+                          const totalS = sStats?.totalSales || 0;
+                          const countO = sStats?.orderCount || 0;
+                          const rankN = sStats?.rank || 0;
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedSalesUser(user)}
+                              className="text-left group/sales cursor-pointer"
+                              title="Ver detalle de ventas"
+                            >
+                              <div className="flex items-center gap-1.5">
+                                <span className="font-bold text-emerald-400 group-hover/sales:text-emerald-300 text-xs">
+                                  S/ {totalS.toFixed(2)}
+                                </span>
+                                {rankN === 1 && totalS > 0 && (
+                                  <span className="text-[9px] font-black px-1.5 py-0.5 rounded bg-amber-500 text-black">
+                                    #1
+                                  </span>
+                                )}
+                              </div>
+                              <span className="text-[11px] text-stone-400 block">
+                                {countO} {countO === 1 ? "pedido" : "pedidos"}
+                              </span>
+                            </button>
+                          );
+                        })()}
+                      </td>
+
+                      {/* TICKET PROMEDIO */}
+                      <td className="py-3.5 px-4">
+                        {(() => {
+                          const sStats = staffSalesMap.get(user.id);
+                          return (
+                            <span className="text-xs font-semibold text-stone-200">
+                              S/ {(sStats?.avgTicket || 0).toFixed(2)}
+                            </span>
+                          );
+                        })()}
                       </td>
 
                       {/* SUCURSAL */}
@@ -1272,8 +1685,48 @@ export default function AdminStaffPage() {
                   </div>
                 </div>
 
+                {/* Mini resumen de ventas en móvil */}
+                {(() => {
+                  const sStats = staffSalesMap.get(user.id);
+                  const totalS = sStats?.totalSales || 0;
+                  const countO = sStats?.orderCount || 0;
+                  const avgT = sStats?.avgTicket || 0;
+                  const rankN = sStats?.rank || 0;
+                  return (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSalesUser(user)}
+                      className="w-full grid grid-cols-3 gap-2 p-2.5 rounded-xl bg-stone-950/80 border border-stone-800/90 text-left cursor-pointer hover:border-amber-500/40 transition-colors"
+                    >
+                      <div>
+                        <span className="text-[10px] text-stone-500 block">
+                          Ventas {rankN === 1 && totalS > 0 ? "🏆 #1" : rankN <= 3 && totalS > 0 ? `#${rankN}` : ""}
+                        </span>
+                        <span className="text-xs font-black text-emerald-400">S/ {totalS.toFixed(2)}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-stone-500 block">Pedidos</span>
+                        <span className="text-xs font-bold text-white">{countO}</span>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-stone-500 block">Ticket Prom.</span>
+                        <span className="text-xs font-bold text-sky-400">S/ {avgT.toFixed(2)}</span>
+                      </div>
+                    </button>
+                  );
+                })()}
+
                 {/* Acciones Rápidas Móviles */}
                 <div className="flex items-center gap-2 pt-2 border-t border-stone-800/60">
+                  <button
+                    type="button"
+                    onClick={() => setSelectedSalesUser(user)}
+                    className="py-1.5 px-2.5 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-xs font-semibold flex items-center justify-center gap-1 border border-emerald-500/25 transition-colors"
+                  >
+                    <BarChart3 size={12} />
+                    <span>Ventas</span>
+                  </button>
+
                   <button
                     type="button"
                     onClick={() => handleOpenEditModal(user)}
@@ -1804,6 +2257,164 @@ export default function AdminStaffPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* --- STAFF SALES DETAIL MODAL --- */}
+      {selectedSalesUser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-150"
+          onClick={() => setSelectedSalesUser(null)}
+        >
+          <div
+            className="w-full max-w-lg bg-stone-900 border border-stone-800 rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {(() => {
+              const sStats = staffSalesMap.get(selectedSalesUser.id);
+              const roleCfg = ROLE_CONFIG[selectedSalesUser.role] || ROLE_CONFIG.staff;
+              const periodLabel =
+                salesPeriod === "today"
+                  ? "Hoy"
+                  : salesPeriod === "7d"
+                    ? "Últimos 7 días"
+                    : salesPeriod === "30d"
+                      ? "Últimos 30 días"
+                      : "Histórico total";
+              const methodEntries = Object.entries(sStats?.byMethod || {}).sort((a, b) => b[1] - a[1]);
+
+              return (
+                <>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="text-base sm:text-lg font-extrabold text-white truncate">
+                          {selectedSalesUser.name}
+                        </h3>
+                        {sStats && sStats.rank <= 3 && sStats.totalSales > 0 && (
+                          <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-500 text-black">
+                            #{sStats.rank} en Ranking
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs text-stone-400 mt-0.5">
+                        {roleCfg.label} · Rendimiento ({periodLabel})
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedSalesUser(null)}
+                      className="p-1.5 rounded-full bg-stone-800 hover:bg-stone-700 text-stone-400 hover:text-white cursor-pointer"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <div className="p-3 rounded-2xl bg-stone-950 border border-stone-800">
+                      <span className="text-[10px] text-stone-400 block">Total Vendido</span>
+                      <span className="text-sm font-black text-emerald-400">
+                        S/ {(sStats?.totalSales || 0).toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-stone-950 border border-stone-800">
+                      <span className="text-[10px] text-stone-400 block">Pedidos</span>
+                      <span className="text-sm font-black text-white">{sStats?.orderCount || 0}</span>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-stone-950 border border-stone-800">
+                      <span className="text-[10px] text-stone-400 block">Ticket Prom.</span>
+                      <span className="text-sm font-black text-sky-400">
+                        S/ {(sStats?.avgTicket || 0).toFixed(2)}
+                      </span>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-stone-950 border border-stone-800">
+                      <span className="text-[10px] text-stone-400 block">Participación</span>
+                      <span className="text-sm font-black text-amber-400">
+                        {(sStats?.sharePercent || 0).toFixed(1)}%
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                    <div className="p-2.5 rounded-xl bg-stone-950/70 border border-stone-800/80">
+                      <span className="text-[10px] text-stone-400 block">Salón / Mesa</span>
+                      <span className="font-bold text-white">{sStats?.byType.mesa || 0}</span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-stone-950/70 border border-stone-800/80">
+                      <span className="text-[10px] text-stone-400 block">Para Llevar</span>
+                      <span className="font-bold text-white">{sStats?.byType.llevar || 0}</span>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-stone-950/70 border border-stone-800/80">
+                      <span className="text-[10px] text-stone-400 block">Delivery</span>
+                      <span className="font-bold text-white">{sStats?.byType.delivery || 0}</span>
+                    </div>
+                  </div>
+
+                  {methodEntries.length > 0 && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-bold text-stone-300">Cobros por método de pago</p>
+                      <div className="flex flex-wrap gap-2">
+                        {methodEntries.map(([method, amount]) => (
+                          <span
+                            key={method}
+                            className="px-2.5 py-1 rounded-xl bg-stone-950 border border-stone-800 text-xs text-stone-200 font-semibold capitalize"
+                          >
+                            {method}: <strong className="text-emerald-400">S/ {amount.toFixed(2)}</strong>
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-2">
+                    <p className="text-xs font-bold text-stone-300">
+                      Últimos pedidos ({sStats?.recentOrders.length || 0})
+                    </p>
+                    {!sStats || sStats.recentOrders.length === 0 ? (
+                      <p className="text-xs text-stone-500 py-4 text-center bg-stone-950/50 rounded-xl border border-stone-800/70">
+                        Sin pedidos registrados en este período.
+                      </p>
+                    ) : (
+                      <div className="space-y-1.5 max-h-52 overflow-y-auto pr-1">
+                        {sStats.recentOrders.slice(0, 12).map((ord) => (
+                          <div
+                            key={ord.id}
+                            className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-stone-950/70 border border-stone-800/80 text-xs"
+                          >
+                            <div className="min-w-0">
+                              <p className="font-semibold text-white truncate">
+                                {ord.table_number
+                                  ? `Mesa ${ord.table_number}`
+                                  : ord.customer_name || "Para Llevar"}
+                              </p>
+                              <p className="text-[10px] text-stone-500">
+                                {ord.created_at
+                                  ? new Date(ord.created_at).toLocaleString("es-PE", {
+                                      day: "2-digit",
+                                      month: "short",
+                                      hour: "2-digit",
+                                      minute: "2-digit",
+                                    })
+                                  : "—"}
+                              </p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <span className="font-bold text-emerald-400 block">
+                                S/ {(Number(ord.total) || 0).toFixed(2)}
+                              </span>
+                              <span className="text-[10px] text-stone-400">
+                                {ord.payment_status === "paid" ? "Pagado" : "Por cobrar"}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </>
+              );
+            })()}
           </div>
         </div>
       )}
