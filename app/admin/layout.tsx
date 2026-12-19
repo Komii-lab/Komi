@@ -1217,42 +1217,18 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
               {/* Submenú de Configuración (Modo Expandido) */}
               {!effectivelyCollapsed && settingsOpen && (
                 <div className="pl-6 pr-1 pt-1.5 pb-1 space-y-1 animate-in fade-in slide-in-from-top-1 duration-150">
-                  {canAccessTab("tab.settings") && (
+                  {(canAccessTab("tab.settings") || canAccessTab("tab.store")) && (
                     <Link
                       href="/admin/settings"
                       className={`flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                        isBusinessSettingsActive
+                        isBusinessSettingsActive || isStoreSettingsActive || isMediaActive
                           ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
                           : "text-stone-400 hover:text-white hover:bg-stone-800/60"
                       }`}
                     >
-                      <Building2 size={14} className={isBusinessSettingsActive ? "text-amber-400" : "text-stone-500"} />
-                      <span>Datos del Negocio & Sistema</span>
+                      <Building2 size={14} className={isBusinessSettingsActive || isStoreSettingsActive || isMediaActive ? "text-amber-400" : "text-stone-500"} />
+                      <span>Datos del Negocio & Tienda</span>
                     </Link>
-                  )}
-
-                  {canAccessTab("tab.store") && (
-                    <div className="flex items-center gap-1">
-                      <Link
-                        href="/admin/settings/store"
-                        className={`flex-1 flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all ${
-                          isStoreSettingsActive || isMediaActive
-                            ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                            : "text-stone-400 hover:text-white hover:bg-stone-800/60"
-                        }`}
-                      >
-                        <Store size={14} className={isStoreSettingsActive || isMediaActive ? "text-amber-400" : "text-stone-500"} />
-                        <span>Tienda Online</span>
-                      </Link>
-                      <Link
-                        href={`/t/${user?.storeSlug || storeSlug || "quebravazo"}`}
-                        target="_blank"
-                        title="Ver Tienda Online en pestaña nueva"
-                        className="p-2 rounded-xl text-stone-400 hover:text-amber-400 hover:bg-stone-800/80 transition-colors"
-                      >
-                        <ExternalLink size={13} />
-                      </Link>
-                    </div>
                   )}
 
                   {canAccessTab("tab.staff") && (
@@ -1298,7 +1274,7 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                       Configuración
                     </div>
                     <div className="space-y-0.5">
-                      {canAccessTab("tab.settings") && (
+                      {(canAccessTab("tab.settings") || canAccessTab("tab.store")) && (
                         <Link
                           href="/admin/settings"
                           onClick={(e) => {
@@ -1306,30 +1282,13 @@ function AdminLayoutInner({ children }: { children: React.ReactNode }) {
                             handleFlyoutNavigate("/admin/settings");
                           }}
                           className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                            isBusinessSettingsActive
+                            isBusinessSettingsActive || isStoreSettingsActive || isMediaActive
                               ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
                               : "text-stone-300 hover:text-white hover:bg-stone-800"
                           }`}
                         >
                           <Building2 size={15} className="text-amber-400" />
-                          <span>Datos del Negocio</span>
-                        </Link>
-                      )}
-                      {canAccessTab("tab.store") && (
-                        <Link
-                          href="/admin/settings/store"
-                          onClick={(e) => {
-                            e.preventDefault();
-                            handleFlyoutNavigate("/admin/settings/store");
-                          }}
-                          className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                            isStoreSettingsActive || isMediaActive
-                              ? "bg-amber-500/15 text-amber-400 font-bold border border-amber-500/20"
-                              : "text-stone-300 hover:text-white hover:bg-stone-800"
-                          }`}
-                        >
-                          <Store size={15} className="text-amber-400" />
-                          <span>Tienda Online</span>
+                          <span>Datos del Negocio & Tienda</span>
                         </Link>
                       )}
                       {canAccessTab("tab.staff") && (

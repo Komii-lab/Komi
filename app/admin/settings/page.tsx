@@ -979,42 +979,7 @@ export default function BusinessSettingsPage() {
 
 
   return (
-    <div className="space-y-4 sm:space-y-6 w-full pb-24 sm:pb-16 font-sans">
-      {/* Header Superior */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
-        <div>
-          <h1 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-2.5 sm:gap-3">
-            <Building2 className="w-6 h-6 sm:w-7 sm:h-7 text-amber-500 shrink-0" />
-            <span>Configuración del Negocio</span>
-          </h1>
-          <p className="text-stone-400 text-xs sm:text-sm mt-1">
-            Gestiona la información de tu establecimiento, logo, apariencia{hasOnlineStore ? ", tienda online" : ""} y comprobantes de venta.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
-          {hasOnlineStore && (
-            <Link
-              href={`/t/${effectiveStoreSlug}`}
-              target="_blank"
-              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-stone-200 hover:text-white text-xs font-bold transition-all border border-stone-700 active:scale-95 cursor-pointer shadow-sm text-center"
-            >
-              <ExternalLink size={14} />
-              <span>Ver Tienda</span>
-            </Link>
-          )}
-          <button
-            type="button"
-            onClick={() => handleSaveAll()}
-            disabled={isSaving}
-            className="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 active:scale-95 text-black font-extrabold text-xs shadow-lg shadow-amber-500/25 transition-all cursor-pointer disabled:opacity-50 text-center"
-          >
-            {isSaving ? <Loader2 size={15} className="animate-spin text-black" /> : <Save size={15} className="text-black" />}
-            <span>{isSaving ? "Guardando..." : "Guardar Cambios"}</span>
-          </button>
-        </div>
-      </div>
-
+    <div className="space-y-3 sm:space-y-4 w-full pb-20 sm:pb-12 font-sans">
       {/* Alerta de Éxito al Guardar */}
       {savedSuccess && (
         <div className="p-4 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-xs sm:text-sm flex items-center justify-between animate-in fade-in duration-200">
@@ -1201,7 +1166,7 @@ export default function BusinessSettingsPage() {
 
       {/* 1. PESTAÑA: NEGOCIO (Idéntica estructura a imagen 3) */}
       {activeTab === "negocio" && (
-        <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6 animate-in fade-in duration-200">
+        <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-4 animate-in fade-in duration-200">
           <div>
             <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
               <Building2 className="w-5 h-5 text-amber-500" />
@@ -1212,7 +1177,7 @@ export default function BusinessSettingsPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4 text-xs">
             <div>
               <label className="block text-stone-300 font-semibold mb-1.5">
                 Nombre del Negocio *
@@ -1222,7 +1187,7 @@ export default function BusinessSettingsPage() {
                 value={businessName}
                 onChange={(e) => setBusinessName(e.target.value)}
                 placeholder="Ej. Que Bravazo! Restobar"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
+                className="w-full px-3.5 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
@@ -1235,11 +1200,11 @@ export default function BusinessSettingsPage() {
                 value={rucNit}
                 onChange={(e) => setRucNit(e.target.value)}
                 placeholder="Ej. 20608945123"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
+                className="w-full px-3.5 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
-            <div className="md:col-span-2">
+            <div>
               <label className="block text-stone-300 font-semibold mb-1.5">
                 Descripción corta (opcional)
               </label>
@@ -1247,12 +1212,12 @@ export default function BusinessSettingsPage() {
                 type="text"
                 value={shortDescription}
                 onChange={(e) => setShortDescription(e.target.value)}
-                placeholder="Ej. Hamburguesas artesanales, broaster, alitas y la mejor barra de tragos."
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
+                placeholder="Ej. Hamburguesas artesanales, broaster, alitas y tragos."
+                className="w-full px-3.5 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
-            <div className="md:col-span-2">
+            <div>
               <label className="block text-stone-300 font-semibold mb-1.5">
                 Dirección Física (Ubicación Exacta) *
               </label>
@@ -1261,12 +1226,12 @@ export default function BusinessSettingsPage() {
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Ej. Urb. Los Jardines de San Andrés Mz C-A Lt 05"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
+                className="w-full px-3.5 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
             {/* Formulario Territorial (Ubigeo) & Delimitación de Delivery */}
-            <div className="md:col-span-2 p-4 sm:p-5 rounded-2xl bg-stone-950/90 border border-stone-800/90 space-y-4">
+            <div className="md:col-span-2 p-3.5 sm:p-4 rounded-2xl bg-stone-950/90 border border-stone-800/90 space-y-3">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
                   <MapPin size={17} />
@@ -2253,14 +2218,14 @@ export default function BusinessSettingsPage() {
 
       {/* 4. PESTAÑA: TIENDA ONLINE & SLUG */}
       {activeTab === "tienda" && hasOnlineStore && (
-        <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-3.5 sm:p-6 md:p-8 animate-in fade-in duration-200">
+        <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-5 animate-in fade-in duration-200">
           <StoreSettingsPanel embedded />
         </div>
       )}
 
       {/* 4. PESTAÑA: MÉTODOS DE PAGO Y TERMINALES (Exacto a las imágenes enviadas) */}
       {activeTab === "pagos" && (
-        <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6 animate-in fade-in duration-200">
+        <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-4 animate-in fade-in duration-200">
           {/* Header Superior del Tab */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
