@@ -205,7 +205,8 @@ export default function BusinessSettingsPage() {
   // Estados UI
   const [isSaving, setIsSaving] = useState(false);
   const [savedSuccess, setSavedSuccess] = useState(false);
-  const [showSetupGuide, setShowSetupGuide] = useState(true);
+  const [showSetupGuide, setShowSetupGuide] = useState(false);
+  const [showDeliveryCoverage, setShowDeliveryCoverage] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
   const [originUrl, setOriginUrl] = useState("");
@@ -1177,8 +1178,8 @@ export default function BusinessSettingsPage() {
             </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 sm:gap-4 text-xs">
-            <div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 text-xs">
+            <div className="lg:col-span-3">
               <label className="block text-stone-300 font-semibold mb-1.5">
                 Nombre del Negocio *
               </label>
@@ -1191,7 +1192,7 @@ export default function BusinessSettingsPage() {
               />
             </div>
 
-            <div>
+            <div className="lg:col-span-2">
               <label className="block text-stone-300 font-semibold mb-1.5">
                 RUC / NIT *
               </label>
@@ -1199,25 +1200,51 @@ export default function BusinessSettingsPage() {
                 type="text"
                 value={rucNit}
                 onChange={(e) => setRucNit(e.target.value)}
-                placeholder="Ej. 20608945123"
-                className="w-full px-3.5 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
+                placeholder="20608945123"
+                className="w-full px-3.5 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 font-mono"
               />
             </div>
 
-            <div>
+            <div className="lg:col-span-2">
               <label className="block text-stone-300 font-semibold mb-1.5">
-                Descripción corta (opcional)
+                Teléfono / WhatsApp *
               </label>
               <input
                 type="text"
-                value={shortDescription}
-                onChange={(e) => setShortDescription(e.target.value)}
-                placeholder="Ej. Hamburguesas artesanales, broaster, alitas y tragos."
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="+51 946 826 535"
                 className="w-full px-3.5 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
               />
             </div>
 
-            <div>
+            <div className="lg:col-span-3">
+              <label className="block text-stone-300 font-semibold mb-1.5">
+                Email
+              </label>
+              <input
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="contacto@minegocio.com"
+                className="w-full px-3.5 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-2">
+              <label className="block text-stone-300 font-semibold mb-1.5">
+                Sitio Web (Opcional)
+              </label>
+              <input
+                type="url"
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                placeholder="https://minegocio.com"
+                className="w-full px-3.5 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-7">
               <label className="block text-stone-300 font-semibold mb-1.5">
                 Dirección Física (Ubicación Exacta) *
               </label>
@@ -1230,19 +1257,45 @@ export default function BusinessSettingsPage() {
               />
             </div>
 
-            {/* Formulario Territorial (Ubigeo) & Delimitación de Delivery */}
-            <div className="md:col-span-2 p-3.5 sm:p-4 rounded-2xl bg-stone-950/90 border border-stone-800/90 space-y-3">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
-                  <MapPin size={17} />
+            <div className="sm:col-span-2 lg:col-span-5">
+              <label className="block text-stone-300 font-semibold mb-1.5">
+                Descripción corta (opcional)
+              </label>
+              <input
+                type="text"
+                value={shortDescription}
+                onChange={(e) => setShortDescription(e.target.value)}
+                placeholder="Ej. Hamburguesas artesanales, broaster y tragos."
+                className="w-full px-3.5 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
+              />
+            </div>
+
+            {/* Formulario Territorial (Ubigeo) & Delimitación de Delivery (Colapsable) */}
+            <div className="sm:col-span-2 lg:col-span-12 rounded-2xl bg-stone-950/90 border border-stone-800/90 overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setShowDeliveryCoverage((prev) => !prev)}
+                className="w-full p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:bg-stone-900/60 transition-colors cursor-pointer text-left"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-400 flex items-center justify-center shrink-0">
+                    <MapPin size={17} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-xs font-bold text-white">Delimitación Territorial y Cobertura de Delivery (Perú)</h3>
+                    <p className="text-[11px] text-stone-400 truncate">
+                      {department} · {province} · {allowedDistricts.length} {allowedDistricts.length === 1 ? "distrito activo" : "distritos activos"}
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <h3 className="text-xs font-bold text-white">Delimitación Territorial y Cobertura de Delivery (Perú)</h3>
-                  <p className="text-[11px] text-stone-400">
-                    Configura departamento, provincia y distrito para calcular y delimitar a qué lugares está permitido el delivery en tu tienda online.
-                  </p>
-                </div>
-              </div>
+                <ChevronDown
+                  size={16}
+                  className={`text-stone-400 shrink-0 transition-transform duration-200 ${showDeliveryCoverage ? "rotate-180" : ""}`}
+                />
+              </button>
+
+              {showDeliveryCoverage && (
+                <div className="px-3.5 sm:px-4 pb-4 pt-2 border-t border-stone-800/80 space-y-3">
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {/* Departamento */}
@@ -1462,45 +1515,8 @@ export default function BusinessSettingsPage() {
                   </div>
                 </div>
               </div>
-            </div>
-
-            <div>
-              <label className="block text-stone-300 font-semibold mb-1.5">
-                Teléfono / WhatsApp *
-              </label>
-              <input
-                type="text"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="Ej. +51 946 826 535"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-stone-300 font-semibold mb-1.5">
-                Email
-              </label>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="contacto@minegocio.com"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
-              />
-            </div>
-
-            <div className="md:col-span-2">
-              <label className="block text-stone-300 font-semibold mb-1.5">
-                Sitio Web (Opcional)
-              </label>
-              <input
-                type="url"
-                value={website}
-                onChange={(e) => setWebsite(e.target.value)}
-                placeholder="https://www.minegocio.com"
-                className="w-full px-4 py-3 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500"
-              />
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1510,20 +1526,20 @@ export default function BusinessSettingsPage() {
       {activeTab === "apariencia" && (
         <div className="space-y-6 animate-in fade-in duration-200">
           {/* Card: Personalización de Apariencia */}
-          <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-8 space-y-4 sm:space-y-6">
+          <div className="bg-stone-900/60 border border-stone-800/80 rounded-2xl sm:rounded-3xl p-4 sm:p-5 space-y-4">
             <div>
               <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
                 <Palette className="w-5 h-5 text-amber-500" />
                 Personalización de Apariencia
               </h2>
               <p className="text-xs text-stone-400 mt-0.5">
-                Personaliza la identidad visual, colores y logos oficiales de tu negocio y tienda online.
+                Color principal, logo oficial y portada de tu tienda.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 text-xs">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs items-start">
               {/* Color Principal */}
-              <div>
+              <div className="lg:col-span-4">
                 <label className="block text-stone-300 font-semibold mb-1.5">
                   Color Principal
                 </label>
@@ -1544,12 +1560,19 @@ export default function BusinessSettingsPage() {
                 </div>
               </div>
 
-              {/* URL del Logo con Botón Subir y Remover */}
-              <div>
+              {/* URL del Logo con mini-preview integrado */}
+              <div className="lg:col-span-8">
                 <label className="block text-stone-300 font-semibold mb-1.5">
-                  URL del Logo (Opcional)
+                  Logo del Negocio (Opcional)
                 </label>
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                  <div className="w-11 h-11 rounded-xl bg-stone-950 border border-stone-800 flex items-center justify-center overflow-hidden shrink-0">
+                    {logoUrl ? (
+                      <Image src={logoUrl} alt="Logo Preview" width={44} height={44} className="w-full h-full object-contain p-1" unoptimized />
+                    ) : (
+                      <Building2 className="w-5 h-5 text-stone-600" />
+                    )}
+                  </div>
                   <input
                     type="text"
                     value={logoUrl}
@@ -1588,37 +1611,26 @@ export default function BusinessSettingsPage() {
               </div>
             </div>
 
-            {/* Recuadro de Vista previa del Logo (Igual a la imagen 4) */}
-            <div>
-              <p className="text-[11px] font-semibold text-stone-400 mb-2">Vista previa del logo</p>
-              <div className="w-full h-36 bg-stone-950/70 border border-dashed border-stone-800 rounded-2xl flex items-center justify-center p-4 relative overflow-hidden">
-                {logoUrl ? (
-                  <div className="relative w-28 h-28 flex items-center justify-center">
-                    <Image
-                      src={logoUrl}
-                      alt="Logo Preview"
-                      width={112}
-                      height={112}
-                      className="max-h-28 max-w-28 object-contain rounded-xl"
-                      unoptimized
-                    />
-                  </div>
-                ) : (
-                  <div className="text-center text-stone-600 space-y-1">
-                    <Building2 className="w-8 h-8 mx-auto opacity-40" />
-                    <p className="text-[11px]">No hay logo seleccionado</p>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* URL y Vista previa de Portada / Banner de la Tienda (solo si el negocio tiene activo el módulo) */}
+            {/* URL y Vista previa compacta de Portada / Banner de la Tienda */}
             {hasOnlineStore && (
-              <div className="pt-2 border-t border-stone-800/80">
+              <div className="pt-3 border-t border-stone-800/80">
                 <label className="block text-stone-300 font-semibold mb-1.5 text-xs">
                   Banner / Portada de la Tienda Online
                 </label>
-                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 mb-3 text-xs">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 text-xs">
+                  <div className="relative h-12 w-full sm:w-24 bg-stone-950/70 border border-stone-800 rounded-xl overflow-hidden flex items-center justify-center shrink-0">
+                    {bannerUrl ? (
+                      <Image
+                        src={bannerUrl}
+                        alt="Banner Preview"
+                        fill
+                        className="object-cover opacity-85"
+                        unoptimized
+                      />
+                    ) : (
+                      <span className="text-[10px] text-stone-500">Sin portada</span>
+                    )}
+                  </div>
                   <input
                     type="text"
                     value={bannerUrl}
@@ -1653,21 +1665,6 @@ export default function BusinessSettingsPage() {
                       </button>
                     )}
                   </div>
-                </div>
-
-                {/* Vista previa de Portada */}
-                <div className="relative h-32 sm:h-40 w-full bg-stone-950/70 border border-dashed border-stone-800 rounded-2xl overflow-hidden flex items-center justify-center">
-                  {bannerUrl ? (
-                    <Image
-                      src={bannerUrl}
-                      alt="Banner Preview"
-                      fill
-                      className="object-cover opacity-80"
-                      unoptimized
-                    />
-                  ) : (
-                    <span className="text-xs text-stone-500">Sin imagen de portada</span>
-                  )}
                 </div>
               </div>
             )}
@@ -2736,8 +2733,8 @@ export default function BusinessSettingsPage() {
       )}
 
 
-      {/* BOTÓN INFERIOR DE GUARDADO (Fijo en móvil para guardar desde cualquier punto; oculto en pestaña Tienda porque tiene su propio submit) */}
-      {activeTab !== "tienda" && (
+      {/* BOTÓN INFERIOR DE GUARDADO (Fijo en móvil; oculto en Tienda y Cómo Cobras porque ya tienen su botón superior) */}
+      {activeTab !== "tienda" && activeTab !== "pagos" && (
         <div className="fixed bottom-3 left-3 right-3 z-40 md:static md:flex md:justify-end md:pt-4">
           <button
             type="button"

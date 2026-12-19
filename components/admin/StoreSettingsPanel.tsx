@@ -21,6 +21,7 @@ import {
   Lock,
   CheckCircle2,
   AlertCircle,
+  ChevronDown,
 } from "lucide-react";
 import { useAuthStore } from "@/lib/stores/auth";
 import { PresetBanner, DEFAULT_SYSTEM_BANNERS } from "@/app/api/superadmin/preset-banners/route";
@@ -51,6 +52,8 @@ export function StoreSettingsPanel({ embedded = false }: { embedded?: boolean })
   const [bannerUrl, setBannerUrl] = useState("/menú.webp");
   const [facebookUrl, setFacebookUrl] = useState("");
   const [instagramUrl, setInstagramUrl] = useState("");
+  const [tiktokUrl, setTiktokUrl] = useState("");
+  const [isBannerExpanded, setIsBannerExpanded] = useState(false);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -182,6 +185,7 @@ export function StoreSettingsPanel({ embedded = false }: { embedded?: boolean })
     if (parsed.banner_url) setBannerUrl(parsed.banner_url);
     if (parsed.facebookUrl !== undefined) setFacebookUrl(parsed.facebookUrl || "");
     if (parsed.instagramUrl !== undefined) setInstagramUrl(parsed.instagramUrl || "");
+    if (parsed.tiktokUrl !== undefined) setTiktokUrl(parsed.tiktokUrl || "");
   };
 
   useEffect(() => {
@@ -330,6 +334,7 @@ export function StoreSettingsPanel({ embedded = false }: { embedded?: boolean })
       banner_url: bannerUrl.trim(),
       facebookUrl: facebookUrl.trim(),
       instagramUrl: instagramUrl.trim(),
+      tiktokUrl: tiktokUrl.trim(),
       updated_at: new Date().toISOString(),
     };
 
@@ -497,103 +502,67 @@ export function StoreSettingsPanel({ embedded = false }: { embedded?: boolean })
 
   return (
     <div className={`space-y-5 sm:space-y-6 w-full font-sans ${embedded ? "pb-4" : "pb-16"}`}>
-      {/* Header Unificado de Tienda Online */}
-      {embedded ? (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-              <Store className="w-5 h-5 text-amber-500 shrink-0" />
-              Tienda Online & Catálogo Digital
-            </h2>
-            <p className="text-xs text-stone-400 mt-0.5">
-              Gestiona tu vitrina virtual, enlace, redes sociales, portada, delivery y cobros con Yape/Plin.
-            </p>
-          </div>
-          <Link
-            href={`/t/${slug}`}
-            target="_blank"
-            className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer shrink-0"
-          >
-            <ExternalLink size={15} />
-            <span>Ver Tienda Online</span>
-          </Link>
-        </div>
-      ) : (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
+      {/* Header Unificado de Tienda Online + Enlace Oficial + Copiar + Ver Tienda en una sola fila */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div className="min-w-0">
+          {!embedded && (
             <div className="flex items-center gap-2 text-xs font-semibold text-stone-500 mb-1">
               <span>Configuración</span>
               <span>/</span>
               <span className="text-amber-400 font-bold">Tienda Online</span>
             </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex items-center gap-3">
-              <Store className="w-7 h-7 text-amber-400" />
+          )}
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
+              <Store className="w-5 h-5 text-amber-500 shrink-0" />
               Tienda Online & Catálogo Digital
-            </h1>
-            <p className="text-stone-400 text-xs sm:text-sm mt-1">
-              Gestiona tu vitrina virtual completa, pedidos a WhatsApp, delivery, cobros con Yape/Plin, galería y banners en un solo lugar.
-            </p>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Link
-              href={`/t/${slug}`}
-              target="_blank"
-              className="w-full sm:w-auto justify-center inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer"
+            </h2>
+            <span
+              className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                isOpen
+                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                  : "bg-stone-800 text-stone-400 border border-stone-700"
+              }`}
             >
-              <ExternalLink size={15} />
-              <span>Ver Tienda Online</span>
-            </Link>
+              {isOpen ? "En línea" : "Pausada"}
+            </span>
           </div>
+          <p className="text-xs text-stone-400 mt-0.5">
+            Gestiona tu vitrina virtual, enlace, redes sociales, portada, delivery y cobros con Yape/Plin.
+          </p>
         </div>
-      )}
 
-      {/* Banner Destacado: Enlace Oficial en Vivo */}
-      <div className="p-4 sm:p-6 rounded-2xl bg-gradient-to-r from-amber-500/10 via-emerald-500/10 to-stone-900 border border-amber-500/30 shadow-lg">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1 min-w-0 flex-1">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-amber-400 uppercase tracking-wider">
-                <Globe size={13} />
-                Enlace Oficial de tu Tienda
-              </span>
-              <span
-                className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
-                  isOpen
-                    ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                    : "bg-stone-800 text-stone-400 border border-stone-700"
-                }`}
-              >
-                {isOpen ? "En línea / Aceptando Pedidos" : "Tienda Pausada"}
-              </span>
-            </div>
-            <h3 className="text-xs sm:text-base font-bold text-white">
-              Coloca este link en la bio de tu Instagram, TikTok, Facebook o compártelo por WhatsApp:
-            </h3>
-            <div className="flex items-center gap-2 mt-2 bg-stone-950/80 px-3 py-2 rounded-xl border border-stone-800 text-xs sm:text-sm font-mono text-amber-400 min-w-0">
-              <Globe size={15} className="text-stone-400 shrink-0" />
-              <span className="truncate">{storeUrl}</span>
-            </div>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 bg-stone-950/90 px-3 py-2 rounded-xl border border-stone-800 text-xs font-mono text-amber-400 min-w-0 max-w-full sm:max-w-[290px]">
+            <Globe size={14} className="text-stone-400 shrink-0" />
+            <span className="truncate">{storeUrl}</span>
           </div>
-
-          <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={handleCopyLink}
-              className="w-full md:w-auto justify-center px-4 py-2.5 rounded-xl bg-stone-800 hover:bg-stone-700 text-white font-bold text-xs flex items-center gap-2 transition-all border border-stone-700 cursor-pointer shadow-sm"
+              className="flex-1 sm:flex-initial justify-center px-3.5 py-2 rounded-xl bg-stone-800 hover:bg-stone-700 text-white font-bold text-xs flex items-center gap-1.5 transition-all border border-stone-700 cursor-pointer shrink-0"
             >
               {copiedLink ? (
                 <>
-                  <Check size={15} className="text-emerald-400" />
-                  <span className="text-emerald-400 font-bold">¡Enlace Copiado!</span>
+                  <Check size={14} className="text-emerald-400" />
+                  <span className="text-emerald-400">¡Copiado!</span>
                 </>
               ) : (
                 <>
-                  <Copy size={15} />
+                  <Copy size={14} />
                   <span>Copiar Enlace</span>
                 </>
               )}
             </button>
+            <Link
+              href={`/t/${slug}`}
+              target="_blank"
+              className="flex-1 sm:flex-initial justify-center inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold transition-all shadow-md active:scale-95 cursor-pointer shrink-0"
+            >
+              <ExternalLink size={14} />
+              <span>Ver Tienda Online</span>
+            </Link>
           </div>
         </div>
       </div>
@@ -730,34 +699,6 @@ export function StoreSettingsPanel({ embedded = false }: { embedded?: boolean })
                 />
               </div>
 
-              {/* Redes Sociales (Opcional) */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
-                <div>
-                  <label className="block text-xs font-semibold text-stone-300 mb-1">
-                    Instagram del Negocio (Opcional)
-                  </label>
-                  <input
-                    type="text"
-                    value={instagramUrl}
-                    onChange={(e) => setInstagramUrl(e.target.value)}
-                    placeholder="Ej. https://instagram.com/tunegocio o @tunegocio"
-                    className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-stone-300 mb-1">
-                    Facebook del Negocio (Opcional)
-                  </label>
-                  <input
-                    type="text"
-                    value={facebookUrl}
-                    onChange={(e) => setFacebookUrl(e.target.value)}
-                    placeholder="Ej. https://facebook.com/tunegocio"
-                    className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
-                  />
-                </div>
-              </div>
-
               {/* Logo de la Tienda */}
               <div>
                 <label className="block text-xs font-semibold text-stone-300 mb-1">
@@ -822,20 +763,42 @@ export function StoreSettingsPanel({ embedded = false }: { embedded?: boolean })
                 </div>
               </div>
 
-              {/* Portada / Banner de la Tienda */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="block text-xs font-semibold text-stone-300">
-                    Portada / Banner Principal de la Tienda
-                  </label>
-                  <span className="text-[11px] text-amber-400 font-medium">
-                    {presetBanners.find((b) => b.url === bannerUrl)?.title
-                      ? `Portada activa: ${presetBanners.find((b) => b.url === bannerUrl)?.title}`
-                      : "Portada personalizada"}
-                  </span>
-                </div>
+              {/* Portada / Banner de la Tienda (Colapsable con vista activa) */}
+              <div className="rounded-2xl bg-stone-950 border border-stone-800 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setIsBannerExpanded((prev) => !prev)}
+                  className="w-full p-3.5 flex items-center justify-between gap-3 hover:bg-stone-900/60 transition-colors cursor-pointer text-left"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="relative w-16 h-10 rounded-lg bg-stone-900 border border-stone-800 overflow-hidden shrink-0 flex items-center justify-center">
+                      {bannerUrl ? (
+                        <Image src={bannerUrl} alt="Banner activo" fill className="object-cover" unoptimized />
+                      ) : (
+                        <ImageIcon size={16} className="text-stone-600" />
+                      )}
+                    </div>
+                    <div className="min-w-0">
+                      <span className="text-xs font-semibold text-stone-200 block">
+                        Portada / Banner Principal
+                      </span>
+                      <span className="text-[11px] text-amber-400 font-medium truncate block">
+                        {presetBanners.find((b) => b.url === bannerUrl)?.title
+                          ? `Portada activa: ${presetBanners.find((b) => b.url === bannerUrl)?.title}`
+                          : bannerUrl
+                            ? "Portada personalizada activa"
+                            : "Sin portada asignada"}
+                      </span>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    size={16}
+                    className={`text-stone-400 shrink-0 transition-transform duration-200 ${isBannerExpanded ? "rotate-180" : ""}`}
+                  />
+                </button>
 
-                <div className="space-y-4 bg-stone-950 p-4 rounded-2xl border border-stone-800">
+                {isBannerExpanded && (
+                <div className="space-y-4 px-4 pb-4 pt-2 border-t border-stone-800/80">
                   {/* Vista Previa Panorámica */}
                   <div className="relative aspect-[3/1] w-full rounded-xl bg-stone-900 border border-stone-800 flex items-center justify-center overflow-hidden shadow-inner">
                     {bannerUrl ? (
@@ -982,20 +945,107 @@ export function StoreSettingsPanel({ embedded = false }: { embedded?: boolean })
                     </div>
                   </div>
                 </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Columna Derecha: Yape/Plin, Redes Sociales, Modalidades de Entrega, Estado y Guardado */}
+          <div className="lg:col-span-5 space-y-4">
+            {/* Card: Cobro por Yape / Plin + Redes Sociales */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-stone-900 border border-stone-800 shadow-md space-y-3.5">
+              <div className="flex items-center gap-2.5 pb-2.5 border-b border-stone-800">
+                <div className="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400 flex items-center justify-center">
+                  <Smartphone size={16} />
+                </div>
+                <h3 className="text-sm font-bold text-white">Cobro por Yape / Plin & Redes</h3>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-300 mb-1">
+                    Número de Yape / Plin
+                  </label>
+                  <input
+                    type="text"
+                    value={yapeNumber}
+                    onChange={(e) => setYapeNumber(e.target.value)}
+                    placeholder="Ej. 987654321"
+                    className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-stone-300 mb-1">
+                    Titular de la Cuenta
+                  </label>
+                  <input
+                    type="text"
+                    value={yapeHolder}
+                    onChange={(e) => setYapeHolder(e.target.value)}
+                    placeholder="Ej. Que Bravazo! Restobar"
+                    className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+              </div>
+
+              {/* Redes Sociales (Instagram, Facebook, TikTok) */}
+              <div className="pt-2.5 border-t border-stone-800/80 space-y-2.5">
+                <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wider">
+                  Redes Sociales (visibles en tu tienda online)
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-stone-300 mb-1">
+                      Instagram
+                    </label>
+                    <input
+                      type="text"
+                      value={instagramUrl}
+                      onChange={(e) => setInstagramUrl(e.target.value)}
+                      placeholder="@tunegocio o URL"
+                      className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-stone-300 mb-1">
+                      Facebook
+                    </label>
+                    <input
+                      type="text"
+                      value={facebookUrl}
+                      onChange={(e) => setFacebookUrl(e.target.value)}
+                      placeholder="facebook.com/..."
+                      className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-stone-300 mb-1">
+                      TikTok
+                    </label>
+                    <input
+                      type="text"
+                      value={tiktokUrl}
+                      onChange={(e) => setTiktokUrl(e.target.value)}
+                      placeholder="@tunegocio o URL"
+                      className="w-full px-3 py-2 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                    />
+                  </div>
+                </div>
               </div>
             </div>
 
-            {/* Card: Opciones de Entrega y Delivery */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-stone-900 border border-stone-800 shadow-md space-y-4">
-              <div className="flex items-center gap-2.5 pb-3 border-b border-stone-800">
+            {/* Card: Opciones de Entrega y Delivery (en columna derecha, debajo de Yape/Plin) */}
+            <div className="p-4 sm:p-5 rounded-2xl bg-stone-900 border border-stone-800 shadow-md space-y-3.5">
+              <div className="flex items-center gap-2.5 pb-2.5 border-b border-stone-800">
                 <div className="w-8 h-8 rounded-xl bg-orange-500/10 border border-orange-500/20 text-orange-400 flex items-center justify-center">
                   <Bike size={16} />
                 </div>
                 <h3 className="text-sm font-bold text-white">Modalidades de Entrega</h3>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold text-white">Delivery a domicilio</span>
                     <input
@@ -1006,7 +1056,7 @@ export function StoreSettingsPanel({ embedded = false }: { embedded?: boolean })
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] text-stone-400 mb-1">Costo de envío estándar (S/)</label>
+                    <label className="block text-[11px] text-stone-400 mb-1">Costo estándar (S/)</label>
                     <input
                       type="number"
                       step="0.5"
@@ -1018,57 +1068,18 @@ export function StoreSettingsPanel({ embedded = false }: { embedded?: boolean })
                   </div>
                 </div>
 
-                <div className="p-3.5 rounded-xl bg-stone-950 border border-stone-800 flex items-center justify-between">
+                <div className="p-3 rounded-xl bg-stone-950 border border-stone-800 flex items-center justify-between gap-2">
                   <div>
                     <span className="text-xs font-bold text-white block">Retiro en local</span>
-                    <span className="text-[11px] text-stone-400">Cliente recoge en tienda sin costo adicional</span>
+                    <span className="text-[11px] text-stone-400">Sin costo adicional</span>
                   </div>
                   <input
                     type="checkbox"
                     checked={allowTakeaway}
                     onChange={(e) => setAllowTakeaway(e.target.checked)}
-                    className="w-4 h-4 accent-amber-500 rounded cursor-pointer"
+                    className="w-4 h-4 accent-amber-500 rounded cursor-pointer shrink-0"
                   />
                 </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Columna Derecha: Pagos, Estado y Guardado */}
-          <div className="lg:col-span-5 space-y-6">
-            {/* Card: Métodos de Pago Digitales */}
-            <div className="p-5 sm:p-6 rounded-2xl bg-stone-900 border border-stone-800 shadow-md space-y-4">
-              <div className="flex items-center gap-2.5 pb-3 border-b border-stone-800">
-                <div className="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/20 text-purple-400 flex items-center justify-center">
-                  <Smartphone size={16} />
-                </div>
-                <h3 className="text-sm font-bold text-white">Cobro por Yape / Plin</h3>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-stone-300 mb-1">
-                  Número de Yape / Plin del Negocio
-                </label>
-                <input
-                  type="text"
-                  value={yapeNumber}
-                  onChange={(e) => setYapeNumber(e.target.value)}
-                  placeholder="Ej. 987654321"
-                  className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-stone-300 mb-1">
-                  Titular de la Cuenta
-                </label>
-                <input
-                  type="text"
-                  value={yapeHolder}
-                  onChange={(e) => setYapeHolder(e.target.value)}
-                  placeholder="Ej. Que Bravazo! Restobar"
-                  className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
-                />
               </div>
             </div>
 

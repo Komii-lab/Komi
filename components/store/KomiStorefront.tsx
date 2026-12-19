@@ -79,6 +79,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     allowedDistricts: ["San Andrés", "Pisco Centro"] as string[],
     facebookUrl: "",
     instagramUrl: "",
+    tiktokUrl: "",
   });
 
   const [isStoreModuleActive, setIsStoreModuleActive] = useState<boolean | null>(null);
@@ -773,14 +774,14 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     }
   }, []);
 
-  const normalizeSocialUrl = (raw: string, platform: "facebook" | "instagram") => {
+  const normalizeSocialUrl = (raw: string, platform: "facebook" | "instagram" | "tiktok") => {
     const val = (raw || "").trim();
     if (!val) return "";
     if (/^https?:\/\//i.test(val)) return val;
     const clean = val.replace(/^@/, "").replace(/^\/+/, "");
-    return platform === "instagram"
-      ? `https://www.instagram.com/${clean}`
-      : `https://www.facebook.com/${clean}`;
+    if (platform === "instagram") return `https://www.instagram.com/${clean}`;
+    if (platform === "tiktok") return `https://www.tiktok.com/@${clean}`;
+    return `https://www.facebook.com/${clean}`;
   };
 
   const whatsappSocialHref = useMemo(() => {
@@ -799,6 +800,11 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
   const instagramSocialHref = useMemo(
     () => normalizeSocialUrl(storeConfig.instagramUrl, "instagram"),
     [storeConfig.instagramUrl]
+  );
+
+  const tiktokSocialHref = useMemo(
+    () => normalizeSocialUrl(storeConfig.tiktokUrl, "tiktok"),
+    [storeConfig.tiktokUrl]
   );
 
   const handleNativeShare = async () => {
@@ -1383,7 +1389,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
               )}
 
               {/* Iconos compactos de Redes Sociales (solo iconos para ahorrar espacio en móvil) */}
-              {(whatsappSocialHref || instagramSocialHref || facebookSocialHref) && (
+              {(whatsappSocialHref || instagramSocialHref || facebookSocialHref || tiktokSocialHref) && (
                 <div className="inline-flex items-center gap-1.5">
                   {whatsappSocialHref && (
                     <a
@@ -1424,6 +1430,20 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                     >
                       <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
                         <path d="M13.5 22v-8.25h2.77l.41-3.22H13.5V8.48c0-.93.26-1.57 1.6-1.57h1.71V4.03c-.3-.04-1.31-.13-2.49-.13-2.46 0-4.15 1.5-4.15 4.26v2.37H7.38v3.22h2.79V22h3.33z" />
+                      </svg>
+                    </a>
+                  )}
+                  {tiktokSocialHref && (
+                    <a
+                      href={tiktokSocialHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="TikTok"
+                      aria-label="TikTok"
+                      className="w-8 h-8 rounded-xl bg-stone-800/80 hover:bg-stone-700 border border-stone-600/60 text-white flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+                    >
+                      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                        <path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1-2.89-2.89 2.89 2.89 0 0 1 2.89-2.89c.28 0 .54.04.79.1v-3.5a6.37 6.37 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15a6.34 6.34 0 0 0 6.34 6.34 6.34 6.34 0 0 0 6.34-6.34V8.87a8.27 8.27 0 0 0 4.76 1.5V6.92a4.84 4.84 0 0 1-1-.23z" />
                       </svg>
                     </a>
                   )}
