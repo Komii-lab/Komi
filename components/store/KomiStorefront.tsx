@@ -1364,31 +1364,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 <span>25 - 40 min</span>
               </span>
 
-              <button
-                type="button"
-                onClick={() => allAllowedDistricts.length > 3 && setShowDistrictsModal(true)}
-                className={`inline-flex items-center gap-1.5 bg-amber-500/15 backdrop-blur-md border border-amber-500/30 px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs text-amber-300 font-bold ${
-                  allAllowedDistricts.length > 3 ? "cursor-pointer hover:bg-amber-500/25 transition-colors" : ""
-                }`}
-                title={allAllowedDistricts.length > 3 ? "Clic para ver todos los distritos cubiertos" : undefined}
-              >
-                <MapPin size={12} className="text-amber-400 shrink-0" />
-                <span className="truncate max-w-[230px] sm:max-w-[320px]">Envíos a: {effectiveDeliveryLocation}</span>
-                {allAllowedDistricts.length > 3 && (
-                  <span className="text-[10px] text-amber-400/90 font-semibold underline underline-offset-2 ml-0.5 shrink-0">
-                    (Ver todos)
-                  </span>
-                )}
-              </button>
-
-              {storeConfig.address && (
-                <span className="inline-flex items-center gap-1.5 bg-stone-900/85 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-white/10 text-[11px] sm:text-xs text-stone-300">
-                  <MapPin size={12} className="text-amber-400 shrink-0" />
-                  <span className="truncate max-w-[260px] sm:max-w-[360px]">{storeConfig.address}</span>
-                </span>
-              )}
-
-              {/* Iconos compactos de Redes Sociales (solo iconos para ahorrar espacio en móvil) */}
+              {/* Iconos compactos de Redes Sociales al lado de los minutos */}
               {(whatsappSocialHref || instagramSocialHref || facebookSocialHref || tiktokSocialHref) && (
                 <div className="inline-flex items-center gap-1.5">
                   {whatsappSocialHref && (
@@ -1448,6 +1424,30 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                     </a>
                   )}
                 </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => allAllowedDistricts.length > 3 && setShowDistrictsModal(true)}
+                className={`inline-flex items-center gap-1.5 bg-amber-500/15 backdrop-blur-md border border-amber-500/30 px-2.5 py-1.5 rounded-xl text-[11px] sm:text-xs text-amber-300 font-bold ${
+                  allAllowedDistricts.length > 3 ? "cursor-pointer hover:bg-amber-500/25 transition-colors" : ""
+                }`}
+                title={allAllowedDistricts.length > 3 ? "Clic para ver todos los distritos cubiertos" : undefined}
+              >
+                <MapPin size={12} className="text-amber-400 shrink-0" />
+                <span className="truncate max-w-[230px] sm:max-w-[320px]">Envíos a: {effectiveDeliveryLocation}</span>
+                {allAllowedDistricts.length > 3 && (
+                  <span className="text-[10px] text-amber-400/90 font-semibold underline underline-offset-2 ml-0.5 shrink-0">
+                    (Ver todos)
+                  </span>
+                )}
+              </button>
+
+              {storeConfig.address && (
+                <span className="inline-flex items-center gap-1.5 bg-stone-900/85 backdrop-blur-md px-2.5 py-1.5 rounded-xl border border-white/10 text-[11px] sm:text-xs text-stone-300">
+                  <MapPin size={12} className="text-amber-400 shrink-0" />
+                  <span className="truncate max-w-[260px] sm:max-w-[360px]">{storeConfig.address}</span>
+                </span>
               )}
             </div>
           </div>
