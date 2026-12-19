@@ -438,7 +438,7 @@ fun PosOrderScreen(
                             onClick = { showCartSheet = true },
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, KomiColors.Primary),
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.ShoppingCart,
@@ -446,10 +446,33 @@ fun PosOrderScreen(
                                 tint = KomiColors.Primary,
                                 modifier = Modifier.size(18.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = if (cartCount > 0) "Ver Carrito" else "Ver Cuenta",
+                                text = if (cartCount > 0) "Ver" else "Cuenta",
                                 color = KomiColors.Primary,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    if (cartCount > 0) {
+                        Button(
+                            onClick = { viewModel.submitOrderToKitchen() },
+                            shape = RoundedCornerShape(12.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = KomiColors.Primary,
+                                contentColor = KomiColors.OnPrimary
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Kitchen,
+                                contentDescription = null,
+                                modifier = Modifier.size(17.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "Enviar",
                                 fontWeight = FontWeight.Bold
                             )
                         }
@@ -463,37 +486,16 @@ fun PosOrderScreen(
                                 containerColor = KomiColors.Secondary,
                                 contentColor = KomiColors.OnSecondary
                             ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Payments,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(17.dp)
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
                                 text = "Cobrar",
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    } else if (cartCount > 0) {
-                        Button(
-                            onClick = { viewModel.submitOrderToKitchen() },
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = KomiColors.Primary,
-                                contentColor = KomiColors.OnPrimary
-                            ),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Kitchen,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Enviar",
                                 fontWeight = FontWeight.Bold
                             )
                         }

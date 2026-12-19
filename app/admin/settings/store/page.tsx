@@ -49,6 +49,8 @@ function StoreSettingsContent() {
   const [allowedDistricts, setAllowedDistricts] = useState<string[]>(["San Andrés", "Pisco Centro"]);
   const [logoUrl, setLogoUrl] = useState("");
   const [bannerUrl, setBannerUrl] = useState("/menú.webp");
+  const [facebookUrl, setFacebookUrl] = useState("");
+  const [instagramUrl, setInstagramUrl] = useState("");
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
   const [isUploadingBanner, setIsUploadingBanner] = useState(false);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -178,6 +180,8 @@ function StoreSettingsContent() {
       }
     }
     if (parsed.banner_url) setBannerUrl(parsed.banner_url);
+    if (parsed.facebookUrl !== undefined) setFacebookUrl(parsed.facebookUrl || "");
+    if (parsed.instagramUrl !== undefined) setInstagramUrl(parsed.instagramUrl || "");
   };
 
   useEffect(() => {
@@ -324,6 +328,8 @@ function StoreSettingsContent() {
       isOpen,
       logo_url: effectiveLogo,
       banner_url: bannerUrl.trim(),
+      facebookUrl: facebookUrl.trim(),
+      instagramUrl: instagramUrl.trim(),
       updated_at: new Date().toISOString(),
     };
 
@@ -700,6 +706,34 @@ function StoreSettingsContent() {
                   placeholder="Ej. Urb. Los Jardines de San Andrés, Pisco"
                   className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
                 />
+              </div>
+
+              {/* Redes Sociales (Opcional) */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
+                <div>
+                  <label className="block text-xs font-semibold text-stone-300 mb-1">
+                    Instagram del Negocio (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={instagramUrl}
+                    onChange={(e) => setInstagramUrl(e.target.value)}
+                    placeholder="Ej. https://instagram.com/tunegocio o @tunegocio"
+                    className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-stone-300 mb-1">
+                    Facebook del Negocio (Opcional)
+                  </label>
+                  <input
+                    type="text"
+                    value={facebookUrl}
+                    onChange={(e) => setFacebookUrl(e.target.value)}
+                    placeholder="Ej. https://facebook.com/tunegocio"
+                    className="w-full px-3.5 py-2.5 bg-stone-950 border border-stone-800 rounded-xl text-xs text-white focus:outline-none focus:border-amber-500"
+                  />
+                </div>
               </div>
 
               {/* Logo de la Tienda */}

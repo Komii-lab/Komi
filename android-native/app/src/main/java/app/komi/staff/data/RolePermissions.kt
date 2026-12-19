@@ -70,26 +70,48 @@ object RolePermissions {
         }
     }
 
+    private val FUNCTIONAL_TAB_MAP: Map<String, Set<String>> = mapOf(
+        "tab.pos" to setOf("pos.orders.checkout", "pos.orders.create", "pos.orders.takeaway", "pos.orders.cancel", "pos.price.modify"),
+        "tab.mesas" to setOf("pos.orders.create", "pos.orders.takeaway"),
+        "tab.pending_orders" to setOf("pos.orders.checkout", "pos.orders.create", "pos.orders.takeaway", "pos.orders.cancel"),
+        "tab.orders" to setOf("pos.orders.create", "pos.orders.checkout", "pos.orders.cancel"),
+        "tab.kds" to setOf("kds.view", "kds.update_status"),
+        "tab.despachos" to setOf("kds.dispatch.view"),
+        "tab.menu_dia" to setOf("chef.menu_dia.manage"),
+        "tab.products" to setOf("menu.manage", "menu.view", "menu.delete"),
+        "tab.categories" to setOf("menu.categories.manage"),
+        "tab.caja" to setOf("cash.shift.manage", "cash.expenses.register", "cash.reports.view"),
+        "tab.store" to setOf("admin.settings.manage"),
+        "tab.staff" to setOf("admin.staff.manage"),
+        "tab.settings" to setOf("admin.settings.manage", "admin.tables.manage"),
+        "tab.dashboard" to setOf("admin.dashboard.view")
+    )
+
     fun effectivePermissions(user: StaffUser?, isImpersonating: Boolean = false): Set<String> {
         if (user == null) return emptySet()
         if (isImpersonating) return ALL_OPERATIONAL_PERMS
         val norm = normalizeRole(user.role, user.isSuperAdmin)
         if (norm == "superadmin") return emptySet()
-        if (norm == "owner") return ALL_OPERATIONAL_PERMS
+        if (norm == "owner" || norm == "admin") return ALL_OPERATIONAL_PERMS
 
         val explicit = user.permissions.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        return if (explicit.isNotEmpty()) {
+        val base = if (explicit.isNotEmpty()) {
             explicit
         } else {
             defaultPermissionsForRole(norm, user.isSuperAdmin)
         }
+        val expanded = base.toMutableSet()
+        base.forEach { perm ->
+            FUNCTIONAL_TAB_MAP[perm]?.let { expanded.addAll(it) }
+        }
+        return expanded
     }
 
     fun isFullBusinessAdmin(user: StaffUser?, isImpersonating: Boolean = false): Boolean {
         if (user == null) return false
         if (isImpersonating) return true
         val norm = normalizeRole(user.role, user.isSuperAdmin)
-        return norm == "owner"
+        return norm == "owner" || norm == "admin"
     }
 
     fun hasPermission(user: StaffUser?, permission: String, isImpersonating: Boolean = false): Boolean {

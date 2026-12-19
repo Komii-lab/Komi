@@ -404,17 +404,42 @@ fun TablesScreen(
                                         color = KomiColors.OnSurface
                                     )
                                     Text(
-                                        text = "${ord.items.sumOf { it.quantity }} prod. • ${ord.orderType.uppercase()}",
+                                        text = "${ord.items.sumOf { it.quantity }} prod. • ${ord.orderType.uppercase()} • ${formatSoles(ord.total)}",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = KomiColors.OnSurfaceVariant
                                     )
                                 }
-                                Text(
-                                    text = formatSoles(ord.total),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.Black,
-                                    color = KomiColors.Primary
-                                )
+                                if (canCheckout) {
+                                    Button(
+                                        onClick = { orderToCheckout = ord },
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = KomiColors.Secondary,
+                                            contentColor = KomiColors.OnSecondary
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.height(34.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Payments,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "Cobrar",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                } else {
+                                    Text(
+                                        text = formatSoles(ord.total),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Black,
+                                        color = KomiColors.Primary
+                                    )
+                                }
                             }
                         }
                     }

@@ -77,6 +77,8 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
     deliveryZones: "Todo San Andrés, Pisco Centro y Paracas",
     allowedDeliveryLocation: "Todo San Andrés, Pisco Centro y Paracas",
     allowedDistricts: ["San Andrés", "Pisco Centro"] as string[],
+    facebookUrl: "",
+    instagramUrl: "",
   });
 
   const [isStoreModuleActive, setIsStoreModuleActive] = useState<boolean | null>(null);
@@ -366,6 +368,9 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
 
   // Estados para Código QR
   const [isQrModalOpen, setIsQrModalOpen] = useState(false);
+  const [isShareModalOpen, setIsShareModalOpen] = useState(false);
+  const [copiedInstagram, setCopiedInstagram] = useState(false);
+  const [canNativeShare, setCanNativeShare] = useState(false);
   const [qrState, setQrState] = useState<{ slug: string; url: string } | null>(null);
   const qrDataUrl = qrState?.slug === slug ? qrState.url : "";
 
@@ -760,6 +765,61 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
       setCopiedLink(true);
       setTimeout(() => setCopiedLink(false), 2000);
     }
+  };
+
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      setCanNativeShare(true);
+    }
+  }, []);
+
+  const normalizeSocialUrl = (raw: string, platform: "facebook" | "instagram") => {
+    const val = (raw || "").trim();
+    if (!val) return "";
+    if (/^https?:\/\//i.test(val)) return val;
+    const clean = val.replace(/^@/, "").replace(/^\/+/, "");
+    return platform === "instagram"
+      ? `https://www.instagram.com/${clean}`
+      : `https://www.facebook.com/${clean}`;
+  };
+
+  const whatsappSocialHref = useMemo(() => {
+    const digits = (storeConfig.whatsapp || "").replace(/\D/g, "");
+    if (!digits) return "";
+    const normalized = digits.length === 9 && digits.startsWith("9") ? `51${digits}` : digits;
+    const msg = `Hola ${storeConfig.name}, vengo de su tienda online y quisiera hacer una consulta.`;
+    return `https://wa.me/${normalized}?text=${encodeURIComponent(msg)}`;
+  }, [storeConfig.whatsapp, storeConfig.name]);
+
+  const facebookSocialHref = useMemo(
+    () => normalizeSocialUrl(storeConfig.facebookUrl, "facebook"),
+    [storeConfig.facebookUrl]
+  );
+
+  const instagramSocialHref = useMemo(
+    () => normalizeSocialUrl(storeConfig.instagramUrl, "instagram"),
+    [storeConfig.instagramUrl]
+  );
+
+  const handleNativeShare = async () => {
+    if (typeof window === "undefined" || !navigator.share) return;
+    try {
+      await navigator.share({
+        title: storeConfig.name,
+        text: `¡Mira la carta digital de ${storeConfig.name}! Haz tu pedido aquí:`,
+        url: window.location.href,
+      });
+    } catch {
+      // Usuario canceló o no soportado
+    }
+  };
+
+  const handleShareInstagram = () => {
+    if (typeof window === "undefined") return;
+    const shareText = `¡Mira la carta digital de ${storeConfig.name}! ${window.location.href}`;
+    navigator.clipboard.writeText(shareText);
+    setCopiedInstagram(true);
+    setTimeout(() => setCopiedInstagram(false), 3000);
   };
 
   const getProductCartQty = (productId: string) => {
@@ -1168,21 +1228,12 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
             {/* Botón Compartir */}
             <button
               type="button"
-              onClick={handleCopyLink}
-              title="Copiar link de la tienda"
+              onClick={() => setIsShareModalOpen(true)}
+              title="Compartir tienda en redes sociales"
               className="p-2 rounded-xl bg-stone-900 hover:bg-stone-800 text-stone-300 hover:text-white border border-stone-800 transition-colors cursor-pointer flex items-center gap-1.5 text-xs font-semibold"
             >
-              {copiedLink ? (
-                <>
-                  <Check size={14} className="text-emerald-400" />
-                  <span className="text-emerald-400 text-[11px] font-bold hidden sm:inline">¡Copiado!</span>
-                </>
-              ) : (
-                <>
-                  <Share2 size={14} />
-                  <span className="hidden sm:inline text-[11px]">Compartir</span>
-                </>
-              )}
+              <Share2 size={14} className="text-emerald-400" />
+              <span className="hidden sm:inline text-[11px]">Compartir</span>
             </button>
 
             {/* Carrito Icono */}
@@ -1329,6 +1380,54 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                   <MapPin size={12} className="text-amber-400 shrink-0" />
                   <span className="truncate max-w-[260px] sm:max-w-[360px]">{storeConfig.address}</span>
                 </span>
+              )}
+
+              {/* Iconos compactos de Redes Sociales (solo iconos para ahorrar espacio en móvil) */}
+              {(whatsappSocialHref || instagramSocialHref || facebookSocialHref) && (
+                <div className="inline-flex items-center gap-1.5">
+                  {whatsappSocialHref && (
+                    <a
+                      href={whatsappSocialHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="WhatsApp"
+                      aria-label="WhatsApp"
+                      className="w-8 h-8 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/35 text-emerald-400 flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+                    >
+                      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                        <path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.375c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-2 1.422-.516.078-1.172.109-1.891-.125-.438-.141-1-.328-1.719-.641-3.031-1.313-5-4.375-5.156-4.578-.156-.203-1.234-1.641-1.234-3.125s.781-2.219 1.063-2.516c.281-.297.609-.375.813-.375s.406 0 .578.016c.188.016.438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.016.547-.109.203-.156.344-.313.516-.156.188-.328.406-.469.547-.156.156-.313.328-.141.641.172.313.781 1.297 1.688 2.094 1.156 1.031 2.125 1.359 2.438 1.516.313.156.484.125.672-.078.188-.203.781-.906.984-1.219.203-.313.406-.266.688-.156.281.109 1.797.844 2.109 1 .313.156.516.234.594.359.078.125.078.734-.172 1.438z" />
+                      </svg>
+                    </a>
+                  )}
+                  {instagramSocialHref && (
+                    <a
+                      href={instagramSocialHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Instagram"
+                      aria-label="Instagram"
+                      className="w-8 h-8 rounded-xl bg-pink-500/15 hover:bg-pink-500/30 border border-pink-500/35 text-pink-400 flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+                    >
+                      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                        <path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2zm0 1.8A3.95 3.95 0 0 0 3.8 7.75v8.5a3.95 3.95 0 0 0 3.95 3.95h8.5a3.95 3.95 0 0 0 3.95-3.95v-8.5a3.95 3.95 0 0 0-3.95-3.95h-8.5zm8.95 1.35a1.15 1.15 0 1 1 0 2.3 1.15 1.15 0 0 1 0-2.3zM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 1.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" />
+                      </svg>
+                    </a>
+                  )}
+                  {facebookSocialHref && (
+                    <a
+                      href={facebookSocialHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Facebook"
+                      aria-label="Facebook"
+                      className="w-8 h-8 rounded-xl bg-blue-500/15 hover:bg-blue-500/30 border border-blue-500/35 text-blue-400 flex items-center justify-center transition-all hover:scale-105 active:scale-95"
+                    >
+                      <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                        <path d="M13.5 22v-8.25h2.77l.41-3.22H13.5V8.48c0-.93.26-1.57 1.6-1.57h1.71V4.03c-.3-.04-1.31-.13-2.49-.13-2.46 0-4.15 1.5-4.15 4.26v2.37H7.38v3.22h2.79V22h3.33z" />
+                      </svg>
+                    </a>
+                  )}
+                </div>
               )}
             </div>
           </div>
@@ -1490,29 +1589,146 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
           </div>
         )}
 
-        {/* Footer Powered by Komi */}
-        <footer className="mt-16 pt-8 pb-16 border-t border-stone-800 text-center flex flex-col items-center justify-center gap-2">
-          <Link
-            href="/"
-            target="_blank"
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-stone-900/90 border border-stone-800 hover:border-stone-700 transition-all shadow-sm group"
-          >
-            <span className="text-[11px] text-stone-400 font-medium">Tecnología provista por</span>
-            <div className="relative w-5 h-5 rounded-full overflow-hidden bg-white shrink-0 border border-amber-500/30">
-              <Image
-                src="/logokomi.png"
-                alt="Komi"
-                fill
-                className="object-cover scale-[1.2] object-center"
-              />
+        {/* Footer Enriquecido & Powered by Komi */}
+        <footer className="mt-14 pt-8 pb-24 sm:pb-20 border-t border-stone-800/80">
+          <div className="bg-stone-900/60 border border-stone-800/80 rounded-3xl p-5 sm:p-6 space-y-5">
+            {/* Fila superior: Info de tienda + Acciones rápidas */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-stone-800/70">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-stone-950 border border-stone-800 overflow-hidden flex items-center justify-center shrink-0 relative">
+                  {storeConfig.logo_url ? (
+                    <Image
+                      src={storeConfig.logo_url}
+                      alt={storeConfig.name}
+                      fill
+                      sizes="40px"
+                      className="object-contain p-1"
+                      unoptimized={!shouldOptimizeImage(storeConfig.logo_url)}
+                    />
+                  ) : (
+                    <span className="text-amber-400 font-black text-sm">
+                      {storeConfig.name?.charAt(0) || "K"}
+                    </span>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-sm font-bold text-white truncate">{storeConfig.name}</h4>
+                  <p className="text-[11px] text-stone-400 truncate">
+                    {storeConfig.address || "Catálogo digital interactivo"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                {whatsappSocialHref && (
+                  <a
+                    href={whatsappSocialHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="WhatsApp"
+                    className="w-9 h-9 rounded-xl bg-stone-950 hover:bg-emerald-500/20 border border-stone-800 hover:border-emerald-500/40 text-emerald-400 flex items-center justify-center transition-colors"
+                  >
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                      <path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.375c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-2 1.422-.516.078-1.172.109-1.891-.125-.438-.141-1-.328-1.719-.641-3.031-1.313-5-4.375-5.156-4.578-.156-.203-1.234-1.641-1.234-3.125s.781-2.219 1.063-2.516c.281-.297.609-.375.813-.375s.406 0 .578.016c.188.016.438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.016.547-.109.203-.156.344-.313.516-.156.188-.328.406-.469.547-.156.156-.313.328-.141.641.172.313.781 1.297 1.688 2.094 1.156 1.031 2.125 1.359 2.438 1.516.313.156.484.125.672-.078.188-.203.781-.906.984-1.219.203-.313.406-.266.688-.156.281.109 1.797.844 2.109 1 .313.156.516.234.594.359.078.125.078.734-.172 1.438z" />
+                    </svg>
+                  </a>
+                )}
+                {instagramSocialHref && (
+                  <a
+                    href={instagramSocialHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Instagram"
+                    className="w-9 h-9 rounded-xl bg-stone-950 hover:bg-pink-500/20 border border-stone-800 hover:border-pink-500/40 text-pink-400 flex items-center justify-center transition-colors"
+                  >
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                      <path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2zm0 1.8A3.95 3.95 0 0 0 3.8 7.75v8.5a3.95 3.95 0 0 0 3.95 3.95h8.5a3.95 3.95 0 0 0 3.95-3.95v-8.5a3.95 3.95 0 0 0-3.95-3.95h-8.5zm8.95 1.35a1.15 1.15 0 1 1 0 2.3 1.15 1.15 0 0 1 0-2.3zM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 1.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" />
+                    </svg>
+                  </a>
+                )}
+                {facebookSocialHref && (
+                  <a
+                    href={facebookSocialHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Facebook"
+                    className="w-9 h-9 rounded-xl bg-stone-950 hover:bg-blue-500/20 border border-stone-800 hover:border-blue-500/40 text-blue-400 flex items-center justify-center transition-colors"
+                  >
+                    <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                      <path d="M13.5 22v-8.25h2.77l.41-3.22H13.5V8.48c0-.93.26-1.57 1.6-1.57h1.71V4.03c-.3-.04-1.31-.13-2.49-.13-2.46 0-4.15 1.5-4.15 4.26v2.37H7.38v3.22h2.79V22h3.33z" />
+                    </svg>
+                  </a>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setIsShareModalOpen(true)}
+                  className="px-3 py-2 rounded-xl bg-stone-950 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-white text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <Share2 size={13} className="text-emerald-400" />
+                  <span>Compartir</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsQrModalOpen(true)}
+                  className="px-3 py-2 rounded-xl bg-stone-950 hover:bg-stone-800 border border-stone-800 text-stone-300 hover:text-white text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                >
+                  <QrCode size={13} className="text-amber-400" />
+                  <span>QR</span>
+                </button>
+              </div>
             </div>
-            <span className="text-xs font-black text-white group-hover:text-amber-400 transition-colors">
-              Komi
-            </span>
-          </Link>
-          <p className="text-[10px] text-stone-300">
-            Crea tu propia tienda online y digitaliza tu restaurante
-          </p>
+
+            {/* Beneficios / Modalidades */}
+            <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 text-[11px] text-stone-300">
+              {storeConfig.allowDelivery && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-950/90 border border-stone-800">
+                  <Bike size={12} className="text-amber-400" />
+                  Delivery rápido
+                </span>
+              )}
+              {storeConfig.allowTakeaway && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-950/90 border border-stone-800">
+                  <Store size={12} className="text-emerald-400" />
+                  Recojo en local
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-stone-950/90 border border-stone-800">
+                <CheckCircle2 size={12} className="text-emerald-400" />
+                Pedidos directos por WhatsApp
+              </span>
+            </div>
+
+            {/* Powered by Komi */}
+            <div className="pt-2 flex flex-col items-center text-center gap-2">
+              <Link
+                href="/"
+                target="_blank"
+                className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-stone-950 border border-stone-800 hover:border-amber-500/40 transition-all shadow-sm group"
+              >
+                <span className="text-[11px] text-stone-400 font-medium">Tecnología provista por</span>
+                <div className="relative w-5 h-5 rounded-full overflow-hidden bg-white shrink-0 border border-amber-500/30">
+                  <Image
+                    src="/logokomi.png"
+                    alt="Komi"
+                    fill
+                    className="object-cover scale-[1.2] object-center"
+                  />
+                </div>
+                <span className="text-xs font-black text-white group-hover:text-amber-400 transition-colors">
+                  Komi
+                </span>
+              </Link>
+              <p className="text-[11px] text-stone-400">
+                Crea tu propia tienda online y digitaliza tu restaurante ·{" "}
+                <Link href="/" target="_blank" className="text-amber-400 hover:text-amber-300 font-semibold underline underline-offset-2">
+                  Conocer más
+                </Link>
+              </p>
+              <p className="text-[10px] text-stone-600">
+                © {new Date().getFullYear()} {storeConfig.name}
+              </p>
+            </div>
+          </div>
         </footer>
       </main>
 
@@ -1530,7 +1746,7 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
               </div>
               <div className="text-left leading-tight">
                 <p className="text-[11px] font-semibold text-emerald-100">
-                  {getItemCount()} {getItemCount() === 1 ? "ítem añadido" : "ítems añadidos"}
+                  {getItemCount()} {getItemCount() === 1 ? "producto añadido" : "productos añadidos"}
                 </p>
                 <p className="text-sm font-black tracking-tight">
                   Total: S/ {finalTotal.toFixed(2)}
@@ -2638,6 +2854,147 @@ export default function KomiStorefront({ slug = "demo" }: KomiStorefrontProps) {
                 )}
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL COMPARTIR EN REDES SOCIALES */}
+      {isShareModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-in fade-in duration-150"
+          onClick={() => setIsShareModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm bg-stone-900 border border-stone-800 rounded-3xl overflow-hidden shadow-[0_25px_60px_-15px_rgba(0,0,0,0.85)] relative animate-in zoom-in-95 duration-150 p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={() => setIsShareModalOpen(false)}
+              className="absolute top-4 right-4 w-8 h-8 rounded-full bg-stone-800/90 hover:bg-stone-700 text-stone-400 hover:text-white flex items-center justify-center transition-colors cursor-pointer border border-stone-700/60"
+            >
+              <X size={15} />
+            </button>
+
+            <div className="flex items-center gap-3 pr-8">
+              <div className="w-11 h-11 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 flex items-center justify-center shrink-0">
+                <Share2 size={20} />
+              </div>
+              <div className="min-w-0">
+                <h3 className="text-base font-black text-white truncate">Compartir tienda</h3>
+                <p className="text-xs text-stone-400 truncate">{storeConfig.name}</p>
+              </div>
+            </div>
+
+            {copiedInstagram && (
+              <div className="p-3 rounded-xl bg-pink-500/15 border border-pink-500/35 text-pink-200 text-xs flex items-center gap-2">
+                <Check size={14} className="text-pink-400 shrink-0" />
+                <span>¡Enlace copiado! Pégalo en tu historia, bio o mensaje de Instagram.</span>
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5">
+              {/* WhatsApp */}
+              <a
+                href={
+                  typeof window !== "undefined"
+                    ? `https://wa.me/?text=${encodeURIComponent(`¡Mira la carta digital de ${storeConfig.name}! Haz tu pedido aquí: ${window.location.href}`)}`
+                    : "#"
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-3 rounded-2xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 font-bold text-xs flex items-center gap-2.5 transition-all active:scale-95"
+              >
+                <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current shrink-0" aria-hidden="true">
+                  <path d="M12.031 2c-5.516 0-9.969 4.453-9.969 9.969 0 1.766.469 3.484 1.344 5l-1.406 5.156 5.281-1.375c1.469.797 3.109 1.219 4.75 1.219 5.516 0 9.969-4.453 9.969-9.969S17.547 2 12.031 2zm5.813 14.125c-.25.703-1.438 1.344-2 1.422-.516.078-1.172.109-1.891-.125-.438-.141-1-.328-1.719-.641-3.031-1.313-5-4.375-5.156-4.578-.156-.203-1.234-1.641-1.234-3.125s.781-2.219 1.063-2.516c.281-.297.609-.375.813-.375s.406 0 .578.016c.188.016.438-.078.688.516.25.609.859 2.094.938 2.25.078.156.125.344.016.547-.109.203-.156.344-.313.516-.156.188-.328.406-.469.547-.156.156-.313.328-.141.641.172.313.781 1.297 1.688 2.094 1.156 1.031 2.125 1.359 2.438 1.516.313.156.484.125.672-.078.188-.203.781-.906.984-1.219.203-.313.406-.266.688-.156.281.109 1.797.844 2.109 1 .313.156.516.234.594.359.078.125.078.734-.172 1.438z" />
+                </svg>
+                <span>WhatsApp</span>
+              </a>
+
+              {/* Facebook */}
+              <a
+                href={
+                  typeof window !== "undefined"
+                    ? `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(window.location.href)}`
+                    : "#"
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-3 rounded-2xl bg-blue-500/15 hover:bg-blue-500/25 border border-blue-500/30 text-blue-300 font-bold text-xs flex items-center gap-2.5 transition-all active:scale-95"
+              >
+                <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current shrink-0" aria-hidden="true">
+                  <path d="M13.5 22v-8.25h2.77l.41-3.22H13.5V8.48c0-.93.26-1.57 1.6-1.57h1.71V4.03c-.3-.04-1.31-.13-2.49-.13-2.46 0-4.15 1.5-4.15 4.26v2.37H7.38v3.22h2.79V22h3.33z" />
+                </svg>
+                <span>Facebook</span>
+              </a>
+
+              {/* Instagram */}
+              <button
+                type="button"
+                onClick={handleShareInstagram}
+                className="px-3.5 py-3 rounded-2xl bg-pink-500/15 hover:bg-pink-500/25 border border-pink-500/30 text-pink-300 font-bold text-xs flex items-center gap-2.5 transition-all active:scale-95 cursor-pointer"
+              >
+                <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current shrink-0" aria-hidden="true">
+                  <path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2zm0 1.8A3.95 3.95 0 0 0 3.8 7.75v8.5a3.95 3.95 0 0 0 3.95 3.95h8.5a3.95 3.95 0 0 0 3.95-3.95v-8.5a3.95 3.95 0 0 0-3.95-3.95h-8.5zm8.95 1.35a1.15 1.15 0 1 1 0 2.3 1.15 1.15 0 0 1 0-2.3zM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10zm0 1.8a3.2 3.2 0 1 0 0 6.4 3.2 3.2 0 0 0 0-6.4z" />
+                </svg>
+                <span>Instagram</span>
+              </button>
+
+              {/* Telegram */}
+              <a
+                href={
+                  typeof window !== "undefined"
+                    ? `https://t.me/share/url?url=${encodeURIComponent(window.location.href)}&text=${encodeURIComponent(`¡Mira la carta digital de ${storeConfig.name}!`)}`
+                    : "#"
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-3 rounded-2xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/30 text-sky-300 font-bold text-xs flex items-center gap-2.5 transition-all active:scale-95"
+              >
+                <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current shrink-0" aria-hidden="true">
+                  <path d="M9.78 18.65l.28-4.23 7.68-6.92c.34-.31-.07-.46-.52-.19L7.74 13.3 3.64 12c-.88-.25-.89-.86.2-1.3l15.97-6.16c.73-.33 1.43.18 1.15 1.3l-2.72 12.81c-.19.91-.74 1.13-1.5.71L12.6 16.3l-1.99 1.93c-.23.23-.42.42-.83.42z" />
+                </svg>
+                <span>Telegram</span>
+              </a>
+
+              {/* X / Twitter */}
+              <a
+                href={
+                  typeof window !== "undefined"
+                    ? `https://twitter.com/intent/tweet?text=${encodeURIComponent(`¡Mira la carta digital de ${storeConfig.name}!`)}&url=${encodeURIComponent(window.location.href)}`
+                    : "#"
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3.5 py-3 rounded-2xl bg-stone-800/80 hover:bg-stone-700 border border-stone-700 text-stone-200 font-bold text-xs flex items-center gap-2.5 transition-all active:scale-95"
+              >
+                <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current shrink-0" aria-hidden="true">
+                  <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+                </svg>
+                <span>X / Twitter</span>
+              </a>
+
+              {/* Copiar Enlace */}
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className="px-3.5 py-3 rounded-2xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 font-bold text-xs flex items-center gap-2.5 transition-all active:scale-95 cursor-pointer"
+              >
+                {copiedLink ? <Check size={15} className="text-emerald-400 shrink-0" /> : <Copy size={15} className="shrink-0" />}
+                <span>{copiedLink ? "¡Copiado!" : "Copiar link"}</span>
+              </button>
+            </div>
+
+            {canNativeShare && (
+              <button
+                type="button"
+                onClick={handleNativeShare}
+                className="w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-stone-950 font-black text-xs flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20 transition-all active:scale-[0.99] cursor-pointer"
+              >
+                <Share2 size={15} />
+                <span>Compartir con más apps</span>
+              </button>
+            )}
           </div>
         </div>
       )}
