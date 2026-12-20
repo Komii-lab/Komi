@@ -1000,14 +1000,16 @@ export default function BusinessSettingsPage() {
         const step1Done = Boolean(businessName.trim() && phone.trim() && address.trim());
         const step2Done = Boolean(paymentSettings?.methods?.some((m) => m.enabled));
         const step3Done = Boolean(ticketFooter.trim());
-        const step4Done = hasOnlineStore ? Boolean(effectiveStoreSlug) : Boolean(logoUrl);
+        const step4Done = Boolean(effectiveStoreSlug);
 
         const guideSteps = [
           {
             id: "negocio" as const,
             num: 1,
-            title: "Datos de tu Local",
-            desc: step1Done ? `${businessName} • Listo` : "Falta nombre, teléfono o dirección",
+            title: "Datos de tu Local & Logo",
+            desc: step1Done
+              ? `${businessName}${logoUrl ? " • Logo listo" : " • Listo"}`
+              : "Falta nombre, teléfono o dirección",
             done: step1Done,
           },
           {
@@ -1026,19 +1028,17 @@ export default function BusinessSettingsPage() {
             desc: step3Done ? `Formato ${ticketPaperWidth} configurado` : "Personaliza tu recibo",
             done: step3Done,
           },
-          {
-            id: (hasOnlineStore ? "tienda" : "negocio") as "tienda" | "negocio",
-            num: 4,
-            title: hasOnlineStore ? "Tienda Online" : "Logo y Colores",
-            desc: step4Done
-              ? hasOnlineStore
-                ? `Link /t/${effectiveStoreSlug}`
-                : "Logo cargado"
-              : hasOnlineStore
-              ? "Define tu enlace corto"
-              : "Sube el logo de tu negocio",
-            done: step4Done,
-          },
+          ...(hasOnlineStore
+            ? [
+                {
+                  id: "tienda" as const,
+                  num: 4,
+                  title: "Tienda Online",
+                  desc: step4Done ? `Link /t/${effectiveStoreSlug}` : "Define tu enlace corto",
+                  done: step4Done,
+                },
+              ]
+            : []),
         ];
         const doneCount = guideSteps.filter((s) => s.done).length;
 
@@ -1077,7 +1077,7 @@ export default function BusinessSettingsPage() {
 
             {showSetupGuide && (
               <div className="px-4 sm:px-5 pb-4 pt-1 space-y-3 border-t border-stone-800/70">
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-2.5 pt-2">
+                <div className={`grid gap-2 sm:gap-2.5 pt-2 ${guideSteps.length === 3 ? "grid-cols-1 sm:grid-cols-3" : "grid-cols-2 lg:grid-cols-4"}`}>
                   {guideSteps.map((step) => (
                     <button
                       key={step.num}
@@ -1528,18 +1528,70 @@ export default function BusinessSettingsPage() {
                 <h3 className="text-xs font-bold text-white">Logo, Color Principal y Configuración Regional</h3>
               </div>
 
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
-                {/* Color Principal */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+                {/* Logo único del Negocio (Izquierda, con imagen grande y URL compacta) */}
+                <div className="lg:col-span-8">
+                  <label className="block text-stone-300 font-semibold mb-1.5">
+                    Logo del Negocio (para Sistema, Tienda y Tickets)
+                  </label>
+                  <div className="flex flex-col sm:flex-row items-center gap-3.5">
+                    <div className="w-32 h-32 sm:w-40 sm:h-40 rounded-2xl bg-stone-950 border border-stone-800 flex items-center justify-center overflow-hidden shrink-0 shadow-inner p-2">
+                      {logoUrl ? (
+                        <Image src={logoUrl} alt="Logo Preview" width={150} height={150} className="w-full h-full object-contain" unoptimized />
+                      ) : (
+                        <Building2 className="w-12 h-12 text-stone-600" />
+                      )}
+                    </div>
+                    <div className="flex-1 w-full flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <input
+                        type="text"
+                        value={logoUrl}
+                        onChange={(e) => setLogoUrl(e.target.value)}
+                        placeholder="https://... o /logo.png"
+                        className="w-full sm:max-w-[230px] min-w-0 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 text-xs font-mono"
+                      />
+                      <input
+                        type="file"
+                        ref={logoInputRef}
+                        onChange={handleUploadLogo}
+                        accept="image/*"
+                        className="hidden"
+                      />
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => logoInputRef.current?.click()}
+                          disabled={isUploadingLogo}
+                          className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                        >
+                          {isUploadingLogo ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
+                          <span>Subir</span>
+                        </button>
+                        {logoUrl && (
+                          <button
+                            type="button"
+                            onClick={() => setLogoUrl("")}
+                            className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-xl font-bold transition-colors cursor-pointer shrink-0"
+                          >
+                            Remover
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Color Principal (Derecha) */}
                 <div className="lg:col-span-4">
                   <label className="block text-stone-300 font-semibold mb-1.5">
                     Color Principal
                   </label>
-                  <div className="flex items-center gap-2 bg-stone-950/80 border border-stone-800 rounded-xl px-3 py-2">
+                  <div className="flex items-center gap-2 bg-stone-950/80 border border-stone-800 rounded-xl px-3 py-2.5">
                     <input
                       type="color"
                       value={primaryColor}
                       onChange={(e) => setPrimaryColor(e.target.value)}
-                      className="w-7 h-7 rounded-lg border-0 bg-transparent cursor-pointer"
+                      className="w-8 h-8 rounded-lg border-0 bg-transparent cursor-pointer"
                     />
                     <input
                       type="text"
@@ -1548,56 +1600,6 @@ export default function BusinessSettingsPage() {
                       placeholder="#f59e0b"
                       className="flex-1 bg-transparent text-white font-mono text-xs focus:outline-none"
                     />
-                  </div>
-                </div>
-
-                {/* Logo único del Negocio */}
-                <div className="lg:col-span-8">
-                  <label className="block text-stone-300 font-semibold mb-1.5">
-                    Logo del Negocio (para Sistema, Tienda y Tickets)
-                  </label>
-                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
-                    <div className="w-11 h-11 rounded-xl bg-stone-950 border border-stone-800 flex items-center justify-center overflow-hidden shrink-0">
-                      {logoUrl ? (
-                        <Image src={logoUrl} alt="Logo Preview" width={44} height={44} className="w-full h-full object-contain p-1" unoptimized />
-                      ) : (
-                        <Building2 className="w-5 h-5 text-stone-600" />
-                      )}
-                    </div>
-                    <input
-                      type="text"
-                      value={logoUrl}
-                      onChange={(e) => setLogoUrl(e.target.value)}
-                      placeholder="https://... o /logo.png"
-                      className="flex-1 min-w-0 px-3 py-2.5 bg-stone-950/80 border border-stone-800 rounded-xl text-white placeholder-stone-600 focus:outline-none focus:border-amber-500 text-xs"
-                    />
-                    <input
-                      type="file"
-                      ref={logoInputRef}
-                      onChange={handleUploadLogo}
-                      accept="image/*"
-                      className="hidden"
-                    />
-                    <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => logoInputRef.current?.click()}
-                        disabled={isUploadingLogo}
-                        className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-stone-800 hover:bg-stone-700 text-white rounded-xl font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                      >
-                        {isUploadingLogo ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}
-                        <span>Subir</span>
-                      </button>
-                      {logoUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setLogoUrl("")}
-                          className="flex-1 sm:flex-initial justify-center px-3 py-2.5 bg-rose-600/90 hover:bg-rose-500 text-white rounded-xl font-bold transition-colors cursor-pointer shrink-0"
-                        >
-                          Remover
-                        </button>
-                      )}
-                    </div>
                   </div>
                 </div>
               </div>

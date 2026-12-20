@@ -735,27 +735,71 @@ export function StoreSettingsPanel({ embedded = false }: { embedded?: boolean })
 
                 {isBannerExpanded && (
                 <div className="space-y-4 px-4 pb-4 pt-2 border-t border-stone-800/80">
-                  {/* Vista Previa Panorámica */}
-                  <div className="relative aspect-[3/1] w-full rounded-xl bg-stone-900 border border-stone-800 flex items-center justify-center overflow-hidden shadow-inner">
+                  {/* Vista Previa Real del Banner en la Tienda Online */}
+                  <div className="relative w-full min-h-[175px] sm:min-h-[195px] rounded-2xl bg-[#0b0d14] border border-stone-800 overflow-hidden shadow-xl flex items-center">
                     {bannerUrl ? (
-                      <>
-                        <Image src={bannerUrl} alt="Banner Preview" fill className="object-cover" unoptimized />
-                        <div className="absolute inset-0 bg-gradient-to-t from-stone-950/80 via-transparent to-black/30" />
-                        <div className="absolute bottom-2.5 left-3 right-3 flex items-center justify-between text-xs text-white">
-                          <span className="font-semibold drop-shadow truncate">
-                            {storeName || "Vista previa en tu tienda"}
-                          </span>
-                          <span className="text-[10px] bg-black/60 backdrop-blur px-2 py-0.5 rounded-full border border-white/20">
-                            Previsualización en vivo
-                          </span>
+                      <Image
+                        src={bannerUrl}
+                        alt="Banner Preview"
+                        fill
+                        className="object-cover object-center opacity-85"
+                        unoptimized
+                      />
+                    ) : null}
+                    <div className="absolute inset-0 bg-gradient-to-r from-[#0b0d14] via-[#0b0d14]/88 sm:via-[#0b0d14]/75 to-[#0b0d14]/20" />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#0b0d14] via-transparent to-[#0b0d14]/35" />
+
+                    <span className="absolute top-2.5 right-2.5 z-20 text-[9px] font-bold bg-black/65 backdrop-blur px-2 py-0.5 rounded-full border border-white/15 text-stone-200">
+                      Vista previa real
+                    </span>
+
+                    <div className="relative z-10 w-full sm:w-[72%] p-4 sm:p-5 space-y-2.5">
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-xl bg-stone-900/95 border border-white/15 overflow-hidden flex items-center justify-center shrink-0 relative shadow-lg">
+                          {logoUrl ? (
+                            <Image src={logoUrl} alt={storeName || "Logo"} fill className="object-contain p-1" unoptimized />
+                          ) : (
+                            <span className="w-full h-full bg-gradient-to-br from-amber-500 to-orange-600 flex items-center justify-center text-black font-black text-lg">
+                              {(storeName || "K").charAt(0)}
+                            </span>
+                          )}
                         </div>
-                      </>
-                    ) : (
-                      <div className="flex items-center gap-2 text-stone-600 text-xs">
-                        <ImageIcon size={20} />
-                        <span>Sin portada asignada</span>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-sm sm:text-base font-black text-white truncate">
+                              {storeName || "Mi Restaurante"}
+                            </span>
+                            <span className="inline-flex items-center gap-0.5 text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                              <CheckCircle2 size={10} />
+                              Verificado
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-stone-300/90 line-clamp-2 mt-0.5">
+                            {description || "Catálogo digital interactivo con pedidos directos a WhatsApp."}
+                          </p>
+                        </div>
                       </div>
-                    )}
+
+                      <div className="flex items-center gap-1.5 flex-wrap text-[10px] text-stone-200">
+                        <span className="inline-flex items-center gap-1 bg-stone-900/85 px-2 py-1 rounded-lg border border-white/10">
+                          <Star size={10} className="text-amber-400 fill-amber-400" />
+                          <strong className="text-white">4.9</strong>
+                          <span className="text-stone-400">(120+)</span>
+                        </span>
+                        {allowDelivery && (
+                          <span className="inline-flex items-center gap-1 bg-stone-900/85 px-2 py-1 rounded-lg border border-white/10">
+                            <Bike size={11} className="text-amber-400" />
+                            <span>Delivery S/ {(Number(deliveryCost) || 0).toFixed(2)}</span>
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1 bg-stone-900/85 px-2 py-1 rounded-lg border border-white/10">
+                          <span>25 - 40 min</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 bg-amber-500/15 px-2 py-1 rounded-lg border border-amber-500/30 text-amber-300 font-semibold truncate max-w-[200px]">
+                          Envíos a: {deliveryZones || `${district}, ${province}`}
+                        </span>
+                      </div>
+                    </div>
                   </div>
 
                   {/* Selector: Portadas Predeterminadas del Sistema */}
